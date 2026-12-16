@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 25179b5bbff2cc608469a818d99bb464fe7ac1cb..fbdabb9fcdffe6f9774e08f494876fa122f9da8a 100644
+index 39d2d14c60a671037b09d59d81126d4d7d765f1c..e6e2b94f521ddcdd053fe3374f0cdb4d84045d22 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -1415,8 +1415,11 @@ bool BrowserView::GetTabStripVisible() const {
+@@ -1176,8 +1176,11 @@ bool BrowserView::GetTabStripVisible() const {
  }
  
  bool BrowserView::ShouldDrawTabStrokes() const {
@@ -20,7 +20,7 @@ index 25179b5bbff2cc608469a818d99bb464fe7ac1cb..fbdabb9fcdffe6f9774e08f494876fa1
  #else   // BUILDFLAG(IS_CHROMEOS)
  
    if (web_app::AppBrowserController::From(browser()) &&
-@@ -1438,7 +1441,7 @@ bool BrowserView::ShouldDrawTabStrokes() const {
+@@ -1199,7 +1202,7 @@ bool BrowserView::ShouldDrawTabStrokes() const {
          theme_service->UsingSystemTheme();
    }
  
@@ -29,12 +29,12 @@ index 25179b5bbff2cc608469a818d99bb464fe7ac1cb..fbdabb9fcdffe6f9774e08f494876fa1
      // Strokes are only supported for system themes.
      return false;
    }
-@@ -1456,7 +1459,8 @@ bool BrowserView::ShouldDrawTabStrokes() const {
+@@ -1216,7 +1219,8 @@ bool BrowserView::ShouldDrawTabStrokes() const {
        GetFrameView()->GetFrameColor(BrowserFrameActiveState::kActive);
    const float contrast_ratio =
        color_utils::GetContrastRatio(background_color, frame_color);
--  return contrast_ratio < kMinimumContrastRatioForOutlines;
-+  return contrast_ratio < kMinimumContrastRatioForOutlines ||
+-  return contrast_ratio < kMinimumActiveTabContrastRatio;
++  return contrast_ratio < kMinimumActiveTabContrastRatio ||
 +         !force_disable_tab_outlines;
  #endif  // !BUILDFLAG(IS_CHROMEOS)
  }

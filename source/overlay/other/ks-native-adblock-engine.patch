@@ -65,10 +65,10 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/BUILD.gn b/BUILD.gn
-index 5c9f2fa965ac33042e65f3c9dd987fd29fe81679..0733638bb1d1e7b9008732fe8e21e7d324cbaed6 100644
+index 37a49709d4b046e9a2c64b2817ec15a41edab39d..7945004de05a4adf5e5a47548564cd322562799f 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
-@@ -202,6 +202,10 @@ group("gn_all") {
+@@ -205,6 +205,10 @@ group("gn_all") {
        "//codelabs",
        "//components:components_unittests",
        "//components/gwp_asan:gwp_asan_unittests",

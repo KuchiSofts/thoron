@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: upstream Thorium commit 2429905 (2026-11-16), docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/views/extensions/BUILD.gn b/chrome/browser/ui/views/extensions/BUILD.gn
-index 2b7d71281a31934b890c933ea94aa0eb7cbbe2b2..e447cbd25227dbc787d093c9fe55a0b7cbf4c03d 100644
+index f306833bb33b799fbab21159e258121a4427e79b..547fa53244f6a0a97547d677084f4266dcc29410 100644
 --- a/chrome/browser/ui/views/extensions/BUILD.gn
 +++ b/chrome/browser/ui/views/extensions/BUILD.gn
-@@ -108,6 +108,22 @@ source_set("extensions_menu_entry_view") {
+@@ -121,6 +121,22 @@ source_set("extensions_menu_entry_view") {
    ]
  }
  
@@ -30,7 +30,7 @@ index 2b7d71281a31934b890c933ea94aa0eb7cbbe2b2..e447cbd25227dbc787d093c9fe55a0b7
  source_set("extensions_menu_main_page_view") {
    public = [ "extensions_menu_main_page_view.h" ]
    sources = [ "extensions_menu_main_page_view.cc" ]
-@@ -120,6 +136,7 @@ source_set("extensions_menu_main_page_view") {
+@@ -134,6 +150,7 @@ source_set("extensions_menu_main_page_view") {
      "//ui/views",
    ]
    deps = [
@@ -38,36 +38,36 @@ index 2b7d71281a31934b890c933ea94aa0eb7cbbe2b2..e447cbd25227dbc787d093c9fe55a0b7
      "//chrome/app:generated_resources",
      "//chrome/browser/ui:browser_element_identifiers",
      "//chrome/browser/ui:chrome_pages",
-@@ -681,6 +698,7 @@ source_set("extensions_menu_view") {
+@@ -734,6 +751,7 @@ source_set("extensions_menu_view") {
      ":extension_action_delegate_desktop",
      ":extensions_container_views",
      ":extensions_menu_item_view",
 +    ":extensions_menu_scroll_view",
      "//chrome/app:generated_resources",
      "//chrome/browser/ui:chrome_pages",
-     "//chrome/browser/ui/browser_window",
+     "//chrome/browser/ui:tab_ui_helper",
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc
-index feaa2254527c8ea7b4f9551e2d2b9cd65ce6f1e2..344aa0b5c0449c864a0dc0772d9b19433fc01537 100644
+index be5fc5d5f052d0ac7a0907365ea063e3eef75acd..8e5971b5d9642b6ffefb269f915d6dd0d09eab38 100644
 --- a/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc
 +++ b/chrome/browser/ui/views/extensions/extensions_menu_main_page_view.cc
-@@ -25,6 +25,7 @@
+@@ -26,6 +26,7 @@
  #include "chrome/browser/ui/views/controls/hover_button.h"
  #include "chrome/browser/ui/views/extensions/extension_view_utils.h"
  #include "chrome/browser/ui/views/extensions/extensions_menu_entry_view.h"
 +#include "chrome/browser/ui/views/extensions/extensions_menu_scroll_view.h"
  #include "chrome/grit/generated_resources.h"
+ #include "components/strings/grit/components_strings.h"
  #include "components/vector_icons/vector_icons.h"
- #include "extensions/common/extension_id.h"
-@@ -648,7 +649,8 @@ ExtensionsMenuMainPageView::CreateContentsBuilder(
+@@ -707,7 +708,8 @@ ExtensionsMenuMainPageView::CreateContentsBuilder(
    // TODO(crbug.com/40891805): Consider making the height dynamic.
    constexpr int kMaxExtensionButtonsHeightDp = 448;
  
 -  return views::Builder<views::ScrollView>()
 +  return views::Builder<views::ScrollView>(
 +             std::make_unique<ExtensionsMenuScrollView>())
+       .CopyAddressTo(&scroll_view_)
        .ClipHeightTo(0, kMaxExtensionButtonsHeightDp)
        .SetDrawOverflowIndicator(false)
-       .SetHorizontalScrollBarMode(views::ScrollView::ScrollBarMode::kDisabled)
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_scroll_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_scroll_view.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..53f67fd3568e25f25237c404c8658a3a002bc7e7
@@ -228,7 +228,7 @@ index 0000000000000000000000000000000000000000..ff26012b8559b184655ea47f78cfcff5
 +
 +#endif  // CHROME_BROWSER_UI_VIEWS_EXTENSIONS_EXTENSIONS_MENU_SCROLL_VIEW_H_
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_view.cc
-index b4a17dc70aadfc6cc75d92d82ac13186862c24d8..61f1639f44cd7382ad70f4e7eb02fa4725d8d665 100644
+index 47529cafbc22233870e17d2f4bc43e0050c0e5f3..9e5f4056775d93211edb5da7da27ecde743ab9cc 100644
 --- a/chrome/browser/ui/views/extensions/extensions_menu_view.cc
 +++ b/chrome/browser/ui/views/extensions/extensions_menu_view.cc
 @@ -25,6 +25,7 @@
@@ -237,9 +237,9 @@ index b4a17dc70aadfc6cc75d92d82ac13186862c24d8..61f1639f44cd7382ad70f4e7eb02fa47
  #include "chrome/browser/ui/views/extensions/extensions_menu_item_view.h"
 +#include "chrome/browser/ui/views/extensions/extensions_menu_scroll_view.h"
  #include "chrome/grit/generated_resources.h"
+ #include "components/strings/grit/components_strings.h"
  #include "components/vector_icons/vector_icons.h"
- #include "extensions/common/extension_features.h"
-@@ -160,7 +161,8 @@ void ExtensionsMenuView::Populate() {
+@@ -173,7 +174,8 @@ void ExtensionsMenuView::Populate() {
    // TODO(pbos): Consider making this dynamic and handled by views. Ideally we
    // wouldn't ever pop up so that they pop outside the screen.
    constexpr int kMaxExtensionButtonsHeightDp = 448;

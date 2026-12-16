@@ -11,7 +11,7 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/chrome/browser/ui/views/tabs/tab/tab_icon.cc b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
-index 63c5e6a47e9387bb878d959e985d4d8931bede3d..a67c61563d11f5f33179362669076c41f0e1c931 100644
+index 88f2b39155a8d57656358a16d4e9084c15c798c7..c1baf252df082aba0b32e4eafc6d843eec237ea2 100644
 --- a/chrome/browser/ui/views/tabs/tab/tab_icon.cc
 +++ b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
 @@ -4,7 +4,14 @@

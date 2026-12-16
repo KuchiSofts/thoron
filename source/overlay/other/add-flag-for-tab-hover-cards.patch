@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index 4d79396c8d53a7e3881ed797ba49094614bf287a..cb0bab7d3dbccb7a6c232adfea25b0afbc68d63c 100644
+index 495912618c4272547a70e03687339e6be833246f..01c814d2856d41e034a5047e7227ac6f343d2130 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -10662,6 +10662,12 @@ Keep your key file in a safe place. You will need it to create new versions of y
+@@ -10549,6 +10549,12 @@ Keep your key file in a safe place. You will need it to create new versions of y
        <message name="IDS_READING_LIST_IN_SIDE_PANEL_PROMO_PINNING" desc="Text shown on promotional UI appearing next to the side panel button when Side Panel Pinning is enabled">
          Find your reading list and bookmarks in Bookmarks and Lists
        </message>
@@ -21,167 +21,167 @@ index 4d79396c8d53a7e3881ed797ba49094614bf287a..cb0bab7d3dbccb7a6c232adfea25b0af
          To create a highlight like this one, select any text and right-click.
        </message>
 diff --git a/chrome/app/resources/generated_resources_de.xtb b/chrome/app/resources/generated_resources_de.xtb
-index b78fb92daefd7b68ac5c6d1c721b8afed7d1e79b..ab293c2559e65e38a72c91776683c81a7947524f 100644
+index f699285ca7d969a19d03cba49f41bed25b1573c4..eb00cc06886e2705ded93ee531b966824cc69d43 100644
 --- a/chrome/app/resources/generated_resources_de.xtb
 +++ b/chrome/app/resources/generated_resources_de.xtb
-@@ -2362,6 +2362,7 @@ Servernachricht: <ph name="SERVER_MSG" /></translation>
+@@ -1868,6 +1868,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
+ <translation id="3040435070100611531">Karten und Tickets in Google Wallet öffnen</translation>
  <translation id="304169924727249890">Tabgruppe mit <ph name="OWNER_FIRST_NAME" /> beitreten</translation>
- <translation id="3042097545107738107">Strategie für das optimierte Laden ändern.</translation>
  <translation id="3043016484125065343">Melde dich an, um deine Lesezeichen zu sehen</translation>
 +<translation id="3043218608271070212"><ph name="GROUP_NAME" /> - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="3043581297103810752">Von <ph name="ORIGIN" /></translation>
+ <translation id="3043977478651331629">Optionen für <ph name="SECTION_NAME" /></translation>
  <translation id="3044066905368192931">Mit KI optimieren</translation>
- <translation id="3045447014237878114">Diese Website hat automatisch mehrere Dateien heruntergeladen</translation>
-@@ -4676,6 +4677,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
+@@ -3741,6 +3742,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
  <translation id="5051836348807686060">Die Rechtschreibprüfung wird für die ausgewählten Sprachen nicht unterstützt</translation>
  <translation id="5052499409147950210">Website bearbeiten</translation>
  <translation id="5053233576223592551">Nutzername hinzufügen</translation>
 +<translation id="505347685865235222">Unbenannte Gruppe - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="5054634168672649013">{COUNT,plural, =1{Wir empfehlen, es jetzt zu ändern}other{Wir empfehlen, sie jetzt zu ändern}}</translation>
- <translation id="5056587122125565772">Bild erstellen</translation>
  <translation id="5057110919553308744">Wenn die Erweiterung angeklickt wird</translation>
+ <translation id="5057480703570202545">Downloadverlauf</translation>
 diff --git a/chrome/app/resources/generated_resources_es-419.xtb b/chrome/app/resources/generated_resources_es-419.xtb
-index 30ec087e74ec0f642d709cc233b0a7491561f5e5..c7d61bafd6972661bfe72ebda12748504a4011b2 100644
+index a9d4027b74928ab6db6642b2b7101a4e552df999..f601318e710ec2fe20417a5cb276bee8f1c1f3fd 100644
 --- a/chrome/app/resources/generated_resources_es-419.xtb
 +++ b/chrome/app/resources/generated_resources_es-419.xtb
-@@ -2388,6 +2388,7 @@ Para administrar la configuración de esta cuenta, instala la app de Family Lin
+@@ -1868,6 +1868,7 @@ Puedes revisar las contraseñas en cualquier momento, en <ph name="GOOGLE_PASSWO
+ <translation id="3040435070100611531">Los pases de tu Billetera de Google</translation>
  <translation id="304169924727249890">Únete al grupo de pestañas con <ph name="OWNER_FIRST_NAME" /></translation>
- <translation id="3042097545107738107">Cambiar la estrategia de carga optimizada.</translation>
  <translation id="3043016484125065343">Accede para ver tus favoritos</translation>
 +<translation id="3043218608271070212"><ph name="GROUP_NAME" /> - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="3043581297103810752">De <ph name="ORIGIN" /></translation>
  <translation id="3043977478651331629">Opciones para <ph name="SECTION_NAME" /></translation>
  <translation id="3044066905368192931">Mejorar con IA</translation>
-@@ -4725,6 +4726,7 @@ Para administrar la configuración de esta cuenta, instala la app de Family Lin
+@@ -3744,6 +3745,7 @@ Puedes revisar las contraseñas en cualquier momento, en <ph name="GOOGLE_PASSWO
  <translation id="5051836348807686060">Los idiomas seleccionados no son compatibles con el corrector ortográfico</translation>
  <translation id="5052499409147950210">Editar sitio</translation>
  <translation id="5053233576223592551">Agregar nombre de usuario</translation>
 +<translation id="505347685865235222">Grupo sin nombre: <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="5054634168672649013">{COUNT,plural, =1{Debes cambiarla ahora}other{Debes cambiarlas ahora}}</translation>
- <translation id="5056587122125565772">Crear imagen</translation>
  <translation id="5057110919553308744">Cuando haces clic en la extensión</translation>
+ <translation id="5057480703570202545">Historial de descargas</translation>
 diff --git a/chrome/app/resources/generated_resources_es.xtb b/chrome/app/resources/generated_resources_es.xtb
-index 150984fca43d92264e9d3addf4f36c1a9b84bd0c..33c761e67aa8c7abd8684ebe13c56ebd0c73b263 100644
+index abf377815450ca368ed6bbbd5c10821943c41df8..5ed0799fa744488a56e9646fee8631b7983c4cd1 100644
 --- a/chrome/app/resources/generated_resources_es.xtb
 +++ b/chrome/app/resources/generated_resources_es.xtb
-@@ -2389,6 +2389,7 @@ Puedes gestionar la configuración de esta cuenta instalando la aplicación Fami
+@@ -1869,6 +1869,7 @@ Comprueba tus contraseñas en cualquier momento en el <ph name="GOOGLE_PASSWORD_
+ <translation id="3040435070100611531">Tus pases de Google Wallet</translation>
  <translation id="304169924727249890">Unirte al grupo de pestañas con <ph name="OWNER_FIRST_NAME" /></translation>
- <translation id="3042097545107738107">Cambia la estrategia de carga optimizada.</translation>
  <translation id="3043016484125065343">Inicia sesión para ver tus marcadores</translation>
 +<translation id="3043218608271070212"><ph name="GROUP_NAME" /> - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="3043581297103810752">De <ph name="ORIGIN" /></translation>
  <translation id="3043977478651331629">Opciones de <ph name="SECTION_NAME" /></translation>
  <translation id="3044066905368192931">Mejorar con IA</translation>
-@@ -4724,6 +4725,7 @@ Puedes gestionar la configuración de esta cuenta instalando la aplicación Fami
+@@ -3743,6 +3744,7 @@ Comprueba tus contraseñas en cualquier momento en el <ph name="GOOGLE_PASSWORD_
  <translation id="5051836348807686060">La revisión ortográfica no es compatible con los idiomas que has seleccionado</translation>
  <translation id="5052499409147950210">Editar sitio web</translation>
  <translation id="5053233576223592551">Añadir nombre de usuario</translation>
 +<translation id="505347685865235222">Grupo sin nombre - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="5054634168672649013">{COUNT,plural, =1{Deberías cambiarla de inmediato}other{Deberías cambiarlas de inmediato}}</translation>
- <translation id="5056587122125565772">Crear imagen</translation>
  <translation id="5057110919553308744">Al hacer clic en la extensión</translation>
+ <translation id="5057480703570202545">Historial de descargas</translation>
 diff --git a/chrome/app/resources/generated_resources_fr-CA.xtb b/chrome/app/resources/generated_resources_fr-CA.xtb
-index 376896bb946551c51ec0a02933fb6ca6e9cb7a30..e84c1bb4551b582b9d69c73eb9a71e53c88b69d6 100644
+index 61c89f90bcb783a4a255c208632ecdb49ad9cfdb..c6b79a210c6101530a9b28ddb8606b8ee8e7f52a 100644
 --- a/chrome/app/resources/generated_resources_fr-CA.xtb
 +++ b/chrome/app/resources/generated_resources_fr-CA.xtb
-@@ -2390,6 +2390,7 @@ Par exemple, certains sites Web peuvent répondre à cette demande en diffusant
+@@ -1870,6 +1870,7 @@ Par exemple, certains sites Web peuvent répondre à cette demande en diffusant
+ <translation id="3040435070100611531">Vos cartes Google Portefeuille</translation>
  <translation id="304169924727249890">Se joindre au groupe d'onglets avec <ph name="OWNER_FIRST_NAME" /></translation>
- <translation id="3042097545107738107">Modifier la stratégie de recharge optimisée.</translation>
  <translation id="3043016484125065343">Connectez-vous pour voir vos favoris</translation>
 +<translation id="3043218608271070212"><ph name="GROUP_NAME" /> : <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="3043581297103810752">À partir de <ph name="ORIGIN" /></translation>
  <translation id="3043977478651331629">Options pour <ph name="SECTION_NAME" /></translation>
  <translation id="3044066905368192931">Améliorer avec l'IA</translation>
-@@ -4726,6 +4727,7 @@ Vous pouvez gérer les paramètres à partir du menu de la carte ou voir plus d'
+@@ -3745,6 +3746,7 @@ Vous pouvez gérer les paramètres à partir du menu de la carte ou voir plus d'
  <translation id="5051836348807686060">Le correcteur orthographique n'est pas pris en charge pour les langues que vous avez sélectionnées</translation>
  <translation id="5052499409147950210">Modifier le site</translation>
  <translation id="5053233576223592551">Ajouter un nom d'utilisateur</translation>
 +<translation id="505347685865235222">Groupe sans nom : <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="5054634168672649013">{COUNT,plural, =1{Vous devriez le modifier maintenant}one{Vous devriez le modifier maintenant}other{Vous devriez les modifier maintenant}}</translation>
- <translation id="5056587122125565772">Créer une image</translation>
  <translation id="5057110919553308744">Lorsque vous cliquez sur l'extension</translation>
+ <translation id="5057480703570202545">Historique des téléchargements</translation>
 diff --git a/chrome/app/resources/generated_resources_fr.xtb b/chrome/app/resources/generated_resources_fr.xtb
-index f9905102d0642ce39a81e805916a0bce9a0b4727..4aa157a2c8516aef8b1f5041436dd8a6ad7ed893 100644
+index b02672eac40cf5e3f34053a17953a9f719ed6d46..19dd41c399c372b62fd408a90e92944d6a00d6c1 100644
 --- a/chrome/app/resources/generated_resources_fr.xtb
 +++ b/chrome/app/resources/generated_resources_fr.xtb
-@@ -2388,6 +2388,7 @@ Vous pouvez gérer les paramètres de ce compte en installant l'application Fami
+@@ -1868,6 +1868,7 @@ Vérifiez vos mots de passe à tout moment dans le <ph name="GOOGLE_PASSWORD_MAN
+ <translation id="3040435070100611531">Vos pass Google Wallet</translation>
  <translation id="304169924727249890">Rejoindre le groupe d'onglets avec <ph name="OWNER_FIRST_NAME" /></translation>
- <translation id="3042097545107738107">Modifier la stratégie de recharge optimisée.</translation>
  <translation id="3043016484125065343">Connectez-vous pour voir vos favoris</translation>
 +<translation id="3043218608271070212"><ph name="GROUP_NAME" /> - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="3043581297103810752">De <ph name="ORIGIN" /></translation>
  <translation id="3043977478651331629">Options pour <ph name="SECTION_NAME" /></translation>
  <translation id="3044066905368192931">Améliorer avec l'IA</translation>
-@@ -4722,6 +4723,7 @@ Souhaitez-vous lancer <ph name="CONTROL_PANEL_APPLET_NAME" /> ?</translation>
+@@ -3741,6 +3742,7 @@ Souhaitez-vous lancer <ph name="CONTROL_PANEL_APPLET_NAME" /> ?</translation>
  <translation id="5051836348807686060">La vérification orthographique n'est pas disponible pour les langues que vous avez sélectionnées</translation>
  <translation id="5052499409147950210">Modifier le site</translation>
  <translation id="5053233576223592551">Ajouter un nom d'utilisateur</translation>
 +<translation id="505347685865235222">Groupe sans nom - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="5054634168672649013">{COUNT,plural, =1{Vous devriez le modifier immédiatement}one{Vous devriez le modifier immédiatement}other{Vous devriez les modifier immédiatement}}</translation>
- <translation id="5056587122125565772">Créer une image</translation>
  <translation id="5057110919553308744">Lorsque vous cliquez sur l'extension</translation>
+ <translation id="5057480703570202545">Historique des téléchargements</translation>
 diff --git a/chrome/app/resources/generated_resources_pt-BR.xtb b/chrome/app/resources/generated_resources_pt-BR.xtb
-index 7142df42ea2bbcb5583d4e0f8102edba55ced01d..e1fdd990131938836839ff47c36ee054c844d673 100644
+index 9a5aeb7635280e2f8ba928d89da73cc4aebce037..f3f7719b8570c40d28b2f31cfa87c64430a5bb4e 100644
 --- a/chrome/app/resources/generated_resources_pt-BR.xtb
 +++ b/chrome/app/resources/generated_resources_pt-BR.xtb
-@@ -2400,6 +2400,7 @@ Para gerenciar as configurações dessa conta, instale o app Family Link no seu
+@@ -1880,6 +1880,7 @@ Verifique suas senhas a qualquer momento no <ph name="GOOGLE_PASSWORD_MANAGER" /
+ <translation id="3040435070100611531">Seus cartões da Carteira do Google</translation>
  <translation id="304169924727249890">Participe do grupo de guias com <ph name="OWNER_FIRST_NAME" /></translation>
- <translation id="3042097545107738107">Mude a estratégia do carregamento otimizado.</translation>
  <translation id="3043016484125065343">Faça login para conferir seus favoritos</translation>
 +<translation id="3043218608271070212"><ph name="GROUP_NAME" />: <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="3043581297103810752">De <ph name="ORIGIN" /></translation>
  <translation id="3043977478651331629">Opções de <ph name="SECTION_NAME" /></translation>
  <translation id="3044066905368192931">Faça aprimoramentos com a IA</translation>
-@@ -4738,6 +4739,7 @@ Para gerenciar as configurações dessa conta, instale o app Family Link no seu
+@@ -3757,6 +3758,7 @@ Verifique suas senhas a qualquer momento no <ph name="GOOGLE_PASSWORD_MANAGER" /
  <translation id="5051836348807686060">A verificação ortográfica não é compatível com os idiomas selecionados</translation>
  <translation id="5052499409147950210">Editar site</translation>
  <translation id="5053233576223592551">Adicionar um nome de usuário</translation>
 +<translation id="505347685865235222">Grupo sem nome: <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="5054634168672649013">{COUNT,plural, =1{Mude essa senha imediatamente}one{Mude essa senha imediatamente}other{Mude essas senhas imediatamente}}</translation>
- <translation id="5056587122125565772">Criar imagem</translation>
  <translation id="5057110919553308744">Quando você clicar na extensão</translation>
+ <translation id="5057480703570202545">Histórico de downloads</translation>
 diff --git a/chrome/app/resources/generated_resources_pt-PT.xtb b/chrome/app/resources/generated_resources_pt-PT.xtb
-index 2dbbecd41ba69d4b097864bd655ea499f5e3fc79..413c1744a4cfc262c8b1e8db703ad6857a076bc3 100644
+index e3a28feeec034c68b522ec33e6d9673a422ab3a5..57b92a8dbb475b1d2da188902023ec34796a6fda 100644
 --- a/chrome/app/resources/generated_resources_pt-PT.xtb
 +++ b/chrome/app/resources/generated_resources_pt-PT.xtb
-@@ -2388,6 +2388,7 @@ Pode gerir as definições desta conta ao instalar a aplicação Family Link no
+@@ -1868,6 +1868,7 @@ Verifique as suas palavras-passe em qualquer altura no <ph name="GOOGLE_PASSWORD
+ <translation id="3040435070100611531">Os seus passes da Carteira do Google</translation>
  <translation id="304169924727249890">Adira ao grupo de separadores com <ph name="OWNER_FIRST_NAME" /></translation>
- <translation id="3042097545107738107">Alterar a estratégia de carregamento otimizado.</translation>
  <translation id="3043016484125065343">Inicie sessão para ver os seus marcadores</translation>
 +<translation id="3043218608271070212"><ph name="GROUP_NAME" /> - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="3043581297103810752">De <ph name="ORIGIN" /></translation>
  <translation id="3043977478651331629">Opções para <ph name="SECTION_NAME" /></translation>
  <translation id="3044066905368192931">Melhorar com IA</translation>
-@@ -4725,6 +4726,7 @@ Pode gerir as definições desta conta ao instalar a aplicação Family Link no
+@@ -3744,6 +3745,7 @@ Verifique as suas palavras-passe em qualquer altura no <ph name="GOOGLE_PASSWORD
  <translation id="5051836348807686060">A verificação ortográfica não é suportada para os idiomas selecionados</translation>
  <translation id="5052499409147950210">Editar site</translation>
  <translation id="5053233576223592551">Adicionar nome de utilizador</translation>
 +<translation id="505347685865235222">Grupo sem nome - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="5054634168672649013">{COUNT,plural, =1{Deve alterá-la agora}other{Deve alterá-las agora}}</translation>
- <translation id="5056587122125565772">Criar imagem</translation>
  <translation id="5057110919553308744">Quando clica na extensão</translation>
+ <translation id="5057480703570202545">Histórico de transferências</translation>
 diff --git a/chrome/app/resources/generated_resources_ru.xtb b/chrome/app/resources/generated_resources_ru.xtb
-index 9bf5236a86020aa3431ed0b9f34bdecebbe2b191..ad29d004d3d45d99a681edb9a65e0ac0caa5af91 100644
+index 2f9dfc45a20cb2b450d005579d5541026a8c5568..fa5f7f38db4da2cd877c27cac9c0ad6b44021bd7 100644
 --- a/chrome/app/resources/generated_resources_ru.xtb
 +++ b/chrome/app/resources/generated_resources_ru.xtb
-@@ -2388,6 +2388,7 @@
+@@ -1868,6 +1868,7 @@
+ <translation id="3040435070100611531">Ваши карты и билеты в Google Кошельке</translation>
  <translation id="304169924727249890">Присоединитесь к группе, в которой состоит <ph name="OWNER_FIRST_NAME" /></translation>
- <translation id="3042097545107738107">Изменить режим оптимизированной зарядки.</translation>
  <translation id="3043016484125065343">Чтобы получить доступ к закладкам, войдите в Chrome</translation>
 +<translation id="3043218608271070212"><ph name="GROUP_NAME" /> - <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="3043581297103810752">Откуда: <ph name="ORIGIN" /></translation>
  <translation id="3043977478651331629"><ph name="SECTION_NAME" />: параметры</translation>
  <translation id="3044066905368192931">Повышение эффективности работы с помощью ИИ</translation>
-@@ -4724,6 +4725,7 @@
+@@ -3743,6 +3744,7 @@
  <translation id="5051836348807686060">Проверка правописания не поддерживается для выбранных языков.</translation>
  <translation id="5052499409147950210">Изменение сайта</translation>
  <translation id="5053233576223592551">Добавить имя пользователя</translation>
 +<translation id="505347685865235222">Группа без названия: <ph name="GROUP_CONTENT_STRING" /></translation>
  <translation id="5054634168672649013">{COUNT,plural, =1{Смените его прямо сейчас}one{Смените их прямо сейчас}few{Смените их прямо сейчас}many{Смените их прямо сейчас}other{Смените их прямо сейчас}}</translation>
- <translation id="5056587122125565772">Создать изображение</translation>
  <translation id="5057110919553308744">При нажатии на расширение</translation>
+ <translation id="5057480703570202545">История скачиваний</translation>
 diff --git a/chrome/browser/ui/views/tabs/common/tab_group_header_view.cc b/chrome/browser/ui/views/tabs/common/tab_group_header_view.cc
-index 8d0bac3183299c9880d70ea1a4e742cac96e54e6..a6d4ca4d994f9d6acc7bfa7ec4c78770d34c49f6 100644
+index a8c35cd852eb63b21d4c60ab4c0e72b53e9a702d..1389bedf7ef69559198c07d584150d5bf09c8e8f 100644
 --- a/chrome/browser/ui/views/tabs/common/tab_group_header_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_group_header_view.cc
 @@ -4,6 +4,8 @@
@@ -193,7 +193,7 @@ index 8d0bac3183299c9880d70ea1a4e742cac96e54e6..a6d4ca4d994f9d6acc7bfa7ec4c78770
  #include "base/numerics/safe_conversions.h"
  #include "base/task/single_thread_task_runner.h"
  #include "build/build_config.h"
-@@ -642,7 +644,23 @@ void TabGroupHeaderView::OnDataChanged(
+@@ -644,7 +646,23 @@ void TabGroupHeaderView::OnDataChanged(
  
    UpdateIsCollapsed();
    UpdateAccessibleName();
@@ -219,10 +219,10 @@ index 8d0bac3183299c9880d70ea1a4e742cac96e54e6..a6d4ca4d994f9d6acc7bfa7ec4c78770
  
  void TabGroupHeaderView::OnTabCountChanged() {
 diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui/views/tabs/common/tab_view.cc
-index e49f31bb597ca662512b730809642ac702013825..63497c7c45ed7d31c82d2f6872e648fc5d3a4667 100644
+index 13418ed771b519330de3faf75cf3a0a28416e5e1..0eae1516ca8f94d3fd57c168e9f55fe23408bd18 100644
 --- a/chrome/browser/ui/views/tabs/common/tab_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
-@@ -54,6 +54,7 @@
+@@ -56,6 +56,7 @@
  #include "chrome/browser/ui/views/tabs/tab/alert_indicator_button.h"
  #include "chrome/browser/ui/views/tabs/tab/glow_hover_controller.h"
  #include "chrome/browser/ui/views/tabs/tab/tab_accessibility.h"
@@ -230,7 +230,7 @@ index e49f31bb597ca662512b730809642ac702013825..63497c7c45ed7d31c82d2f6872e648fc
  #include "chrome/browser/ui/views/tabs/tab/tab_close_button.h"
  #include "chrome/browser/ui/views/tabs/tab/tab_icon.h"
  #include "chrome/browser/ui/views/tabs/tab/tab_title.h"
-@@ -957,6 +958,16 @@ void TabView::PaintChildren(const views::PaintInfo& info) {
+@@ -936,6 +937,16 @@ void TabView::PaintChildren(const views::PaintInfo& info) {
    View::PaintChildren(info);
  }
  
@@ -248,7 +248,7 @@ index e49f31bb597ca662512b730809642ac702013825..63497c7c45ed7d31c82d2f6872e648fc
    // Split pinned tabs have a merged background that is rendered in
    // `SplitTabView`.
 diff --git a/chrome/browser/ui/views/tabs/common/tab_view.h b/chrome/browser/ui/views/tabs/common/tab_view.h
-index ed9c2f434f47e4a1bf16c71369c94797b3986518..282d9ad868dcef7bcfec083e7e79a437c430efd4 100644
+index b819099fd2cf8eca832a65d3e39c4f4fa4ba80a7..44f91306f5538c01889db15678f52b539b7186e8 100644
 --- a/chrome/browser/ui/views/tabs/common/tab_view.h
 +++ b/chrome/browser/ui/views/tabs/common/tab_view.h
 @@ -7,6 +7,7 @@
@@ -259,7 +259,7 @@ index ed9c2f434f47e4a1bf16c71369c94797b3986518..282d9ad868dcef7bcfec083e7e79a437
  #include <vector>
  
  #include "base/callback_list.h"
-@@ -27,6 +28,7 @@
+@@ -28,6 +29,7 @@
  #include "third_party/skia/include/core/SkScalar.h"
  #include "ui/base/metadata/metadata_header_macros.h"
  #include "ui/gfx/canvas.h"
@@ -267,7 +267,7 @@ index ed9c2f434f47e4a1bf16c71369c94797b3986518..282d9ad868dcef7bcfec083e7e79a437
  #include "ui/views/context_menu_controller.h"
  #include "ui/views/layout/layout_manager_base.h"
  #include "ui/views/masked_targeter_delegate.h"
-@@ -146,6 +148,7 @@ class TabView : public views::View,
+@@ -149,6 +151,7 @@ class TabView : public views::View,
    void OnMouseExited(const ui::MouseEvent& event) override;
    bool OnMouseDragged(const ui::MouseEvent& event) override;
    void OnGestureEvent(ui::GestureEvent* event) override;
@@ -276,7 +276,7 @@ index ed9c2f434f47e4a1bf16c71369c94797b3986518..282d9ad868dcef7bcfec083e7e79a437
    void OnPaint(gfx::Canvas* canvas) override;
    void AddedToWidget() override;
 diff --git a/chrome/browser/ui/views/tabs/hovercard/tab_hover_card_controller.cc b/chrome/browser/ui/views/tabs/hovercard/tab_hover_card_controller.cc
-index 5b9120080a5d2ef7e5319430893e6411292b364a..5dda53f22d42e36398b4235f2a5fc9eeda00d4da 100644
+index b62b65e8e7b9ff93a4a43c12b9eee2e1a56c6d38..d8c55a3a3e0e50015b692b1ba97c9cbf792d02f5 100644
 --- a/chrome/browser/ui/views/tabs/hovercard/tab_hover_card_controller.cc
 +++ b/chrome/browser/ui/views/tabs/hovercard/tab_hover_card_controller.cc
 @@ -299,6 +299,10 @@ bool TabHoverCardController::IsHoverCardShowingForTab(
@@ -291,10 +291,10 @@ index 5b9120080a5d2ef7e5319430893e6411292b364a..5dda53f22d42e36398b4235f2a5fc9ee
      anchor_target = nullptr;
      update_type = HoverCardUpdateType::kAnimating;
 diff --git a/chrome/browser/ui/views/tabs/tab.cc b/chrome/browser/ui/views/tabs/tab.cc
-index c4e580f50b6b17cc18dc117eaf55c55e49bf2ae7..3a2d8131405e9633f54b629cfc5783dab911fde2 100644
+index 3777215b18e116c051dfad114c89444c1899a64c..c3f9a0af828d3d1447fc1a1f643cab4c943afa7a 100644
 --- a/chrome/browser/ui/views/tabs/tab.cc
 +++ b/chrome/browser/ui/views/tabs/tab.cc
-@@ -1330,6 +1330,16 @@ float Tab::GetZValue() const {
+@@ -1329,6 +1329,16 @@ float Tab::GetZValue() const {
    return sort_value;
  }
  

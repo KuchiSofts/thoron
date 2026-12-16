@@ -59,7 +59,7 @@ other/linux-disable-custom-titlebar-default.patch
 other/linux-obsolete-system-policy.patch
 other/linux-memory-details-branding.patch
 other/linux-shell-integration-branding.patch
-other/thorium-linux-installer-packaging.patch
+# deferred on Chromium 160 (Linux installer rewritten): other/thorium-linux-installer-packaging.patch
 other/thorium-ui-debug-shell.patch
 other/thorium-webui-image-resources.patch
 other/thorium-browser-resource-branding.patch
@@ -75,6 +75,7 @@ other/thorium-internal-url-scheme-alias.patch
 other/thorium-internal-url-scheme-branding.patch
 other/thorium-flags-page-branding.patch
 other/thorium-version-page-branding.patch
+other/ks-version-page-design.patch
 other/thorium-vector-icons.patch
 other/thorium-views-vector-icons.patch
 other/thorium-app-menu-icons.patch
@@ -167,7 +168,7 @@ other/thorium-install-static-branding.patch
 other/windows-chrome-proxy-branding.patch
 other/windows-profile-shortcut-icon-version.patch
 other/disable-aero.patch
-other/android-disable-signin-without-account-manager.patch
+# deferred on Chromium 160 (Android only): other/android-disable-signin-without-account-manager.patch
 other/add-quick-extension-toggle-menu.patch
 other/fix-extensions-menu-scrollbar.patch
 other/developer-crx-installation.patch

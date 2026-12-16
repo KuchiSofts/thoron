@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/chromium_strings.grd b/chrome/app/chromium_strings.grd
-index 1cbf3e728d7482c6474207250892e3a55d6c7c2d..d0bd617818e2cbec690b92c6f5ce8de1f1b5d194 100644
+index f8147fdf6a701e62ca44520a681de289f517ee3c..24988c53bbd613ee4b7238d1318846a5316bdcf8 100644
 --- a/chrome/app/chromium_strings.grd
 +++ b/chrome/app/chromium_strings.grd
-@@ -751,6 +751,21 @@ Chromium is unable to recover your settings.
+@@ -728,6 +728,21 @@ Chromium is unable to recover your settings.
          <message name="IDS_INSTALL_OS_NOT_SUPPORTED" desc="Error displayed if OS is not supported">
            Chromium requires Windows 10 version 1809 or higher.
          </message>
@@ -2190,7 +2190,7 @@ index 0000000000000000000000000000000000000000..fb3d431b6a02e5de4005caa565d15c6a
 +
 +#endif  // CHROME_INSTALLER_UTIL_THORIUM_CPU_FEATURES_H_
 diff --git a/chrome/installer/util/util_constants.h b/chrome/installer/util/util_constants.h
-index 825aba2569510ae7692e1dce9c155856b652f4f1..218a69b32d466e8244f0ed06f9629d64b3d67cb5 100644
+index 812a305f4094ebb8d2f70e080ee30cdda4fef1d3..c1ea90d1d6b65b8180a7fffafa7aebff750a1bf8 100644
 --- a/chrome/installer/util/util_constants.h
 +++ b/chrome/installer/util/util_constants.h
 @@ -1,4 +1,4 @@

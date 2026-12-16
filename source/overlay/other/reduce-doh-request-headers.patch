@@ -24,7 +24,7 @@ index c10df92f30b1292a8243f376025e81afcefba78d..7d3806e1a66b12c4fd33b1fe9d16ab4e
 +// "Implementors SHOULD NOT set non-essential HTTP headers in DoH client requests."
 +LOAD_FLAG(MINIMAL_HEADERS, 1 << 20)
 diff --git a/net/dns/dns_http_attempt.cc b/net/dns/dns_http_attempt.cc
-index 1f049eb708cd2ee3cecdab87e37adc4b0ece21b3..32184d34ccb6c13a65382895dbba218819e71478 100644
+index cb16955131093c54f50be9c05fc9b56687334cf2..c21a73079e26c7365115e9f69410512bf1a16af4 100644
 --- a/net/dns/dns_http_attempt.cc
 +++ b/net/dns/dns_http_attempt.cc
 @@ -1,4 +1,4 @@
@@ -33,7 +33,7 @@ index 1f049eb708cd2ee3cecdab87e37adc4b0ece21b3..32184d34ccb6c13a65382895dbba2188
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -176,7 +176,7 @@ DnsHTTPAttempt::DnsHTTPAttempt(base::WeakPtr<ResolveContext> resolve_context,
+@@ -173,7 +173,7 @@ DnsHTTPAttempt::DnsHTTPAttempt(base::WeakPtr<ResolveContext> resolve_context,
    // avoid deadlock and enable the use of preconfigured IP addresses.
    request_->SetSecureDnsPolicy(SecureDnsPolicy::kBootstrap);
    request_->SetLoadFlags(request_->load_flags() | LOAD_DISABLE_CACHE |
@@ -43,7 +43,7 @@ index 1f049eb708cd2ee3cecdab87e37adc4b0ece21b3..32184d34ccb6c13a65382895dbba2188
    request_->set_isolation_info(GetDohIsolationInfo());
  }
 diff --git a/net/url_request/url_request_http_job.cc b/net/url_request/url_request_http_job.cc
-index 3c8bd18bb51758d5ae7a2efa6f4c2a4b953650b3..2ea94a1d50898e57a400169af1ae49387539ed0f 100644
+index 8c551d16326a27012746d423793b30d29613affc..2434347f0fe2f5b7921d65ddc7f3ae391e69330f 100644
 --- a/net/url_request/url_request_http_job.cc
 +++ b/net/url_request/url_request_http_job.cc
 @@ -1,4 +1,4 @@
@@ -52,7 +52,7 @@ index 3c8bd18bb51758d5ae7a2efa6f4c2a4b953650b3..2ea94a1d50898e57a400169af1ae4938
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -483,18 +483,22 @@ void URLRequestHttpJob::Start() {
+@@ -489,18 +489,22 @@ void URLRequestHttpJob::Start() {
    // fields in the referrer.
    GURL referrer(request_->referrer());
  
@@ -85,7 +85,7 @@ index 3c8bd18bb51758d5ae7a2efa6f4c2a4b953650b3..2ea94a1d50898e57a400169af1ae4938
  
    AddExtraHeaders();
  
-@@ -763,10 +767,13 @@ void URLRequestHttpJob::StartTransactionInternal() {
+@@ -792,10 +796,13 @@ void URLRequestHttpJob::StartTransactionInternal() {
  void URLRequestHttpJob::AddExtraHeaders() {
    request_info_.extra_headers.SetAcceptEncodingIfMissing(
        request()->url(), request()->accepted_stream_types(),

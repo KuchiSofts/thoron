@@ -4,10 +4,10 @@ License: MIT AND BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/ffmpeg_generated.gni b/ffmpeg_generated.gni
-index 515a79a7b81c526470c30495e3c8f97ab28e5abf..982aa92afcbcd2e0423b25712c424774f62eb7c0 100644
+index 5c12d195cc66901994ac99fbae7414fa2a0f7232..1994da87b1363493e2c3b1cc1c93ba91e55ac7ec 100644
 --- a/ffmpeg_generated.gni
 +++ b/ffmpeg_generated.gni
-@@ -387,19 +387,21 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
+@@ -386,19 +386,21 @@ if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
      "libavcodec/x86/ac3dsp_init.c",
    ]
  

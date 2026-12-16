@@ -63,10 +63,10 @@ index 06d9f5b263c3034b868a2bd68faaac2ebece8c59..998a2b8447273b3a6878b411fd946120
        Imported From Firefox
      </message>
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 6c55ae846aab62726d578b2ab93b9bfebfb9bfa6..f08a82f64a989ca210543e14c5cd4e528a54ae32 100644
+index d0f119dab203b12e3f6f74a35e6671fb64c2e752..5ba1d940ce551ee2a2ed5f1195faa7ee647082fa 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
-@@ -396,6 +396,13 @@
+@@ -397,6 +397,13 @@
  #define IDC_CONTENT_CONTEXT_USE_PASSKEY_FROM_ANOTHER_DEVICE 50194
  // Listen to this page context menu.
  #define IDC_CONTENT_CONTEXT_LISTEN_TO_THIS_PAGE 50195
@@ -107,7 +107,7 @@ index 623a6c0ca8e4da89413ebcf486b50ce0dbff9632..fb730d9590235730c5ddc58bbc71b7a2
      std::ignore = crash_reporter::InitializeCrashpadWithEmbeddedHandler(
          /*initial_client=*/process_type.empty(),
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index f2543ed88be7889973619dd5f15491fb1b8fa0ec..22d121dc805f111363d2c7a1ba20f5f943248db0 100644
+index 5794e6d1b5eb8486891daf388dbbf2807765f75b..dda773e51de8a669b0982e01a2c2a2a6b2963b95 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
 @@ -293,6 +293,7 @@ are declared in tools/grit/grit_args.gni.
@@ -118,7 +118,7 @@ index f2543ed88be7889973619dd5f15491fb1b8fa0ec..22d121dc805f111363d2c7a1ba20f5f9
  
        <!-- Glic specific strings -->
        <part file="glic_strings.grdp" />
-@@ -11201,6 +11202,14 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google
+@@ -11088,6 +11089,14 @@ Check your passwords anytime in <ph name="GOOGLE_PASSWORD_MANAGER">$1<ex>Google
        <message name="IDS_IMPORTER_LOCK_TEXT" desc="The message to be displayed in the importer-lock dialog">
          To finish importing, close all Firefox windows.
        </message>
@@ -134,10 +134,10 @@ index f2543ed88be7889973619dd5f15491fb1b8fa0ec..22d121dc805f111363d2c7a1ba20f5f9
          <message name="IDS_IMPORTER_LOCK_OK" desc="In Title Case: Text for OK button (to try importing again) on importer lock dialog">
            Try Again
 diff --git a/chrome/app/generated_resources.grd.gritdeps b/chrome/app/generated_resources.grd.gritdeps
-index 1b3a568e2b761609a566e3a32bffc88b7050a367..a349a75e1c8f0954a3d06092cd915568b403b83a 100644
+index a6086876f801e1444f86b24a32ec2fa3c38f6a45..88ded9041df7ed9584b5f93e1efed1bcfa67281c 100644
 --- a/chrome/app/generated_resources.grd.gritdeps
 +++ b/chrome/app/generated_resources.grd.gritdeps
-@@ -107,5 +107,6 @@ chrome/app/sharesheet_strings.grdp
+@@ -101,5 +101,6 @@ chrome/app/shared_settings_strings.grdp
  chrome/app/shortcut_input_strings.grdp
  chrome/app/skills_strings.grdp
  chrome/app/support_tool_strings.grdp
@@ -145,10 +145,10 @@ index 1b3a568e2b761609a566e3a32bffc88b7050a367..a349a75e1c8f0954a3d06092cd915568
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index ec44df156e8787403fe02799643ac800d3d6ad4e..a08c8ba3ea4a8c487383b2daaa4e5347691b66cb 100644
+index 6b8aac23aed824ac8ae1245e0f2456374542c4fc..a9484ec4c70fff80a6443d368cead5623458de6f 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -3742,6 +3742,22 @@
+@@ -3565,6 +3565,22 @@
        <message name="IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX" desc="Checkbox for importing form data for autofill">
          Autofill form data
        </message>
@@ -171,7 +171,7 @@ index ec44df156e8787403fe02799643ac800d3d6ad4e..a08c8ba3ea4a8c487383b2daaa4e5347
  
        <message name="IDS_SETTINGS_IMPORT_CHOOSE_FILE" desc="Text for the Choose File on dialog">
          Choose File
-@@ -3752,6 +3768,22 @@
+@@ -3575,6 +3591,22 @@
        <message name="IDS_SETTINGS_IMPORT_SUCCESS" desc="Message displayed after settings and bookmarks have been imported">
          Your bookmarks and settings are ready
        </message>
@@ -234,10 +234,10 @@ index 0000000000000000000000000000000000000000..b6eb09dc754d5fb775a343c383e29f91
 +  </message>
 +</grit-part>
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index decc702e4fdd61b97475db456a8228e0e97ef3cb..7fae9f1e271bf9b13aec567079118c24891f92ac 100644
+index 14931acd89895d2cf9600033f5d6a86586608efb..4296ae4a6b424ed575030e6321b2402c1dc1a46f 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -2750,6 +2750,10 @@ source_set("browser") {
+@@ -2776,6 +2776,10 @@ source_set("browser") {
      "//components/sync",
      "//components/sync_preferences",
      "//components/tab_groups",
@@ -249,19 +249,19 @@ index decc702e4fdd61b97475db456a8228e0e97ef3cb..7fae9f1e271bf9b13aec567079118c24
      "//components/tracing:tracing_config",
      "//components/tracing:tracing_metrics",
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index 1836a0cb1e2eb7c835db91ae59dec7a1483a5ff1..7718c4ea6610aaa88d26a63bb1102dd57e647517 100644
+index d10d3915a0c83272fd95cb3e471339b11d14a49c..43e16794f40311e6964e8f6bad369284bd937919 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
-@@ -196,6 +196,8 @@
+@@ -190,6 +190,8 @@
  #include "components/sync/base/features.h"
  #include "components/sync_preferences/features.h"
  #include "components/tab_groups/features.h"
 +#include "components/thoron_adblock/features.h"
 +#include "components/thoron_mail/features.h"
  #include "components/themes/cross_device/features.h"
- #include "components/thin_webview/features.h"
  #include "components/touch_to_search/core/browser/contextual_search_field_trial.h"
-@@ -5337,6 +5339,24 @@ const FeatureEntry kFeatureEntries[] = {
+ #include "components/touch_to_search/core/browser/public.h"
+@@ -5127,6 +5129,24 @@ const FeatureEntry kFeatureEntries[] = {
  #include "build/chromeos_buildflags.h"
  #include "chrome/browser/unexpire_flags_gen.inc"
  #include "chrome/browser/thorium_flag_entries.h"
@@ -287,10 +287,10 @@ index 1836a0cb1e2eb7c835db91ae59dec7a1483a5ff1..7718c4ea6610aaa88d26a63bb1102dd5
       flag_descriptions::kEnableBenchmarkingDescription, kOsAll,
       MULTI_VALUE_TYPE(kEnableBenchmarkingChoices)},
 diff --git a/chrome/browser/browser_process_impl.cc b/chrome/browser/browser_process_impl.cc
-index f0c512664f53a8aeda397756dad0d7d5101f654d..c3f1620e6c9c1a68e1c7d5d746bedd91bde2d5b4 100644
+index 6e7068454ca0c473b88c54f89431e92895748aec..743e4e229d29ae2b714f597702e5a295004c1a70 100644
 --- a/chrome/browser/browser_process_impl.cc
 +++ b/chrome/browser/browser_process_impl.cc
-@@ -288,6 +288,8 @@ void OnLocalStatePrefsLoaded();
+@@ -287,6 +287,8 @@
  
  #if BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_MAC)
  #include "components/os_crypt/async/browser/posix_key_provider.h"
@@ -299,7 +299,7 @@ index f0c512664f53a8aeda397756dad0d7d5101f654d..c3f1620e6c9c1a68e1c7d5d746bedd91
  #endif
  
  #if BUILDFLAG(IS_MAC)
-@@ -1684,6 +1686,19 @@ void BrowserProcessImpl::PreMainMessageLoopRun() {
+@@ -1688,6 +1690,19 @@ void BrowserProcessImpl::PreMainMessageLoopRun() {
            password_store, l10n_util::GetStringUTF8(IDS_PRODUCT_NAME), nullptr));
  #endif  // BUILDFLAG(IS_LINUX)
  
@@ -320,7 +320,7 @@ index f0c512664f53a8aeda397756dad0d7d5101f654d..c3f1620e6c9c1a68e1c7d5d746bedd91
    // On other POSIX systems, this is the only key provider. On Linux, it is used
    // as a fallback.
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index aafde8ad05cb3211141ddca09a5894c2a4542a14..119d9638d73baba43762f10f09aac241c5ef1b6b 100644
+index d49298a9645b4698d84cffd3bf126702ff2ebbf1..6820fd48b6d4a133494c5db803883e321a7b04d3 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -29,6 +29,17 @@
@@ -341,7 +341,7 @@ index aafde8ad05cb3211141ddca09a5894c2a4542a14..119d9638d73baba43762f10f09aac241
  #include "build/build_config.h"
  #include "chrome/browser/active_use_util.h"
  #include "chrome/browser/after_startup_task_utils.h"
-@@ -1292,6 +1303,22 @@ int ChromeBrowserMainParts::PreCreateThreadsImpl() {
+@@ -1307,6 +1318,22 @@ int ChromeBrowserMainParts::PreCreateThreadsImpl() {
      return CHROME_RESULT_CODE_MISSING_DATA;
    }
  
@@ -364,7 +364,7 @@ index aafde8ad05cb3211141ddca09a5894c2a4542a14..119d9638d73baba43762f10f09aac241
  #if !BUILDFLAG(IS_ANDROID)
    MaybeShowInvalidUserDataDirWarningDialog();
  #endif
-@@ -1766,6 +1793,13 @@ void ChromeBrowserMainParts::PostBrowserStart() {
+@@ -1777,6 +1804,13 @@ void ChromeBrowserMainParts::PostBrowserStart() {
    }
  
    browser_process_->browser_policy_connector()->OnBrowserStarted();
@@ -379,10 +379,10 @@ index aafde8ad05cb3211141ddca09a5894c2a4542a14..119d9638d73baba43762f10f09aac241
  #if BUILDFLAG(ENABLE_PROCESS_SINGLETON)
    // Allow ProcessSingleton to process messages.
 diff --git a/chrome/browser/chrome_browser_main_linux.cc b/chrome/browser/chrome_browser_main_linux.cc
-index 2eba856cf188a8dd5a4b4346b15af9fe3ae1918d..fb08dd553a15b4f6546caeb63a69fa86b5e631a6 100644
+index 889199f7bdc71ccb98fd08f851e8d8f681465c26..a4d54cc229197e019d4ca5601cc9d9e4529302b5 100644
 --- a/chrome/browser/chrome_browser_main_linux.cc
 +++ b/chrome/browser/chrome_browser_main_linux.cc
-@@ -30,6 +30,9 @@
+@@ -29,6 +29,9 @@
  #include "chrome/browser/profiles/profile_attributes_storage.h"
  #include "chrome/browser/profiles/profile_manager.h"
  #include "chrome/browser/shell_integration_linux.h"
@@ -414,7 +414,7 @@ index 2eba856cf188a8dd5a4b4346b15af9fe3ae1918d..fb08dd553a15b4f6546caeb63a69fa86
  }
  
 diff --git a/chrome/browser/chrome_browser_main_win.cc b/chrome/browser/chrome_browser_main_win.cc
-index 04619a6fdccc7ec6a000db740adf86405ff0ab2f..27a5df94d336aa0fe6b717ce488c36ffc5dda76a 100644
+index 8d24e9a11854f0f964a779c029e87d6bafc8e508..749e02a93bcb5da865d0523505c7fe30d879a3fe 100644
 --- a/chrome/browser/chrome_browser_main_win.cc
 +++ b/chrome/browser/chrome_browser_main_win.cc
 @@ -69,6 +69,7 @@
@@ -425,7 +425,7 @@ index 04619a6fdccc7ec6a000db740adf86405ff0ab2f..27a5df94d336aa0fe6b717ce488c36ff
  #include "chrome/browser/ui/accessibility_util.h"
  #include "chrome/browser/ui/simple_message_box.h"
  #include "chrome/browser/ui/uninstall_browser_prompt.h"
-@@ -671,6 +672,16 @@ void ChromeBrowserMainPartsWin::PreCreateMainMessageLoop() {
+@@ -669,6 +670,16 @@ void ChromeBrowserMainPartsWin::PreCreateMainMessageLoop() {
    PrefService* local_state = g_browser_process->local_state();
    CHECK(local_state, base::NotFatalUntil::M162);
  
@@ -443,10 +443,10 @@ index 04619a6fdccc7ec6a000db740adf86405ff0ab2f..27a5df94d336aa0fe6b717ce488c36ff
    bool os_crypt_init = os_crypt_async::Init(local_state);
    // TODO(crbug.com/574803658): CHECK-exclusion: Convert to a CHECK once we are
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index d93c83186c95dcc33d3a8bd444f698f7a04cf565..32a78340c8cf37adeb078b1fa1f3f0ad20af2c9e 100644
+index 681b12841df0e14c8b8e8441f14d30c655ce0c8c..5eaf85d2a4268467512c209a9c199b8d71a9334e 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -352,6 +352,15 @@
+@@ -353,6 +353,15 @@
  #include "components/site_token_provider/features.h"
  #include "components/supervised_user/core/common/features.h"
  #include "components/sync_tab_context/http_rpc_constants.h"
@@ -462,7 +462,7 @@ index d93c83186c95dcc33d3a8bd444f698f7a04cf565..32a78340c8cf37adeb078b1fa1f3f0ad
  #include "components/translate/core/common/translate_switches.h"
  #include "components/user_prefs/user_prefs.h"
  #include "components/variations/variations_associated_data.h"
-@@ -4655,6 +4664,15 @@ bool ChromeContentBrowserClient::CanCreateWindow(
+@@ -4753,6 +4762,15 @@ bool ChromeContentBrowserClient::CanCreateWindow(
      }
    }
  
@@ -478,7 +478,7 @@ index d93c83186c95dcc33d3a8bd444f698f7a04cf565..32a78340c8cf37adeb078b1fa1f3f0ad
    if (disposition == ui::mojom::WindowOpenDisposition::kNewSplitView &&
        !user_gesture) {
      disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
-@@ -6330,6 +6348,25 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
+@@ -6447,6 +6465,25 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
              GetNoStatePrefetchCanceler(wc_getter)));
    }
  
@@ -504,7 +504,7 @@ index d93c83186c95dcc33d3a8bd444f698f7a04cf565..32a78340c8cf37adeb078b1fa1f3f0ad
  #if BUILDFLAG(IS_ANDROID)
    auto [client_data_header, is_custom_tab] =
        GetClientDataHeader(frame_tree_node_id);
-@@ -6996,6 +7033,27 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
+@@ -7089,6 +7126,27 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
      network::mojom::URLLoaderFactoryOverridePtr* factory_override,
      scoped_refptr<base::SequencedTaskRunner> navigation_response_task_runner,
      bool is_for_network_service) {
@@ -532,7 +532,7 @@ index d93c83186c95dcc33d3a8bd444f698f7a04cf565..32a78340c8cf37adeb078b1fa1f3f0ad
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    auto* web_request_api =
        extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(
-@@ -7137,6 +7195,21 @@ ChromeContentBrowserClient::WillCreateURLLoaderRequestInterceptors(
+@@ -7234,6 +7292,21 @@ ChromeContentBrowserClient::WillCreateURLLoaderRequestInterceptors(
      }
    }
  
@@ -554,10 +554,10 @@ index d93c83186c95dcc33d3a8bd444f698f7a04cf565..32a78340c8cf37adeb078b1fa1f3f0ad
    return interceptors;
  }
  
-@@ -7167,6 +7240,12 @@ ChromeContentBrowserClient::
- 
+@@ -7265,6 +7338,12 @@ ChromeContentBrowserClient::
  bool ChromeContentBrowserClient::WillInterceptWebSocket(
-     content::RenderFrameHost* frame) {
+     content::RenderFrameHost* frame,
+     content::BrowserContext* browser_context) {
 +  // Thoron native ad blocking: every WebSocket connection of a frame is put
 +  // to the engine first (CreateWebSocket below).
 +  if (frame &&
@@ -567,7 +567,7 @@ index d93c83186c95dcc33d3a8bd444f698f7a04cf565..32a78340c8cf37adeb078b1fa1f3f0ad
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    if (!frame) {
      return false;
-@@ -7209,6 +7288,33 @@ void ChromeContentBrowserClient::CreateWebSocket(
+@@ -7307,6 +7386,33 @@ void ChromeContentBrowserClient::CreateWebSocket(
      mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
          handshake_client,
      content::ContentBrowserClient::WebSocketOptions options) {
@@ -601,7 +601,7 @@ index d93c83186c95dcc33d3a8bd444f698f7a04cf565..32a78340c8cf37adeb078b1fa1f3f0ad
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    // TODO(crbug.com/40195467): Request w/o a frame also should be proxied.
    if (!frame) {
-@@ -7636,6 +7742,33 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
+@@ -7739,6 +7845,33 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
      mojo::PendingRemote<network::mojom::URLLoaderFactory>* out_factory) {
    CHECK(content::BrowserThread::CurrentlyOn(content::BrowserThread::UI));
  
@@ -632,11 +632,11 @@ index d93c83186c95dcc33d3a8bd444f698f7a04cf565..32a78340c8cf37adeb078b1fa1f3f0ad
 +    return true;
 +  }
 +
+   // Direct launch schemes (google-chrome:, chromium:) are not supported on
+   // Android.
  #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || \
-     BUILDFLAG(IS_WIN)
-   // Handle the google-chrome:// scheme (and chromium://).
 diff --git a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
-index ff67d9b69d9027e5723cc6fc86dd67bbf27fd581..c2dbb339274a51612037448ea84e40e666d90025 100644
+index 0a69955f0619d1f7c451d03d4534cab7f30c904b..ede51c963aded14fc85a01c290c08a80c34f4428 100644
 --- a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
 +++ b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
 @@ -11,6 +11,7 @@
@@ -647,7 +647,7 @@ index ff67d9b69d9027e5723cc6fc86dd67bbf27fd581..c2dbb339274a51612037448ea84e40e6
  #include "chrome/browser/contextual_tasks/contextual_tasks_navigation_throttle.h"
  #include "chrome/browser/contextual_tasks/guest_opener_user_data.h"
  #include "chrome/browser/custom_handlers/chrome_protocol_handler_navigation_throttle.h"
-@@ -69,6 +70,13 @@
+@@ -70,6 +71,13 @@
  #include "components/security_interstitials/content/ssl_error_navigation_throttle.h"
  #include "components/subresource_filter/content/browser/content_subresource_filter_throttle_manager.h"
  #include "components/tabs/public/tab_interface.h"
@@ -661,7 +661,7 @@ index ff67d9b69d9027e5723cc6fc86dd67bbf27fd581..c2dbb339274a51612037448ea84e40e6
  #include "components/user_prefs/user_prefs.h"
  #include "components/web_distiller/content/browser/distiller_page_web_contents.h"
  #include "components/web_distiller/content/browser/distiller_referrer_throttle.h"
-@@ -315,6 +323,26 @@ void CreateAndAddChromeThrottlesForNavigation(
+@@ -314,6 +322,26 @@ void CreateAndAddChromeThrottlesForNavigation(
        registry.AddThrottle(std::move(throttle));
      }
  
@@ -719,10 +719,10 @@ index 98945faff3f2be986aac93c1c690848bdb64e21e..176e735061283a03616a9a06c834292a
        subresource_filter::mojom::SubresourceFilterHost>(base::BindRepeating(
        [](content::RenderFrameHost* render_frame_host,
 diff --git a/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc b/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
-index 23bcf6890233512031b98765061340fb70d712e6..0e1d7ab6edd0259577cd4b64b24244dcac5ee42a 100644
+index c9358b72be8252d69293eecee68d30a51343696e..a283ec2ace9ef34f25060071a0f30c0bd8662d26 100644
 --- a/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
 +++ b/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc
-@@ -46,6 +46,9 @@
+@@ -49,6 +49,9 @@
  #include "components/optimization_guide/core/model_execution/manifest_broker/manifest.h"
  #include "components/optimization_guide/core/model_execution/manifest_broker/manifest_asset_manager_delegate.h"
  #include "components/optimization_guide/core/model_execution/manifest_provider.h"
@@ -732,7 +732,7 @@ index 23bcf6890233512031b98765061340fb70d712e6..0e1d7ab6edd0259577cd4b64b24244dc
  #include "components/update_client/crx_update_item.h"
  #include "components/update_client/update_client.h"
  #include "components/update_client/update_client_errors.h"
-@@ -461,6 +464,24 @@ class ManifestProviderImpl final : public optimization_guide::ManifestProvider {
+@@ -446,6 +449,24 @@ class ManifestProviderImpl final : public optimization_guide::ManifestProvider {
      if (manifest_registered_ || !g_browser_process) {
        return;
      }
@@ -757,7 +757,7 @@ index 23bcf6890233512031b98765061340fb70d712e6..0e1d7ab6edd0259577cd4b64b24244dc
  
      ComponentUpdateService* cus = g_browser_process->component_updater();
      if (!cus) {
-@@ -496,6 +517,8 @@ class ManifestProviderImpl final : public optimization_guide::ManifestProvider {
+@@ -483,6 +504,8 @@ class ManifestProviderImpl final : public optimization_guide::ManifestProvider {
    const base::TaskPriority task_priority_;
    const std::optional<OnDemandUpdater::Priority> on_demand_priority_;
    bool manifest_registered_ = false;
@@ -767,10 +767,10 @@ index 23bcf6890233512031b98765061340fb70d712e6..0e1d7ab6edd0259577cd4b64b24244dc
    base::RepeatingCallbackList<void(base::FilePath)> manifest_ready_callbacks_;
    base::WeakPtrFactory<ManifestProviderImpl> weak_ptr_factory_{this};
 diff --git a/chrome/browser/extensions/BUILD.gn b/chrome/browser/extensions/BUILD.gn
-index 6f019132d9a5b21e42ae57fec82014d70dffc673..b58cb59c1e047c661f1a5cd328d825b4dbe00806 100644
+index ca433ca41978fb250d2e104e214fe5fdab40fcf7..dcb791a3788ffbeeba6608bcf6087e3d7b3ed36f 100644
 --- a/chrome/browser/extensions/BUILD.gn
 +++ b/chrome/browser/extensions/BUILD.gn
-@@ -740,6 +740,8 @@ source_set("extensions") {
+@@ -743,6 +743,8 @@ source_set("extensions") {
      ]
      deps += [
        "//chrome/browser/indigo",
@@ -814,10 +814,10 @@ index ccf07f56e3d45e57fa7eecdf1a4d57fdef817ace..be0b6786e3576e69869b5886a761e4a1
  #endif
  
 diff --git a/chrome/browser/extensions/api/settings_private/prefs_util.cc b/chrome/browser/extensions/api/settings_private/prefs_util.cc
-index 17655bedbb26f8fd93a77d6efd785ae8d7274a3f..e8a3e946fe57a16fd08b0ba81f12529b145332e0 100644
+index 728f1ed50165c4ef399ac0ff1ffbc46c13ecdf68..f7187b33f11e067ca7a8ee42f648e8e9b22053f9 100644
 --- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
 +++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
-@@ -1258,6 +1258,18 @@ const PrefsUtil::TypedPrefMap& PrefsUtil::GetAllowlistedKeys() {
+@@ -1237,6 +1237,18 @@ const PrefsUtil::TypedPrefMap& PrefsUtil::GetAllowlistedKeys() {
        settings_api::PrefType::kBoolean;
    (*s_allowlist)[::prefs::kImportDialogSearchEngine] =
        settings_api::PrefType::kBoolean;
@@ -921,17 +921,17 @@ index b079e73c37f2d63ac719a48eccf185d7001767ac..ffd2e998207be8aca595e00bdf6569b6
          FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
          base::BindOnce(
 diff --git a/chrome/browser/first_run/BUILD.gn b/chrome/browser/first_run/BUILD.gn
-index 916effd38d92ccd1541c0d26dbbc4f09f8b6734f..7ef8aa7ac79aa185e7db8a933c0d11ded8d5715d 100644
+index b015489922575e4f1f008ce3afb6979cf31504d8..92d3349f77a874a93e4609de1c66eea9fa599d1a 100644
 --- a/chrome/browser/first_run/BUILD.gn
 +++ b/chrome/browser/first_run/BUILD.gn
-@@ -101,6 +101,7 @@ source_set("impl") {
+@@ -100,6 +100,7 @@ source_set("impl") {
        deps += [
          "//chrome/browser:chrome_process_singleton",
          "//chrome/browser/win",
 +        "//components/thoron_update",
          "//chrome/updater/app/server/win:updater_legacy_idl",
          "//components/app_launch_prefetch",
-       ]
+         "//components/language/core/browser",
 diff --git a/chrome/browser/first_run/upgrade_util_win.cc b/chrome/browser/first_run/upgrade_util_win.cc
 index e0d18eff7efea8a687e2a2b8b1f2a93bd06557db..c3b8ece32333e10912ce0ec97eec3af58c45810b 100644
 --- a/chrome/browser/first_run/upgrade_util_win.cc
@@ -964,7 +964,7 @@ index e0d18eff7efea8a687e2a2b8b1f2a93bd06557db..c3b8ece32333e10912ce0ec97eec3af5
    launch_options.grant_foreground_privilege = true;
    launch_options.force_breakaway_from_job_ = force_breakaway_from_job;
 diff --git a/chrome/browser/importer/BUILD.gn b/chrome/browser/importer/BUILD.gn
-index ed8e8bf048399ccab50b1f44498ef40dd73e8921..192760f0ded825b69977eeb27c09b66a0e839e94 100644
+index 441d4cfe923dcb82645e79bd1154d921db8ac5d3..2ecbb081b4ce9e548c97412ce0675e596e857685 100644
 --- a/chrome/browser/importer/BUILD.gn
 +++ b/chrome/browser/importer/BUILD.gn
 @@ -28,6 +28,9 @@ source_set("importer") {
@@ -1842,10 +1842,10 @@ index f609d99dde302a8226a246c9b51870c8f27ffab7..9e0f112fcd518e37225075bb1dfa15a1
    friend class base::RefCountedThreadSafe<ProfileWriter>;
  
 diff --git a/chrome/browser/metrics/chrome_metrics_services_manager_client.cc b/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
-index 306a3243369702d70a31926d90377eb2d328eff4..0e81055131d9b19cd0cfae79853bc727bdeb3e85 100644
+index 433849edae6af587be20c5d3e1cf28143f6ac80d..c78f77993e2a044ae75f51a14068494e6fad17f8 100644
 --- a/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
 +++ b/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
-@@ -53,6 +53,7 @@
+@@ -56,6 +56,7 @@
  #include "base/win/registry.h"
  #include "chrome/common/chrome_constants.h"
  #include "chrome/install_static/install_util.h"
@@ -1853,7 +1853,7 @@ index 306a3243369702d70a31926d90377eb2d328eff4..0e81055131d9b19cd0cfae79853bc727
  #include "components/crash/core/app/crash_export_thunks.h"
  #include "components/crash/core/app/crashpad.h"
  #endif  // BUILDFLAG(IS_WIN)
-@@ -151,6 +152,11 @@ void OnCrosMetricsReportingSettingChange(
+@@ -139,6 +140,11 @@ bool IsClientInSampleImpl(PrefService* local_state) {
  // backups of metrics data. Unused except on Windows.
  std::wstring GetRegistryBackupKey() {
  #if BUILDFLAG(IS_WIN)
@@ -1866,10 +1866,10 @@ index 306a3243369702d70a31926d90377eb2d328eff4..0e81055131d9b19cd0cfae79853bc727
  #else
    return std::wstring();
 diff --git a/chrome/browser/navigation_predictor/search_engine_preconnector.cc b/chrome/browser/navigation_predictor/search_engine_preconnector.cc
-index dd3e9d0c81155c5a4bd754fe6d3aa17b51251a83..d99f2024ccb499f2e630897037a1ab8e01ec50f9 100644
+index fdfd4b400ab7dcffc6f22912a5285d5c5fea0a18..664e5a12db3f0572ebd660fda5bb70348b9b24f9 100644
 --- a/chrome/browser/navigation_predictor/search_engine_preconnector.cc
 +++ b/chrome/browser/navigation_predictor/search_engine_preconnector.cc
-@@ -147,7 +147,9 @@ namespace features {
+@@ -144,7 +144,9 @@ namespace features {
  // Feature to control preconnect to search.
  
  BASE_FEATURE(kPreconnectFromKeyedService, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -1957,7 +1957,7 @@ index ea4e17cea3c0591eec351d1c8bfe6dc1bec30284..e935c3ab9a9eb268b47383f33ae7edc3
  }
  
 diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
-index 4d70dcc51931db85172aa7c2d0f196eec5c1cec1..4d4ae39e43b3e17e1db163afc63bdb2da4297995 100644
+index 9a3e612b5203b112d7aa874489940a4b32c2bce7..ca54f19c60ed26e1cf3a7fab5160d0a3b977ffb3 100644
 --- a/chrome/browser/prefs/browser_prefs.cc
 +++ b/chrome/browser/prefs/browser_prefs.cc
 @@ -3,6 +3,7 @@
@@ -1968,7 +1968,7 @@ index 4d70dcc51931db85172aa7c2d0f196eec5c1cec1..4d4ae39e43b3e17e1db163afc63bdb2d
  
  #include <array>
  #include <optional>
-@@ -1781,6 +1782,20 @@ std::string GetCountry() {
+@@ -1825,6 +1826,20 @@ std::string GetCountry() {
  }
  
  void RegisterLocalState(PrefRegistrySimple* registry) {
@@ -1989,7 +1989,7 @@ index 4d70dcc51931db85172aa7c2d0f196eec5c1cec1..4d4ae39e43b3e17e1db163afc63bdb2d
    // Call outs to individual subsystems that register Local State (browser-wide)
    // prefs en masse. See RegisterProfilePrefs for per-profile prefs. Please
    // keep this list alphabetized.
-@@ -2111,6 +2126,53 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+@@ -2151,6 +2166,53 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
                            const std::string& locale) {
    TRACE_EVENT0("browser", "chrome::RegisterProfilePrefs");
@@ -2044,7 +2044,7 @@ index 4d70dcc51931db85172aa7c2d0f196eec5c1cec1..4d4ae39e43b3e17e1db163afc63bdb2d
    AccessibilityLabelsService::RegisterProfilePrefs(registry);
    registry->RegisterBooleanPref(prefs::kRendererAccessibilityEnabled, true);
 diff --git a/chrome/browser/renderer_context_menu/BUILD.gn b/chrome/browser/renderer_context_menu/BUILD.gn
-index 1766fe3f5197364db6e38901f17a595134dff5bb..8b2714c86e58b1f81dc51313a5952a9721c4373c 100644
+index 0f15c85ffaa7b82a06d05e10d8735d1e9a9145bf..e54fe240e18a76c59c64e6154b442ed777bb4956 100644
 --- a/chrome/browser/renderer_context_menu/BUILD.gn
 +++ b/chrome/browser/renderer_context_menu/BUILD.gn
 @@ -190,6 +190,8 @@ source_set("impl") {
@@ -2057,10 +2057,10 @@ index 1766fe3f5197364db6e38901f17a595134dff5bb..8b2714c86e58b1f81dc51313a5952a97
        "//mojo/public/cpp/bindings",
        "//pdf:features",
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 16a39c3f24f1c5d1a77a65774c1f42ab053de989..7e23ecd1607c0ab5f260b8c96bbae621da96b9db 100644
+index 07a0e5b6616cc309fcad046156aaef81b0818493..e8eb639790e737719e288db5f99dee9e9dc13242 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -232,6 +232,11 @@
+@@ -239,6 +239,11 @@
  #include "components/strings/grit/components_strings.h"
  #include "components/supervised_user/core/browser/supervised_user_preferences.h"
  #include "components/supervised_user/core/browser/supervised_user_url_filtering_service.h"
@@ -2072,7 +2072,7 @@ index 16a39c3f24f1c5d1a77a65774c1f42ab053de989..7e23ecd1607c0ab5f260b8c96bbae621
  #include "components/translate/core/browser/translate_download_manager.h"
  #include "components/translate/core/browser/translate_manager.h"
  #include "components/translate/core/browser/translate_prefs.h"
-@@ -243,6 +248,7 @@
+@@ -250,6 +255,7 @@
  #include "content/public/browser/browser_context.h"
  #include "content/public/browser/child_process_security_policy.h"
  #include "content/public/browser/download_manager.h"
@@ -2080,7 +2080,7 @@ index 16a39c3f24f1c5d1a77a65774c1f42ab053de989..7e23ecd1607c0ab5f260b8c96bbae621
  #include "content/public/browser/navigation_controller.h"
  #include "content/public/browser/navigation_details.h"
  #include "content/public/browser/navigation_entry.h"
-@@ -277,6 +283,7 @@
+@@ -284,6 +290,7 @@
  #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
  #include "third_party/blink/public/common/features.h"
  #include "third_party/blink/public/common/loader/network_utils.h"
@@ -2088,7 +2088,7 @@ index 16a39c3f24f1c5d1a77a65774c1f42ab053de989..7e23ecd1607c0ab5f260b8c96bbae621
  #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
  #include "third_party/blink/public/mojom/devtools/console_message.mojom.h"
  #include "third_party/blink/public/mojom/forms/form_control_type.mojom-shared.h"
-@@ -715,13 +722,17 @@ int UmaEnumForCommand(int key, UmaEnumIdLookupType type) {
+@@ -722,13 +729,17 @@ int UmaEnumForCommand(int key, UmaEnumIdLookupType type) {
         {IDC_CONTENT_CONTEXT_OPENLINKSAMETAB, 175},
         {IDC_CONTENT_CONTEXT_SEARCH_WITH, 176},
         {IDC_CONTENT_CONTEXT_SEARCH_ENGINE_FIRST, 177},
@@ -2107,7 +2107,7 @@ index 16a39c3f24f1c5d1a77a65774c1f42ab053de989..7e23ecd1607c0ab5f260b8c96bbae621
    // LINT.ThenChange(//tools/metrics/histograms/metadata/ui/enums.xml:RenderViewContextMenuItem)
  
    // LINT.IfChange(ContextMenuOptionDesktop)
-@@ -1992,6 +2003,38 @@ void RenderViewContextMenu::AppendDeveloperItems() {
+@@ -2007,6 +2018,38 @@ void RenderViewContextMenu::AppendDeveloperItems() {
      }
    }
  
@@ -2146,7 +2146,7 @@ index 16a39c3f24f1c5d1a77a65774c1f42ab053de989..7e23ecd1607c0ab5f260b8c96bbae621
    menu_model_.AddItemWithStringId(IDC_CONTENT_CONTEXT_INSPECTELEMENT,
                                    IDS_CONTENT_CONTEXT_INSPECTELEMENT);
  }
-@@ -3945,6 +3988,14 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
+@@ -3977,6 +4020,14 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
      case IDC_CONTENT_CONTEXT_RESTART_PACKAGED_APP:
        return IsDevCommandEnabled(id);
  
@@ -2161,7 +2161,7 @@ index 16a39c3f24f1c5d1a77a65774c1f42ab053de989..7e23ecd1607c0ab5f260b8c96bbae621
      case IDC_CONTENT_CONTEXT_TRANSLATE:
        return navigation_allowed && IsTranslateEnabled();
  
-@@ -4674,6 +4725,38 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+@@ -4709,6 +4760,38 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
        ExecInspectElement();
        break;
  
@@ -2290,7 +2290,7 @@ index a368f7d22dab9635a5a9eba5b65f0b18ea381227..70348212ca7d2efcd865fe2cb086de1d
      </div>
    </div>
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-index 0f80d7668c70f24e91bc9e1ff5f6e80ffe3f44fd..ab706e9fec20f49cc3bb51e69dcf60d733a3ec7e 100644
+index 515cea435e5c09065f4be554b1627d7be243f58f..4c3a57fcac6ba0f3cfce90ab1527d6d48fc21423 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 @@ -63,9 +63,27 @@ export class SettingsImportDataDialogElement extends
@@ -2308,13 +2308,13 @@ index 0f80d7668c70f24e91bc9e1ff5f6e80ffe3f44fd..ab706e9fec20f49cc3bb51e69dcf60d7
 +  // Thoron (I5 of the threat model): the home page and the pages opened at
 +  // the start as they were when Import was pressed; once the import has
 +  // succeeded, those it changed are named in the dialog.
-+  protected accessor homePagePref_:
++  private accessor homePagePref_:
 +      chrome.settingsPrivate.PrefObject<string>|undefined;
-+  protected accessor homeIsNewTabPagePref_:
++  private accessor homeIsNewTabPagePref_:
 +      chrome.settingsPrivate.PrefObject<boolean>|undefined;
-+  protected accessor startupTypePref_:
++  private accessor startupTypePref_:
 +      chrome.settingsPrivate.PrefObject<number>|undefined;
-+  protected accessor startupPagesPref_:
++  private accessor startupPagesPref_:
 +      chrome.settingsPrivate.PrefObject<string[]>|undefined;
 +  private startSettingsBefore_: string|null = null;
 +
@@ -2397,10 +2397,10 @@ index 0f80d7668c70f24e91bc9e1ff5f6e80ffe3f44fd..ab706e9fec20f49cc3bb51e69dcf60d7
      if (this.isImportFromFileSelected_()) {
        this.browserProxy_.importFromBookmarksFile();
 diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.css b/chrome/browser/resources/settings/settings_menu/settings_menu.css
-index 6e6a63e1ef51a27ce73e6f5abe9c5a450deae2bb..901fb528c8326533ab34931c9381d7bdd37edafc 100644
+index b52c976316320382312686f06ebd3159cfab9ba6..a6f68b018a9e8117913adf195969bf98e6e26341 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.css
 +++ b/chrome/browser/resources/settings/settings_menu/settings_menu.css
-@@ -70,6 +70,13 @@
+@@ -79,6 +79,13 @@
    width: var(--cr-icon-size);
  }
  
@@ -2415,23 +2415,23 @@ index 6e6a63e1ef51a27ce73e6f5abe9c5a450deae2bb..901fb528c8326533ab34931c9381d7bd
    /* Per bettes@, this is different from the other separator lines. */
    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
-index a2dd519d2309dc1ba97ecc58304abdde0e6d5508..eac0f745a5c2c23c14050f33210c2eaa39513c2b 100644
+index a51a5ea89f17facaafffb7e78b9a7d4e82d8e8b1..d28917e02441dc387ed98924896880d755b79ed3 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
 +++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
-@@ -9,7 +9,7 @@ import type {SettingsMenuElement} from './settings_menu.js';
- export function getHtml(this: SettingsMenuElement) {
+@@ -12,7 +12,7 @@ export function getHtml(this: SettingsMenuElement) {
    return html`<!--_html_template_start_-->
  <div role="navigation">
--  <cr-menu-selector id="menu" selectable="a:not(#extensionsLink)"
-+  <cr-menu-selector id="menu" selectable="a:not(#extensionsLink):not(#thoronAdblockLink)"
+   <cr-menu-selector id="menu"
+-      selectable="a:not(#extensionsLink):not(#managementIcon)"
++      selectable="a:not(#extensionsLink):not(#managementIcon):not(#thoronAdblockLink)"
        attr-for-selected="href" @iron-activate="${this.onIronActivate_}"
        @click="${this.onLinkClick_}" selected-attribute="selected">
      ${this.settingsRefresh2026Enabled_ ? html`
-@@ -156,6 +156,15 @@ export function getHtml(this: SettingsMenuElement) {
+@@ -161,6 +161,15 @@ export function getHtml(this: SettingsMenuElement) {
        <div class="cr-icon icon-external"></div>
        <cr-ripple></cr-ripple>
      </a>
-+    <a role="menuitem" id="thoronAdblockLink" class="cr-nav-menu-item"
++    <a role="menuitem" id="thoronAdblockLink" class="cr-nav-menu-item menu-item"
 +        href="chrome://adblock" target="_blank"
 +        ?hidden="${!this.showThoronAdblock_}"
 +        title="$i18n{thoronAdblockTitle}">
@@ -2440,45 +2440,36 @@ index a2dd519d2309dc1ba97ecc58304abdde0e6d5508..eac0f745a5c2c23c14050f33210c2eaa
 +      <div class="cr-icon icon-external"></div>
 +      <cr-ripple></cr-ripple>
 +    </a>
-     <a role="menuitem" id="about-menu" href="/help" class="cr-nav-menu-item">
-       <cr-icon icon="cr:chrome-product"></cr-icon>
-       <span class="menu-label">$i18n{aboutPageTitle}</span>
+     <a role="menuitem" id="about-menu" href="/help"
+         class="cr-nav-menu-item menu-item">
+       <cr-icon icon="${this.getRouteIcon_(routes.ABOUT)}"></cr-icon>
 diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
-index 3d6f848d280ea7a11c2319e5cf26993665ba4bbe..d0c289b8467637a84edb39b20fee95899337dc74 100644
+index 1323457cd9314b62e9235633e628ac072b281a17..b29853846617edcf3535233baedca1d44d2b1b80 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.ts
 +++ b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
-@@ -68,6 +68,8 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
-       pageVisibility_: {type: Object},
- 
-       showAiPage_: {type: Boolean},
-+      // Thoron adblock (P5.30): its own page, while it is on
-+      showThoronAdblock_: {type: Boolean},
-     };
-   }
- 
-@@ -77,6 +79,10 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
+@@ -84,6 +84,11 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
    protected accessor pageVisibility_: PageVisibility|undefined = pageVisibility;
-   private accessor showAiPage_: boolean = loadTimeData.getBoolean('showAiPage');
+   private readonly showAiPage_: boolean = loadTimeData.getBoolean('showAiPage');
    private pathToActionMap_: Map<string, string>;
 +  // Thoron adblock (P5.30): "Thoron adblock" opens chrome://adblock
-+  protected accessor showThoronAdblock_: boolean =
++  // Thoron adblock (P5.30): its own page, while it is on
++  protected readonly showThoronAdblock_: boolean =
 +      loadTimeData.valueExists('thoronAdblock') &&
 +      loadTimeData.getBoolean('thoronAdblock');
  
    private metricsBrowserProxy_: MetricsBrowserProxy =
        MetricsBrowserProxyImpl.getInstance();
-@@ -145,7 +151,8 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
-    * accessibility purposes, taps are handled separately.
+@@ -159,7 +164,7 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
     */
    protected onLinkClick_(event: Event) {
--    if ((event.target as HTMLElement).matches('a:not(#extensionsLink)')) {
-+    if ((event.target as HTMLElement)
-+            .matches('a:not(#extensionsLink):not(#thoronAdblockLink)')) {
+     if ((event.target as HTMLElement)
+-            .matches('a:not(#extensionsLink):not(#managementIcon)')) {
++            .matches('a:not(#extensionsLink):not(#managementIcon):not(#thoronAdblockLink)')) {
        event.preventDefault();
      }
    }
 diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
-index 88f54cfd369176835ea10296e6dc25e1e02436d7..25a0021949d343c47b42d2b0aa2e48a7e63dcd13 100644
+index dc66f4031d827e3f3b53fa38bd73bc37ab9f9a00..b45ac364341d6e13d154dd8fce8fac4dd1017de6 100644
 --- a/chrome/browser/sessions/session_restore.cc
 +++ b/chrome/browser/sessions/session_restore.cc
 @@ -453,6 +453,9 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
@@ -2492,19 +2483,19 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..25a0021949d343c47b42d2b0aa2e48a7
      }
  
 diff --git a/chrome/browser/sync/prefs/chrome_syncable_prefs_database.cc b/chrome/browser/sync/prefs/chrome_syncable_prefs_database.cc
-index 19ae6a092132e0b8239bc30c631c369ef69daf46..5d6547c56d67da1f4a342f14ed4344facf670567 100644
+index 13bfd1291f53deeaccd37dc24a33b80b33893fca..bdbb4562c8c4092f4f403c1975987f20474a20a9 100644
 --- a/chrome/browser/sync/prefs/chrome_syncable_prefs_database.cc
 +++ b/chrome/browser/sync/prefs/chrome_syncable_prefs_database.cc
-@@ -451,6 +451,8 @@ enum {
-   kExtensionsPinnedByDefault = 100385,
-   kAudioFocusEnforcementEnabled = 100386,
-   kTtcAutoPinnedMigration = 100387,
+@@ -460,6 +460,8 @@ enum {
+   kDesktopToiOSSafetyPromoImpressionsCounter = 100392,
+   kDesktopToiOSSafetyPromoOptOut = 100393,
+   kReadAloudOptedIn = 100394,
 +  // Thoron: the built-in ad blocker's cloud storage.
 +  kThoronAdblockCloudBackup = 109001,
    // See components/sync_preferences/README.md about adding new entries here.
    // vvvvv IMPORTANT! vvvvv
    // Note to the reviewer: IT IS YOUR RESPONSIBILITY to ensure that new syncable
-@@ -465,6 +467,13 @@ enum {
+@@ -474,6 +476,13 @@ enum {
  constexpr auto kChromeSyncablePrefsAllowlist = base::MakeFixedFlatMap<
      std::string_view,
      sync_preferences::SyncablePrefMetadata>({
@@ -2516,8 +2507,8 @@ index 19ae6a092132e0b8239bc30c631c369ef69daf46..5d6547c56d67da1f4a342f14ed4344fa
 +      sync_preferences::MergeBehavior::kNone,
 +      sync_preferences::WriteBehavior::kWriteToBoth}},
  #if BUILDFLAG(IS_ANDROID)
-     {language::prefs::kAppLanguagePromptShown,
-      {syncable_prefs_ids::kAppLanguagePromptShown, syncer::PREFERENCES,
+     {feed::prefs::kArticlesListVisibleOnPhone,
+      {syncable_prefs_ids::kArticlesListVisibleOnPhone, syncer::PREFERENCES,
 diff --git a/chrome/browser/thoron_portable/BUILD.gn b/chrome/browser/thoron_portable/BUILD.gn
 new file mode 100644
 index 0000000000000000000000000000000000000000..588e111415a75da13e638fc86377b45e5634582a
@@ -4397,10 +4388,10 @@ index 7dbf9fb2fdb74c29b8f149ab7c7bbc098d95a371..03cca407d80287fec2894dcc318b1ca4
        "//ui/base",
      ]
 diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-index 9b1a2a68947b7187f6942556bd7e2a0c319708a6..931e29b7cc85c229e3537db864e72c2b024003b0 100644
+index c92e08a3940465d0e6747cd91adc659af11b36d0..336d8ad690de7d2f00168ed9084eeeaa61ae1ded 100644
 --- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
 +++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
-@@ -38,6 +38,7 @@
+@@ -39,6 +39,7 @@
  #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/browser_window/public/desktop_browser_window_capabilities.h"
@@ -4408,7 +4399,7 @@ index 9b1a2a68947b7187f6942556bd7e2a0c319708a6..931e29b7cc85c229e3537db864e72c2b
  #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
  #include "chrome/browser/ui/exclusive_access/fullscreen_controller.h"
  #include "chrome/browser/ui/exclusive_access/fullscreen_tab_params.h"
-@@ -393,6 +394,12 @@ BrowserWebContentsDelegate::PreHandleKeyboardEvent(
+@@ -394,6 +395,12 @@ BrowserWebContentsDelegate::PreHandleKeyboardEvent(
      return content::KeyboardEventProcessingResult::HANDLED;
    }
  
@@ -4617,7 +4608,7 @@ index 0000000000000000000000000000000000000000..5ace492dd1a60c29b3c3dd04efae2228
 +
 +#endif  // CHROME_BROWSER_UI_BROWSER_WEB_CONTENTS_DELEGATE_THORON_ADBLOCK_SHORTCUTS_H_
 diff --git a/chrome/browser/ui/content_settings/content_setting_bubble_model.cc b/chrome/browser/ui/content_settings/content_setting_bubble_model.cc
-index 44c1d0dd21c4011b25dcb95805521d798480d40b..c4556be63c7ad6288ef2dea2b645262040ec243b 100644
+index 6f9bc518e0b0d5415e4566ee86451ee925dc18c5..5e5f5a1deaeb502c2dbb668a1e7ef2ae83374252 100644
 --- a/chrome/browser/ui/content_settings/content_setting_bubble_model.cc
 +++ b/chrome/browser/ui/content_settings/content_setting_bubble_model.cc
 @@ -20,6 +20,7 @@
@@ -4646,7 +4637,7 @@ index 44c1d0dd21c4011b25dcb95805521d798480d40b..c4556be63c7ad6288ef2dea2b6452620
  #include "content/public/browser/web_contents.h"
  #include "content/public/browser/web_contents_delegate.h"
  #include "mojo/public/cpp/bindings/associated_remote.h"
-@@ -1588,6 +1593,35 @@ void ContentSettingNotificationsBubbleModel::OnCancelButtonClicked() {
+@@ -1607,6 +1612,35 @@ void ContentSettingNotificationsBubbleModel::OnCancelButtonClicked() {
  
  // ContentSettingSubresourceFilterBubbleModel ----------------------------------
  
@@ -4682,7 +4673,7 @@ index 44c1d0dd21c4011b25dcb95805521d798480d40b..c4556be63c7ad6288ef2dea2b6452620
  ContentSettingSubresourceFilterBubbleModel::
      ContentSettingSubresourceFilterBubbleModel(Delegate* delegate,
                                                 content::Page& page)
-@@ -1596,7 +1630,8 @@ ContentSettingSubresourceFilterBubbleModel::
+@@ -1615,7 +1649,8 @@ ContentSettingSubresourceFilterBubbleModel::
    SetMessage();
    SetManageText();
    set_done_button_text(l10n_util::GetStringUTF16(IDS_OK));
@@ -4692,7 +4683,7 @@ index 44c1d0dd21c4011b25dcb95805521d798480d40b..c4556be63c7ad6288ef2dea2b6452620
    subresource_filter::ContentSubresourceFilterThrottleManager::LogAction(
        subresource_filter::SubresourceFilterAction::kDetailsShown);
  }
-@@ -1605,16 +1640,31 @@ ContentSettingSubresourceFilterBubbleModel::
+@@ -1624,16 +1659,31 @@ ContentSettingSubresourceFilterBubbleModel::
      ~ContentSettingSubresourceFilterBubbleModel() = default;
  
  void ContentSettingSubresourceFilterBubbleModel::SetTitle() {
@@ -4726,7 +4717,7 @@ index 44c1d0dd21c4011b25dcb95805521d798480d40b..c4556be63c7ad6288ef2dea2b6452620
  }
  
  void ContentSettingSubresourceFilterBubbleModel::OnManageCheckboxChecked(
-@@ -1632,6 +1682,20 @@ void ContentSettingSubresourceFilterBubbleModel::OnLearnMoreClicked() {
+@@ -1651,6 +1701,20 @@ void ContentSettingSubresourceFilterBubbleModel::OnLearnMoreClicked() {
  }
  
  void ContentSettingSubresourceFilterBubbleModel::CommitChanges() {
@@ -4788,10 +4779,10 @@ index cedbdab91e0f996d40e9435137990a0b9d0a51ac..6e8bccf5d98f58a3616f2fbdff7cf81c
    // If a content type is blocked by default and was accessed, display the
    // content blocked page action.
 diff --git a/chrome/browser/ui/page_info/chrome_page_info_ui_delegate.cc b/chrome/browser/ui/page_info/chrome_page_info_ui_delegate.cc
-index 906206dad5253b96768c9e373798f8d0fba9ecf8..1181b57443b93c25d3a3604eb60b8f48c74165c6 100644
+index 5f9fe58bbca8c72a3a3dc0c5cdd8f329a9748cb1..28a7b9676355f8770abb5a469e24a2fb3eb7347a 100644
 --- a/chrome/browser/ui/page_info/chrome_page_info_ui_delegate.cc
 +++ b/chrome/browser/ui/page_info/chrome_page_info_ui_delegate.cc
-@@ -29,6 +29,7 @@
+@@ -32,6 +32,7 @@
  #include "components/prefs/pref_service.h"
  #include "components/strings/grit/components_strings.h"
  #include "components/tabs/public/tab_interface.h"
@@ -4799,7 +4790,7 @@ index 906206dad5253b96768c9e373798f8d0fba9ecf8..1181b57443b93c25d3a3604eb60b8f48
  #include "content/public/browser/permission_controller.h"
  #include "content/public/browser/permission_descriptor_util.h"
  #include "content/public/browser/permission_result.h"
-@@ -203,6 +204,11 @@ std::u16string ChromePageInfoUiDelegate::GetPermissionDetail(
+@@ -216,6 +217,11 @@ std::u16string ChromePageInfoUiDelegate::GetPermissionDetail(
    switch (type) {
      // TODO(crbug.com/40777580): Reconcile with SiteDetailsPermissionElement.
      case ContentSettingsType::ADS:
@@ -4812,7 +4803,7 @@ index 906206dad5253b96768c9e373798f8d0fba9ecf8..1181b57443b93c25d3a3604eb60b8f48
      default:
        return {};
 diff --git a/chrome/browser/ui/startup/startup_tab_provider.cc b/chrome/browser/ui/startup/startup_tab_provider.cc
-index 4e71f75cea518de7f31b0d66462ccc9e3f14d5ff..e32c5a32e5158a1cda1f480f6b7a290e25976b14 100644
+index df5b77eccfcf7deb7f027a51e60d5ff3412bc3f5..415d3e91c95a943adf8e19640545c94200fbc93e 100644
 --- a/chrome/browser/ui/startup/startup_tab_provider.cc
 +++ b/chrome/browser/ui/startup/startup_tab_provider.cc
 @@ -19,6 +19,7 @@
@@ -4823,7 +4814,7 @@ index 4e71f75cea518de7f31b0d66462ccc9e3f14d5ff..e32c5a32e5158a1cda1f480f6b7a290e
  #include "chrome/browser/prefs/session_startup_pref.h"
  #include "chrome/browser/profile_resetter/triggered_profile_resetter.h"
  #include "chrome/browser/profile_resetter/triggered_profile_resetter_factory.h"
-@@ -112,6 +113,13 @@ StartupTabs StartupTabProviderImpl::GetDistributionFirstRunTabs(
+@@ -113,6 +114,13 @@ StartupTabs StartupTabProviderImpl::GetDistributionFirstRunTabs(
    StartupTabs tabs = GetInitialPrefsTabsForState(
        first_run::IsChromeFirstRun(), browser_creator->first_run_tabs_);
    browser_creator->first_run_tabs_.clear();
@@ -4838,7 +4829,7 @@ index 4e71f75cea518de7f31b0d66462ccc9e3f14d5ff..e32c5a32e5158a1cda1f480f6b7a290e
  }
  
 diff --git a/chrome/browser/ui/views/location_bar/BUILD.gn b/chrome/browser/ui/views/location_bar/BUILD.gn
-index c2985c8f2fd43c6db0e424a86adfda16f54137d5..aecd457bfec6130923a5ae7e87bb75ef09e21690 100644
+index 3868c81ddb6935097ff47f663cfb9534fc4c3e48..5e0717f061815af122ed3a1adbc2c5f7cc0f45e1 100644
 --- a/chrome/browser/ui/views/location_bar/BUILD.gn
 +++ b/chrome/browser/ui/views/location_bar/BUILD.gn
 @@ -73,6 +73,7 @@ source_set("impl") {
@@ -4850,10 +4841,10 @@ index c2985c8f2fd43c6db0e424a86adfda16f54137d5..aecd457bfec6130923a5ae7e87bb75ef
      "//chrome/browser/ui:browser_command_controller",
      "//chrome/browser/ui:browser_commands",
 diff --git a/chrome/browser/ui/views/location_bar/content_setting_image_view.cc b/chrome/browser/ui/views/location_bar/content_setting_image_view.cc
-index 97368f0bf936a9a54d80f126328a3752f93c2330..ca4df2428a8da2bcf795928a2dcf36578db15c38 100644
+index a853248d23a268c55996e46e849540c300b1cf17..d7656ed5ccd30f27fe04494e56dc384f5ed9baae 100644
 --- a/chrome/browser/ui/views/location_bar/content_setting_image_view.cc
 +++ b/chrome/browser/ui/views/location_bar/content_setting_image_view.cc
-@@ -22,6 +22,11 @@
+@@ -23,6 +23,11 @@
  #include "chrome/browser/ui/view_ids.h"
  #include "chrome/browser/ui/views/content_setting_bubble_contents.h"
  #include "chrome/grit/generated_resources.h"
@@ -4865,7 +4856,7 @@ index 97368f0bf936a9a54d80f126328a3752f93c2330..ca4df2428a8da2bcf795928a2dcf3657
  #include "components/user_education/common/feature_promo/feature_promo_controller.h"
  #include "content/public/browser/web_contents.h"
  #include "third_party/blink/public/public_buildflags.h"
-@@ -298,6 +303,14 @@ bool ContentSettingImageView::ShowBubbleImpl() {
+@@ -317,6 +322,14 @@ bool ContentSettingImageView::ShowBubbleImpl() {
    }
    content::WebContents* web_contents =
        delegate_->GetContentSettingWebContents();
@@ -4880,7 +4871,7 @@ index 97368f0bf936a9a54d80f126328a3752f93c2330..ca4df2428a8da2bcf795928a2dcf3657
    if (web_contents && !bubble_view_) {
      std::unique_ptr<ContentSettingBubbleModel> bubble_model =
          content_setting_image_model_->CreateBubbleModel(
-@@ -400,6 +413,22 @@ void ContentSettingImageView::UpdateImage() {
+@@ -419,6 +432,22 @@ void ContentSettingImageView::UpdateImage() {
        icon_color_ && (!icon_color_->IsLogical() || GetColorProvider())
            ? icon_color_->ResolveToSkColor(GetColorProvider())
            : color_utils::DeriveDefaultIconColor(GetForegroundColor());
@@ -4904,10 +4895,10 @@ index 97368f0bf936a9a54d80f126328a3752f93c2330..ca4df2428a8da2bcf795928a2dcf3657
    if (!icon.IsEmpty()) {
      SetImageModel(ui::ImageModel::FromImage(icon));
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-index d2921e9b7c5967feeaeeffb0404ac8c24702cc4f..d204f87cad69f214e049297c8720af8890f369a1 100644
+index f95796def37da2251099b4d232170d73b0eed69a..893de49f7b5e6694a332dab1435f01f82b9a0d58 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-@@ -62,6 +62,10 @@
+@@ -63,6 +63,10 @@
  #include "chrome/browser/ui/views/chrome_typography.h"
  #include "chrome/browser/ui/views/frame/browser_view.h"
  #include "chrome/browser/ui/views/location_bar/content_setting_image_view.h"
@@ -4918,7 +4909,7 @@ index d2921e9b7c5967feeaeeffb0404ac8c24702cc4f..d204f87cad69f214e049297c8720af88
  #include "chrome/browser/ui/views/location_bar/location_bar_layout.h"
  #include "chrome/browser/ui/views/location_bar/location_icon_state_helper.h"
  #include "chrome/browser/ui/views/location_bar/location_icon_view.h"
-@@ -524,6 +528,13 @@ void LocationBarView::Init() {
+@@ -528,6 +532,13 @@ void LocationBarView::Init() {
      image_view->SetVisible(false);
      content_setting_views_.push_back(AddChildView(std::move(image_view)));
    }
@@ -4932,7 +4923,7 @@ index d2921e9b7c5967feeaeeffb0404ac8c24702cc4f..d204f87cad69f214e049297c8720af88
  
    std::vector<actions::ActionItem*> page_action_items = {};
    if (browser_) {
-@@ -956,6 +967,63 @@ void LocationBarView::Layout(PassKey) {
+@@ -959,6 +970,63 @@ void LocationBarView::Layout(PassKey) {
      }
    };
  
@@ -4996,7 +4987,7 @@ index d2921e9b7c5967feeaeeffb0404ac8c24702cc4f..d204f87cad69f214e049297c8720af88
    if (features::IsPageActionsElevatedToolbarEnabled()) {
      if (page_action_container_ && page_action_container_->GetVisible()) {
        const bool is_capsule_active = page_action_container_->IsCapsuleActive();
-@@ -988,15 +1056,36 @@ void LocationBarView::Layout(PassKey) {
+@@ -991,15 +1059,36 @@ void LocationBarView::Layout(PassKey) {
    }
    add_trailing_decoration(ai_mode_hint_label_, /*intra_item_padding=*/0,
                            /*edge_padding=*/trailing_decorations_edge_padding);
@@ -5034,7 +5025,7 @@ index d2921e9b7c5967feeaeeffb0404ac8c24702cc4f..d204f87cad69f214e049297c8720af88
                            /*edge_padding=*/trailing_decorations_edge_padding);
  
 diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
-index 42939a695edcfed405d99c4a72b9139a49d30dfe..4780314c0da452d2833a94cca7d0519594791c29 100644
+index b44852269b4ee2ff2d4f2ce8f843706e0b5f43da..cb26e449d82d2e071ae6c6478ba616005841a12f 100644
 --- a/chrome/browser/ui/views/toolbar/BUILD.gn
 +++ b/chrome/browser/ui/views/toolbar/BUILD.gn
 @@ -32,6 +32,10 @@ source_set("toolbar") {
@@ -5048,7 +5039,7 @@ index 42939a695edcfed405d99c4a72b9139a49d30dfe..4780314c0da452d2833a94cca7d05195
      "toolbar_action_hover_card_bubble_view.h",
      "toolbar_action_hover_card_controller.h",
      "toolbar_action_view.h",
-@@ -191,6 +195,10 @@ source_set("impl") {
+@@ -192,6 +196,10 @@ source_set("impl") {
      "reload_button.cc",
      "restore_tab_button.cc",
      "split_tabs_button.cc",
@@ -5059,7 +5050,7 @@ index 42939a695edcfed405d99c4a72b9139a49d30dfe..4780314c0da452d2833a94cca7d05195
      "toolbar_action_hover_card_bubble_view.cc",
      "toolbar_action_hover_card_controller.cc",
      "toolbar_action_view.cc",
-@@ -293,6 +301,8 @@ source_set("impl") {
+@@ -295,6 +303,8 @@ source_set("impl") {
      "//chrome/browser/ui/customize_chrome",
      "//chrome/browser/ui/extensions",
      "//chrome/browser/ui/hats",
@@ -7291,10 +7282,10 @@ index 0000000000000000000000000000000000000000..558496fec9e4a001292ba9cbd6982267
 +
 +#endif  // CHROME_BROWSER_UI_VIEWS_TOOLBAR_THORON_WINDOWS_SECURITY_H_
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-index 7f7582bd483a9c2e74ec886b25eae0c8b09c892c..4b87b0aaaa8310ce64a749bcd1db445e47fe464e 100644
+index 78a7f5aca46b6223384e2a5c7d69b40902e45e83..8caf322d24d33e67932421aee26d20fa2dfd2e1a 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-@@ -110,6 +110,11 @@
+@@ -106,6 +106,11 @@
  #include "chrome/browser/ui/views/toolbar/reload_button.h"
  #include "chrome/browser/ui/views/toolbar/restore_tab_button.h"
  #include "chrome/browser/ui/views/toolbar/split_tabs_button.h"
@@ -7306,7 +7297,7 @@ index 7f7582bd483a9c2e74ec886b25eae0c8b09c892c..4b87b0aaaa8310ce64a749bcd1db445e
  #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
  #include "chrome/browser/ui/views/toolbar/toolbar_controller.h"
  #include "chrome/browser/ui/views/toolbar/toolbar_divider.h"
-@@ -533,6 +538,19 @@ void ToolbarView::Init() {
+@@ -522,6 +527,19 @@ void ToolbarView::Init() {
          std::make_unique<ExtensionsToolbarCoordinator>(extensions_container_);
    }
  
@@ -7327,10 +7318,10 @@ index 7f7582bd483a9c2e74ec886b25eae0c8b09c892c..4b87b0aaaa8310ce64a749bcd1db445e
      toolbar_divider_ = AddChildView(std::move(toolbar_divider));
    }
 diff --git a/chrome/browser/ui/webui/BUILD.gn b/chrome/browser/ui/webui/BUILD.gn
-index cf6e996832a397b28e643385b8c58902a71ea77e..44be0c3a3bfc6fda1032d07f227976e2e71ce5a7 100644
+index 09def910247e32a9fc70d9214dd889c9260ba634..54e07515bf3b611e9c8bcff6cb5b1862df120785 100644
 --- a/chrome/browser/ui/webui/BUILD.gn
 +++ b/chrome/browser/ui/webui/BUILD.gn
-@@ -40,10 +40,25 @@ source_set("configs") {
+@@ -42,10 +42,25 @@ source_set("configs") {
      "chrome_untrusted_web_ui_configs.cc",
      "chrome_web_ui_configs.cc",
      "thorium_easter_eggs.h",
@@ -7357,7 +7348,7 @@ index cf6e996832a397b28e643385b8c58902a71ea77e..44be0c3a3bfc6fda1032d07f227976e2
      ":ntp_tiles_internals_ui",
      ":signin_internals_ui",
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-index af1d4d3f1a0660ff4286940c7d7dab6cb1b53669..c3f9379d8a4ca87a21744b5e644101e9e0fcddb4 100644
+index 79e7afcbbe21cc0d5a4245b83d65b99261e517d6..571d288952d2f3d5b7c2d05ded389ea721d2b2c6 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 @@ -57,6 +57,11 @@
@@ -7372,7 +7363,7 @@ index af1d4d3f1a0660ff4286940c7d7dab6cb1b53669..c3f9379d8a4ca87a21744b5e644101e9
  #include "chrome/browser/ui/webui/translate_internals/translate_internals_ui.h"
  #include "chrome/browser/ui/webui/usb_internals/usb_internals_ui.h"
  #include "chrome/browser/ui/webui/version/version_ui.h"
-@@ -332,6 +337,11 @@ void RegisterChromeWebUIConfigs() {
+@@ -327,6 +332,11 @@ void RegisterChromeWebUIConfigs() {
    map.AddWebUIConfig(std::make_unique<SuggestInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<SyncInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<ThoriumAuthorsUIConfig>());
@@ -7385,10 +7376,10 @@ index af1d4d3f1a0660ff4286940c7d7dab6cb1b53669..c3f9379d8a4ca87a21744b5e644101e9
    map.AddWebUIConfig(std::make_unique<UsbInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<user_actions_ui::UserActionsUIConfig>());
 diff --git a/chrome/browser/ui/webui/help/BUILD.gn b/chrome/browser/ui/webui/help/BUILD.gn
-index 45aa60407f87a07de21eec49145ffd78db903903..23f0eb669dc2c2e4bc35ae1e371bf3a38dce1622 100644
+index 5cc560e0f352128076d80bcbed7760097b024c8e..eea8d8c6e70b131d9886d4442c5b8f0c2020d726 100644
 --- a/chrome/browser/ui/webui/help/BUILD.gn
 +++ b/chrome/browser/ui/webui/help/BUILD.gn
-@@ -66,12 +66,16 @@ source_set("help") {
+@@ -67,12 +67,16 @@ source_set("help") {
          "//ui/gfx",
        ]
      } else {
@@ -7576,18 +7567,27 @@ index 0000000000000000000000000000000000000000..1a6b50d5f31156d3373b20fc72eb4f04
 +  return std::make_unique<VersionUpdaterThoron>();
 +}
 diff --git a/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc b/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc
-index d5e3ea6638b1e8b2189a53db2c03cae1e37932a0..d702a9d289023ec5c1af46d20da35d3fb2069a7c 100644
+index d4014302dcf9520c64e51e0be5c5d3992378ff61..8060d87e9669a35bb65711006f266c3b92975f37 100644
 --- a/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc
 +++ b/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc
-@@ -89,6 +89,7 @@
+@@ -88,6 +88,8 @@
  #include "components/search_engines/template_url_service.h"
  #include "components/search_provider_logos/logo_service.h"
  #include "components/search_provider_logos/switches.h"
 +#include "components/signin/public/identity_manager/accounts_in_cookie_jar_info.h"
++#include "components/signin/public/identity_manager/identity_manager.h"
  #include "components/segmentation_platform/public/constants.h"
  #include "components/segmentation_platform/public/input_context.h"
  #include "components/segmentation_platform/public/prediction_options.h"
-@@ -650,6 +651,17 @@ void NewTabPageHandler::GetMostVisitedSettings(
+@@ -117,6 +119,7 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
+ #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+ #include "chrome/browser/ui/views/side_panel/customize_chrome/customize_chrome_utils.h"
++#include "chrome/browser/signin/identity_manager_factory.h"
+ #include "components/user_education/webui/help_bubble_handler.h"  // nogncheck
+ #include "ui/webui/tracked_element/tracked_element_handler.h"
+ #include "ui/webui/tracked_element/tracked_element_web_ui.h"
+@@ -627,6 +630,17 @@ void NewTabPageHandler::GetMostVisitedSettings(
  }
  
  void NewTabPageHandler::GetDoodle(GetDoodleCallback callback) {
@@ -7652,10 +7652,10 @@ index 9e8523ea452d31c56e1109ef18818e210889e5ee..74a21f369b5971c064b50a85bce48c4f
      browser_profiles.Append(std::move(browser_profile));
    }
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index 910599a697aad88562c1edd9f39015253ac2eed0..859d6f98119c38f77b62c8ccd3dc2bf1dfae72c9 100644
+index 282f98e127b50c5fb25fffd5b7600f3561e43bda..c082e5c930f05f081fc6ecd671fbeb4acc994fa0 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -116,6 +116,7 @@
+@@ -111,6 +111,7 @@
  #include "components/signin/public/base/signin_switches.h"
  #include "components/strings/grit/components_branded_strings.h"
  #include "components/strings/grit/components_strings.h"
@@ -7663,7 +7663,7 @@ index 910599a697aad88562c1edd9f39015253ac2eed0..859d6f98119c38f77b62c8ccd3dc2bf1
  #include "components/subresource_filter/core/browser/subresource_filter_features.h"
  #include "components/subscription_eligibility/subscription_eligibility_service.h"
  #include "components/supervised_user/core/common/features.h"
-@@ -1313,10 +1314,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
+@@ -1403,10 +1404,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
        {"importSearch", IDS_SETTINGS_IMPORT_SEARCH_ENGINES_CHECKBOX},
        {"importAutofillFormData",
         IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX},
@@ -7688,7 +7688,7 @@ index 910599a697aad88562c1edd9f39015253ac2eed0..859d6f98119c38f77b62c8ccd3dc2bf1
    };
    html_source->AddLocalizedStrings(kLocalizedStrings);
  }
-@@ -4350,6 +4365,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
+@@ -4279,6 +4294,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
    // The exception placeholder should not be translated. See
    // crbug.com/40700443.
    html_source->AddString("addSiteExceptionPlaceholder", "[*.]example.com");
@@ -7723,10 +7723,10 @@ index 910599a697aad88562c1edd9f39015253ac2eed0..859d6f98119c38f77b62c8ccd3dc2bf1
  
  void AddStorageAccessStrings(content::WebUIDataSource* html_source) {
 diff --git a/chrome/browser/ui/webui/settings/settings_ui.cc b/chrome/browser/ui/webui/settings/settings_ui.cc
-index 9a237f8394c4b90a48bcd1e0bd42409d0f1e6751..85d023bb8b342bf3029eb498712a909a335ae152 100644
+index 9fc5563004732b4866744b1ba8e742b180d3bbcc..95182f69ee5f472ce665f04ed7c701e7335bba2d 100644
 --- a/chrome/browser/ui/webui/settings/settings_ui.cc
 +++ b/chrome/browser/ui/webui/settings/settings_ui.cc
-@@ -253,6 +253,16 @@ void SettingsUI::RegisterProfilePrefs(
+@@ -250,6 +250,16 @@ void SettingsUI::RegisterProfilePrefs(
    registry->RegisterBooleanPref(prefs::kImportDialogHistory, true);
    registry->RegisterBooleanPref(prefs::kImportDialogSavedPasswords, true);
    registry->RegisterBooleanPref(prefs::kImportDialogSearchEngine, true);
@@ -7743,7 +7743,7 @@ index 9a237f8394c4b90a48bcd1e0bd42409d0f1e6751..85d023bb8b342bf3029eb498712a909a
  }
  
  SettingsUI::SettingsUI(content::WebUI* web_ui)
-@@ -689,9 +699,13 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
+@@ -762,9 +772,13 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
    // Within the AI subpage are separate sections for Glic, for GEIC, and for all
    // other AI features. The visibility of these is separately controlled, but
    // we want to show the subpage if any of them are enabled.
@@ -13768,10 +13768,10 @@ index d5617acdee1e1758f2127f6a9b33a20161996c16..61efd3acfe92d84aafa77d7478b55ac3
  
    if (!nt::CreateRegKey(nt::HKCU,
 diff --git a/chrome/common/chrome_features.cc b/chrome/common/chrome_features.cc
-index fcfd759fc1c8c37f3af9ec613ebf4b91577e8dc3..40d7fecaa2e6f834d6b726e528fc1c0e52b5aaf9 100644
+index 6908f60663a9763083cb639cc178e8070d3dac37..981e6b0932447f468bb1d54776bb0fa8c29a5626 100644
 --- a/chrome/common/chrome_features.cc
 +++ b/chrome/common/chrome_features.cc
-@@ -538,10 +538,12 @@ BASE_FEATURE(kGlicMessageFirstFre, base::FEATURE_DISABLED_BY_DEFAULT);
+@@ -532,10 +532,12 @@ BASE_FEATURE(kGlicMessageFirstFre, base::FEATURE_DISABLED_BY_DEFAULT);
  // IMPORTANT: this feature should never be expired! It is used as the main
  // kill-switch for Glic and can be used in the future to handle unsupported
  // Chrome versions.
@@ -13786,10 +13786,10 @@ index fcfd759fc1c8c37f3af9ec613ebf4b91577e8dc3..40d7fecaa2e6f834d6b726e528fc1c0e
               base::FEATURE_DISABLED_BY_DEFAULT
  #endif
 diff --git a/chrome/common/chrome_isolated_world_ids.h b/chrome/common/chrome_isolated_world_ids.h
-index a095f3c9f5f3bfe846df83ec349c886b6f1685fa..7cb830204b2e0cbd680c60e868f3f6b81af78962 100644
+index d158c41755525e61e08bfa2494cde25923a4e644..14dab4a41c32c92ded549dd21053095ded5b4660 100644
 --- a/chrome/common/chrome_isolated_world_ids.h
 +++ b/chrome/common/chrome_isolated_world_ids.h
-@@ -24,6 +24,8 @@ enum ChromeIsolatedWorldIDs {
+@@ -21,6 +21,8 @@ enum ChromeIsolatedWorldIDs {
  
    // Isolated world ID for Chrome Actor.
    ISOLATED_WORLD_ID_ACTOR,
@@ -13984,10 +13984,10 @@ index b19a5aa8cee272d0c37e227e163f2481ac33b5f6..746bd93d2d39167e55d3d44ce1b589ef
  IPC_ENUM_TRAITS_MIN_MAX_VALUE(user_data_importer::ImporterType,
                                user_data_importer::TYPE_UNKNOWN,
 diff --git a/chrome/common/pref_names.h b/chrome/common/pref_names.h
-index 0aa7b401538e6147fcf0962b3445ae0ebfd7fd7b..d4ec54c172828a66b8debb3493ce97e5d39451ac 100644
+index 86920468b63b618e4ae7383424047f1a9cfd46a7..548715779c92fc3e9b0f0643fc134f9ce3a241f7 100644
 --- a/chrome/common/pref_names.h
 +++ b/chrome/common/pref_names.h
-@@ -809,6 +809,14 @@ inline constexpr char kImportDialogSavedPasswords[] =
+@@ -817,6 +817,14 @@ inline constexpr char kImportDialogSavedPasswords[] =
      "import_dialog_saved_passwords";
  inline constexpr char kImportDialogSearchEngine[] =
      "import_dialog_search_engine";
@@ -14030,7 +14030,7 @@ index e01fe134a4b546900630a32865583a8e20c7f293..16488d0b6bd947518fcbde7f85ccf73b
        "policy_path_parser.h",
        "product_install_details.cc",
 diff --git a/chrome/install_static/install_util.cc b/chrome/install_static/install_util.cc
-index 0a8af7cc25f065012bb1f3d59ddd61c15067f7e1..a32f5f251b310bc4b182c72f42e3d37410fefbe7 100644
+index c5bbc02ccc89b70fb0c7eb4e929939b5cf87de9c..836d16958e78850ca30b4732dd9e580c362473cb 100644
 --- a/chrome/install_static/install_util.cc
 +++ b/chrome/install_static/install_util.cc
 @@ -26,6 +26,7 @@
@@ -14150,12 +14150,12 @@ index 0000000000000000000000000000000000000000..0b333a31d95c997519a2f2e81acad366
 +
 +#endif  // CHROME_INSTALL_STATIC_THORON_PORTABLE_H_
 diff --git a/chrome/installer/linux/common/installer.py b/chrome/installer/linux/common/installer.py
-index 9a83145bb06d97d686ff10d0d30a17b5086b3c5c..382b8140564caa8780d2663579d8b50970f260ac 100644
+index 3afdfee2a5f4bc40b81a1eeeac03ea8049ce154e..643dd89553c184071fe4d99345d24469f4894139 100644
 --- a/chrome/installer/linux/common/installer.py
 +++ b/chrome/installer/linux/common/installer.py
-@@ -106,7 +106,8 @@ def gen_changelog(context, staging_dir, deb_changelog):
- 
-     gzlog_dir = staging_dir / f"usr/share/doc/{context['PACKAGE']}"
+@@ -221,7 +221,8 @@ def gen_changelog(
+         / f"usr/share/doc/{config.info_vars['PACKAGE']}-{config.channel}"
+     )
      gzlog_dir.mkdir(parents=True, exist_ok=True)
 -    gzlog = gzlog_dir / "changelog.gz"
 +    # Thoron (ROADMAP P2.9): Debian's name for a package's own changelog.
@@ -14164,21 +14164,21 @@ index 9a83145bb06d97d686ff10d0d30a17b5086b3c5c..382b8140564caa8780d2663579d8b509
      with gzlog.open("wb") as f_out:
          if os.environ.get("VERBOSE"):
 diff --git a/chrome/installer/linux/debian/build.py b/chrome/installer/linux/debian/build.py
-index d1e21f312ff5fc77ebc4c3d1e508cd1bc649b1d6..8c6bd4c9957b6f2b1afeb3ad295ae25fad425002 100755
+index 721a56c1cd2fb81a7d78062acc72e3f61590363a..d4bd7ee699287ff622e5c99bed627729145b1971 100755
 --- a/chrome/installer/linux/debian/build.py
 +++ b/chrome/installer/linux/debian/build.py
-@@ -227,6 +227,11 @@ def main():
-         staging_dir / f"usr/share/doc/{inst.context['USR_BIN_SYMLINK_NAME']}"
-     ).chmod(0o755)
+@@ -131,6 +131,11 @@ def main() -> None:
+             installer.StandardPermissions.EXECUTABLE
+         )
  
-+    # Thoron (ROADMAP P2.9): the copyright file Debian asks every package to carry.
-+    doc_dir = staging_dir / f"usr/share/doc/{inst.context['USR_BIN_SYMLINK_NAME']}"
-+    shutil.copyfile(pathlib.Path(__file__).parent / "copyright", doc_dir / "copyright")
-+    (doc_dir / "copyright").chmod(0o644)
++        # Thoron (ROADMAP P2.9): the copyright file Debian asks every package to carry.
++        doc_dir = staging_dir / f"usr/share/doc/{config.usr_bin_symlink_name}"
++        shutil.copyfile(pathlib.Path(__file__).parent / "copyright", doc_dir / "copyright")
++        (doc_dir / "copyright").chmod(0o644)
 +
-     inst.stage_install_common()
+         inst.stage_install_common()
  
-     logging.info(f"Staging Debian install files in '{staging_dir}'...")
+         logging.info(f"Staging Debian install files in '{staging_dir}'...")
 diff --git a/chrome/installer/linux/debian/copyright b/chrome/installer/linux/debian/copyright
 new file mode 100644
 index 0000000000000000000000000000000000000000..3aa98a59f78edae4a35537b47fac5adb6458f4b1
@@ -14803,7 +14803,7 @@ index c680e755113d3c2e2df69f610531be0d0e8373bb..0e4a50115cb2272a52126965e3c065e1
    // handle/report failures).
    WriteUserGoogleUpdateStrKey(google_update::kRegMetricsId,
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
-index 00fb18e0d1bf9ee3c1d24075472727bd3adefe01..d08cbd094f8e929a49301b21d58858bf65356646 100644
+index 82b19e97e4cbc4ddbc1daa8b435445eacf087592..4ff2c393c27adcc259c1c369e5adbb26bd404886 100644
 --- a/chrome/renderer/BUILD.gn
 +++ b/chrome/renderer/BUILD.gn
 @@ -198,6 +198,8 @@ static_library("renderer") {
@@ -14816,7 +14816,7 @@ index 00fb18e0d1bf9ee3c1d24075472727bd3adefe01..d08cbd094f8e929a49301b21d58858bf
      "//components/surface_embed/renderer",
      "//components/sync_tab_context:constants",
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index 52f120d73c45b9a7be1486e8c9c5de5cbf4e1a05..1ddb6b7b60b59aa83f9d8a73c2ae0e33a72f0418 100644
+index 47833d707e822dc4f0f13dbbc77cc4a93f9458f7..c33c59955cc415d4c50009ce1286b86c84c9cd4c 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -119,6 +119,8 @@
@@ -14828,7 +14828,7 @@ index 52f120d73c45b9a7be1486e8c9c5de5cbf4e1a05..1ddb6b7b60b59aa83f9d8a73c2ae0e33
  #include "components/surface_embed/renderer/create_plugin.h"
  #include "components/variations/net/variations_http_headers.h"
  #include "components/variations/variations_switches.h"
-@@ -658,6 +660,13 @@ void ChromeContentRendererClient::RenderFrameCreated(
+@@ -683,6 +685,13 @@ void ChromeContentRendererClient::RenderFrameCreated(
  
    new prerender::NoStatePrefetchRenderFrameObserver(render_frame);
  
@@ -14842,7 +14842,7 @@ index 52f120d73c45b9a7be1486e8c9c5de5cbf4e1a05..1ddb6b7b60b59aa83f9d8a73c2ae0e33
    auto content_settings_delegate =
        std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-@@ -1510,11 +1519,21 @@ ChromeContentRendererClient::CreateSpeechRecognitionClient(
+@@ -1543,11 +1552,21 @@ ChromeContentRendererClient::CreateSpeechRecognitionClient(
  
  void ChromeContentRendererClient::RunScriptsAtDocumentStart(
      content::RenderFrame* render_frame) {
@@ -14959,7 +14959,7 @@ index d11825421ef5018875aac86d11109cfd68178438..1bd57adc8886138d5ca80a6be0bb9869
          '-v', '--verbose', action='store_true', dest='verbose', default=False
      )
 diff --git a/chrome/utility/BUILD.gn b/chrome/utility/BUILD.gn
-index e5b851a44d644dfd5144ea8e661b546d8c8149a0..3726f4bf227dbaca563efb07b6dc6ed3fad37884 100644
+index d319142b7044a3b9185ae14224aa57dbcf4614cb..df205244352ac30afffeb1fd6697eb079703832f 100644
 --- a/chrome/utility/BUILD.gn
 +++ b/chrome/utility/BUILD.gn
 @@ -127,6 +127,14 @@ static_library("utility") {
@@ -14977,7 +14977,7 @@ index e5b851a44d644dfd5144ea8e661b546d8c8149a0..3726f4bf227dbaca563efb07b6dc6ed3
      if (is_win) {
        sources += [
          "importer/edge_database_reader_win.cc",
-@@ -149,6 +157,8 @@ static_library("utility") {
+@@ -150,6 +158,8 @@ static_library("utility") {
        "//components/user_data_importer/common",
        "//components/user_data_importer/content",
        "//components/user_data_importer/utility:bookmarks",
@@ -15477,10 +15477,10 @@ index 8cf5716327ecddce1d1d6468697e34018ac26d9c..5c46fa922614d4548ca0ff068d6a0b0f
                    KEY_ALL_ACCESS) == ERROR_SUCCESS &&
        regkey.ReadValueDW(
 diff --git a/components/network_time/network_time_tracker.cc b/components/network_time/network_time_tracker.cc
-index f3db3a0334e37da7082c5c713c27290b5a29557c..b1b4c0a9102ab4a7eaf8cfe8e995980255ce87f9 100644
+index 845c3dbadde83bf6f49da3c9fdb785686f94164f..2583ec12a10007e8b18d8f2b28d059029e1576fd 100644
 --- a/components/network_time/network_time_tracker.cc
 +++ b/components/network_time/network_time_tracker.cc
-@@ -115,7 +115,9 @@ constexpr base::FeatureParam<NetworkTimeTracker::FetchBehavior>::Option
+@@ -118,7 +118,9 @@ constexpr base::FeatureParam<NetworkTimeTracker::FetchBehavior>::Option
  };
  constexpr base::FeatureParam<NetworkTimeTracker::FetchBehavior> kFetchBehavior{
      &kNetworkTimeServiceQuerying, "FetchBehavior",
@@ -15512,10 +15512,10 @@ index 1337973db070b66a4310a0bfa7c99ead4c8692c1..2a656c7b6dd560b1c125556080365f47
      return;
    }
 diff --git a/components/omnibox/browser/zero_suggest_provider.cc b/components/omnibox/browser/zero_suggest_provider.cc
-index f141220b60c5a4c901f2b4225b87db5f707d9d5a..11b243811dd45cf7d3cc3be9d0ef39bd4be9ead2 100644
+index 2f227010443cb10c9f38515846f5b2c1e2b6a3fd..259996466662b860979ae5e01d07021f06467bea 100644
 --- a/components/omnibox/browser/zero_suggest_provider.cc
 +++ b/components/omnibox/browser/zero_suggest_provider.cc
-@@ -46,7 +46,9 @@
+@@ -43,7 +43,9 @@
  #include "components/prefs/pref_service.h"
  #include "components/search/ntp_features.h"
  #include "components/search_engines/search_engine_type.h"
@@ -15525,7 +15525,7 @@ index f141220b60c5a4c901f2b4225b87db5f707d9d5a..11b243811dd45cf7d3cc3be9d0ef39bd
  #include "components/url_formatter/url_formatter.h"
  #include "services/network/public/cpp/simple_url_loader.h"
  #include "services/network/public/mojom/url_response_head.mojom.h"
-@@ -529,6 +531,16 @@ void ZeroSuggestProvider::StartPrefetch(const AutocompleteInput& input) {
+@@ -531,6 +533,16 @@ void ZeroSuggestProvider::StartPrefetch(const AutocompleteInput& input) {
  
    TRACE_EVENT0("omnibox", "ZeroSuggestProvider::StartPrefetch");
  
@@ -15543,10 +15543,10 @@ index f141220b60c5a4c901f2b4225b87db5f707d9d5a..11b243811dd45cf7d3cc3be9d0ef39bd
            input.current_page_classification()) &&
        !omnibox_feature_configs::ContextualSearch::Get()
 diff --git a/components/optimization_guide/core/optimization_guide_features.cc b/components/optimization_guide/core/optimization_guide_features.cc
-index d9cc43fb19b2790569f1e101aa35fcce5ff50ab1..e3cd3d490bf84c382c6f1eff90e3962cad52e8c5 100644
+index cffb99d3e6a80cba76d355496703676e62aad87c..43b42219425d004ab11d2b3edf7c5e78481001fd 100644
 --- a/components/optimization_guide/core/optimization_guide_features.cc
 +++ b/components/optimization_guide/core/optimization_guide_features.cc
-@@ -47,7 +47,9 @@ constexpr auto enabled_by_default_mobile_only =
+@@ -45,7 +45,9 @@ constexpr auto enabled_by_default_mobile_only =
  
  // Enables the syncing of the Optimization Hints component, which provides
  // hints for what optimizations can be applied on a page load.
@@ -15878,7 +15878,7 @@ index a66682e32b1acbb963c23ea878ed8ac8728e7363..d2acef731b4cc2dc55224607bbbd66a8
    "+components/security_state",
    "+components/search",
 diff --git a/components/page_info/page_info.cc b/components/page_info/page_info.cc
-index 929a3b29eedf1b8b970204f85834765d81180f77..1e90a12b48c439b911f83b2d19a7dc3ff77e9a4f 100644
+index ec1e85ea44e2b14d669ee59ff1b06218efdf4f6a..461df80e62014f0aeee64ab4068611b44b752faa 100644
 --- a/components/page_info/page_info.cc
 +++ b/components/page_info/page_info.cc
 @@ -43,6 +43,7 @@
@@ -15889,7 +15889,7 @@ index 929a3b29eedf1b8b970204f85834765d81180f77..1e90a12b48c439b911f83b2d19a7dc3f
  #include "components/permissions/constants.h"
  #include "components/permissions/features.h"
  #include "components/permissions/object_permission_context_base.h"
-@@ -1449,6 +1450,11 @@ bool PageInfo::ShouldShowPermission(
+@@ -1429,6 +1430,11 @@ bool PageInfo::ShouldShowPermission(
    // Note |ContentSettingsType::ADS| will show up regardless of its default
    // value when it has been activated on the current origin.
    if (info.type == ContentSettingsType::ADS) {
@@ -15902,7 +15902,7 @@ index 929a3b29eedf1b8b970204f85834765d81180f77..1e90a12b48c439b911f83b2d19a7dc3f
              subresource_filter::kSafeBrowsingSubresourceFilter)) {
        return false;
 diff --git a/components/page_info/page_info_ui.cc b/components/page_info/page_info_ui.cc
-index a4c1c51327f52619864f9b13f7fd78162d131cd2..86ab7c825de3fe7010699c6892f58ba522924f4e 100644
+index 27bf535719677158fa21a96163ef6d7ba76295ff..2a9180e3f2cdee8362fff51d2874741d95e230c2 100644
 --- a/components/page_info/page_info_ui.cc
 +++ b/components/page_info/page_info_ui.cc
 @@ -29,6 +29,7 @@
@@ -15913,7 +15913,7 @@ index a4c1c51327f52619864f9b13f7fd78162d131cd2..86ab7c825de3fe7010699c6892f58ba5
  #include "components/url_formatter/elide_url.h"
  #include "content/public/browser/permission_result.h"
  #include "content/public/common/content_features.h"
-@@ -560,6 +561,11 @@ PageInfoUI::~PageInfoUI() = default;
+@@ -555,6 +556,11 @@ PageInfoUI::~PageInfoUI() = default;
  
  // static
  std::u16string PageInfoUI::PermissionTypeToUIString(ContentSettingsType type) {
@@ -15925,7 +15925,7 @@ index a4c1c51327f52619864f9b13f7fd78162d131cd2..86ab7c825de3fe7010699c6892f58ba5
    for (const PermissionUIInfo& info : GetContentSettingsUIInfo()) {
      if (info.type == type)
        return l10n_util::GetStringUTF16(info.string_id);
-@@ -570,6 +576,11 @@ std::u16string PageInfoUI::PermissionTypeToUIString(ContentSettingsType type) {
+@@ -565,6 +571,11 @@ std::u16string PageInfoUI::PermissionTypeToUIString(ContentSettingsType type) {
  // static
  std::u16string PageInfoUI::PermissionTypeToUIStringMidSentence(
      ContentSettingsType type) {
@@ -15985,7 +15985,7 @@ index 71ef1f82223907eb3eef3fc7b707b546dcd087f6..bfd5d3966c6e1c0e1910497458759824
    if (base::FeatureList::IsEnabled(kEsbAsASyncedSetting)) {
      registry->RegisterBooleanPref(
 diff --git a/components/sessions/BUILD.gn b/components/sessions/BUILD.gn
-index 3279c5c3beaf0937a03c412da5e43af9595edac0..23490aab34b5b5789c7f0f4d57b097871b0f5b0e 100644
+index 1cb1bb3d429def5f9da40c9b1aa9fe58dedfe2d9..621f2614e78c47bbc38fd53a529c6977d6f0e3e6 100644
 --- a/components/sessions/BUILD.gn
 +++ b/components/sessions/BUILD.gn
 @@ -97,7 +97,13 @@ component("session_id") {
@@ -16023,15 +16023,12 @@ index 3c83a547a011e52349b52c70ef4f4fa34699f19e..f4ca61ad2700b6b84eab0075fe9139e0
      }
  
 diff --git a/components/signin/public/base/signin_switches.cc b/components/signin/public/base/signin_switches.cc
-index b53015963cf7b66d2348a0482fa7bbb71d78c494..78b3d0f10d309dfecd87f184fa0d7073a220c5d1 100644
+index 28ba1f1582e7b30e85e43f8e8ad3f3e4e3710c8d..36f6d23a30a421121f3549b2b60776ce615c3607 100644
 --- a/components/signin/public/base/signin_switches.cc
 +++ b/components/signin/public/base/signin_switches.cc
-@@ -965,8 +965,10 @@ BASE_FEATURE(kSkipCheckForAccountManagementOnSignin,
-              base::FEATURE_ENABLED_BY_DEFAULT);
- #endif  // BUILDFLAG(IS_ANDROID)
+@@ -903,7 +903,7 @@ bool IsSigninWindows10DepreciationState() {
+ }
  
-+// Thoron (S.15): on. A profile without Google's sign-in cookies does not ask
-+// Google which accounts are signed in.
  BASE_FEATURE(kSkipListAccountsWithoutGaiaCookies,
 -             base::FEATURE_DISABLED_BY_DEFAULT);
 +             base::FEATURE_ENABLED_BY_DEFAULT);
@@ -16113,7 +16110,7 @@ index 9c66589c4dced18e7cf199212aa69527e0752fb1..20b6d1dd625eda0ad520e8e9b09c4cd0
 +  </message>
  </grit-part>
 diff --git a/components/strings/components_strings_de.xtb b/components/strings/components_strings_de.xtb
-index 9bb58e827b4e1a1c251f98d0579170021a2edcd4..4db60b0651efe5582760bf78b91c721c4dd2821c 100644
+index 9dd47143a493cb855d537ff78106f96a44dff78d..70862681a74d4e6d3d0363d1cd9bf182591a87bb 100644
 --- a/components/strings/components_strings_de.xtb
 +++ b/components/strings/components_strings_de.xtb
 @@ -1,6 +1,24 @@
@@ -16142,7 +16139,7 @@ index 9bb58e827b4e1a1c251f98d0579170021a2edcd4..4db60b0651efe5582760bf78b91c721c
  <translation id="100957008357583611">Standort verwenden?</translation>
  <translation id="1010148478459329879">Unter <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" /> sind möglicherweise weitere Arten von Browserverlaufsdaten für dein Google-Konto gespeichert, z. B. dein <ph name="BEGIN_LINK_GAA" />Gemini-Verlauf<ph name="END_LINK_GAA" /></translation>
 diff --git a/components/strings/components_strings_es.xtb b/components/strings/components_strings_es.xtb
-index 15316ad90cbab7562749e52b496f6f4349c9319a..1e0d5dfa7c2819c8d23aa2383c14b6046e11b4e1 100644
+index 7002085906325f36a1d994285061787c5e84c9ba..08fce5c6c5a8dbef167e93b20c32d1ba9c5b28e6 100644
 --- a/components/strings/components_strings_es.xtb
 +++ b/components/strings/components_strings_es.xtb
 @@ -1,6 +1,24 @@
@@ -16171,7 +16168,7 @@ index 15316ad90cbab7562749e52b496f6f4349c9319a..1e0d5dfa7c2819c8d23aa2383c14b604
  <translation id="100957008357583611">¿Usar tu ubicación?</translation>
  <translation id="1010148478459329879">Puede que tu cuenta de Google incluya otros tipos de historial de navegación en <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" />, como tu <ph name="BEGIN_LINK_GAA" />historial de Gemini<ph name="END_LINK_GAA" /></translation>
 diff --git a/components/strings/components_strings_fr.xtb b/components/strings/components_strings_fr.xtb
-index 4cd4fa371a59d328b291e71671d5b094452ca7ce..16a17a2ac7625fe4cdba5638d8bc8cfa7652afcb 100644
+index 0186c858f75d14ecc3459bc9257620f2d1d28449..ec76b985de858ea16c52716325f8ae2062edb40e 100644
 --- a/components/strings/components_strings_fr.xtb
 +++ b/components/strings/components_strings_fr.xtb
 @@ -1,6 +1,24 @@
@@ -16200,7 +16197,7 @@ index 4cd4fa371a59d328b291e71671d5b094452ca7ce..16a17a2ac7625fe4cdba5638d8bc8cfa
  <translation id="100957008357583611">Utiliser votre position ?</translation>
  <translation id="1010148478459329879">Votre compte Google peut inclure d'autres types d'historiques de navigation sur <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" />, comme votre <ph name="BEGIN_LINK_GAA" />Historique Gemini<ph name="END_LINK_GAA" /></translation>
 diff --git a/components/strings/components_strings_pt-BR.xtb b/components/strings/components_strings_pt-BR.xtb
-index 7b504372ad6a8f256d5041b1dea375f1f2868d54..45a5f24efa49e548d514f59143fc1a722f8a1792 100644
+index a07670c719aa98abe0ceb33e29dc417592b4c336..f38d0c2d6578fa15d4af41e2c3d48ad4088aeaee 100644
 --- a/components/strings/components_strings_pt-BR.xtb
 +++ b/components/strings/components_strings_pt-BR.xtb
 @@ -1,6 +1,24 @@
@@ -16229,7 +16226,7 @@ index 7b504372ad6a8f256d5041b1dea375f1f2868d54..45a5f24efa49e548d514f59143fc1a72
  <translation id="100957008357583611">Usar sua localização?</translation>
  <translation id="1010148478459329879">Sua Conta do Google pode armazenar outras formas de histórico de navegação em <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" />, como seu <ph name="BEGIN_LINK_GAA" />Histórico do Gemini<ph name="END_LINK_GAA" /></translation>
 diff --git a/components/strings/components_strings_pt-PT.xtb b/components/strings/components_strings_pt-PT.xtb
-index 613e1f8e7b2a43334f00d11bfd7949eeb21bf03c..83fdc6ac0e071ab7b0b017f1e6c4f51ccad4dec6 100644
+index 3981e3705f1e691cc36ebdcca6e32d9c146c3a9f..f3488f21cd637ea376275f05b98b1bdcd8c7ac19 100644
 --- a/components/strings/components_strings_pt-PT.xtb
 +++ b/components/strings/components_strings_pt-PT.xtb
 @@ -1,6 +1,24 @@
@@ -16258,7 +16255,7 @@ index 613e1f8e7b2a43334f00d11bfd7949eeb21bf03c..83fdc6ac0e071ab7b0b017f1e6c4f51c
  <translation id="100957008357583611">Quer utilizar a sua localização?</translation>
  <translation id="1010148478459329879">A sua Conta Google pode ter outras formas do histórico de navegação em <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" />, como o seu <ph name="BEGIN_LINK_GAA" />Histórico do Gemini<ph name="END_LINK_GAA" /></translation>
 diff --git a/components/strings/components_strings_ru.xtb b/components/strings/components_strings_ru.xtb
-index ff9fa28ca578bb5da500a1e9528392296014cb80..bead449c68c79177e87ccda7ffd620d773bc2b9b 100644
+index fc46db415a24cbfa13c02b30dd62e9ccc43415cb..439e962c04a2c42d71d9ed6146a2ce05b7181ef8 100644
 --- a/components/strings/components_strings_ru.xtb
 +++ b/components/strings/components_strings_ru.xtb
 @@ -1,6 +1,24 @@
@@ -46051,7 +46048,7 @@ index 23942f3693c05000f4bc2e223925d0215f2897c0..c30b36f38312667f1a681ca69b6c3f7b
    return GetSupplementalDecoderAudioTypeCache()->IsProfileSupported(type);
  #else
 diff --git a/media/ffmpeg/ffmpeg_common.cc b/media/ffmpeg/ffmpeg_common.cc
-index 21b7cd434219d5538dcd29bcfa18c15df921eaf0..c99bb52e945ff67cbd6f7a76a830e155c5bd3a11 100644
+index 19ff66fe5d5fd3814e0edab41b08daf883ce6da4..82512b83c6a4493a0d51c2b63ed33291121e4e6d 100644
 --- a/media/ffmpeg/ffmpeg_common.cc
 +++ b/media/ffmpeg/ffmpeg_common.cc
 @@ -213,6 +213,14 @@ AVCodecID AudioCodecToCodecID(AudioCodec audio_codec,
@@ -46069,7 +46066,7 @@ index 21b7cd434219d5538dcd29bcfa18c15df921eaf0..c99bb52e945ff67cbd6f7a76a830e155
  #if BUILDFLAG(ENABLE_PLATFORM_MPEG_H_AUDIO)
      case AudioCodec::kMpegHAudio:
        return AV_CODEC_ID_MPEGH_3D_AUDIO;
-@@ -1111,7 +1119,8 @@ int32_t HashCodecName(const char* codec_name) {
+@@ -1165,7 +1173,8 @@ int32_t HashCodecName(const char* codec_name) {
  
  const char* GetAllowedAudioDecoders() {
  #if BUILDFLAG(USE_PROPRIETARY_CODECS)
@@ -46094,7 +46091,7 @@ index a8fb5de0b5a99198c901e81a2df54d7fcb9c7dd2..d134439f071fcda8430f589b0d23c950
        ;
  
 diff --git a/services/preferences/tracked/BUILD.gn b/services/preferences/tracked/BUILD.gn
-index dbb17669cf76569f84aede2a5119d085f5c72054..16ccdf631c11980da76dde855fa3b53cbceb1013 100644
+index 450f29ee62208efe7ba6865c5ca19f554452314f..c5c5661cbe8afb3cb18b47013e80fe6557cdb68c 100644
 --- a/services/preferences/tracked/BUILD.gn
 +++ b/services/preferences/tracked/BUILD.gn
 @@ -5,6 +5,8 @@
@@ -46188,10 +46185,10 @@ index 0000000000000000000000000000000000000000..a44bf72f3d787f9d9f41ed81b1f77ecd
 +
 +#endif  // SERVICES_PREFERENCES_TRACKED_THORON_PORTABLE_COPY_H_
 diff --git a/services/preferences/tracked/tracked_persistent_pref_store_factory.cc b/services/preferences/tracked/tracked_persistent_pref_store_factory.cc
-index e1de1d19426d2748d10ff9b32d3217f7d86c8b5f..2563e854297008fdc1204a45bdba370c6092d5c0 100644
+index abc3551c6f1e3f032698052ab7917fd7d5d0ee29..555a610bc33099b7fc330f49c6dfd5d327a79e0b 100644
 --- a/services/preferences/tracked/tracked_persistent_pref_store_factory.cc
 +++ b/services/preferences/tracked/tracked_persistent_pref_store_factory.cc
-@@ -23,6 +23,7 @@
+@@ -27,6 +27,7 @@
  #include "services/preferences/tracked/pref_hash_filter.h"
  #include "services/preferences/tracked/pref_hash_store_impl.h"
  #include "services/preferences/tracked/temp_scoped_dir_cleaner.h"
@@ -46199,7 +46196,7 @@ index e1de1d19426d2748d10ff9b32d3217f7d86c8b5f..2563e854297008fdc1204a45bdba370c
  #include "services/preferences/tracked/tracked_preferences_migration.h"
  
  #if BUILDFLAG(IS_WIN)
-@@ -54,6 +55,11 @@ GetExternalVerificationPrefHashStorePair(
+@@ -93,6 +94,11 @@ GetExternalVerificationPrefHashStorePair(
      const prefs::mojom::TrackedPersistentPrefStoreConfiguration& config,
      scoped_refptr<TempScopedDirCleaner> temp_dir_cleaner) {
  #if BUILDFLAG(IS_WIN)
@@ -49979,10 +49976,10 @@ index 0000000000000000000000000000000000000000..49d88367b4f686ad183b9a4ec3b0a870
 +#endif /* ARGON2_NO_THREADS */
 +#endif
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 123fad052c1e1414b03824dc0138f110fae6f3b3..b64b5fd7841d437dce04f5fbfead8eafad67a952 100644
+index 0a468614479124f05548489f14920fafaa6c297f..f7652502ab0542875478c31ffde42c7e889c1218 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
-@@ -5901,6 +5901,9 @@ shown properly on the user-facing crash UI.
+@@ -5827,6 +5827,9 @@ shown properly on the user-facing crash UI.
      A bookmarks.html file
    </int>
    <int value="7" label="IMPORTER_METRICS_EDGE">Edge (Windows-only)</int>
@@ -49993,10 +49990,10 @@ index 123fad052c1e1414b03824dc0138f110fae6f3b3..b64b5fd7841d437dce04f5fbfead8eaf
  
  <enum name="InactiveFrameDisallowActivationReason">
 diff --git a/tools/metrics/histograms/metadata/page/histograms.xml b/tools/metrics/histograms/metadata/page/histograms.xml
-index 249b5835ce8cf082a8d2070ba300868f55d05b12..48c311584527e8db95895623c1d96c2860798b8d 100644
+index d2e8e8e43906afdf0fc5acd03dbf23048b532336..218ac2b033220c4fd0527405f5cb070810921938 100644
 --- a/tools/metrics/histograms/metadata/page/histograms.xml
 +++ b/tools/metrics/histograms/metadata/page/histograms.xml
-@@ -1110,6 +1110,8 @@ chromium-metrics-reviews@google.com.
+@@ -1120,6 +1120,8 @@ chromium-metrics-reviews@google.com.
    <variant name=".ShoppingInsightsSidePanel"/>
    <variant name=".TabSearch"/>
    <variant name=".TabsFromOtherDevicesSidePanel"/>
@@ -50006,10 +50003,10 @@ index 249b5835ce8cf082a8d2070ba300868f55d05b12..48c311584527e8db95895623c1d96c28
  </variants>
  
 diff --git a/tools/metrics/histograms/metadata/sql/histograms.xml b/tools/metrics/histograms/metadata/sql/histograms.xml
-index c4efa6fc36eccdb66a7f7509f6110879d9d67d07..d28fe7794b5214ba1b6527ef1d79c3bbab286014 100644
+index b9332779e5bf5e41179004f155ba6cf143f5f3f6..dabe417ed306b672c9599db3f7a4b4d8b09627ec 100644
 --- a/tools/metrics/histograms/metadata/sql/histograms.xml
 +++ b/tools/metrics/histograms/metadata/sql/histograms.xml
-@@ -100,6 +100,12 @@ chromium-metrics-reviews@google.com.
+@@ -99,6 +99,12 @@ chromium-metrics-reviews@google.com.
    <variant name="SQLiteDiagnostics" summary="SQLiteDiagnostics"/>
    <variant name="TabStateStorage" summary="TabStateStorage"/>
    <variant name="Test" summary="Test"/>
@@ -50023,10 +50020,10 @@ index c4efa6fc36eccdb66a7f7509f6110879d9d67d07..d28fe7794b5214ba1b6527ef1d79c3bb
    <variant name="TopSites" summary="TopSites"/>
    <variant name="TrustTokens" summary="TrustTokens"/>
 diff --git a/tools/metrics/histograms/metadata/ui/enums.xml b/tools/metrics/histograms/metadata/ui/enums.xml
-index 612618e4f3825819ea52a04e3cea3b861742e088..c42c72a099e934438a4f11eaf1c1de0497ad40a3 100644
+index 1c4004b18713a2ad6548dcb5f097b0c2f7696c48..513bc5b1083a34c9d83ced57168383e29ae3c25a 100644
 --- a/tools/metrics/histograms/metadata/ui/enums.xml
 +++ b/tools/metrics/histograms/metadata/ui/enums.xml
-@@ -458,6 +458,10 @@ chromium-metrics-reviews@google.com.
+@@ -502,6 +502,10 @@ chromium-metrics-reviews@google.com.
    <int value="175" label="IDC_CONTENT_CONTEXT_OPENLINKSAMETAB"/>
    <int value="176" label="IDC_CONTENT_CONTEXT_SEARCH_WITH"/>
    <int value="177" label="IDC_CONTENT_CONTEXT_SEARCH_ENGINE_FIRST"/>

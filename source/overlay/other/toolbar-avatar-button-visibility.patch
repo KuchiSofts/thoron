@@ -4,18 +4,17 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/views/toolbar/avatar_toolbar_button_interface.cc b/chrome/browser/ui/views/toolbar/avatar_toolbar_button_interface.cc
-index 0275722115aac8991be0512e65576e1cc97ef580..502558c2562444636a79fe62798c32da800286dd 100644
+index 314c06969702d4c31d06a85e23bdc6e0d37bb781..7ad1aa02a2b785973b373db88b08e2571e2e15b2 100644
 --- a/chrome/browser/ui/views/toolbar/avatar_toolbar_button_interface.cc
 +++ b/chrome/browser/ui/views/toolbar/avatar_toolbar_button_interface.cc
-@@ -4,6 +4,7 @@
+@@ -4,12 +4,26 @@
  
  #include "chrome/browser/ui/views/toolbar/avatar_toolbar_button_interface.h"
  
 +#include "base/command_line.h"
  #include "base/time/time.h"
  #include "chrome/browser/profiles/profile.h"
- #include "chrome/browser/ui/browser_element_identifiers.h"
-@@ -15,6 +16,19 @@
+ #include "chrome/browser/ui/views/profiles/avatar_toolbar_button_state_manager.h"
  
  // static
  bool AvatarToolbarButtonInterface::CanShowForProfile(Profile* profile) {
@@ -36,10 +35,10 @@ index 0275722115aac8991be0512e65576e1cc97ef580..502558c2562444636a79fe62798c32da
    // ChromeOS only badges Incognito, Guest, Enterprise Isolated and captive
    // portal signin icons in the browser window.
 diff --git a/chrome/browser/ui/views/toolbar/webui_toolbar_web_view.cc b/chrome/browser/ui/views/toolbar/webui_toolbar_web_view.cc
-index 88894488c6d176ad2c1547c9ea86083e2206d82a..d868d8a35274eca9364bacca06e9a3f9d9c84e20 100644
+index 8f117561ae7379a5081f389b800d481af17dfd8d..5585e9cc5098b3cceac531c3a35812149cbb35bc 100644
 --- a/chrome/browser/ui/views/toolbar/webui_toolbar_web_view.cc
 +++ b/chrome/browser/ui/views/toolbar/webui_toolbar_web_view.cc
-@@ -900,6 +900,8 @@ void WebUIToolbarWebView::MaybeInitializePageDependentControls() {
+@@ -1002,6 +1002,8 @@ void WebUIToolbarWebView::MaybeInitializePageDependentControls() {
      reload_control_.Init();
    }
    if (features::IsWebUIAvatarButtonEnabled() &&

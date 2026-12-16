@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index 0756115e0919cdf653be6ef80d3f8cee860541cd..2196ccd852cbd8b40e27d1d1d5be53e39c846a73 100644
+index c0914fd561e7de9bef0771d87d9562128eead200..802b457764f755b5941adf5877c27d17e05d72ec 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
-@@ -320,6 +320,7 @@
+@@ -321,6 +321,7 @@
  #define IDC_CONTENT_CONTEXT_OPENLINKINPROFILE 50108
  #define IDC_CONTENT_CONTEXT_OPENLINKBOOKMARKAPP 50109
  #define IDC_CONTENT_CONTEXT_OPENLINKSPLITVIEW 50111
@@ -16,10 +16,10 @@ index 0756115e0919cdf653be6ef80d3f8cee860541cd..2196ccd852cbd8b40e27d1d1d5be53e3
  #define IDC_CONTENT_CONTEXT_OPENLINK_ISOLATED 50113
  // Image items.
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
-index 3dbdf31e82bcf68ad20df3f3832ce19b8e6c3d40..ebec8417cd166b6bfd257d9b78c8b099b25999f8 100644
+index 01bc0bbca0f317644d5a7fcfc992615dca8f631a..c9674dd2a03e21afc35dee25ebc8eba977ab23f5 100644
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -802,6 +802,9 @@ are declared in tools/grit/grit_args.gni.
+@@ -779,6 +779,9 @@ are declared in tools/grit/grit_args.gni.
            <message name="IDS_CONTENT_CONTEXT_OPENLINKNEWTAB" desc="The name of the Open Link in New Tab command in the content area context menu">
              Open link in new &amp;tab
            </message>
@@ -29,7 +29,7 @@ index 3dbdf31e82bcf68ad20df3f3832ce19b8e6c3d40..ebec8417cd166b6bfd257d9b78c8b099
            <message name="IDS_CONTENT_CONTEXT_OPENLINKNEWWINDOW" desc="The name of the Open Link in New Window command in the content area context menu">
              Open link in new &amp;window
            </message>
-@@ -1118,6 +1121,9 @@ are declared in tools/grit/grit_args.gni.
+@@ -1089,6 +1092,9 @@ are declared in tools/grit/grit_args.gni.
            <message name="IDS_CONTENT_CONTEXT_OPENLINKNEWTAB" desc="In Title Case: The name of the Open Link in New Tab command in the content area context menu">
              Open Link in New &amp;Tab
            </message>
@@ -40,10 +40,10 @@ index 3dbdf31e82bcf68ad20df3f3832ce19b8e6c3d40..ebec8417cd166b6bfd257d9b78c8b099
              Open Link in New &amp;Window
            </message>
 diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-index 381d236026e51b5239125a512d41186aebccdeb7..329d84d1f10ae4135f228f31537f83db3a567dd2 100644
+index 153960cb89bfbd762c85d466f52f1fe9461bc872..4f389ffb6e3dde597e031f50e3e311dbe0e9666b 100644
 --- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
 +++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
-@@ -707,13 +707,14 @@ int UmaEnumForCommand(int key, UmaEnumIdLookupType type) {
+@@ -714,13 +714,14 @@ int UmaEnumForCommand(int key, UmaEnumIdLookupType type) {
         {IDC_CONTENT_CONTEXT_GLIC_SMART_SUGGESTION, 172},
         {IDC_CONTENT_CONTEXT_INDIGO, 173},
         {IDC_CONTENT_CONTEXT_BROWSE_MEMORY_BANKS, 174},
@@ -59,7 +59,7 @@ index 381d236026e51b5239125a512d41186aebccdeb7..329d84d1f10ae4135f228f31537f83db
    // LINT.ThenChange(//tools/metrics/histograms/metadata/ui/enums.xml:RenderViewContextMenuItem)
  
    // LINT.IfChange(ContextMenuOptionDesktop)
-@@ -756,13 +757,14 @@ int UmaEnumForCommand(int key, UmaEnumIdLookupType type) {
+@@ -763,13 +764,14 @@ int UmaEnumForCommand(int key, UmaEnumIdLookupType type) {
         {IDC_CONTENT_CONTEXT_OPENLINK_ISOLATED, 34},
         {IDC_CONTENT_CONTEXT_ASK_GOOGLE_ABOUT_THIS_PAGE, 35},
         {IDC_CONTENT_CONTEXT_INDIGO, 36},
@@ -75,7 +75,7 @@ index 381d236026e51b5239125a512d41186aebccdeb7..329d84d1f10ae4135f228f31537f83db
    // LINT.ThenChange(//tools/metrics/histograms/metadata/ui/enums.xml:ContextMenuOptionDesktop)
  
    switch (type) {
-@@ -828,7 +830,8 @@ int FindUMAEnumValueForCommand(int id, UmaEnumIdLookupType type) {
+@@ -835,7 +837,8 @@ int FindUMAEnumValueForCommand(int id, UmaEnumIdLookupType type) {
  
  // Returns true if the command id is for opening a link.
  bool IsCommandForOpenLink(int id) {
@@ -85,7 +85,7 @@ index 381d236026e51b5239125a512d41186aebccdeb7..329d84d1f10ae4135f228f31537f83db
           id == IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW ||
           id == IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD ||
           id == IDC_CONTENT_CONTEXT_OPENLINK_ISOLATED ||
-@@ -2091,7 +2094,12 @@ void RenderViewContextMenu::AppendLinkItems() {
+@@ -2106,7 +2109,12 @@ void RenderViewContextMenu::AppendLinkItems() {
        }
      }
  #endif
@@ -99,7 +99,7 @@ index 381d236026e51b5239125a512d41186aebccdeb7..329d84d1f10ae4135f228f31537f83db
      if (params_.link_url.is_valid()) {
        AppendProtocolHandlerSubMenu();
      }
-@@ -3659,6 +3667,7 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
+@@ -3691,6 +3699,7 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
  
      case IDC_CONTENT_CONTEXT_OPENLINKBOOKMARKAPP:
      case IDC_CONTENT_CONTEXT_OPENLINKINPROFILE:
@@ -107,7 +107,7 @@ index 381d236026e51b5239125a512d41186aebccdeb7..329d84d1f10ae4135f228f31537f83db
      case IDC_CONTENT_CONTEXT_OPENLINKNEWTAB:
      case IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW:
        return navigation_allowed && params_.link_url.is_valid() &&
-@@ -3997,6 +4006,30 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
+@@ -4030,6 +4039,30 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
    }
  
    switch (id) {
@@ -139,7 +139,7 @@ index 381d236026e51b5239125a512d41186aebccdeb7..329d84d1f10ae4135f228f31537f83db
        ui::mojom::WindowOpenDisposition new_tab_disposition =
            ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
 diff --git a/tools/metrics/histograms/metadata/ui/enums.xml b/tools/metrics/histograms/metadata/ui/enums.xml
-index 67a6674e69c3b1c2edcb19a15cddcae3a6d2a82e..7c0ea06bdf332d8fd4475bbae2dfa981555623ae 100644
+index 9d2ace040fdea29d762b5ba805d14cd74a3bcd37..b86dabb7a3d899e64eb9dc1350ae32036639ecc2 100644
 --- a/tools/metrics/histograms/metadata/ui/enums.xml
 +++ b/tools/metrics/histograms/metadata/ui/enums.xml
 @@ -82,6 +82,7 @@ chromium-metrics-reviews@google.com.
@@ -150,7 +150,7 @@ index 67a6674e69c3b1c2edcb19a15cddcae3a6d2a82e..7c0ea06bdf332d8fd4475bbae2dfa981
  </enum>
  
  <!-- LINT.ThenChange(//chrome/browser/renderer_context_menu/render_view_context_menu.cc:ContextMenuOptionDesktop) -->
-@@ -453,6 +454,7 @@ chromium-metrics-reviews@google.com.
+@@ -497,6 +498,7 @@ chromium-metrics-reviews@google.com.
    <int value="172" label="IDC_CONTENT_CONTEXT_GLIC_SMART_SUGGESTION"/>
    <int value="173" label="IDC_CONTENT_CONTEXT_INDIGO"/>
    <int value="174" label="IDC_CONTENT_CONTEXT_BROWSE_MEMORY_BANKS"/>

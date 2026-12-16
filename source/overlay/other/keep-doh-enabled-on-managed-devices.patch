@@ -4,7 +4,7 @@ License: GPL-3.0
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/net/stub_resolver_config_reader.cc b/chrome/browser/net/stub_resolver_config_reader.cc
-index 6b059fcccf9cb39bd8815aa49d70a1fbbd32d835..50f53520d1ffc00e0ef7a1a3b8c5e34bc5c97bfd 100644
+index 6df783ce1f50d551fe5ad256a2785d2901a6eda5..7336abc968b2feb88aeffcb3e2e2bd1c729e9686 100644
 --- a/chrome/browser/net/stub_resolver_config_reader.cc
 +++ b/chrome/browser/net/stub_resolver_config_reader.cc
 @@ -1,4 +1,4 @@
@@ -26,7 +26,7 @@ index 6b059fcccf9cb39bd8815aa49d70a1fbbd32d835..50f53520d1ffc00e0ef7a1a3b8c5e34b
  #include "chrome/common/chrome_features.h"
  #include "chrome/common/pref_names.h"
  #include "components/prefs/pref_registry_simple.h"
-@@ -46,20 +44,13 @@
+@@ -45,20 +43,13 @@
  #endif
  
  #if BUILDFLAG(IS_WIN)
@@ -47,7 +47,7 @@ index 6b059fcccf9cb39bd8815aa49d70a1fbbd32d835..50f53520d1ffc00e0ef7a1a3b8c5e34b
  // Defines the base::Feature for controlling the ZTDNS check.
  BASE_FEATURE(kZeroTrustDNS, base::FEATURE_ENABLED_BY_DEFAULT);
  
-@@ -246,42 +237,11 @@ void StubResolverConfigReader::UpdateNetworkService(bool record_metrics) {
+@@ -243,42 +234,11 @@ void StubResolverConfigReader::UpdateNetworkService(bool record_metrics) {
  }
  
  bool StubResolverConfigReader::ShouldDisableDohForManaged() {

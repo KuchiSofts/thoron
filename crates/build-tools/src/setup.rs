@@ -55,6 +55,28 @@ const GRD_SYNC_CONFIG_OPTIONS: [(&str, &str); 3] = [
     ("--message-allowlist", "message_allowlist.csv"),
     ("--feature-message-ownership", "feature_patch_message_ownership.csv"),
 ];
+/// Thoron: string files a newer Chromium moved: the file that shows the move (where it was, where it is now) and
+/// the paths to write again in upstream's string lists. Upstream's lists keep the old paths, so the setup hands its
+/// scripts copies with the new ones and upstream's files stay as they are.
+/// A string file Chromium moved: its old path, its new path, and the path parts to change in the lists.
+pub type MovedStringFile = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
+
+pub const MOVED_STRING_FILES: [MovedStringFile; 1] = [(
+    "chromeos/chromeos_strings.grd",
+    "chromeos/resources/chromeos_strings.grd",
+    &[
+        (
+            "chromeos/chromeos_strings.grd",
+            "chromeos/resources/chromeos_strings.grd",
+        ),
+        (
+            "chromeos/strings/chromeos_strings_",
+            "chromeos/resources/chromeos_strings_",
+        ),
+    ],
+)];
+/// Where the copies of the string lists with moved paths go, in Chromium's `out`.
+const MOVED_LISTS_FOLDER: &str = "thoron-string-lists";
 const SETUP_MANIFEST_NAME: &str = ".thorium-setup-files.json";
 /// (profile, the folder of its files, its wrapper for Linux).
 const SIMD_PROFILES: [(&str, &str, &str); 5] = [
@@ -1710,22 +1732,86 @@ fn apply_grd_rebase(console: &mut dyn Console, python: &str, thorium_root: &Path
     let config = grd_rebase.join("config");
     let sync_script = py::show(&grd_rebase.join("sync_grd_strings.py"));
     let merge_script = py::show(&grd_rebase.join("merge_thorium_xtb.py"));
+    let moves = moved_string_paths(chromium_src)?;
+    let lists = chromium_src.join("out").join(MOVED_LISTS_FOLDER);
     let mut command = vec![python.to_string(), sync_script, py::show(chromium_src)];
     for (option, filename) in GRD_SYNC_CONFIG_OPTIONS {
-        command.extend([option.to_string(), py::show(&config.join(filename))]);
+        let list = with_moves(&config.join(filename), &moves, &lists)?;
+        command.extend([option.to_string(), py::show(&list)]);
     }
     say(console, "\nApplying Thorium GRD/XTB rebase");
     run(console, &command, thorium_root)?;
     let merge = vec![python.to_string(), merge_script, py::show(chromium_src)];
-    run(console, &merge, thorium_root)?;
+    let upstream_inventory = config.join("xtb_additions.tsv");
+    let inventory = with_moves(&upstream_inventory, &moves, &lists)?;
+    if inventory == upstream_inventory {
+        run(console, &merge, thorium_root)?;
+    } else {
+        let mut moved = merge.clone();
+        moved.extend(["--inventory".to_string(), py::show(&inventory)]);
+        run(console, &moved, thorium_root)?;
+    }
     // Thoron: the translations of its own messages, kept apart from upstream's inventory.
     let thoron_inventory = config.join("thoron_xtb_additions.tsv");
     if is_file(&thoron_inventory)? {
         let mut own = merge;
-        own.extend(["--inventory".to_string(), py::show(&thoron_inventory)]);
+        let own_inventory = with_moves(&thoron_inventory, &moves, &lists)?;
+        own.extend(["--inventory".to_string(), py::show(&own_inventory)]);
         run(console, &own, thorium_root)?;
     }
     Ok(())
+}
+
+/// The path changes of `MOVED_STRING_FILES` that apply to this Chromium: those whose file is gone from where
+/// it was and is where it moved to.
+fn moved_string_paths(chromium_src: &Path) -> Done<Vec<(&'static str, &'static str)>> {
+    let mut moves = Vec::new();
+    for (was, now, paths) in MOVED_STRING_FILES {
+        if !exists(&chromium_src.join(was))? && is_file(&chromium_src.join(now))? {
+            moves.extend_from_slice(paths);
+        }
+    }
+    Ok(moves)
+}
+
+/// `text` with each old path written as the new one, where a path starts (not inside a longer path).
+pub fn move_paths(text: &str, moves: &[(&str, &str)]) -> String {
+    let mut text = text.to_string();
+    for (old, new) in moves {
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find(old) {
+            // the character before the match: in `rest`, or the last one already written
+            let before = if at > 0 {
+                rest[..at].chars().last()
+            } else {
+                out.chars().last()
+            };
+            let starts = before.is_none_or(|c| !(c.is_ascii_alphanumeric() || "_-./".contains(c)));
+            out.push_str(&rest[..at]);
+            out.push_str(if starts { new } else { old });
+            rest = &rest[at + old.len()..];
+        }
+        out.push_str(rest);
+        text = out;
+    }
+    text
+}
+
+/// `list` itself, or when a moved path is in it, a copy with the new paths in `folder`.
+fn with_moves(list: &Path, moves: &[(&str, &str)], folder: &Path) -> Done<PathBuf> {
+    if moves.is_empty() {
+        return Ok(list.to_path_buf());
+    }
+    let text = fs::read_to_string(list).map_err(|error| Abort::Os(os_text(&error, list)))?;
+    let moved = move_paths(&text, moves);
+    if moved == text {
+        return Ok(list.to_path_buf());
+    }
+    fs::create_dir_all(folder).map_err(|error| Abort::Os(os_text(&error, folder)))?;
+    let copy = folder.join(list.file_name().unwrap_or_default());
+    fs::write(&copy, moved).map_err(|error| Abort::Os(os_text(&error, &copy)))?;
+    Ok(copy)
 }
 
 fn execute_profile_plan(console: &mut dyn Console, plan: &ProfilePlan) -> Done<()> {

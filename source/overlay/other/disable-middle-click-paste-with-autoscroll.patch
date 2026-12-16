@@ -4,18 +4,18 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/renderer_preferences_util.cc b/chrome/browser/renderer_preferences_util.cc
-index 8a64a3bcb6a1bfbaa9428af8fafb28435901ea4b..cf485e453ba3e39fb8cc29fdc4a698ed3510de95 100644
+index a26b270c4b74dbf2c44a7f1179192c3a799f2951..540f51bc0a50f4c8171dc60e1adf90c5fd30b975 100644
 --- a/chrome/browser/renderer_preferences_util.cc
 +++ b/chrome/browser/renderer_preferences_util.cc
-@@ -37,6 +37,7 @@
+@@ -34,6 +34,7 @@
+ #include "third_party/blink/public/public_buildflags.h"
+ #include "third_party/skia/include/core/SkColor.h"
  #include "ui/accessibility/platform/ax_platform.h"
- #include "ui/base/accelerators/accelerator.h"
- #include "ui/base/accelerators/command.h"
 +#include "ui/base/clipboard/clipboard.h"
  #include "ui/base/ui_base_features.h"
- #include "ui/events/keycodes/keyboard_codes.h"
  #include "ui/native_theme/native_theme.h"
-@@ -147,8 +148,9 @@ void UpdateFromSystemSettings(blink::RendererPreferences* prefs,
+ 
+@@ -145,8 +146,9 @@ void UpdateFromSystemSettings(blink::RendererPreferences* prefs,
  #endif  // BUILDFLAG(USE_AURA)
  
  #if BUILDFLAG(IS_LINUX)
@@ -28,7 +28,7 @@ index 8a64a3bcb6a1bfbaa9428af8fafb28435901ea4b..cf485e453ba3e39fb8cc29fdc4a698ed
  #endif
    prefs->caret_blink_interval =
 diff --git a/third_party/blink/renderer/core/editing/selection_controller.cc b/third_party/blink/renderer/core/editing/selection_controller.cc
-index bdb3030497dd4615b2b41e3cabf336732286bcba..0835a08002f90fbd5fe35c9301571720730e81d1 100644
+index 5b107ef20e60be71c4343f0bb31c07d5707f4ae9..bac3f5c07195ec144038b6af38710d9b5a6859ce 100644
 --- a/third_party/blink/renderer/core/editing/selection_controller.cc
 +++ b/third_party/blink/renderer/core/editing/selection_controller.cc
 @@ -63,6 +63,7 @@
@@ -39,7 +39,7 @@ index bdb3030497dd4615b2b41e3cabf336732286bcba..0835a08002f90fbd5fe35c9301571720
  #include "third_party/blink/renderer/core/paint/paint_layer.h"
  #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
  #include "ui/base/mojom/menu_source_type.mojom-blink.h"
-@@ -1394,6 +1395,13 @@ bool SelectionController::HandlePasteGlobalSelection(
+@@ -1400,6 +1401,13 @@ bool SelectionController::HandlePasteGlobalSelection(
      return false;
    }
  
@@ -54,14 +54,15 @@ index bdb3030497dd4615b2b41e3cabf336732286bcba..0835a08002f90fbd5fe35c9301571720
    if (auto* settings = frame_->GetSettings();
        settings && !settings->GetMiddleClickPasteAllowed()) {
 diff --git a/ui/base/clipboard/clipboard.cc b/ui/base/clipboard/clipboard.cc
-index f7e94725b924336d89f3037d9e5064d8ac57badd..c0164ba67ccde864893332117f8f9348beb1ce58 100644
+index 04757da83bc771fc0007907dceace6ac7e39eb30..f13404e58a0a3ec0b2ebda7e96e5ca0f06570bdc 100644
 --- a/ui/base/clipboard/clipboard.cc
 +++ b/ui/base/clipboard/clipboard.cc
-@@ -12,11 +12,13 @@
- #include <variant>
+@@ -14,12 +14,14 @@
+ #include <vector>
  
  #include "base/check.h"
 +#include "base/command_line.h"
+ #include "base/functional/bind.h"
  #include "base/json/json_reader.h"
  #include "base/memory/ptr_util.h"
  #include "base/no_destructor.h"
@@ -71,7 +72,7 @@ index f7e94725b924336d89f3037d9e5064d8ac57badd..c0164ba67ccde864893332117f8f9348
  #include "base/strings/utf_string_conversions.h"
  #include "base/types/optional_util.h"
  #include "build/build_config.h"
-@@ -36,6 +38,35 @@ namespace ui {
+@@ -38,6 +40,35 @@ namespace ui {
  
  namespace {
  
@@ -107,7 +108,7 @@ index f7e94725b924336d89f3037d9e5064d8ac57badd..c0164ba67ccde864893332117f8f9348
  void OnCustomFormatDataRead(
      Clipboard::ExtractCustomPlatformNamesCallback callback,
      std::string custom_format_json) {
-@@ -116,6 +147,10 @@ bool Clipboard::IsSupportedClipboardBuffer(ClipboardBuffer buffer) {
+@@ -118,6 +149,10 @@ bool Clipboard::IsSupportedClipboardBuffer(ClipboardBuffer buffer) {
  // static
  bool Clipboard::IsMiddleClickPasteEnabled() {
  #if BUILDFLAG(IS_LINUX)

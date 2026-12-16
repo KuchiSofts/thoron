@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 992dfd0756eef68bd9e3678b05b60fcff9cab0eb..4d60e5a8e347c39ed32f1723f5c1acf45d2e4a82 100644
+index fbb310934c3f7f808ce84ba13394a5fac9ef272c..0ceb690be93ac35559523ea61875cea58f7ccf75 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -4112,11 +4112,15 @@ GetPreferredColorScheme(const WebPreferences& web_prefs,
+@@ -4210,11 +4210,15 @@ GetPreferredColorScheme(const WebPreferences& web_prefs,
      preferred_root_scrollbar_color_scheme = preferred_color_scheme;
    }
  #else  // !BUILDFLAG(IS_ANDROID)
@@ -90,26 +90,26 @@ index 6d7b24b67ff1fd07394a62bdc8d4a89c3c74a03e..ff0250adf59a59d3ea0447c3b0089ecf
  }
  
 diff --git a/chrome/browser/themes/theme_service.cc b/chrome/browser/themes/theme_service.cc
-index 8f563d16be76f7339b7f5694379b6b676e93e331..169aa49319030237f9b0309dfc06a2543adae039 100644
+index 02a4703ba07d9a13e5598ecdec3169cce0e06c87..43e82ab8e0ec4f33ee49cebbbdbc84b570e6f744 100644
 --- a/chrome/browser/themes/theme_service.cc
 +++ b/chrome/browser/themes/theme_service.cc
-@@ -815,7 +815,10 @@ ui::ColorProviderKey ThemeService::GetColorProviderKey(
+@@ -829,7 +829,10 @@ ui::ColorProviderKey ThemeService::GetColorProviderKey(
    CHECK_EQ(profile->GetOriginalProfile(), profile_, base::NotFatalUntil::M163);
  
    ui::ColorProviderKey key = base_key;
--  const bool is_incognito = profile->IsIncognitoProfile();
+-  const bool is_incognito = profile->IsIncognitoBranded();
 +  const bool is_incognito =
-+      profile->IsIncognitoProfile() &&
++      profile->IsIncognitoBranded() &&
 +      !base::CommandLine::ForCurrentProcess()->HasSwitch(
 +          "enable-incognito-themes");
    const bool is_isolated = profile->IsEnterpriseIsolatedModeProfile();
- 
-   // color_mode.
+   if (is_incognito || is_isolated) {
+     return GetIncognitoOrIsolatedColorProviderKey(std::move(key), is_incognito);
 diff --git a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/views/frame/browser_widget.cc
-index 73fdb2336955bb202a847f5798f67b98bb124dad..1b36ebec420ca5256a0e28444b501231729620c5 100644
+index 9cf7eea938627887a2c8ee5c0fa064421aad062d..5c7013c25ae302542368cd1f28735eea4512f78a 100644
 --- a/chrome/browser/ui/views/frame/browser_widget.cc
 +++ b/chrome/browser/ui/views/frame/browser_widget.cc
-@@ -617,6 +617,11 @@ bool BrowserWidget::RegenerateFrameOnThemeChange(
+@@ -653,6 +653,11 @@ bool BrowserWidget::RegenerateFrameOnThemeChange(
  }
  
  bool BrowserWidget::IsIncognitoBrowser() const {
@@ -122,7 +122,7 @@ index 73fdb2336955bb202a847f5798f67b98bb124dad..1b36ebec420ca5256a0e28444b501231
  }
  
 diff --git a/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc b/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc
-index 440d8dcf67a0ed036fe794b5d6d3ad28eaedd0b5..b89b8a7a65637db3736495caf0a18c6390b9ad73 100644
+index 68fdf7e4f8659b8014ff1b7d24e167c95fe6a870..abbc790d4023877ee4d0862416b28c898ff4d724 100644
 --- a/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc
 +++ b/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc
 @@ -454,8 +454,22 @@ void NTPResourceCache::CreateNewTabIncognitoCSS(

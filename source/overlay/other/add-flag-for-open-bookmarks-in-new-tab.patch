@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/bookmarks/bookmark_utils_desktop.cc b/chrome/browser/ui/bookmarks/bookmark_utils_desktop.cc
-index 4a89986db5568a540f622c20f17ebd30e693eb38..d864c280537cd5ad4272b4a26bdb87e352e00567 100644
+index 0f7e5f10cb466d485fb361ae6ab71e0aba533304..0dfb9f6f2d926ffc5f3315f405e82c9875ebf0bc 100644
 --- a/chrome/browser/ui/bookmarks/bookmark_utils_desktop.cc
 +++ b/chrome/browser/ui/bookmarks/bookmark_utils_desktop.cc
 @@ -12,6 +12,7 @@
@@ -37,10 +37,10 @@ index 4a89986db5568a540f622c20f17ebd30e693eb38..d864c280537cd5ad4272b4a26bdb87e3
        GetURLsToOpen(nodes, initial_disposition ==
                                 ui::mojom::WindowOpenDisposition::kOffTheRecord);
 diff --git a/chrome/browser/ui/ui_features.cc b/chrome/browser/ui/ui_features.cc
-index b6cd332d43c59178b805887a7ca74844022d7f80..3c6e7e670d78def126d13696daa68082dc80c999 100644
+index e96afbde538b560387d03253b937ef907acba79d..fee88f5c372f413d3a580a6ed7620e62b1e9a66e 100644
 --- a/chrome/browser/ui/ui_features.cc
 +++ b/chrome/browser/ui/ui_features.cc
-@@ -310,6 +310,16 @@ BASE_FEATURE_PARAM(int,
+@@ -332,6 +332,16 @@ BASE_FEATURE_PARAM(int,
                     "hover_delay_ms",
                     500);
  
@@ -58,16 +58,15 @@ index b6cd332d43c59178b805887a7ca74844022d7f80..3c6e7e670d78def126d13696daa68082
  // Enables the UI for Process Isolation in chrome://settings/system.
  BASE_FEATURE(kProcessIsolationSettings, base::FEATURE_DISABLED_BY_DEFAULT);
 diff --git a/chrome/browser/ui/ui_features.h b/chrome/browser/ui/ui_features.h
-index 84948523daee546a74a8f73bd33470bdb3e9ba03..9348e2c5e6de94a8792c8b599f5a1824615006ae 100644
+index c5d9f2edf308f27aa4cceed26cd4516c38975e8f..1ef159a9f1d0e8bd6d4c181c0a2e6bf82cc9be2d 100644
 --- a/chrome/browser/ui/ui_features.h
 +++ b/chrome/browser/ui/ui_features.h
-@@ -423,6 +423,9 @@ BASE_DECLARE_FEATURE(kRightClickToCloseTab);
+@@ -428,6 +428,8 @@ bool IsTabGroupsFocusFreezingEnabled();
+ BASE_DECLARE_FEATURE(kRightClickToCloseTab);
  BASE_DECLARE_FEATURE(kHoverActivateTab);
  BASE_DECLARE_FEATURE_PARAM(int, kHoverActivateTabDelayMs);
- 
 +BASE_DECLARE_FEATURE(kOpenBookmarksInNewTab);
 +BASE_DECLARE_FEATURE_PARAM(std::string, kOpenBookmarksInNewTabMode);
-+
- BASE_DECLARE_FEATURE(kTabGroupRibbon);
- bool IsTabGroupRibbonEnabled();
+ BASE_DECLARE_FEATURE(kNonGroupFocus);
+ BASE_DECLARE_FEATURE_PARAM(int, kNonGroupFocusIphMinTabs);
  

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/bookmarks/bookmark_utils_desktop.cc b/chrome/browser/ui/bookmarks/bookmark_utils_desktop.cc
-index 8111eff2348a5a46165362a20d054bc454513e9a..4a89986db5568a540f622c20f17ebd30e693eb38 100644
+index 276d7285a82bb49e3c3a37b7956c05370ad23fae..0f7e5f10cb466d485fb361ae6ab71e0aba533304 100644
 --- a/chrome/browser/ui/bookmarks/bookmark_utils_desktop.cc
 +++ b/chrome/browser/ui/bookmarks/bookmark_utils_desktop.cc
 @@ -69,7 +69,7 @@ using bookmarks::BookmarkNode;

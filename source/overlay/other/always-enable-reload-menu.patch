@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/views/toolbar/reload_button.cc b/chrome/browser/ui/views/toolbar/reload_button.cc
-index c5505b33624f56ee824fef5047e3fa8a4b0b848c..171271da30bc1675f6470be6aafea2c71c03248c 100644
+index 7d507ed48f6351da3540ee8c0573206353c92084..301896c26ca3998a36fbd1eeb7dc732c8df4d2c3 100644
 --- a/chrome/browser/ui/views/toolbar/reload_button.cc
 +++ b/chrome/browser/ui/views/toolbar/reload_button.cc
 @@ -176,7 +176,7 @@ void ReloadButton::UpdateCachedTooltipText() {

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/media/base/media_switches.cc b/media/base/media_switches.cc
-index 3a2ad4dfa570a917daf7eeebbcb88581e451a008..a8e27088eb4ca17ae661f33a99063efb7df0c9c4 100644
+index 96f58fe7817e41fc2b839e0567980fd84bb23cc8..cd4afd00706ee5f54a28b5dfbb6cf68513e5738d 100644
 --- a/media/base/media_switches.cc
 +++ b/media/base/media_switches.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 3a2ad4dfa570a917daf7eeebbcb88581e451a008..a8e27088eb4ca17ae661f33a99063efb
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -414,6 +414,7 @@ BASE_FEATURE(kAutoPictureInPictureSurveys, base::FEATURE_DISABLED_BY_DEFAULT);
+@@ -412,6 +412,7 @@ BASE_FEATURE(kAutoPictureInPictureSurveys, base::FEATURE_DISABLED_BY_DEFAULT);
  BASE_FEATURE(kAutoplayBypassForMicCamera, base::FEATURE_ENABLED_BY_DEFAULT);
  
  // Whether we should show a setting to disable autoplay policy.
@@ -21,7 +21,7 @@ index 3a2ad4dfa570a917daf7eeebbcb88581e451a008..a8e27088eb4ca17ae661f33a99063efb
  BASE_FEATURE(kAutoplayDisableSettings, base::FEATURE_DISABLED_BY_DEFAULT);
  
  // Enables the Enterprise Autoplay policies (AutoplayAllowed and
-@@ -557,7 +558,7 @@ BASE_FEATURE(kDocumentPictureInPictureReparenting,
+@@ -551,7 +552,7 @@ BASE_FEATURE(kDocumentPictureInPictureReparenting,
  BASE_FEATURE(kEnableRtcpReporting, base::FEATURE_ENABLED_BY_DEFAULT);
  
  // Enables user control over muting tab audio from the tab strip.
@@ -30,7 +30,7 @@ index 3a2ad4dfa570a917daf7eeebbcb88581e451a008..a8e27088eb4ca17ae661f33a99063efb
  
  // Enables tracking the occlusion of HW secure encrypted video elements.
  // The HW secure check is OS agnostic, but this switch is currently only
-@@ -1208,7 +1209,7 @@ BASE_FEATURE(kOpenH264SoftwareEncoder, base::FEATURE_ENABLED_BY_DEFAULT);
+@@ -1202,7 +1203,7 @@ BASE_FEATURE(kOpenH264SoftwareEncoder, base::FEATURE_ENABLED_BY_DEFAULT);
  // Otherwise, this feature has no effect and neither encrypted nor clear Dolby
  // Vision is allowed.
  BASE_FEATURE(kAllowClearDolbyVisionInMseWhenPlatformEncryptedDvEnabled,
@@ -39,7 +39,7 @@ index 3a2ad4dfa570a917daf7eeebbcb88581e451a008..a8e27088eb4ca17ae661f33a99063efb
  
  // When ENABLE_PLATFORM_ENCRYPTED_DOLBY_VISION is enabled at build time, allow
  // the support of encrypted Dolby Vision. Have no effect when
-@@ -1217,7 +1218,7 @@ BASE_FEATURE(kPlatformEncryptedDolbyVision,
+@@ -1211,7 +1212,7 @@ BASE_FEATURE(kPlatformEncryptedDolbyVision,
  #if BUILDFLAG(IS_WIN)
               base::FEATURE_ENABLED_BY_DEFAULT
  #else
@@ -48,7 +48,7 @@ index 3a2ad4dfa570a917daf7eeebbcb88581e451a008..a8e27088eb4ca17ae661f33a99063efb
  #endif
  );
  
-@@ -1805,7 +1806,9 @@ std::string GetEffectiveAutoplayPolicy(const base::CommandLine& command_line) {
+@@ -1799,7 +1800,9 @@ std::string GetEffectiveAutoplayPolicy(const base::CommandLine& command_line) {
      return command_line.GetSwitchValueASCII(switches::kAutoplayPolicy);
    }
  

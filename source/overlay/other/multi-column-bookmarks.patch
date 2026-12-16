@@ -4,34 +4,32 @@ License: BSD-3-Clause
 Source and evidence: upstream Thorium commit 56b2486 (2026-11-17), docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/ui_features.cc b/chrome/browser/ui/ui_features.cc
-index 3c6e7e670d78def126d13696daa68082dc80c999..0a826beb5e0b53d136a240428cbf72e3ef9e915b 100644
+index fee88f5c372f413d3a580a6ed7620e62b1e9a66e..3a8d0251db13bc738e08200fc74a0b78a5f70f96 100644
 --- a/chrome/browser/ui/ui_features.cc
 +++ b/chrome/browser/ui/ui_features.cc
-@@ -19,6 +19,9 @@
+@@ -19,6 +19,8 @@
  
  namespace features {
  
 +// Wrap long native bookmark menus into columns within the display work area.
 +BASE_FEATURE(kMultiColumnBookmarks, base::FEATURE_DISABLED_BY_DEFAULT);
-+
- // Enables the migration of browser commands to Action API.
- BASE_FEATURE(kUseActionsForBrowserCommands, base::FEATURE_ENABLED_BY_DEFAULT);
- 
+ // Enables the use of WGC for the Eye Dropper screen capture.
+ BASE_FEATURE(kAllowEyeDropperWGCScreenCapture,
+ #if BUILDFLAG(IS_WIN)
 diff --git a/chrome/browser/ui/ui_features.h b/chrome/browser/ui/ui_features.h
-index 9348e2c5e6de94a8792c8b599f5a1824615006ae..5bbeb15c3dc4e466679f1d2bb3299d9c06797d95 100644
+index 1ef159a9f1d0e8bd6d4c181c0a2e6bf82cc9be2d..1c55199a837fdfec2b0e9f5248a442718ea71912 100644
 --- a/chrome/browser/ui/ui_features.h
 +++ b/chrome/browser/ui/ui_features.h
-@@ -19,6 +19,8 @@ namespace features {
+@@ -19,6 +19,7 @@ namespace features {
  // All features in alphabetical order. The features should be documented
  // alongside the definition of their values in the .cc file.
  
 +BASE_DECLARE_FEATURE(kMultiColumnBookmarks);
-+
- BASE_DECLARE_FEATURE(kUseActionsForBrowserCommands);
- bool ShouldUseActionsForBrowserCommands();
+ BASE_DECLARE_FEATURE(kAllowEyeDropperWGCScreenCapture);
  
+ BASE_DECLARE_FEATURE(kBrowserWindowListenerObservation);
 diff --git a/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.cc b/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.cc
-index cc36829c8c9e8a0dbbb47506b6c015318bed1fcc..ce96b89fffc509503f937b79badb7f36aecc79d8 100644
+index 20023209d5e4a8544629b60aec330425a2a97617..217dcff50d1e4a96fba8809c88dfb8acd29b6094 100644
 --- a/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.cc
 +++ b/chrome/browser/ui/views/bookmarks/bookmark_menu_delegate.cc
 @@ -11,6 +11,7 @@
@@ -93,10 +91,10 @@ index cc36829c8c9e8a0dbbb47506b6c015318bed1fcc..ce96b89fffc509503f937b79badb7f36
        GetBookmarkMergedSurfaceService();
    CHECK_LE(start_child_index, service->GetChildrenCount(folder),
 diff --git a/ui/views/controls/menu/menu_controller.cc b/ui/views/controls/menu/menu_controller.cc
-index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb458ea35b 100644
+index ee52654cb040cb992a750b3326e66c10044151c1..f025ee1042ab8563e0f799ea7284785e9e4f98f3 100644
 --- a/ui/views/controls/menu/menu_controller.cc
 +++ b/ui/views/controls/menu/menu_controller.cc
-@@ -308,6 +308,9 @@ gfx::Rect GetChildMenuAnchorBounds(MenuItemView* item) {
+@@ -282,6 +282,9 @@ gfx::Rect GetChildMenuAnchorBounds(MenuItemView* item) {
      bounds = item->GetBoundsInScreen();
      bounds.Inset(item->GetHighlightInsets());
    }
@@ -106,7 +104,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
    // TODO(pkasting): Not clear to me why we want to set the height to 1 dip.
    bounds.set_height(1);
    return bounds;
-@@ -1453,8 +1456,19 @@ bool MenuController::OnMouseWheel(SubmenuView* source,
+@@ -1555,8 +1558,19 @@ bool MenuController::OnMouseWheel(SubmenuView* source,
  
    // Keep a focused menu-hosted Textfield focused while scrolling past items.
    if (!HasFocusedTextfield()) {
@@ -128,7 +126,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
      if (destroy_pending_) {
        return false;
      }
-@@ -1635,13 +1649,22 @@ int MenuController::OnDragUpdated(SubmenuView* source,
+@@ -1737,13 +1751,22 @@ int MenuController::OnDragUpdated(SubmenuView* source,
  
    const gfx::Point screen_loc =
        View::ConvertPointToScreen(source, event.location());
@@ -152,7 +150,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
    bool over_empty_menu = false;
    if (!menu_item) {
      // See if we're over an empty menu. `GetMenuItemAt` fails in this case
-@@ -2406,6 +2429,9 @@ bool MenuController::OnKeyPressed(const ui::KeyEvent& event) {
+@@ -2524,6 +2547,9 @@ bool MenuController::OnKeyPressed(const ui::KeyEvent& event) {
        if (IsEditableCombobox()) {
          break;
        }
@@ -162,7 +160,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
        if (base::i18n::IsRTL()) {
          CloseSubmenu();
        } else {
-@@ -2417,6 +2443,9 @@ bool MenuController::OnKeyPressed(const ui::KeyEvent& event) {
+@@ -2535,6 +2561,9 @@ bool MenuController::OnKeyPressed(const ui::KeyEvent& event) {
        if (IsEditableCombobox()) {
          break;
        }
@@ -172,7 +170,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
        if (base::i18n::IsRTL()) {
          OpenSubmenuChangeSelectionIfCan();
        } else {
-@@ -3279,6 +3308,90 @@ void MenuController::StopCancelAllTimer() {
+@@ -3403,6 +3432,90 @@ void MenuController::StopCancelAllTimer() {
    cancel_all_timer_.Stop();
  }
  
@@ -263,7 +261,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
  gfx::Rect MenuController::CalculateMenuBounds(
      MenuItemView* item,
      MenuOpenDirection preferred_open_direction,
-@@ -3300,8 +3413,11 @@ gfx::Rect MenuController::CalculateMenuBounds(
+@@ -3424,8 +3537,11 @@ gfx::Rect MenuController::CalculateMenuBounds(
    SetAnchorParametersForItem(item, anchor_bounds.origin(), anchor);
  
    const auto* const scroll_view_container = submenu->GetScrollViewContainer();
@@ -277,7 +275,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
  
    const gfx::Rect& monitor_bounds = state_.monitor_bounds;
  
-@@ -3311,8 +3427,10 @@ gfx::Rect MenuController::CalculateMenuBounds(
+@@ -3435,8 +3551,10 @@ gfx::Rect MenuController::CalculateMenuBounds(
    }
  
    // Don't let the menu go too wide or too tall.
@@ -290,7 +288,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
    if (!monitor_bounds.IsEmpty()) {
      menu_bounds.set_width(
          std::min(menu_bounds.width(), monitor_bounds.width()));
-@@ -3483,10 +3601,17 @@ gfx::Rect MenuController::CalculateBubbleMenuBounds(
+@@ -3607,10 +3725,17 @@ gfx::Rect MenuController::CalculateBubbleMenuBounds(
    SubmenuView* submenu = item->GetSubmenu();
    CHECK(submenu);
    const auto* const scroll_view_container = submenu->GetScrollViewContainer();
@@ -312,7 +310,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
  
    // For comboboxes, ensure the menu is at least as wide as the anchor.
    const gfx::Insets border_insets =
-@@ -3689,7 +3814,12 @@ gfx::Rect MenuController::CalculateBubbleMenuBounds(
+@@ -3813,7 +3938,12 @@ gfx::Rect MenuController::CalculateBubbleMenuBounds(
          x = x_right;
        } else if (x_left >= x_min) {
          // Enough room on the left, show there.
@@ -326,7 +324,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
          x = x_left;
        } else {
          // No room on either side. Flush the menu to the right edge.
-@@ -3867,17 +3997,18 @@ void MenuController::MoveSelectionToFirstOrLastItem(
+@@ -3990,17 +4120,18 @@ void MenuController::MoveSelectionToFirstOrLastItem(
  MenuItemView* MenuController::FindInitialSelectableMenuItem(
      MenuItemView* parent,
      SelectionIncrementDirectionType direction) {
@@ -348,7 +346,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
        if (child->IsTraversableByKeyboard()) {
          return child;
        }
-@@ -3886,6 +4017,22 @@ MenuItemView* MenuController::FindInitialSelectableMenuItem(
+@@ -4009,6 +4140,22 @@ MenuItemView* MenuController::FindInitialSelectableMenuItem(
    return nullptr;
  }
  
@@ -371,7 +369,7 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
  void MenuController::OpenSubmenuChangeSelectionIfCan() {
    ScopedDeletionGuard guard(AsWeakPtr());
    MenuItemView* item = pending_state_.item;
-@@ -4518,7 +4665,7 @@ void MenuController::SetNextHotTrackedView(
+@@ -4629,7 +4776,7 @@ void MenuController::SetNextHotTrackedView(
        return;
      }
      // Stop on the next keyboard-traversable item.
@@ -381,10 +379,10 @@ index 588d406ea4d798b68ad57846c6d3638483e7025e..f49f18d4fcc856eff537306792cf37bb
        SetInitialHotTrackedView(child, direction);
        return;
 diff --git a/ui/views/controls/menu/menu_controller.h b/ui/views/controls/menu/menu_controller.h
-index 28616e2672819ef378dbc88212da07b1643df04d..236a6b800eb75655e0380a3080e1a74f9c2f967b 100644
+index 32efe4fe6be4303b5c6c25c854aa503aa603479c..b55ebe2b732afe08b383cac3da559b01ae6a1484 100644
 --- a/ui/views/controls/menu/menu_controller.h
 +++ b/ui/views/controls/menu/menu_controller.h
-@@ -617,6 +617,13 @@ class VIEWS_EXPORT MenuController final : public gfx::AnimationDelegate,
+@@ -623,6 +623,13 @@ class VIEWS_EXPORT MenuController final : public gfx::AnimationDelegate,
    void StartCancelAllTimer();
    void StopCancelAllTimer();
  
@@ -398,7 +396,7 @@ index 28616e2672819ef378dbc88212da07b1643df04d..236a6b800eb75655e0380a3080e1a74f
    // Calculates the bounds of the menu to show. `resulting_direction` is set to
    // match the direction the menu opened in. Also calculates anchor that system
    // compositor can use to position the menu. Resulting menu bounds, and bounds
-@@ -674,6 +681,8 @@ class VIEWS_EXPORT MenuController final : public gfx::AnimationDelegate,
+@@ -680,6 +687,8 @@ class VIEWS_EXPORT MenuController final : public gfx::AnimationDelegate,
    // the selection is changed such that the menu opens immediately.
    void OpenSubmenuChangeSelectionIfCan();
  
@@ -407,7 +405,7 @@ index 28616e2672819ef378dbc88212da07b1643df04d..236a6b800eb75655e0380a3080e1a74f
    // If possible, closes the submenu.
    void CloseSubmenu();
  
-@@ -900,6 +909,8 @@ class VIEWS_EXPORT MenuController final : public gfx::AnimationDelegate,
+@@ -917,6 +926,8 @@ class VIEWS_EXPORT MenuController final : public gfx::AnimationDelegate,
    // continually processing whether we can drop, we cache the coordinates.
    bool valid_drop_coordinates_ = false;
    gfx::Point drop_pt_;
@@ -417,7 +415,7 @@ index 28616e2672819ef378dbc88212da07b1643df04d..236a6b800eb75655e0380a3080e1a74f
  
    // If true, we're in the middle of invoking ShowAt on a submenu.
 diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/controls/menu/menu_scroll_view_container.cc
-index 6fa92879b4e2f1e45628b83f39b4b633743853d5..c117bb30da5660d1aea6f47cb91b2ebd188fa45e 100644
+index 5ba956668423f68c830046a8fff2f23dde7ccf1b..d91562c41b2b0ff99d59470171844fa15c5f3805 100644
 --- a/ui/views/controls/menu/menu_scroll_view_container.cc
 +++ b/ui/views/controls/menu/menu_scroll_view_container.cc
 @@ -300,6 +300,10 @@ class MenuScrollViewContainer::MenuScrollView : public View {
@@ -442,7 +440,7 @@ index 6fa92879b4e2f1e45628b83f39b4b633743853d5..c117bb30da5660d1aea6f47cb91b2ebd
  
      if (old_y == min_y && old_y != y) {
        owner_->DidScrollAwayFromTop();
-@@ -684,13 +690,31 @@ void MenuScrollViewContainer::SetScrollBarThumbVisible(bool visible) {
+@@ -691,13 +697,31 @@ void MenuScrollViewContainer::SetScrollBarThumbVisible(bool visible) {
  
  void MenuScrollViewContainer::OnBoundsChanged(
      const gfx::Rect& previous_bounds) {
@@ -482,10 +480,10 @@ index 6fa92879b4e2f1e45628b83f39b4b633743853d5..c117bb30da5660d1aea6f47cb91b2ebd
    const bool any_scroll_button_visible =
        scroll_up_button_->GetVisible() || scroll_down_button_->GetVisible();
 diff --git a/ui/views/controls/menu/menu_scroll_view_container.h b/ui/views/controls/menu/menu_scroll_view_container.h
-index 80865cd23f24b925df11fe802806c7469d5f2587..bad0bf3e28805e72d0eb586255d1f2547cbd5bdd 100644
+index 64d2ec90da37ca32a2807f4be13809b358b0b97b..e4acfcd0c6ab8b296177d9a30ecc34f1c82e6bad 100644
 --- a/ui/views/controls/menu/menu_scroll_view_container.h
 +++ b/ui/views/controls/menu/menu_scroll_view_container.h
-@@ -88,6 +88,10 @@ class VIEWS_EXPORT MenuScrollViewContainer : public View,
+@@ -94,6 +94,10 @@ class VIEWS_EXPORT MenuScrollViewContainer : public View,
    void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
  
   private:
@@ -497,7 +495,7 @@ index 80865cd23f24b925df11fe802806c7469d5f2587..bad0bf3e28805e72d0eb586255d1f254
  
    void DidScrollToTop();
 diff --git a/ui/views/controls/menu/submenu_view.cc b/ui/views/controls/menu/submenu_view.cc
-index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b232b44d2 100644
+index b168c0aa08d574c7ae4721913371af43b3c3c8ff..1c906f299098286123a77d72002474bf121ab2ec 100644
 --- a/ui/views/controls/menu/submenu_view.cc
 +++ b/ui/views/controls/menu/submenu_view.cc
 @@ -5,6 +5,8 @@
@@ -533,15 +531,15 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
  #include "ui/gfx/canvas.h"
  #include "ui/views/accessibility/tree/widget_ax_manager.h"
  #include "ui/views/accessibility/view_accessibility.h"
-@@ -35,6 +42,7 @@
- #include "ui/views/controls/menu/menu_item_view.h"
+@@ -36,6 +43,7 @@
  #include "ui/views/controls/menu/menu_scroll_view_container.h"
  #include "ui/views/controls/menu/menu_separator.h"
+ #include "ui/views/rect_based_targeting_utils.h"
 +#include "ui/views/view_observer.h"
+ #include "ui/views/view_targeter.h"
  #include "ui/views/view_utils.h"
  #include "ui/views/widget/root_view.h"
- #include "ui/views/widget/widget.h"
-@@ -46,6 +54,9 @@ namespace {
+@@ -48,6 +56,9 @@ namespace {
  // Height of the drop indicator. This should be an even number.
  constexpr int kDropIndicatorHeight = 2;
  
@@ -551,7 +549,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
  template <typename MIV, typename V>
  std::vector<MIV*> GetMenuItemsFromChildren(const View::Views& children) {
    std::vector<MIV*> menu_items;
-@@ -59,6 +70,58 @@ std::vector<MIV*> GetMenuItemsFromChildren(const View::Views& children) {
+@@ -61,6 +72,58 @@ std::vector<MIV*> GetMenuItemsFromChildren(const View::Views& children) {
  
  }  // namespace
  
@@ -609,8 +607,8 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
 +
  SubmenuView::SubmenuView(MenuItemView* parent) : parent_menu_item_(parent) {
    CHECK(parent_menu_item_);
- 
-@@ -69,6 +132,7 @@ SubmenuView::SubmenuView(MenuItemView* parent) : parent_menu_item_(parent) {
+   SetEventTargeter(std::make_unique<ViewTargeter>(this));
+@@ -72,6 +135,7 @@ SubmenuView::SubmenuView(MenuItemView* parent) : parent_menu_item_(parent) {
  }
  
  SubmenuView::~SubmenuView() {
@@ -618,7 +616,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    // The menu may not have been closed yet (it will be hidden, but not
    // necessarily closed).
    Close();
-@@ -131,6 +195,7 @@ PrefixSelector* SubmenuView::GetPrefixSelector() {
+@@ -134,6 +198,7 @@ PrefixSelector* SubmenuView::GetPrefixSelector() {
  }
  
  void SubmenuView::UpdateMenuPartSizes() {
@@ -636,11 +634,10 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    if (!resize_open_menu_) {
      return;
    }
-@@ -219,8 +287,19 @@ void SubmenuView::ChildPreferredSizeChanged(View* child) {
-   }
- }
+@@ -221,6 +289,13 @@ void SubmenuView::ChildPreferredSizeChanged(View* child) {
  
-+void SubmenuView::ChildVisibilityChanged(View* child) {
+ void SubmenuView::ChildVisibilityChanged(View* child) {
+   visible_children_.clear();
 +  View::ChildVisibilityChanged(child);
 +  if (use_multiple_columns_) {
 +    // There is no layout manager to invalidate layout on visibility changes.
@@ -648,15 +645,18 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
 +    // Resizing can synchronously close the menu, so do not access it afterward.
 +    ChildPreferredSizeChanged(child);
 +  }
-+}
-+
- void SubmenuView::ViewHierarchyChanged(
-     const ViewHierarchyChangedDetails& details) {
+ }
+ 
+ void SubmenuView::OnChildLayerChanged(View* child) {
+@@ -234,6 +309,7 @@ void SubmenuView::ViewHierarchyChanged(
+   if (details.parent == this) {
+     visible_children_.clear();
+   }
 +  InvalidateMultiColumnLayout();
    if (!details.is_add && details.child == drop_item_) {
      drop_item_ = nullptr;
      drop_position_ = MenuDelegate::DropPosition::kNone;
-@@ -235,6 +314,24 @@ void SubmenuView::Layout(PassKey) {
+@@ -249,6 +325,27 @@ void SubmenuView::Layout(PassKey) {
      return;
    }
  
@@ -674,6 +674,9 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
 +    for (size_t i = 0; i < children().size(); ++i) {
 +      children()[i]->SetBoundsRect(layout->child_bounds[i]);
 +    }
++    // Columns are not one list stacked top to bottom: hit-testing uses the
++    // base implementations, not `visible_children_`.
++    visible_children_.clear();
 +    return;
 +  }
 +  multi_column_count_ = 1;
@@ -681,7 +684,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    // Use our current y, unless it means part of the menu isn't visible anymore.
    const int pref_height = GetPreferredSize(SizeBounds(size())).height();
    SetBounds(x(),
-@@ -274,6 +371,15 @@ void SubmenuView::Layout(PassKey) {
+@@ -300,6 +397,15 @@ void SubmenuView::Layout(PassKey) {
  
  gfx::Size SubmenuView::CalculatePreferredSize(
      const SizeBounds& /*available_size*/) const {
@@ -697,7 +700,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    if (children().empty()) {
      return gfx::Size();
    }
-@@ -311,12 +417,15 @@ gfx::Size SubmenuView::CalculatePreferredSize(
+@@ -337,12 +443,15 @@ gfx::Size SubmenuView::CalculatePreferredSize(
    }
    // Pinned items aren't in `children()`, but their titles are painted using
    // this submenu's minor text column, so include them to avoid eliding.
@@ -719,7 +722,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
      }
    }
    const auto& config = MenuConfig::instance();
-@@ -336,6 +445,10 @@ gfx::Size SubmenuView::CalculatePreferredSize(
+@@ -362,6 +471,10 @@ gfx::Size SubmenuView::CalculatePreferredSize(
      width = std::max(touchable_minimum_width, width);
    }
  
@@ -730,7 +733,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    // Then, the height for that width.
    const int menu_item_width = width - insets.width();
    bool previous_child_was_lower_separator = false;
-@@ -364,6 +477,230 @@ gfx::Size SubmenuView::CalculatePreferredSize(
+@@ -390,6 +503,230 @@ gfx::Size SubmenuView::CalculatePreferredSize(
    return gfx::Size(width, height + insets.height());
  }
  
@@ -961,7 +964,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
  void SubmenuView::PaintChildren(const PaintInfo& paint_info) {
    View::PaintChildren(paint_info);
  
-@@ -426,17 +763,59 @@ void SubmenuView::OnDragExited() {
+@@ -452,17 +789,59 @@ void SubmenuView::OnDragExited() {
  views::View::DropCallback SubmenuView::GetDropCallback(
      const ui::DropTargetEvent& event) {
    CHECK(parent_menu_item_->GetMenuController(), base::NotFatalUntil::M163);
@@ -1023,7 +1026,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    if (use_scroll_bar_) {
      return OnScroll(0, e.y_offset());
    }
-@@ -553,6 +932,12 @@ bool SubmenuView::IsShowing() const {
+@@ -579,6 +958,12 @@ bool SubmenuView::IsShowing() const {
  
  void SubmenuView::ShowAt(const MenuHost::InitParams& init_params) {
    auto weak_this = weak_ptr_factory_.GetWeakPtr();
@@ -1036,7 +1039,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    if (host_) {
      host_->SetMenuHostBounds(init_params.bounds);
      host_->ShowMenuHost(init_params.do_capture);
-@@ -612,8 +997,19 @@ void SubmenuView::ShowAt(const MenuHost::InitParams& init_params) {
+@@ -638,8 +1023,19 @@ void SubmenuView::ShowAt(const MenuHost::InitParams& init_params) {
  void SubmenuView::Reposition(const gfx::Rect& bounds,
                               const ui::OwnedWindowAnchor& anchor) {
    if (host_) {
@@ -1056,7 +1059,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
      host_->SetMenuHostBounds(bounds);
    }
  }
-@@ -751,11 +1147,20 @@ MenuScrollViewContainer* SubmenuView::GetScrollViewContainer() {
+@@ -777,11 +1173,20 @@ MenuScrollViewContainer* SubmenuView::GetScrollViewContainer() {
  }
  
  MenuItemView* SubmenuView::GetLastItem() {
@@ -1079,7 +1082,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    const auto menu_items = GetMenuItems();
    return menu_items.empty() ? nullptr : menu_items.back();
  }
-@@ -784,6 +1189,14 @@ void SubmenuView::MenuHostDestroyed() {
+@@ -810,6 +1215,14 @@ void SubmenuView::MenuHostDestroyed() {
  }
  
  void SubmenuView::OnBoundsChanged(const gfx::Rect& previous_bounds) {
@@ -1094,7 +1097,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    SchedulePaint();
  }
  
-@@ -806,7 +1219,8 @@ gfx::Rect SubmenuView::CalculateDropIndicatorBounds(
+@@ -832,7 +1245,8 @@ gfx::Rect SubmenuView::CalculateDropIndicatorBounds(
      MenuDelegate::DropPosition position) {
    CHECK(position != MenuDelegate::DropPosition::kNone,
          base::NotFatalUntil::M163);
@@ -1104,7 +1107,7 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    switch (position) {
      case MenuDelegate::DropPosition::kBefore:
        item_bounds.Offset(0, -kDropIndicatorHeight / 2);
-@@ -850,7 +1264,7 @@ bool SubmenuView::OnScroll(float dx, float dy) {
+@@ -876,7 +1290,7 @@ bool SubmenuView::OnScroll(float dx, float dy) {
    //   new_vis_bounds = { x = 0, y = 499, w = 100, h = 500 }
    // so pixels y=499 through y=998 of this view are drawn, and pixel y=999 is
    // hidden - oops.
@@ -1114,10 +1117,10 @@ index 153893423a8d4dfc662096412a6352e9c8c54c53..3b3c887afaff5cbc3a7989a92124717b
    gfx::Rect new_vis_bounds(x, y, vis_bounds.width(), vis_bounds.height());
    if (new_vis_bounds != vis_bounds) {
 diff --git a/ui/views/controls/menu/submenu_view.h b/ui/views/controls/menu/submenu_view.h
-index b6b5c7b3d3bc9d904d7441ada716c9e0ca276c9b..a0f178c551856e9eab0b8e688f0eef89ab31e6fd 100644
+index a71bc96220e131ba411f4b88121b6791981d32fc..3eb26278b079efafb70cafe488cfaba34998efbf 100644
 --- a/ui/views/controls/menu/submenu_view.h
 +++ b/ui/views/controls/menu/submenu_view.h
-@@ -207,6 +207,27 @@ class VIEWS_EXPORT SubmenuView : public View,
+@@ -214,6 +214,27 @@ class VIEWS_EXPORT SubmenuView : public View,
    }
    bool use_scroll_bar() const { return use_scroll_bar_; }
  
@@ -1145,16 +1148,9 @@ index b6b5c7b3d3bc9d904d7441ada716c9e0ca276c9b..a0f178c551856e9eab0b8e688f0eef89
    void SetBorderColorId(std::optional<ui::ColorId> color_id);
  
   protected:
-@@ -215,12 +236,26 @@ class VIEWS_EXPORT SubmenuView : public View,
-   void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
- 
-   void ChildPreferredSizeChanged(View* child) override;
-+  void ChildVisibilityChanged(View* child) override;
-   void ViewHierarchyChanged(
-       const ViewHierarchyChangedDetails& details) override;
- 
-  private:
-   friend class MenuControllerTest;
+@@ -234,6 +255,19 @@ class VIEWS_EXPORT SubmenuView : public View,
+   // `y`, or nullptr if there is none.
+   View* GetVisibleChildAtY(int y);
  
 +  struct MultiColumnLayout {
 +    gfx::Size size;
@@ -1172,10 +1168,10 @@ index b6b5c7b3d3bc9d904d7441ada716c9e0ca276c9b..a0f178c551856e9eab0b8e688f0eef89
    void SchedulePaintForDropIndicator(MenuItemView* item,
                                       MenuDelegate::DropPosition position);
  
-@@ -298,6 +333,14 @@ class VIEWS_EXPORT SubmenuView : public View,
- 
-   bool use_scroll_bar_ = false;
- 
+@@ -317,6 +351,13 @@ class VIEWS_EXPORT SubmenuView : public View,
+   // Assumes children don't change their bounds, transform or targeter after
+   // `Layout()`, since those changes don't notify this view.
+   Views visible_children_;
 +  bool use_multiple_columns_ = false;
 +  bool allow_multiple_columns_ = true;
 +  gfx::Size multi_column_available_size_;
@@ -1183,7 +1179,6 @@ index b6b5c7b3d3bc9d904d7441ada716c9e0ca276c9b..a0f178c551856e9eab0b8e688f0eef89
 +  int multi_column_count_ = 1;
 +  int multi_column_scroll_step_ = 1;
 +  std::unique_ptr<MultiColumnLayoutCache> multi_column_layout_cache_;
-+
+ 
    base::WeakPtrFactory<SubmenuView> weak_ptr_factory_{this};
  };
- 

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/ui/base/x/x11_util.cc b/ui/base/x/x11_util.cc
-index b0bc639c2382d03ef44a29994e89c89db69ffc06..a7637677587ce9e2f12704926c1f0d84f3329822 100644
+index 3c83b5daadeaa3bc31df823e94fe3e7a731f7994..782c3ffef3fc487b19b1363bd326a18a6c88a804 100644
 --- a/ui/base/x/x11_util.cc
 +++ b/ui/base/x/x11_util.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index b0bc639c2382d03ef44a29994e89c89db69ffc06..a7637677587ce9e2f12704926c1f0d84
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -375,14 +375,9 @@ bool GetCustomFramePrefDefault() {
+@@ -390,14 +390,9 @@ bool GetCustomFramePrefDefault() {
      return false;
    }
  
@@ -32,10 +32,10 @@ index b0bc639c2382d03ef44a29994e89c89db69ffc06..a7637677587ce9e2f12704926c1f0d84
  
  bool IsWmTiling(WindowManagerName window_manager) {
 diff --git a/ui/ozone/platform/wayland/ozone_platform_wayland.cc b/ui/ozone/platform/wayland/ozone_platform_wayland.cc
-index a9a7921e5665b56bed56ee4b56792ffe08e6b9b0..3d9357d8da871effb75f52b70acce2c4b20ce18e 100644
+index 9c2b5703c6c66c130f917b3fda09c6edb0f68657..93a79fdff93b41518afa56600b910400a8427249 100644
 --- a/ui/ozone/platform/wayland/ozone_platform_wayland.cc
 +++ b/ui/ozone/platform/wayland/ozone_platform_wayland.cc
-@@ -344,11 +344,10 @@ class OzonePlatformWayland : public OzonePlatform,
+@@ -354,11 +354,10 @@ class OzonePlatformWayland : public OzonePlatform,
      static bool initialised = false;
      if (!initialised) {
        // Server-side decorations on Wayland require support of xdg-decoration or

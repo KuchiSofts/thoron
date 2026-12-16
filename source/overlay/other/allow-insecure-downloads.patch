@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/download/chrome_download_manager_delegate.cc b/chrome/browser/download/chrome_download_manager_delegate.cc
-index c3785cf658042f9d4d08dc26e449553b853545e0..4d71fd2964dde719c964b65a9a298e079b90fa74 100644
+index d13bb1f08edd551c181891390c736d3336f9fe58..02ba58907511914feba1984deae1f2ec473bc088 100644
 --- a/chrome/browser/download/chrome_download_manager_delegate.cc
 +++ b/chrome/browser/download/chrome_download_manager_delegate.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index c3785cf658042f9d4d08dc26e449553b853545e0..4d71fd2964dde719c964b65a9a298e07
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -2429,8 +2429,12 @@ bool ChromeDownloadManagerDelegate::IsOpenInBrowserPreferredForFile(
+@@ -2435,8 +2435,12 @@ bool ChromeDownloadManagerDelegate::IsOpenInBrowserPreferredForFile(
  bool ChromeDownloadManagerDelegate::ShouldBlockFile(
      download::DownloadItem* item,
      download::DownloadDangerType danger_type) const {
@@ -27,7 +27,7 @@ index c3785cf658042f9d4d08dc26e449553b853545e0..4d71fd2964dde719c964b65a9a298e07
      return false;
    }
  
-@@ -2484,44 +2488,14 @@ bool ChromeDownloadManagerDelegate::ShouldBlockFile(
+@@ -2490,44 +2494,14 @@ bool ChromeDownloadManagerDelegate::ShouldBlockFile(
  void ChromeDownloadManagerDelegate::MaybeSendDangerousDownloadOpenedReport(
      DownloadItem* download,
      bool show_download_in_folder) {
@@ -75,7 +75,7 @@ index c3785cf658042f9d4d08dc26e449553b853545e0..4d71fd2964dde719c964b65a9a298e07
      const content::WebContents::Getter& web_contents_getter,
      const GURL& url,
 diff --git a/chrome/browser/download/download_target_determiner.cc b/chrome/browser/download/download_target_determiner.cc
-index 9888bad818c6d1b8f22bf42c99da7d96e3aa7e83..1541b79dc5868610b54c38719600bd0377039377 100644
+index 795a94b57663d08b3dde1e4c1ae208d012eba1b2..d35dbbce391e74790d07d02101049fa29825ed63 100644
 --- a/chrome/browser/download/download_target_determiner.cc
 +++ b/chrome/browser/download/download_target_determiner.cc
 @@ -1,4 +1,4 @@
@@ -92,7 +92,7 @@ index 9888bad818c6d1b8f22bf42c99da7d96e3aa7e83..1541b79dc5868610b54c38719600bd03
  #include "base/files/file_path.h"
  #include "base/functional/bind.h"
  #include "base/location.h"
-@@ -1350,6 +1351,14 @@ DownloadFileType::DangerLevel DownloadTargetDeterminer::GetDangerLevel(
+@@ -1348,6 +1349,14 @@ DownloadFileType::DangerLevel DownloadTargetDeterminer::GetDangerLevel(
      PriorVisitsToReferrer visits) const {
    CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
  
@@ -108,7 +108,7 @@ index 9888bad818c6d1b8f22bf42c99da7d96e3aa7e83..1541b79dc5868610b54c38719600bd03
    // considered dangerous.
    if (download_->HasUserGesture() &&
 diff --git a/chrome/browser/download/insecure_download_blocking.cc b/chrome/browser/download/insecure_download_blocking.cc
-index df1ee05c21293b4332a24db1fca3a06f7b919c18..8f2a72ba2f620f9e47343fa63474ae28f42b77a3 100644
+index 984818043c9e6c40fbacffb984b4b6b756b2be58..dbe87ce10a5c89b389d1168794ec3a1296b635db 100644
 --- a/chrome/browser/download/insecure_download_blocking.cc
 +++ b/chrome/browser/download/insecure_download_blocking.cc
 @@ -1,4 +1,4 @@
@@ -125,7 +125,7 @@ index df1ee05c21293b4332a24db1fca3a06f7b919c18..8f2a72ba2f620f9e47343fa63474ae28
  #include "base/debug/crash_logging.h"
  #include "base/debug/dump_without_crashing.h"
  #include "base/memory/raw_ptr.h"
-@@ -219,6 +220,9 @@ struct InsecureDownloadData {
+@@ -155,6 +156,9 @@ struct InsecureDownloadData {
      // used for Chrome stuff. Background fetch should probably be HTTPS-only.
      auto download_source = item->GetDownloadSource();
      auto transition_type = item->GetTransitionType();
@@ -133,19 +133,19 @@ index df1ee05c21293b4332a24db1fca3a06f7b919c18..8f2a72ba2f620f9e47343fa63474ae28
 +        base::CommandLine::ForCurrentProcess()->HasSwitch(
 +            "allow-insecure-downloads");
      if (download_source == DownloadSource::RETRY ||
+         download_source == DownloadSource::RETRY_FROM_BUBBLE ||
          ui::PageTransitionCoreTypeIs(transition_type,
-                                      ui::PAGE_TRANSITION_RELOAD) ||
-@@ -234,7 +238,8 @@ struct InsecureDownloadData {
+@@ -169,7 +173,8 @@ struct InsecureDownloadData {
          download_source == DownloadSource::OFFLINE_PAGE ||
          download_source == DownloadSource::INTERNAL_API ||
          download_source == DownloadSource::EXTENSION_API ||
 -        download_source == DownloadSource::EXTENSION_INSTALLER) {
 +        download_source == DownloadSource::EXTENSION_INSTALLER ||
 +        allow_insecure_downloads) {
-       base::UmaHistogramEnumeration(
-           kInsecureDownloadHistogramName,
-           InsecureDownloadSecurityStatus::kDownloadIgnored);
-@@ -266,7 +271,8 @@ struct InsecureDownloadData {
+       is_mixed_content_ = false;
+     } else {  // Not ignorable download.
+       // Mixed downloads are those initiated by a secure initiator but not
+@@ -190,7 +195,8 @@ struct InsecureDownloadData {
          download_source == DownloadSource::OFFLINE_PAGE ||
          download_source == DownloadSource::INTERNAL_API ||
          download_source == DownloadSource::EXTENSION_API ||
@@ -155,7 +155,7 @@ index df1ee05c21293b4332a24db1fca3a06f7b919c18..8f2a72ba2f620f9e47343fa63474ae28
        is_insecure_download_ = false;
      } else {  // Not ignorable download.
        // TODO(crbug.com/40857867): Add blocking metrics.
-@@ -420,8 +426,11 @@ InsecureDownloadStatus GetInsecureDownloadStatusForDownload(
+@@ -344,8 +350,11 @@ InsecureDownloadStatus GetInsecureDownloadStatusForDownload(
      const download::DownloadItem* item) {
    InsecureDownloadData data(path, item);
  

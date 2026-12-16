@@ -5,6 +5,7 @@
 //! names.
 
 mod check;
+mod names;
 mod roadmap;
 mod wiki;
 

@@ -1,8 +1,8 @@
 {
   "repository": "https://github.com/gz83/thorium",
   "commit": "efc0fffc256e7402ad4c3dc38ae1e5754221c03d",
-  "chromium": "159.0.8154.34",
-  "tree": "e88cccfa66c175687463fd5528f64a13c699c7b6",
+  "chromium": "160.0.8195.19",
+  "tree": "86c8cdf7810e6e2488038800f0748b415a9861d6",
   "executable": [],
   "withheld": {},
   "changed": 161,

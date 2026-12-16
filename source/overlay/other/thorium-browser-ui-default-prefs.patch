@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/browser_ui_prefs.cc b/chrome/browser/ui/browser_ui_prefs.cc
-index d2264ce903105d12d76e111befbc55e8ce4428c9..a29b45f05fcd35c404cc47e8cc33cb45b286c296 100644
+index 4d00217ff848382b1e5a68aeaa52114f4dc06125..fc846bbd20de184f7d51b0c78a11accfde5f6a5b 100644
 --- a/chrome/browser/ui/browser_ui_prefs.cc
 +++ b/chrome/browser/ui/browser_ui_prefs.cc
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index d2264ce903105d12d76e111befbc55e8ce4428c9..a29b45f05fcd35c404cc47e8cc33cb45
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -124,7 +124,7 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
+@@ -122,7 +122,7 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
  
    registry->RegisterBooleanPref(prefs::kHomePageIsNewTabPage, true,
                                  pref_registration_flags);
@@ -22,7 +22,7 @@ index d2264ce903105d12d76e111befbc55e8ce4428c9..a29b45f05fcd35c404cc47e8cc33cb45
                                  pref_registration_flags);
    registry->RegisterBooleanPref(prefs::kSplitViewDragAndDropEnabled, true,
                                  pref_registration_flags);
-@@ -151,20 +151,21 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
+@@ -149,20 +149,21 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
    registry->RegisterDictionaryPref(prefs::kBrowserWindowPlacementPopup);
    registry->RegisterDictionaryPref(prefs::kAppWindowPlacement);
    registry->RegisterBooleanPref(

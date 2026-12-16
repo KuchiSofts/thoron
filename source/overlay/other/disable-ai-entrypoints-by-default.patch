@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/glic/glic_pref_names.cc b/chrome/browser/glic/glic_pref_names.cc
-index fc660c854fed3bcf828a3692bb5be23a0120530d..7c8928b8b83b752ffa6abee35223c9ae4bb64f66 100644
+index 3a2b01eebdf6e114325b14fce7f607b5c1ca82e2..e939a363b6be71274a35a07d4b70ee9851503f65 100644
 --- a/chrome/browser/glic/glic_pref_names.cc
 +++ b/chrome/browser/glic/glic_pref_names.cc
-@@ -68,7 +68,7 @@ GlicActuationOnWebPolicyState GetGlicActuationOnWebPolicyState() {
+@@ -69,7 +69,7 @@ GlicActuationOnWebPolicyState GetGlicActuationOnWebPolicyState() {
  }
  
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
@@ -17,10 +17,10 @@ index fc660c854fed3bcf828a3692bb5be23a0120530d..7c8928b8b83b752ffa6abee35223c9ae
    registry->RegisterBooleanPref(kGlicGeolocationEnabled, false);
    registry->RegisterBooleanPref(kGlicTabContextEnabled, false);
 diff --git a/chrome/browser/ui/omnibox/omnibox_next_features.cc b/chrome/browser/ui/omnibox/omnibox_next_features.cc
-index 6a59aed2a08459f8f646167a7fa05dc820316f1a..a9276321eca184d123881d82065359f843c1a198 100644
+index 282f1cd9ec547b36797aa2aab123e45b5ffea199..3facadb131766df22760b2e343311eaa6bca6933 100644
 --- a/chrome/browser/ui/omnibox/omnibox_next_features.cc
 +++ b/chrome/browser/ui/omnibox/omnibox_next_features.cc
-@@ -25,6 +25,7 @@
+@@ -26,6 +26,7 @@
  #include "components/lens/lens_features.h"
  #include "components/omnibox/browser/aim_eligibility_service.h"
  #include "components/omnibox/browser/omnibox_field_trial.h"
@@ -28,7 +28,7 @@ index 6a59aed2a08459f8f646167a7fa05dc820316f1a..a9276321eca184d123881d82065359f8
  #include "components/omnibox/common/omnibox_features.h"
  #include "components/prefs/pref_service.h"
  #include "components/search/search.h"
-@@ -312,6 +313,14 @@ omnibox::NTPComposeboxConfig GetNTPComposeboxConfig() {
+@@ -362,6 +363,14 @@ omnibox::NTPComposeboxConfig GetNTPComposeboxConfig() {
  }
  
  bool ShouldShowAimContextMenuOption(Profile* profile) {
@@ -44,7 +44,7 @@ index 6a59aed2a08459f8f646167a7fa05dc820316f1a..a9276321eca184d123881d82065359f8
        AimEligibilityServiceFactory::GetForProfile(profile);
    const auto* ai_mode_button_service =
 diff --git a/components/lens/lens_features.cc b/components/lens/lens_features.cc
-index 16f3e102ffb975e809781e7e3d0bdfb56340881a..a5a3dac5a68e92f07c9933117c06a58188e5f81a 100644
+index 14016a1d8a01a9c2de0afa4dc333deae4a3a88df..f76efd0ef77a74a13d8f45f02c55fdfbbf51d6e7 100644
 --- a/components/lens/lens_features.cc
 +++ b/components/lens/lens_features.cc
 @@ -24,7 +24,7 @@ BASE_FEATURE(kLensOverlay,
@@ -57,7 +57,7 @@ index 16f3e102ffb975e809781e7e3d0bdfb56340881a..a5a3dac5a68e92f07c9933117c06a581
  );
  
 diff --git a/components/omnibox/browser/omnibox_prefs.cc b/components/omnibox/browser/omnibox_prefs.cc
-index 4f601dc39f513ef3ad01a9988b067fd52151028c..cbc2f0607bbde8bc44a67e5d97113e29a85aff9f 100644
+index d5ef6477cd67fdf2c1f796df882a6ad14fae6630..6c64c79eaf5fbff99cf5464a1ed760007da8b6ff 100644
 --- a/components/omnibox/browser/omnibox_prefs.cc
 +++ b/components/omnibox/browser/omnibox_prefs.cc
 @@ -27,7 +27,7 @@ void RegisterProfilePrefs(PrefRegistrySimple* registry) {

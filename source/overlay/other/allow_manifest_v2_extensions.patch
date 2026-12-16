@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/extensions/api/developer_private/extension_info_generator.cc b/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
-index 71a1a3e558502b59b9a4438ac2eeac72e2c2f332..09848f887ef011eda7cf90e68fa28bc5c2d9f3d5 100644
+index cf39476643b89683562598341f710fe849dba3bc..be5cc32f53661350783bedb05b0e8c763af825a4 100644
 --- a/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
 +++ b/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
 @@ -48,7 +48,6 @@
@@ -23,7 +23,7 @@ index 71a1a3e558502b59b9a4438ac2eeac72e2c2f332..09848f887ef011eda7cf90e68fa28bc5
  #include "extensions/common/install_warning.h"
  #include "extensions/common/manifest.h"
  #include "extensions/common/manifest_handlers/background_info.h"
-@@ -896,17 +894,6 @@ void ExtensionInfoGenerator::FillExtensionInfo(const Extension& extension,
+@@ -899,17 +897,6 @@ void ExtensionInfoGenerator::FillExtensionInfo(const Extension& extension,
          toolbar_actions_model->IsActionPinned(extension.id());
    }
  

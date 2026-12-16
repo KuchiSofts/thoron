@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/app/vector_icons/BUILD.gn b/chrome/app/vector_icons/BUILD.gn
-index edbe5e5bedb18ae333ee5e97d6e0fc7bf0c39aed..1eb26e1d9c589d2f639381bb692d37b670fdf65b 100644
+index 72f9649c0fc23fe21649781e9e229455cb67ebfd..fb9553982f7a7216a4af2c628ec998c97a7f8245 100644
 --- a/chrome/app/vector_icons/BUILD.gn
 +++ b/chrome/app/vector_icons/BUILD.gn
 @@ -1,4 +1,4 @@

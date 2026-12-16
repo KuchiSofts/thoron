@@ -1407,10 +1407,10 @@ index e3684b3b3d3328e09f744ad750f97b330ea9cccd..241c90ba98f3f5afd39ea3a6529c2f3b
 +    &ff_hevc_parser,
      NULL };
 diff --git a/ffmpeg_generated.gni b/ffmpeg_generated.gni
-index ba2c2b258440a6b9199295e3d3e249df85cfe7b8..5e85f87a7fe181e013cb33cc2aaefc6c732aea7b 100644
+index 108f25ed383b8c3ea35438aad1aed7bbc4175d65..488a952faaacd6e1b1360c5e9093d6c8c1eee0ae 100644
 --- a/ffmpeg_generated.gni
 +++ b/ffmpeg_generated.gni
-@@ -313,6 +313,23 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
+@@ -312,6 +312,23 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
      (is_apple && ffmpeg_branding == "Chrome") ||
      (is_win && ffmpeg_branding == "Chrome") ||
      (use_linux_config && ffmpeg_branding == "Chrome")) {
@@ -1434,7 +1434,7 @@ index ba2c2b258440a6b9199295e3d3e249df85cfe7b8..5e85f87a7fe181e013cb33cc2aaefc6c
    ffmpeg_c_sources += [
      "libavcodec/aom_film_grain.c",
      "libavcodec/atsc_a53.c",
-@@ -353,6 +370,25 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
+@@ -352,6 +369,25 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
  if ((current_cpu == "x64" && ffmpeg_branding == "Chrome") ||
      (is_win && current_cpu == "x86" && ffmpeg_branding == "Chrome") ||
      (use_linux_config && current_cpu == "x86" && ffmpeg_branding == "Chrome")) {
@@ -1460,7 +1460,7 @@ index ba2c2b258440a6b9199295e3d3e249df85cfe7b8..5e85f87a7fe181e013cb33cc2aaefc6c
    ffmpeg_c_sources += [
      "libavcodec/x86/autorename_libavcodec_x86_aacpsdsp_init.c",
      "libavcodec/x86/autorename_libavcodec_x86_bswapdsp_init.c",
-@@ -422,6 +458,15 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
+@@ -421,6 +457,15 @@ if (((current_cpu == "arm64" || current_cpu == "arm64e") &&
  
  if (use_linux_config && current_cpu == "riscv64" &&
      ffmpeg_branding == "Chrome") {
@@ -1476,7 +1476,7 @@ index ba2c2b258440a6b9199295e3d3e249df85cfe7b8..5e85f87a7fe181e013cb33cc2aaefc6c
    ffmpeg_c_sources += [
      "libavcodec/riscv/aacpsdsp_init.c",
      "libavcodec/riscv/autorename_libavcodec_riscv_videodsp_init.c",
-@@ -481,6 +526,22 @@ if (current_cpu == "x64" || (is_win && current_cpu == "x86") ||
+@@ -480,6 +525,22 @@ if (current_cpu == "x64" || (is_win && current_cpu == "x86") ||
  
  if ((current_cpu == "arm64" || current_cpu == "arm64e") &&
      ffmpeg_branding == "Chrome") {
@@ -1499,7 +1499,7 @@ index ba2c2b258440a6b9199295e3d3e249df85cfe7b8..5e85f87a7fe181e013cb33cc2aaefc6c
    ffmpeg_c_sources += [
      "libavcodec/aarch64/aacpsdsp_init_aarch64.c",
      "libavcodec/aarch64/h264chroma_init_aarch64.c",
-@@ -526,6 +587,23 @@ if (current_cpu == "arm64" || current_cpu == "arm64e") {
+@@ -525,6 +586,23 @@ if (current_cpu == "arm64" || current_cpu == "arm64e") {
  }
  
  if (use_linux_config && current_cpu == "arm" && ffmpeg_branding == "Chrome") {

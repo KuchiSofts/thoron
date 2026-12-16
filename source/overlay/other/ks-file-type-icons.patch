@@ -116,7 +116,7 @@ index a514afcedd1d6aff57e2a635c27db6797d12df38..07cbe091b0ed420234f700f6ad2ee5df
    DeleteRegistryValue(
        root,
 diff --git a/chrome/installer/util/shell_util.cc b/chrome/installer/util/shell_util.cc
-index b3a1dce0f074bd945f4aa77b75d8de44b16e73d9..6d6ba79c766dd09f2bea7f2693018333d5c59079 100644
+index 8ea0e25d55de523e026e38bea484417b90cfc2fa..0e2072cd4f001c0f8b3d7e0b51ff5a649dd6f6d9 100644
 --- a/chrome/installer/util/shell_util.cc
 +++ b/chrome/installer/util/shell_util.cc
 @@ -50,6 +50,7 @@
@@ -210,7 +210,7 @@ index b3a1dce0f074bd945f4aa77b75d8de44b16e73d9..6d6ba79c766dd09f2bea7f2693018333
    }
  
    // Protocols associations.
-@@ -971,8 +1004,16 @@ ShellUtil::DefaultState ProbeCurrentDefaultHandlers(
+@@ -962,8 +995,16 @@ ShellUtil::DefaultState ProbeCurrentDefaultHandlers(
      if (FAILED(hr))
        return ShellUtil::NOT_DEFAULT;
      const bool is_pdf = type == AT_FILEEXTENSION && identifier == L".pdf";
@@ -228,7 +228,7 @@ index b3a1dce0f074bd945f4aa77b75d8de44b16e73d9..6d6ba79c766dd09f2bea7f2693018333
        continue;
      }
  
-@@ -1515,6 +1556,27 @@ const wchar_t* ShellUtil::kRegApplicationIcon = L"ApplicationIcon";
+@@ -1506,6 +1547,27 @@ const wchar_t* ShellUtil::kRegApplicationIcon = L"ApplicationIcon";
  const wchar_t* ShellUtil::kRegApplicationCompany = L"ApplicationCompany";
  const wchar_t* ShellUtil::kRegOpenWithProgids = L"OpenWithProgids";
  

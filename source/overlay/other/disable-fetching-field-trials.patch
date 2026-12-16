@@ -4,7 +4,7 @@ License: BSD-3-Clause AND GPL-3.0
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java b/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
-index eda73900db5318177126724bbddd4ea0e0ac22fe..654bc90597ae0a041eccc5929922e8e1c23322ca 100644
+index e3f7d493e12121f479dc1d25bf5b06c343afc526..150679f62966d711957f293818d4241f93b63ceb 100644
 --- a/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
 +++ b/chrome/browser/flags/android/java/src/org/chromium/chrome/browser/flags/ChromeFeatureList.java
 @@ -1,4 +1,4 @@
@@ -53,7 +53,7 @@ index eda73900db5318177126724bbddd4ea0e0ac22fe..654bc90597ae0a041eccc5929922e8e1
  
      /**
 diff --git a/components/variations/service/variations_service.cc b/components/variations/service/variations_service.cc
-index 47ba812883876f63af4d4f1284bf07ec56fb4069..8e3751ac372827f5c19d2eb949013554fbb75696 100644
+index 3e2f8e877a5b0e499392a15e86efbdb119b1d3a8..e00fb403797bac9af126f6ec983592c0fb0ee19c 100644
 --- a/components/variations/service/variations_service.cc
 +++ b/components/variations/service/variations_service.cc
 @@ -1,4 +1,4 @@
@@ -85,4 +85,4 @@ index 47ba812883876f63af4d4f1284bf07ec56fb4069..8e3751ac372827f5c19d2eb949013554
 +  return false;
  }
  
- // Returns the already downloaded first run seed, and clear the seed from the
+ // Returns the already downloaded first-run seed from native staging storage if

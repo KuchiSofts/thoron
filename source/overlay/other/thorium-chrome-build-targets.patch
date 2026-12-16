@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index 0aec2abfbb64f91f129ca3682c965a505a7ecd0a..f76bb4830adbee64db27d245d3acff9dced71af4 100644
+index 899a656ff6747a921c391ad8af2c198e200e65ed..8731eff0e613e90402d04432825943eddcabd728 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
 @@ -1,4 +1,4 @@
@@ -13,7 +13,7 @@ index 0aec2abfbb64f91f129ca3682c965a505a7ecd0a..f76bb4830adbee64db27d245d3acff9d
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -87,12 +87,12 @@ if (is_win) {
+@@ -88,12 +88,12 @@ if (is_win) {
      # initialexe/ is used so that the we can reorder imports and write back to
      # the final destination at $root_out_dir/.
      inputs = [
@@ -30,7 +30,7 @@ index 0aec2abfbb64f91f129ca3682c965a505a7ecd0a..f76bb4830adbee64db27d245d3acff9d
      ]
      args = [
        "-i",
-@@ -155,9 +155,11 @@ if (!is_android && !is_mac) {
+@@ -156,9 +156,11 @@ if (!is_android && !is_mac) {
    }
  
    if (is_win) {
@@ -44,7 +44,7 @@ index 0aec2abfbb64f91f129ca3682c965a505a7ecd0a..f76bb4830adbee64db27d245d3acff9d
    }
  
    executable("chrome_initial") {
-@@ -1905,7 +1907,11 @@ if (is_linux || is_chromeos) {
+@@ -1857,7 +1859,11 @@ if (is_linux || is_chromeos) {
      }
  
      extract_symbols("chrome_symbols") {

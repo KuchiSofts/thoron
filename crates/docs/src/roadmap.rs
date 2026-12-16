@@ -146,95 +146,150 @@ fn done_count(tasks: &[Task]) -> u64 {
     tasks.iter().filter(|t| t.state == State::Done).count() as u64
 }
 
-fn status(tasks: &[Task]) -> String {
-    let done = done_count(tasks);
-    if done == tasks.len() as u64 {
-        return "Done".to_string();
+/// The icon of a task, as ROADMAP.md's legend has it.
+fn icon(state: State) -> &'static str {
+    match state {
+        State::Done => "\u{2705}",
+        State::InProgress => "\u{1f504}",
+        State::Blocked => "\u{26d4}",
+        State::Todo => "\u{2b1c}",
     }
-    let label = if done > 0 || tasks.iter().any(|t| t.state == State::InProgress) {
-        "In progress"
-    } else {
-        "Not started"
-    };
-    let blocked = if tasks.iter().any(|t| t.state == State::Blocked) {
-        ", with a blocked task"
-    } else {
-        ""
-    };
-    format!("{label}{blocked}")
 }
 
-/// The section's text: overall progress, a table per area, what is next and the full task list.
+/// The icon of an area: done, blocked somewhere, under way, or not started.
+fn area_icon(tasks: &[Task]) -> &'static str {
+    let done = done_count(tasks);
+    if done == tasks.len() as u64 {
+        icon(State::Done)
+    } else if tasks.iter().any(|t| t.state == State::Blocked) {
+        icon(State::Blocked)
+    } else if done > 0 || tasks.iter().any(|t| t.state == State::InProgress) {
+        icon(State::InProgress)
+    } else {
+        icon(State::Todo)
+    }
+}
+
+/// An area's short code and name: "P0 - Foundation" is P0 and Foundation, "Security (S)" is S and Security.
+pub fn code_and_name(title: &str) -> (String, String) {
+    if let Some((code, name)) = title.split_once(" - ") {
+        return (code.to_string(), name.to_string());
+    }
+    if let (Some(open), true) = (title.rfind(" ("), title.ends_with(')')) {
+        return (title[open + 2..title.len() - 1].to_string(), title[..open].to_string());
+    }
+    (String::new(), title.to_string())
+}
+
+/// A task's title up to its first full stop, for the short lists (the folded lists keep the whole title).
+/// A long first sentence is cut where its explanation starts, after a colon.
+pub fn short_title(title: &str) -> &str {
+    let first = title.split_once(". ").map_or(title, |(first, _)| first);
+    match first.split_once(": ") {
+        Some((head, _)) if first.chars().count() > 100 => head,
+        _ => first,
+    }
+}
+
+fn area_table(out: &mut Vec<String>, sections: &[&Section]) {
+    out.push("| | Area | Progress | Done |".to_string());
+    out.push("|:-:|---|---|--:|".to_string());
+    for s in sections {
+        let d = done_count(&s.tasks);
+        let n = s.tasks.len() as u64;
+        let (code, name) = code_and_name(&s.title);
+        let pct = round_ratio(100 * d, n.max(1));
+        out.push(format!(
+            "| {} | **{code}** [{name}](ROADMAP.md#{}) | `{}` {pct}% | {d} / {n} |",
+            area_icon(&s.tasks),
+            s.slug,
+            bar(d, n),
+        ));
+    }
+}
+
+/// The section's text: the share done, a table of the phases and one of the tracks, what is under way and next,
+/// and every task in a folded list per area.
 pub fn render(sections: &[Section], last_updated: &str) -> String {
     let tasks: Vec<&Task> = sections.iter().flat_map(|s| &s.tasks).collect();
     let done = tasks.iter().filter(|t| t.state == State::Done).count() as u64;
     let total = tasks.len() as u64;
     let pct = if total > 0 { round_ratio(100 * done, total) } else { 0 };
+    let active = tasks.iter().filter(|t| t.state == State::InProgress).count();
     let mut out = vec![
+        format!("### {pct}% complete"),
+        String::new(),
         format!(
-            "**Overall:** `{}` {done} of {total} tasks done ({pct}%) \u{b7} roadmap updated {last_updated}",
+            "`{}` **{done} of {total}** tasks done \u{b7} {active} in progress \u{b7} updated {last_updated}",
             bar(done, total)
         ),
         String::new(),
-        "| Area | Progress | Done | Status |".to_string(),
-        "|---|---|---|---|".to_string(),
+        "#### Phases".to_string(),
+        String::new(),
     ];
-    for s in sections {
-        let d = done_count(&s.tasks);
-        let n = s.tasks.len() as u64;
-        out.push(format!(
-            "| [{}](ROADMAP.md#{}) | `{}` | {d}/{n} | {} |",
-            s.title,
-            s.slug,
-            bar(d, n),
-            status(&s.tasks)
-        ));
+    let (phases, tracks): (Vec<&Section>, Vec<&Section>) = sections.iter().partition(|s| s.title.starts_with('P'));
+    area_table(&mut out, &phases);
+    if !tracks.is_empty() {
+        out.extend([String::new(), "#### Tracks".to_string(), String::new()]);
+        area_table(&mut out, &tracks);
     }
-    let phase_tasks: Vec<&Task> = sections
-        .iter()
-        .filter(|s| s.title.starts_with('P'))
-        .flat_map(|s| &s.tasks)
-        .collect();
-    let mut upcoming: Vec<&Task> = phase_tasks
+    let phase_tasks: Vec<&Task> = phases.iter().flat_map(|s| &s.tasks).collect();
+    let now: Vec<&Task> = phase_tasks
         .iter()
         .copied()
         .filter(|t| t.state == State::InProgress)
         .collect();
-    upcoming.extend(
-        phase_tasks
-            .iter()
-            .copied()
-            .filter(|t| matches!(t.state, State::Todo | State::Blocked)),
-    );
-    out.extend(["".to_string(), "**What's next**".to_string(), "".to_string()]);
-    for t in upcoming.iter().take(NEXT_COUNT) {
-        let note = if t.state == State::InProgress {
-            " (in progress)"
-        } else {
-            ""
-        };
-        out.push(format!("- {}: {}{note}", t.id, t.title));
+    let next: Vec<&Task> = phase_tasks
+        .iter()
+        .copied()
+        .filter(|t| matches!(t.state, State::Todo | State::Blocked))
+        .collect();
+    if !now.is_empty() {
+        out.extend([String::new(), "#### Now".to_string(), String::new()]);
+        for t in now.iter().take(NEXT_COUNT) {
+            out.push(format!("- {} **{}** {}", icon(t.state), t.id, short_title(&t.title)));
+        }
+    }
+    let room = NEXT_COUNT.saturating_sub(now.len().min(NEXT_COUNT)).max(3);
+    if !next.is_empty() {
+        out.extend([String::new(), "#### Up next".to_string(), String::new()]);
+        for t in next.iter().take(room) {
+            out.push(format!("- {} **{}** {}", icon(t.state), t.id, short_title(&t.title)));
+        }
     }
     out.extend([
-        "".to_string(),
-        "<details>".to_string(),
-        "<summary><b>Full task list</b> (generated from <a href=\"ROADMAP.md\">ROADMAP.md</a>)</summary>".to_string(),
-        "".to_string(),
+        String::new(),
+        "#### Every task".to_string(),
+        String::new(),
+        "Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its condition of done and its \
+         record."
+            .to_string(),
+        String::new(),
     ]);
     for s in sections {
-        out.push(format!("**{}**", s.title));
+        let (code, name) = code_and_name(&s.title);
+        let label = if code.is_empty() {
+            name
+        } else {
+            format!("{code} \u{b7} {name}")
+        };
+        out.push("<details>".to_string());
+        out.push(format!(
+            "<summary>{} <b>{label}</b> \u{b7} {} / {}</summary>",
+            area_icon(&s.tasks),
+            done_count(&s.tasks),
+            s.tasks.len()
+        ));
         out.push(String::new());
         for t in &s.tasks {
-            let mark = if t.state == State::Done { 'x' } else { ' ' };
-            out.push(format!("- [{mark}] {}: {}", t.id, t.title));
+            out.push(format!("- {} **{}** {}", icon(t.state), t.id, t.title));
         }
         out.push(String::new());
+        out.push("</details>".to_string());
     }
-    out.push("</details>".to_string());
     out.join("\n") + "\n"
 }
 
-/// The README's progress badge.
 pub fn render_badge(sections: &[Section]) -> String {
     let tasks: Vec<&Task> = sections.iter().flat_map(|s| &s.tasks).collect();
     let done = tasks.iter().filter(|t| t.state == State::Done).count() as u64;

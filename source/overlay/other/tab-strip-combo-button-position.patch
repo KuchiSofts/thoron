@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
-index ef685bab09e4f8d58a5fba3470a1a72184e38689..b92d02b116a91185e2c45df3cf8e2125dfb50283 100644
+index 858b0716678bf3e46546f8f4163c5b456ab32879..2890259f77bd2265a68130bb2a96f9eef7c76a2b 100644
 --- a/chrome/browser/ui/tabs/BUILD.gn
 +++ b/chrome/browser/ui/tabs/BUILD.gn
 @@ -107,7 +107,10 @@ if (!is_android) {
@@ -110,10 +110,10 @@ index 938648e706934118a69cb687ac9acd57deaa4d93..e151de1e69634bafe3d5954b3ed4079e
  };
  
 diff --git a/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
-index 0605ec4e47cadd7d742adeee3eecb0dafa55f197..448ac13dfc24a3195b379bf5be535217548b38b5 100644
+index 7cf075810b7a77fbe75ec1438ea0ece036cdb096..a3fef23575b4260733fd009be2638e02fe3a4ee3 100644
 --- a/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
-@@ -171,6 +171,8 @@ std::unique_ptr<TabStrip> CreateTabStrip(
+@@ -172,6 +172,8 @@ std::unique_ptr<TabStrip> CreateTabStrip(
  HorizontalTabStripRegionViewOld::HorizontalTabStripRegionViewOld(
      BrowserView* browser_view)
      : browser_view_(browser_view),
@@ -122,7 +122,7 @@ index 0605ec4e47cadd7d742adeee3eecb0dafa55f197..448ac13dfc24a3195b379bf5be535217
        action_view_controller_(std::make_unique<views::ActionViewController>()) {
    views::SetCascadingColorProviderColor(
        this, views::kCascadingBackgroundColor,
-@@ -341,9 +343,9 @@ views::View::Views HorizontalTabStripRegionViewOld::GetChildrenInZOrder() {
+@@ -342,9 +344,9 @@ views::View::Views HorizontalTabStripRegionViewOld::GetChildrenInZOrder() {
    return children;
  }
  
@@ -135,7 +135,7 @@ index 0605ec4e47cadd7d742adeee3eecb0dafa55f197..448ac13dfc24a3195b379bf5be535217
  void HorizontalTabStripRegionViewOld::Layout(PassKey) {
    if (!tab_strip_set_) {
      return;
-@@ -353,7 +355,17 @@ void HorizontalTabStripRegionViewOld::Layout(PassKey) {
+@@ -354,7 +356,17 @@ void HorizontalTabStripRegionViewOld::Layout(PassKey) {
    LayoutSuperclass<views::AccessiblePaneView>(this);
  
    if (combo_button_) {
@@ -154,7 +154,7 @@ index 0605ec4e47cadd7d742adeee3eecb0dafa55f197..448ac13dfc24a3195b379bf5be535217
    }
  
    views::View* button_to_paint_to_layer = new_tab_button_;
-@@ -572,7 +584,8 @@ HorizontalTabStripRegionViewOld::GetExpandOnHoverLock(
+@@ -573,7 +585,8 @@ HorizontalTabStripRegionViewOld::GetExpandOnHoverLock(
  }
  
  bool HorizontalTabStripRegionViewOld::HasLeadingButtons() const {
@@ -164,7 +164,7 @@ index 0605ec4e47cadd7d742adeee3eecb0dafa55f197..448ac13dfc24a3195b379bf5be535217
        ((combo_button_->start_button() &&
          combo_button_->start_button()->GetVisible()) ||
         (combo_button_->end_button() &&
-@@ -650,10 +663,22 @@ void HorizontalTabStripRegionViewOld::UpdateTabStripMargin() {
+@@ -651,10 +664,22 @@ void HorizontalTabStripRegionViewOld::UpdateTabStripMargin() {
    std::optional<int> tab_strip_left_margin;
    int current_leading_width = 0;
  
@@ -189,7 +189,7 @@ index 0605ec4e47cadd7d742adeee3eecb0dafa55f197..448ac13dfc24a3195b379bf5be535217
      combo_button_->SetPaintToLayer();
      combo_button_->layer()->SetFillsBoundsOpaquely(false);
      current_leading_width +=
-@@ -1027,7 +1052,8 @@ void HorizontalTabStripRegionViewNew::AddTabStripView(
+@@ -1033,7 +1058,8 @@ void HorizontalTabStripRegionViewNew::AddTabStripView(
        views::kFlexBehaviorKey,
        views::FlexSpecification(views::MinimumFlexSizeRule::kScaleToZero,
                                 views::MaximumFlexSizeRule::kPreferred));
@@ -200,10 +200,10 @@ index 0605ec4e47cadd7d742adeee3eecb0dafa55f197..448ac13dfc24a3195b379bf5be535217
    UpdateTabStripMargin();
  }
 diff --git a/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.h b/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.h
-index dcb05e7fa4c1a2b3742683508b8ab49353b7aa5f..d63e4bffa7daafedfffebc7d59fdfb7692677503 100644
+index 16f9fd99165682a044146bac2513658760cbb75e..b1c61ad977dfdf6bfff1bc4a8ada9dd59dd2283a 100644
 --- a/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.h
 +++ b/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.h
-@@ -131,6 +131,8 @@ class HorizontalTabStripRegionViewOld : public TabStripRegionView {
+@@ -135,6 +135,8 @@ class HorizontalTabStripRegionViewOld : public TabStripRegionView {
    raw_ptr<TabStripComboButton> combo_button_ = nullptr;
    raw_ptr<views::Button> new_tab_button_ = nullptr;
  

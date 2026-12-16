@@ -138,10 +138,10 @@ index 1a6b899b4bc3a35a53ca99d9b8b6d8cf25e7ea6a..1b5159d3fec1976b73ecd514345c8050
  
  #if BUILDFLAG(IS_MAC)
 diff --git a/chrome/common/chrome_paths.cc b/chrome/common/chrome_paths.cc
-index b2e5bf21e15c4ba9fb62825c8c0347aff7e0b35f..8e401621f6e7ecb5c56eba40029bc867e5d49e86 100644
+index a7aa254e4e58ef3ca1ba697283a5da48424a5aef..8afa69788e465e522f63c5cfc8b3ecdc33afcc68 100644
 --- a/chrome/common/chrome_paths.cc
 +++ b/chrome/common/chrome_paths.cc
-@@ -59,7 +59,7 @@ const base::FilePath::CharType kFilepathSinglePrefExtensions[] =
+@@ -72,7 +72,7 @@ const base::FilePath::CharType kFilepathSinglePrefExtensions[] =
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
      FILE_PATH_LITERAL("/usr/share/google-chrome/extensions");
  #else
@@ -150,7 +150,7 @@ index b2e5bf21e15c4ba9fb62825c8c0347aff7e0b35f..8e401621f6e7ecb5c56eba40029bc867
  #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
  
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
-@@ -443,8 +443,7 @@ bool PathProvider(int key, base::FilePath* result) {
+@@ -456,8 +456,7 @@ bool PathProvider(int key, base::FilePath* result) {
          return false;
        }
  
@@ -160,7 +160,7 @@ index b2e5bf21e15c4ba9fb62825c8c0347aff7e0b35f..8e401621f6e7ecb5c56eba40029bc867
                  .Append(FILE_PATH_LITERAL("External Extensions"));
  #else
        if (!base::PathService::Get(base::DIR_MODULE, &cur)) {
-@@ -469,7 +468,7 @@ bool PathProvider(int key, base::FilePath* result) {
+@@ -482,7 +481,7 @@ bool PathProvider(int key, base::FilePath* result) {
            "/Library/Google/ChromeForTesting/NativeMessagingHosts"));
  #else
        cur = base::FilePath(FILE_PATH_LITERAL(
@@ -169,7 +169,7 @@ index b2e5bf21e15c4ba9fb62825c8c0347aff7e0b35f..8e401621f6e7ecb5c56eba40029bc867
  #endif
  #else  // BUILDFLAG(IS_MAC)
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
-@@ -480,7 +479,7 @@ bool PathProvider(int key, base::FilePath* result) {
+@@ -493,7 +492,7 @@ bool PathProvider(int key, base::FilePath* result) {
            "/etc/opt/chrome_for_testing/native-messaging-hosts"));
  #else
        cur = base::FilePath(

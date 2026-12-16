@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/lib/common/portability_macros.h b/lib/common/portability_macros.h
-index bcca634e4192c800333871de7951a9ce8dbcc275..869beaf63e2a83892f5db12a9de26fc189e5fc1f 100644
+index 857822f91eb3bbdfac087cf35c9d38ef2d1f2433..f2db3db83b2cd53c0cec6852d83169128c6dd7d3 100644
 --- a/lib/common/portability_macros.h
 +++ b/lib/common/portability_macros.h
 @@ -78,7 +78,7 @@

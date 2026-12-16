@@ -34,7 +34,7 @@ index 1f11a6623473935af4023eaea9540ab360fecf30..abe0195c6e1549ba1a3299a6f2cafd17
        return 16;
      case LayoutConstant::kLocationBarChipPadding:
 diff --git a/chrome/browser/ui/views/chrome_layout_provider.cc b/chrome/browser/ui/views/chrome_layout_provider.cc
-index e44838c5ba515c14896ca54cb51e77e5552c966f..0b110a71142047512c88f22d324e5ba0fba6ffea 100644
+index 0bb4662ca625c70a4b65fefd63302bd0bf2e669f..3d0c11b4da317a44dc9215c75e809c186f4b72f7 100644
 --- a/chrome/browser/ui/views/chrome_layout_provider.cc
 +++ b/chrome/browser/ui/views/chrome_layout_provider.cc
 @@ -6,6 +6,7 @@
@@ -45,7 +45,7 @@ index e44838c5ba515c14896ca54cb51e77e5552c966f..0b110a71142047512c88f22d324e5ba0
  #include "base/containers/fixed_flat_map.h"
  #include "base/feature_list.h"
  #include "chrome/browser/ui/ui_features.h"
-@@ -370,8 +371,12 @@ int ChromeLayoutProvider::GetCornerRadiusMetric(views::ShapeContextToken token,
+@@ -375,8 +376,12 @@ int ChromeLayoutProvider::GetCornerRadiusMetric(views::ShapeContextToken token,
        case kExtensionsMenuButtonRadius:
        case kFindBarViewRadius:
          return GetCornerRadiusMetric(views::Emphasis::kMedium, size);
@@ -61,7 +61,7 @@ index e44838c5ba515c14896ca54cb51e77e5552c966f..0b110a71142047512c88f22d324e5ba0
          break;
      }
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-index ef8698d2263bd7a75505a9eb4da94b42c4e64984..f697324f51154c579ed26462f8d0c29c6232ed2f 100644
+index cc8bc50bed4bf4f872c4cd683e739263deb969b1..b24d5ef67c36dadccdc086b21a4f92eccda2fe2c 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 @@ -11,6 +11,7 @@
@@ -85,7 +85,7 @@ index ef8698d2263bd7a75505a9eb4da94b42c4e64984..f697324f51154c579ed26462f8d0c29c
  
  #if BUILDFLAG(OS_LEVEL_GEOLOCATION_PERMISSION_SUPPORTED)
      if (features::IsOsLevelGeolocationPermissionSupportEnabled()) {
-@@ -576,6 +581,11 @@ bool LocationBarView::IsInitialized() const {
+@@ -579,6 +584,11 @@ bool LocationBarView::IsInitialized() const {
  }
  
  int LocationBarView::GetBorderRadius() const {
@@ -97,7 +97,7 @@ index ef8698d2263bd7a75505a9eb4da94b42c4e64984..f697324f51154c579ed26462f8d0c29c
    return ComputeBorderRadius(size());
  }
  
-@@ -1524,6 +1534,12 @@ void LocationBarView::RefreshBackground() {
+@@ -1572,6 +1582,12 @@ void LocationBarView::RefreshBackground() {
    }
  
    SkColor border_color = SK_ColorTRANSPARENT;
@@ -111,7 +111,7 @@ index ef8698d2263bd7a75505a9eb4da94b42c4e64984..f697324f51154c579ed26462f8d0c29c
    // The custom focus border is disabled on macOS to avoid conflicting with
    // native omnibox rendering.
 diff --git a/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc b/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
-index 6d00e9634bec9ffe86f543055979b1cd83715ded..230ea34dc2af9cff259698a35541ef91a3da36a2 100644
+index 76731eb48ac0c2e6a19bc7b66f218a3e2e4ee38f..a22c67bd0fd1ecb39b3faa75d214eebafa355a31 100644
 --- a/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
 +++ b/chrome/browser/ui/views/omnibox/omnibox_suggestion_button_row_view.cc
 @@ -6,6 +6,7 @@
@@ -122,7 +122,7 @@ index 6d00e9634bec9ffe86f543055979b1cd83715ded..230ea34dc2af9cff259698a35541ef91
  #include "base/functional/bind.h"
  #include "base/memory/raw_ptr.h"
  #include "chrome/browser/ui/color/chrome_color_id.h"
-@@ -299,7 +300,10 @@ class OmniboxSuggestionRowButton : public views::MdTextButton {
+@@ -274,7 +275,10 @@ class OmniboxSuggestionRowButton : public views::MdTextButton {
      SetImageLabelSpacing(8);
      SetCustomPadding(ChromeLayoutProvider::Get()->GetInsetsMetric(
          INSETS_OMNIBOX_PILL_BUTTON));

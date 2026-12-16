@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/ui/views/BUILD.gn b/ui/views/BUILD.gn
-index a24f7f2fc577f8e23d2f3cc071cdcf72a3f30f80..54063e1be49726e8cb80c4909269757cc0bb2e96 100644
+index 409bbe5eb8ec4d7c5524ce1ee5e2002da4a45d63..a6f9a69e3502dfafe03ca268b8305ecd3c147204 100644
 --- a/ui/views/BUILD.gn
 +++ b/ui/views/BUILD.gn
 @@ -86,6 +86,13 @@ aggregate_vector_icons("views_vector_icons") {

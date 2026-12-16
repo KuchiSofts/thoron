@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 0517f8b0ca8fca5753d2cd5f11835163d92e1982..48d60b7d8fe4d95ea85eaa1320cb2d934e1df52b 100644
+index 04c468cfb02a98b87acb4f17467051a153c3be63..978cb7b6e1ccb7e15d54d3a885f88f546e40a7ed 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1032,6 +1032,8 @@ source_set("core") {
+@@ -1034,6 +1034,8 @@ source_set("core") {
      "startup_data.cc",
      "thorium_flag_choices.h",
      "thorium_flag_entries.h",
@@ -17,7 +17,7 @@ index 0517f8b0ca8fca5753d2cd5f11835163d92e1982..48d60b7d8fe4d95ea85eaa1320cb2d93
      "unexpire_flags.h",
      "universal_web_contents_observers.cc",
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 66fc9124dd5f7d90180c1711b8b6b7ed69afdb5b..992dfd0756eef68bd9e3678b05b60fcff9cab0eb 100644
+index 3e90c02af7d76a1e24a8214ff2ec73f1eaafa316..fbb310934c3f7f808ce84ba13394a5fac9ef272c 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -206,6 +206,7 @@
@@ -28,7 +28,7 @@ index 66fc9124dd5f7d90180c1711b8b6b7ed69afdb5b..992dfd0756eef68bd9e3678b05b60fcf
  #include "chrome/browser/tracing/chrome_tracing_delegate.h"
  #include "chrome/browser/translate/translate_service.h"
  #include "chrome/browser/ui/blocked_content/blocked_window_params.h"
-@@ -5238,6 +5239,8 @@ ChromeContentBrowserClient::GetForcedColorsForWebContents(
+@@ -5352,6 +5353,8 @@ ChromeContentBrowserClient::GetForcedColorsForWebContents(
  
  void ChromeContentBrowserClient::BrowserURLHandlerCreated(
      BrowserURLHandler* handler) {
@@ -38,10 +38,10 @@ index 66fc9124dd5f7d90180c1711b8b6b7ed69afdb5b..992dfd0756eef68bd9e3678b05b60fcf
    // URL handlers below. Also register it before the "parts" handlers, so the
    // NTP policy takes precedence over extensions that override the NTP.
 diff --git a/chrome/browser/extensions/extension_tab_util.cc b/chrome/browser/extensions/extension_tab_util.cc
-index 91501be296e23050499d3cdc332e6164c357b522..0fa3ae529c7c09f75b85da1ae07689019e0c867e 100644
+index 263c9d4d7442d337c217310dc8f1c0bee843608d..932b099f4be3dd5c0faa2ef810d27b6cee96ed9f 100644
 --- a/chrome/browser/extensions/extension_tab_util.cc
 +++ b/chrome/browser/extensions/extension_tab_util.cc
-@@ -1103,7 +1103,8 @@ bool ExtensionTabUtil::IsKillURL(const GURL& url) {
+@@ -1109,7 +1109,8 @@ bool ExtensionTabUtil::IsKillURL(const GURL& url) {
      return true;
    }
  
@@ -154,7 +154,7 @@ index 90cbf265af08d0e667c96b2c62d70f01ed4c078f..1db9738f74b52a091954bb01f94aaff9
    }
  
 diff --git a/components/url_formatter/url_fixer.cc b/components/url_formatter/url_fixer.cc
-index f70743151995466fcbc69328f83c51d05dd1584c..24a5b69857ec11724dc4d569dc55f81bb14dde7a 100644
+index c3e9422938e9333655180f3aab8ef8fa87a600d5..bb44fca74c00a27515a47e95b64c52f7dedba245 100644
 --- a/components/url_formatter/url_fixer.cc
 +++ b/components/url_formatter/url_fixer.cc
 @@ -39,6 +39,7 @@ namespace {
@@ -210,8 +210,8 @@ index f70743151995466fcbc69328f83c51d05dd1584c..24a5b69857ec11724dc4d569dc55f81b
      url.append(url::kStandardSchemeSeparator);
  
      // We need to check whether the |username| is valid because it is our
-@@ -742,7 +748,11 @@ bool IsEquivalentScheme(const std::string& scheme1,
-                         const std::string& scheme2) {
+@@ -742,7 +748,11 @@ bool IsEquivalentScheme(std::string_view scheme1,
+                         std::string_view scheme2) {
    return scheme1 == scheme2 ||
           (scheme1 == url::kAboutScheme && scheme2 == kChromeUIScheme) ||
 -         (scheme1 == kChromeUIScheme && scheme2 == url::kAboutScheme);
@@ -371,10 +371,10 @@ index d1c01e0bada6d02f223809cd6c89fbe50447e242..ae426f648dab2bbcbb74d3128d1a5b0c
    typedef std::pair<URLHandler, URLHandler> HandlerPair;
    std::vector<HandlerPair> url_handlers_;
 diff --git a/content/browser/renderer_host/navigation_controller_impl.cc b/content/browser/renderer_host/navigation_controller_impl.cc
-index 6a32810289d3e68d8332c06ac5d64fd39847f71a..a1a0589798e43c000a0eda5cc272edb912d7b070 100644
+index 4193219d0ba8a8326135d6a1c4ea6325731a58b0..dcaa2cb1566866f81a6c2ee25c7d53b7caee897d 100644
 --- a/content/browser/renderer_host/navigation_controller_impl.cc
 +++ b/content/browser/renderer_host/navigation_controller_impl.cc
-@@ -456,9 +456,9 @@ void RewriteUrlForNavigation(const GURL& original_url,
+@@ -458,9 +458,9 @@ void RewriteUrlForNavigation(const GURL& original_url,
    // remove "view-source:" from the beginning of the URL to get the URL that
    // will actually be loaded. This real URL won't be shown to the user, just
    // used internally.

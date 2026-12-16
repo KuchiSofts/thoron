@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/ash/app_list/views/app_list_toast_view.cc b/ash/app_list/views/app_list_toast_view.cc
-index 4876db29007bad255eed6d72f46f6f42750cf1a2..4893fb6f10d134aee929d68f2b30f357969ab481 100644
+index 811980894d228421b12c10326db2f914a6475432..54272e2ceee991df366ee3ea1f76c5796d032cda 100644
 --- a/ash/app_list/views/app_list_toast_view.cc
 +++ b/ash/app_list/views/app_list_toast_view.cc
 @@ -19,6 +19,7 @@
@@ -106,7 +106,7 @@ index d196bdbe91c4950a5b2f8feb2baf8548aefa0b3e..fb770ea32dfa20196d008aaffeadffa4
          kDismissButtonIconSize);
    }
 diff --git a/ash/login/ui/login_expanded_public_account_view.cc b/ash/login/ui/login_expanded_public_account_view.cc
-index e900a07795da35ce82c69c4da311261e44842e5c..b62a63d5c7694cfa0251ee5b5cb1cbf30178123e 100644
+index 83af88a2ac0be2e7ae5fa46ff403632b016b06d2..d522d6253e52671479660f7600abec233ac5a144 100644
 --- a/ash/login/ui/login_expanded_public_account_view.cc
 +++ b/ash/login/ui/login_expanded_public_account_view.cc
 @@ -21,6 +21,7 @@
@@ -428,7 +428,7 @@ index 415f2d851781d1844a7eaf64daedabe3aebf86ca..a47237316f742977c21c67b4d3da0987
  
    if (for_editing_list_) {
 diff --git a/chrome/browser/ash/notifications/echo_dialog_view.cc b/chrome/browser/ash/notifications/echo_dialog_view.cc
-index 8c9a66fd9acae3e280af72bfa43fd6c1b8f08c65..ffada0122ec4c4fac8dafae836c40b56c3082939 100644
+index da41fb24e361ce0065e7ec1b97ac39b0143d8771..30bea309687b922adf7b0eeebc744b03f6dccdf4 100644
 --- a/chrome/browser/ash/notifications/echo_dialog_view.cc
 +++ b/chrome/browser/ash/notifications/echo_dialog_view.cc
 @@ -7,6 +7,7 @@
@@ -438,8 +438,8 @@ index 8c9a66fd9acae3e280af72bfa43fd6c1b8f08c65..ffada0122ec4c4fac8dafae836c40b56
 +#include "base/command_line.h"
  #include "base/no_destructor.h"
  #include "chrome/browser/ash/notifications/echo_dialog_listener.h"
- #include "chrome/grit/generated_resources.h"
-@@ -45,7 +46,10 @@ EchoDialogView::EchoDialogView(EchoDialogListener* listener,
+ #include "components/vector_icons/vector_icons.h"
+@@ -44,7 +45,10 @@ EchoDialogView::EchoDialogView(EchoDialogListener* listener,
                                base::Unretained(listener)),
            ::features::IsRoundedIconsEnabled()
                ? vector_icons::kHelpIcon
@@ -479,10 +479,10 @@ index 3ab78861562ca4bc1ddc9750a24be4ddec631efa..523a66fa0be45b0e7566d76f3ab4ae39
    error_icon->SetImageSize(gfx::Size(kIconSize, kIconSize));
    error_icon->SetVisible(show_error_label_);
 diff --git a/chrome/browser/browser_resources.grd b/chrome/browser/browser_resources.grd
-index 0833916cfc2c2ee2c324ff4331196f77a834a0d3..cd468b9a7f93ac4a6759abac13f86ea2c7204323 100644
+index c1b55f0b74509665e3e8db950014dcaa3a2376b9..26f742895e7dd53221004301c4b6bfad85f80ba0 100644
 --- a/chrome/browser/browser_resources.grd
 +++ b/chrome/browser/browser_resources.grd
-@@ -91,6 +91,13 @@
+@@ -95,6 +95,13 @@
        </if>
      </structures>
      <includes>
@@ -711,18 +711,18 @@ index d87ab64715893f959bc8a8e3088f42cec9885047..e26646041718f21714ad08c2b386f37a
            cros_styles::ResolveColor(
                color_name,
 diff --git a/chrome/browser/ui/ash/holding_space/holding_space_keyed_service_unittest.cc b/chrome/browser/ui/ash/holding_space/holding_space_keyed_service_unittest.cc
-index c3d2d08c3da16a9717e970bfb2b694bdf1cffe44..a961b973b8588f223362842bf7ceb911d2824ff8 100644
+index 1fc3a02605043d2c0c719281c1153c63229fc874..e2b7f6c5ac40d6632a6ec867a3ad2e3d34549c92 100644
 --- a/chrome/browser/ui/ash/holding_space/holding_space_keyed_service_unittest.cc
 +++ b/chrome/browser/ui/ash/holding_space/holding_space_keyed_service_unittest.cc
-@@ -23,6 +23,7 @@
- #include "ash/public/cpp/image_util.h"
+@@ -24,6 +24,7 @@
  #include "ash/session/session_controller_impl.h"
+ #include "ash/session/test_pref_service_provider.h"
  #include "ash/shell.h"
 +#include "base/command_line.h"
  #include "base/containers/fixed_flat_set.h"
  #include "base/files/file_path.h"
  #include "base/files/file_util.h"
-@@ -2423,7 +2424,11 @@ TEST_F(HoldingSpaceKeyedServiceTest, AddInProgressDownloadItem) {
+@@ -2439,7 +2440,11 @@ TEST_F(HoldingSpaceKeyedServiceTest, AddInProgressDownloadItem) {
                        gfx::CreateVectorIcon(
                            ::features::IsRoundedIconsEnabled()
                                ? vector_icons::kErrorIcon
@@ -735,7 +735,7 @@ index c3d2d08c3da16a9717e970bfb2b694bdf1cffe44..a961b973b8588f223362842bf7ceb911
                            kHoldingSpaceIconSize,
                            cros_styles::ResolveColor(
                                cros_styles::ColorName::kIconColorAlert,
-@@ -2464,7 +2469,11 @@ TEST_F(HoldingSpaceKeyedServiceTest, AddInProgressDownloadItem) {
+@@ -2480,7 +2485,11 @@ TEST_F(HoldingSpaceKeyedServiceTest, AddInProgressDownloadItem) {
                        gfx::CreateVectorIcon(
                            ::features::IsRoundedIconsEnabled()
                                ? vector_icons::kErrorIcon
@@ -749,7 +749,7 @@ index c3d2d08c3da16a9717e970bfb2b694bdf1cffe44..a961b973b8588f223362842bf7ceb911
                            cros_styles::ResolveColor(
                                cros_styles::ColorName::kIconColorWarning,
 diff --git a/chrome/browser/ui/ash/quick_answers/ui/result_view.cc b/chrome/browser/ui/ash/quick_answers/ui/result_view.cc
-index 2137b50ea96e3a4ac26bf5370e980c192ed75911..b9c989dc970ec0982081120de64067f6e0db41d2 100644
+index 2740469ed87ccf0858efc3c7bcab20c882143674..862f50964e06b97517ea608d3a29bd793ee65396 100644
 --- a/chrome/browser/ui/ash/quick_answers/ui/result_view.cc
 +++ b/chrome/browser/ui/ash/quick_answers/ui/result_view.cc
 @@ -8,6 +8,7 @@
@@ -776,7 +776,7 @@ index 2137b50ea96e3a4ac26bf5370e980c192ed75911..b9c989dc970ec0982081120de64067f6
    phonetics_audio_button_->SetBorder(
        views::CreateEmptyBorder(kPhoneticsAudioButtonBorderDip));
 diff --git a/chrome/browser/ui/ash/shelf/shelf_context_menu.cc b/chrome/browser/ui/ash/shelf/shelf_context_menu.cc
-index da88411a3aaf27a8c649c4e753e060637ce0e4dd..4108da4d6abd297712547a886187853fb007f6dd 100644
+index ccd6226c1eda39eeb2e0678ea218ce9c56674238..770b30d4331ff410cb4aa1b27c9ba392d29673e1 100644
 --- a/chrome/browser/ui/ash/shelf/shelf_context_menu.cc
 +++ b/chrome/browser/ui/ash/shelf/shelf_context_menu.cc
 @@ -11,6 +11,7 @@
@@ -787,7 +787,7 @@ index da88411a3aaf27a8c649c4e753e060637ce0e4dd..4108da4d6abd297712547a886187853f
  #include "base/metrics/user_metrics.h"
  #include "chrome/browser/apps/app_service/app_service_proxy.h"
  #include "chrome/browser/apps/app_service/app_service_proxy_factory.h"
-@@ -241,7 +242,10 @@ const gfx::VectorIcon& ShelfContextMenu::GetCommandIdVectorIcon(
+@@ -240,7 +241,10 @@ const gfx::VectorIcon& ShelfContextMenu::GetCommandIdVectorIcon(
      case ash::APP_CONTEXT_MENU_NEW_INCOGNITO_WINDOW:
        return features::IsRoundedIconsEnabled()
                   ? views::kIncognitoIcon
@@ -800,10 +800,10 @@ index da88411a3aaf27a8c649c4e753e060637ce0e4dd..4108da4d6abd297712547a886187853f
      case ash::USE_LAUNCH_TYPE_WINDOW:
      case ash::USE_LAUNCH_TYPE_TABBED_WINDOW:
 diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
-index 6bbce2ad6d25e75c897f67b166d97cc751d11c59..8fa3de5b013733a3c95e582c083c9355e1c6f7f9 100644
+index d8cb77a6da7b8a88991819e4a05653e0b42635a4..0f92e0df87b6a94a11064036a4544a7544161e15 100644
 --- a/chrome/browser/ui/browser_actions.cc
 +++ b/chrome/browser/ui/browser_actions.cc
-@@ -13,6 +13,7 @@
+@@ -12,6 +12,7 @@
  
  #include "base/check_deref.h"
  #include "base/check_op.h"
@@ -811,7 +811,7 @@ index 6bbce2ad6d25e75c897f67b166d97cc751d11c59..8fa3de5b013733a3c95e582c083c9355
  #include "base/feature_list.h"
  #include "base/functional/bind.h"
  #include "base/functional/callback_helpers.h"
-@@ -1075,9 +1076,12 @@ void BrowserActions::InitializePageActionIconActions() {
+@@ -1046,9 +1047,12 @@ void BrowserActions::InitializePageActionIconActions() {
            .SetText(GetCleanTitleText(l10n_util::GetStringUTF16(IDS_FIND)))
            .SetTooltipText(l10n_util::GetStringUTF16(IDS_TOOLTIP_FIND))
            .SetImage(ui::ImageModel::FromVectorIcon(
@@ -825,9 +825,9 @@ index 6bbce2ad6d25e75c897f67b166d97cc751d11c59..8fa3de5b013733a3c95e582c083c9355
 +                         : omnibox::kFindInPageChromeRefreshOldIcon)
 +                  : omnibox::kFindInPageThoriumIcon))
            .SetAccelerator(GetAcceleratorForCommandId(IDC_FIND))
+           .AddSynonyms(GetSynonymsForAction(IDS_ACTION_SYNONYMS_FIND))
            .Build());
- 
-@@ -1234,6 +1238,9 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1206,6 +1210,9 @@ void BrowserActions::InitializeChromeMenuActions() {
    TabStripModel* const tab_strip_model = bwi_->GetTabStripModel();
    BrowserWindowInterface* const bwi = base::to_address(bwi_);
    const bool is_guest_session = profile->IsGuestSession();
@@ -837,7 +837,7 @@ index 6bbce2ad6d25e75c897f67b166d97cc751d11c59..8fa3de5b013733a3c95e582c083c9355
  
    root_action_item_->AddChild(
        ChromeMenuAction(
-@@ -1247,8 +1254,13 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1220,8 +1227,13 @@ void BrowserActions::InitializeChromeMenuActions() {
                profile),
            kActionNewIncognitoWindow, IDS_NEW_INCOGNITO_WINDOW,
            IDS_NEW_INCOGNITO_WINDOW,
@@ -853,7 +853,7 @@ index 6bbce2ad6d25e75c897f67b166d97cc751d11c59..8fa3de5b013733a3c95e582c083c9355
            .SetEnabled(IncognitoModePrefs::IsIncognitoTypeAllowed(
                profile, IncognitoModePrefs::IncognitoModeType::kStandard))
            .SetProperty(actions::kShortTitleTextKey,
-@@ -1513,8 +1525,10 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1494,8 +1506,10 @@ void BrowserActions::InitializeChromeMenuActions() {
                bwi, is_incognito),
            kActionClearBrowsingData, IDS_CLEAR_BROWSING_DATA,
            IDS_CLEAR_BROWSING_DATA,
@@ -866,7 +866,7 @@ index 6bbce2ad6d25e75c897f67b166d97cc751d11c59..8fa3de5b013733a3c95e582c083c9355
            .SetEnabled(is_incognito ||
                        (!is_guest_session && !profile->IsSystemProfile()))
            .SetAccelerator(GetAcceleratorForCommandId(IDC_CLEAR_BROWSING_DATA))
-@@ -1695,8 +1709,12 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1682,8 +1696,12 @@ void BrowserActions::InitializeChromeMenuActions() {
                l10n_util::GetStringUTF16(IDS_BOOKMARK_THIS_TAB)))
            .SetTooltipText(GetCleanTooltipText(
                l10n_util::GetStringUTF16(IDS_BOOKMARK_THIS_TAB)))
@@ -879,9 +879,9 @@ index 6bbce2ad6d25e75c897f67b166d97cc751d11c59..8fa3de5b013733a3c95e582c083c9355
 +                   : omnibox::kStarThoriumIcon),
 +              ui::kColorIcon))
            .SetAccelerator(GetAcceleratorForCommandId(IDC_BOOKMARK_THIS_TAB))
-           .Build());
- 
-@@ -1803,8 +1821,11 @@ void BrowserActions::InitializeChromeMenuActions() {
+           .AddSynonyms(
+               GetSynonymsForAction(IDS_ACTION_SYNONYMS_BOOKMARK_THIS_TAB))
+@@ -1794,8 +1812,11 @@ void BrowserActions::InitializeChromeMenuActions() {
                  },
                  bwi),
              kActionShowChromeLabs, IDS_CHROMELABS, IDS_CHROMELABS,
@@ -895,7 +895,7 @@ index 6bbce2ad6d25e75c897f67b166d97cc751d11c59..8fa3de5b013733a3c95e582c083c9355
              .SetVisible(ShouldShowChromeLabsUI(profile))
              .Build());
    }
-@@ -4611,7 +4632,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4712,7 +4733,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            .SetImage(ui::ImageModel::FromVectorIcon(
                features::IsRoundedIconsEnabled()
                    ? vector_icons::kInfoIcon
@@ -904,10 +904,10 @@ index 6bbce2ad6d25e75c897f67b166d97cc751d11c59..8fa3de5b013733a3c95e582c083c9355
 +                         "disable-thorium-icons")
 +                         ? vector_icons::kInfoRefreshOldIcon
 +                         : vector_icons::kInfoRefreshOldThoriumIcon)))
+           .AddSynonyms(GetSynonymsForAction(IDS_ACTION_SYNONYMS_ABOUT))
            .Build());
  
-   root_action_item_->AddChild(
-@@ -4832,19 +4856,23 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4938,19 +4962,23 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
  
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
    root_action_item_->AddChild(
@@ -1100,7 +1100,7 @@ index 29eb774f5c61096e96cf15782e53efa16e072b65..a06188f3c2c7bccfcbe50753a9b34451
    } else {
      actions.emplace_back(DownloadCommands::Command::SHOW_IN_FOLDER,
 diff --git a/chrome/browser/ui/extensions/extensions_toolbar_view_model.cc b/chrome/browser/ui/extensions/extensions_toolbar_view_model.cc
-index c767aa4c96829bda98f2e81690253f1d67f921a6..f36eab79d04654e1396ea6227277a898fcf00760 100644
+index 4027372ae9975b4a3e3020cf5d7a3a940413a317..fbb768356a48bd59a8f95751fc2fc01b4ed0e7fe 100644
 --- a/chrome/browser/ui/extensions/extensions_toolbar_view_model.cc
 +++ b/chrome/browser/ui/extensions/extensions_toolbar_view_model.cc
 @@ -6,6 +6,7 @@
@@ -1110,8 +1110,8 @@ index c767aa4c96829bda98f2e81690253f1d67f921a6..f36eab79d04654e1396ea6227277a898
 +#include "base/command_line.h"
  #include "base/containers/span.h"
  #include "base/strings/utf_string_conversions.h"
- #include "build/build_config.h"
-@@ -173,9 +174,14 @@ const gfx::VectorIcon& ExtensionsToolbarViewModel::GetToolbarButtonIcon(
+ #include "base/time/time.h"
+@@ -182,9 +183,14 @@ const gfx::VectorIcon& ExtensionsToolbarViewModel::GetToolbarButtonIcon(
      ExtensionsToolbarButtonState state) {
    switch (state) {
      case ExtensionsToolbarButtonState::kDefault:
@@ -1276,18 +1276,19 @@ index 4f7d55a53bf2c276d1b3fe64f02e7b077a10b389..0d4ee175d06f1db23acfc2eebed53af8
      icon = icon_;
    }
 diff --git a/chrome/browser/ui/omnibox/omnibox_pedal_implementations.cc b/chrome/browser/ui/omnibox/omnibox_pedal_implementations.cc
-index 924af4e7735d0cc3b94a61ad3b9de370287dabc0..e63bb30d3cf2a411df77ed51abccc564c1c6d3d3 100644
+index d729553a1043a4a5ac951a6517df6c87a6edb749..d9c680d20cc49fe970efd4af2acaddb4c4aec981 100644
 --- a/chrome/browser/ui/omnibox/omnibox_pedal_implementations.cc
 +++ b/chrome/browser/ui/omnibox/omnibox_pedal_implementations.cc
-@@ -4,6 +4,7 @@
+@@ -4,6 +4,8 @@
  
  #include "chrome/browser/ui/omnibox/omnibox_pedal_implementations.h"
  
 +#include "base/command_line.h"
- #include "base/feature_list.h"
++#include "base/feature_list.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/strings/strcat.h"
-@@ -1334,8 +1335,15 @@ class OmniboxPedalCloseIncognitoWindows : public OmniboxPedal {
+ #include "base/strings/utf_string_conversions.h"
+@@ -1311,8 +1313,15 @@ class OmniboxPedalCloseIncognitoWindows : public OmniboxPedal {
              GURL()) {}
  
    const gfx::VectorIcon& GetVectorIcon() const override {
@@ -1402,10 +1403,10 @@ index 270027517558252faa81efc2678b8884019af4fa..f1f0a40b7f3a5970c3549787111f2429
      case TabAlert::kAudioRecording:
      case TabAlert::kVideoRecording:
 diff --git a/chrome/browser/ui/tabs/tab_menu_model.cc b/chrome/browser/ui/tabs/tab_menu_model.cc
-index 7155fc0502132825eb6e83df847e504e53b16a4e..c2c3a1f62a913fa67bb0e116e9f93abcd5a4a12c 100644
+index a1ee2bae88f4258fb53e256e0dfcf159fcbb725d..9a29b43352be6ec64f9505f5a73f9d4cdf46d6f5 100644
 --- a/chrome/browser/ui/tabs/tab_menu_model.cc
 +++ b/chrome/browser/ui/tabs/tab_menu_model.cc
-@@ -568,15 +568,24 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
+@@ -566,15 +566,24 @@ void TabMenuModel::Build(tabs::TabHandle context_tab) {
    }
  
    if (features::IsMenuSimplificationEnabled()) {
@@ -1436,7 +1437,7 @@ index 7155fc0502132825eb6e83df847e504e53b16a4e..c2c3a1f62a913fa67bb0e116e9f93abc
    }
  
 diff --git a/chrome/browser/ui/toasts/toast_service.cc b/chrome/browser/ui/toasts/toast_service.cc
-index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392bad4a8e59 100644
+index 170fb7a7c5ab892f7616d612202584daefa06373..698f1b1fedf54056f9658697bd5b22d87e155978 100644
 --- a/chrome/browser/ui/toasts/toast_service.cc
 +++ b/chrome/browser/ui/toasts/toast_service.cc
 @@ -6,6 +6,7 @@
@@ -1447,7 +1448,7 @@ index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392b
  #include "base/feature_list.h"
  #include "base/functional/bind.h"
  #include "build/branding_buildflags.h"
-@@ -203,7 +204,12 @@ void ToastService::RegisterToasts() {
+@@ -198,7 +199,12 @@ void ToastService::RegisterToasts() {
      toast_registry_->RegisterToast(
          ToastId::kSyncEsbOff,
          ToastSpecification::Builder(
@@ -1461,7 +1462,7 @@ index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392b
              IDS_SETTINGS_SAFEBROWSING_ENHANCED_OFF_TOAST_MESSAGE)
              .AddActionButton(
                  IDS_SETTINGS_SAFEBROWSING_TURN_ON_ENHANCED_TOAST_BUTTON,
-@@ -348,10 +354,14 @@ void ToastService::RegisterToasts() {
+@@ -343,10 +349,14 @@ void ToastService::RegisterToasts() {
  
    toast_registry_->RegisterToast(
        ToastId::kGlicShareImageFailed,
@@ -1480,7 +1481,7 @@ index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392b
            .AddCloseButton()
            .Build());
  
-@@ -365,7 +375,12 @@ void ToastService::RegisterToasts() {
+@@ -370,7 +380,12 @@ void ToastService::RegisterToasts() {
    toast_registry_->RegisterToast(
        ToastId::kCopiedToClipboard,
        ToastSpecification::Builder(
@@ -1494,7 +1495,7 @@ index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392b
            IDS_COPIED_TO_CLIPBOARD_TOAST_BODY)
            .Build());
  
-@@ -428,7 +443,12 @@ void ToastService::RegisterToasts() {
+@@ -433,7 +448,12 @@ void ToastService::RegisterToasts() {
    toast_registry_->RegisterToast(
        ToastId::kRecordReplay,
        ToastSpecification::Builder(
@@ -1508,19 +1509,7 @@ index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392b
            .Build());
  
    toast_registry_->RegisterToast(
-@@ -492,7 +512,10 @@ void ToastService::RegisterToasts() {
-         ToastSpecification::Builder(
-             features::IsRoundedIconsEnabled()
-                 ? vector_icons::kInfoIcon
--                : vector_icons::kInfoRefreshOldIcon,
-+                : (base::CommandLine::ForCurrentProcess()->HasSwitch(
-+                       "disable-thorium-icons")
-+                       ? vector_icons::kInfoRefreshOldIcon
-+                       : vector_icons::kInfoRefreshOldThoriumIcon),
-             IDS_AUTOFILL_AT_MEMORY_FETCH_ERROR_NOTIFICATION)
-             .AddGlobalScoped()
-             .Build());
-@@ -592,18 +615,26 @@ void ToastService::RegisterToasts() {
+@@ -584,18 +604,26 @@ void ToastService::RegisterToasts() {
  
    toast_registry_->RegisterToast(
        ToastId::kSendTabToSelfFailure,
@@ -1553,7 +1542,7 @@ index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392b
            IDS_SEND_TAB_TO_SELF_POST_SEND_NO_INTERNET_TOAST)
            .AddCloseButton()
            .Build());
-@@ -632,10 +663,14 @@ void ToastService::RegisterToasts() {
+@@ -624,10 +652,14 @@ void ToastService::RegisterToasts() {
    if (base::FeatureList::IsEnabled(features::kIndigo)) {
      toast_registry_->RegisterToast(
          ToastId::kIndigoInvokeError,
@@ -1572,7 +1561,7 @@ index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392b
              .AddActionButton(
                  IDS_INDIGO_INVOKE_ERROR_TOAST_TRY_AGAIN_BUTTON,
                  base::BindRepeating([](BrowserWindowInterface* window) {
-@@ -651,10 +686,14 @@ void ToastService::RegisterToasts() {
+@@ -643,10 +675,14 @@ void ToastService::RegisterToasts() {
              .Build());
      toast_registry_->RegisterToast(
          ToastId::kIndigoDeleteError,
@@ -1591,7 +1580,7 @@ index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392b
              .AddActionButton(
                  IDS_INDIGO_DELETE_ERROR_TOAST_TRY_AGAIN_BUTTON,
                  base::BindRepeating([](BrowserWindowInterface* window) {
-@@ -765,10 +804,14 @@ void ToastService::RegisterToasts() {
+@@ -772,10 +808,14 @@ void ToastService::RegisterToasts() {
    if (base::FeatureList::IsEnabled(dictation::kDictation)) {
      toast_registry_->RegisterToast(
          ToastId::kDictationError,
@@ -1611,10 +1600,10 @@ index fbcae25566cf46409ebb358577586ae082b75a7a..8333d3840470a627793e5d1e1f52392b
      toast_registry_->RegisterToast(
          ToastId::kDictationNoMicrophoneError,
 diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
-index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b908f34fa 100644
+index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc5545fa3720f 100644
 --- a/chrome/browser/ui/toolbar/app_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/app_menu_model.cc
-@@ -371,16 +371,24 @@ SigninSectionInfo ComputeSigninSectionInfo(Profile* profile) {
+@@ -376,16 +376,24 @@ SigninSectionInfo ComputeSigninSectionInfo(Profile* profile) {
          case syncer::SyncService::UserActionableError::kNeedsClientUpgrade:
            info.command_id = IDC_UPGRADE_DIALOG;
            info.has_actionable_error = true;
@@ -1645,7 +1634,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
            break;
          case syncer::SyncService::UserActionableError::
              kNeedsSettingsConfirmation:
-@@ -388,9 +396,13 @@ SigninSectionInfo ComputeSigninSectionInfo(Profile* profile) {
+@@ -393,9 +401,13 @@ SigninSectionInfo ComputeSigninSectionInfo(Profile* profile) {
            // Only shown for "Sync-the-feature".
            info.command_id = IDC_SHOW_SYNC_SETTINGS;
            info.has_actionable_error = true;
@@ -1662,7 +1651,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
            break;
          case syncer::SyncService::UserActionableError::kBookmarksLimitExceeded:
            // For this specific error (as opposed to all others), there is no
-@@ -706,13 +718,18 @@ void ProfileSubMenuModel::BuildCustomizeProfileRow(Profile* profile) {
+@@ -723,13 +735,18 @@ void ProfileSubMenuModel::BuildCustomizeProfileRow(Profile* profile) {
  }
  
  void ProfileSubMenuModel::BuildCloseProfileRow(Profile* profile) {
@@ -1684,7 +1673,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
                        ui::kColorMenuIcon, kDefaultIconSize));
  }
  
-@@ -990,8 +1007,12 @@ void HelpMenuModel::Build(BrowserWindowInterface* browser) {
+@@ -1016,8 +1033,12 @@ void HelpMenuModel::Build(BrowserWindowInterface* browser) {
      if (feedback::ReportUnsafeSiteDialog::IsEnabled(*browser->GetProfile())) {
        AddItemWithStringIdAndVectorIcon(
            this, IDC_REPORT_UNSAFE_SITE, IDS_REPORT_UNSAFE_SITE,
@@ -1699,7 +1688,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
        SetElementIdentifierAt(
            GetIndexOfCommandId(IDC_REPORT_UNSAFE_SITE).value(),
            HelpMenuModel::kReportUnsafeSiteMenuItem);
-@@ -1184,9 +1205,14 @@ void ExtensionsMenuModel::Build(BrowserWindowInterface* browser) {
+@@ -1210,9 +1231,14 @@ void ExtensionsMenuModel::Build(BrowserWindowInterface* browser) {
    AddItemWithStringIdAndVectorIcon(
        this, IDC_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS,
        IDS_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS_ITEM,
@@ -1717,7 +1706,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
    SetElementIdentifierAt(
        GetIndexOfCommandId(IDC_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS).value(),
        kManageExtensionsMenuItem);
-@@ -2135,6 +2161,9 @@ void AppMenuModel::Build() {
+@@ -2168,6 +2194,9 @@ void AppMenuModel::Build() {
    // Build (and, by extension, Init) should only be called once.
    CHECK_EQ(0u, GetItemCount(), base::NotFatalUntil::M162);
  
@@ -1727,7 +1716,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
    bool has_scheduled_restart_item = false;
    if (app_menu_icon_controller_ &&
        app_menu_icon_controller_->GetTypeAndSeverity().type ==
-@@ -2143,7 +2172,10 @@ void AppMenuModel::Build() {
+@@ -2176,7 +2205,10 @@ void AppMenuModel::Build() {
      const auto update_icon = ui::ImageModel::FromVectorIcon(
          features::IsRoundedIconsEnabled()
              ? kRocketLaunchIcon
@@ -1739,7 +1728,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
          ui::kColorMenuIconOnEmphasizedBackground, kDefaultIconSize);
      if (browser_defaults::kShowUpgradeMenuItem) {
        AddItemWithIcon(IDC_UPGRADE_DIALOG, GetUpgradeDialogTitleText(),
-@@ -2178,8 +2210,12 @@ void AppMenuModel::Build() {
+@@ -2211,8 +2243,12 @@ void AppMenuModel::Build() {
    if (!browser_->GetProfile()->IsGuestSession()) {
      AddItemWithStringIdAndVectorIcon(
          this, IDC_NEW_INCOGNITO_WINDOW, IDS_NEW_INCOGNITO_WINDOW,
@@ -1754,7 +1743,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
      SetElementIdentifierAt(
          GetIndexOfCommandId(IDC_NEW_INCOGNITO_WINDOW).value(),
          kIncognitoMenuItem);
-@@ -2317,9 +2353,13 @@ void AppMenuModel::Build() {
+@@ -2353,9 +2389,13 @@ void AppMenuModel::Build() {
                   browser_->GetProfile())) {
      AddItemWithStringIdAndVectorIcon(
          this, IDC_FIND_EXTENSIONS, IDS_FIND_EXTENSIONS,
@@ -1771,7 +1760,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
      SetElementIdentifierAt(GetIndexOfCommandId(IDC_FIND_EXTENSIONS).value(),
                             ExtensionsMenuModel::kVisitChromeWebStoreMenuItem);
    } else {
-@@ -2327,9 +2367,13 @@ void AppMenuModel::Build() {
+@@ -2363,9 +2403,13 @@ void AppMenuModel::Build() {
      AddSubMenuWithStringIdAndVectorIcon(
          this, kExtensionsSubmenuPlaceholder, IDS_EXTENSIONS_SUBMENU,
          sub_menus_.back().get(),
@@ -1788,7 +1777,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
      SetElementIdentifierAt(
          GetIndexOfCommandId(kExtensionsSubmenuPlaceholder).value(),
          kExtensionsMenuItem);
-@@ -2337,7 +2381,10 @@ void AppMenuModel::Build() {
+@@ -2373,7 +2417,10 @@ void AppMenuModel::Build() {
  
    AddItemWithStringIdAndVectorIcon(
        this, IDC_CLEAR_BROWSING_DATA, IDS_CLEAR_BROWSING_DATA,
@@ -1801,7 +1790,7 @@ index 00ef04786a15aceab3c3ec852aaa0cd494454b5a..7c0ce525f9132cfe454bcb965a7a791b
                           kClearBrowsingDataMenuItem);
  
 diff --git a/chrome/browser/ui/views/app_menu/profile_dynamic_menu.cc b/chrome/browser/ui/views/app_menu/profile_dynamic_menu.cc
-index 87497f0f5b58552b229ed5f0ea3d34e70e482b51..4092da81bd048ce4f5059e70c49318be4c536f49 100644
+index dd8bb37a27b437439cfeff8adde88a237cac00a1..8ed6d5b7cd357f99381b3504b24d9354a8b1322b 100644
 --- a/chrome/browser/ui/views/app_menu/profile_dynamic_menu.cc
 +++ b/chrome/browser/ui/views/app_menu/profile_dynamic_menu.cc
 @@ -9,6 +9,7 @@
@@ -1812,7 +1801,7 @@ index 87497f0f5b58552b229ed5f0ea3d34e70e482b51..4092da81bd048ce4f5059e70c49318be
  #include "base/feature_list.h"
  #include "base/functional/bind.h"
  #include "base/strings/utf_string_conversions.h"
-@@ -276,14 +277,20 @@ bool ProfileDynamicMenu::BuildSyncSectionImpl(actions::BaseAction* parent_item,
+@@ -278,14 +279,20 @@ bool ProfileDynamicMenu::BuildSyncSectionImpl(actions::BaseAction* parent_item,
            action_id = kActionUpgradeDialog;
            icon = &(features::IsRoundedIconsEnabled()
                         ? vector_icons::kErrorIcon
@@ -1835,7 +1824,7 @@ index 87497f0f5b58552b229ed5f0ea3d34e70e482b51..4092da81bd048ce4f5059e70c49318be
            break;
          case syncer::SyncService::UserActionableError::
              kNeedsSettingsConfirmation:
-@@ -292,7 +299,10 @@ bool ProfileDynamicMenu::BuildSyncSectionImpl(actions::BaseAction* parent_item,
+@@ -294,7 +301,10 @@ bool ProfileDynamicMenu::BuildSyncSectionImpl(actions::BaseAction* parent_item,
            action_id = kActionShowSyncSettings;
            icon = &(features::IsRoundedIconsEnabled()
                         ? vector_icons::kErrorIcon
@@ -1848,7 +1837,7 @@ index 87497f0f5b58552b229ed5f0ea3d34e70e482b51..4092da81bd048ce4f5059e70c49318be
          case syncer::SyncService::UserActionableError::kBookmarksLimitExceeded:
            return true;
 diff --git a/chrome/browser/ui/views/app_menu/tab_group_dynamic_menu.cc b/chrome/browser/ui/views/app_menu/tab_group_dynamic_menu.cc
-index e8f8d05b3623315cedc9c81b93cd353566967435..1a83bbf36f0ae8871fa6bc40e175741e1a8533e6 100644
+index 6c19c3fb993b480d4bb827df505885646c36a01a..bdea31fe68d562765e543cf589a60aeeaaa2e165 100644
 --- a/chrome/browser/ui/views/app_menu/tab_group_dynamic_menu.cc
 +++ b/chrome/browser/ui/views/app_menu/tab_group_dynamic_menu.cc
 @@ -10,6 +10,7 @@
@@ -1859,7 +1848,7 @@ index e8f8d05b3623315cedc9c81b93cd353566967435..1a83bbf36f0ae8871fa6bc40e175741e
  #include "base/functional/bind.h"
  #include "base/uuid.h"
  #include "chrome/app/vector_icons/vector_icons.h"
-@@ -323,8 +324,12 @@ void TabGroupDynamicMenu::BuildTabGroupCommands(
+@@ -324,8 +325,12 @@ void TabGroupDynamicMenu::BuildTabGroupCommands(
            .SetText(l10n_util::GetStringUTF16(
                IDS_TAB_GROUP_HEADER_CXMENU_DELETE_GROUP))
            .SetImage(ui::ImageModel::FromVectorIcon(
@@ -2071,18 +2060,18 @@ index 565c1eaec2070ba0f9fa51c12be9211fe017199a..08b068de2932f315eb13fd0ff9e56091
                : page_actions::PageActionColorSource::kForeground,
        should_animate && features::IsToolbarGlowUpEnabled()
 diff --git a/chrome/browser/ui/views/bookmarks/saved_tab_groups/saved_tab_group_tabs_menu_model.cc b/chrome/browser/ui/views/bookmarks/saved_tab_groups/saved_tab_group_tabs_menu_model.cc
-index a39e29377913364c52287d1c7743fb9dc869b0b7..8ec29fd24e752df0fbac02efd22eee19389dd572 100644
+index 18fb0ad110117923aa891e0728c7ef2e3dd68c40..a6d0537691898ec95cbe286cf00bff2c5010ef17 100644
 --- a/chrome/browser/ui/views/bookmarks/saved_tab_groups/saved_tab_group_tabs_menu_model.cc
 +++ b/chrome/browser/ui/views/bookmarks/saved_tab_groups/saved_tab_group_tabs_menu_model.cc
-@@ -6,6 +6,7 @@
+@@ -11,6 +11,7 @@
+ #include <vector>
  
- #include <optional>
- 
+ #include "base/check.h"
 +#include "base/command_line.h"
  #include "chrome/app/vector_icons/vector_icons.h"
  #include "chrome/browser/favicon/favicon_service_factory.h"
  #include "chrome/browser/favicon/favicon_utils.h"
-@@ -184,10 +185,14 @@ void STGTabsMenuModel::Build(
+@@ -193,10 +194,14 @@ void STGTabsMenuModel::AddSavedGroupItems(
      // Add item: leave group.
      AddItemWithStringIdAndIcon(
          latest_command_id, IDS_DATA_SHARING_LEAVE_GROUP,
@@ -2223,7 +2212,7 @@ index 4dd43efcd9a95df11b334448e6eb11b718d7a963..f9c11906ff1d0460f006b9a3bf9dbac4
  
    views::Label* audio_toggle_label =
 diff --git a/chrome/browser/ui/views/device_chooser_content_view.cc b/chrome/browser/ui/views/device_chooser_content_view.cc
-index 49e56c99c1a82c19f911a23736c865af0bc2462d..e257232cdfa832927686d9c63767545908d9565a 100644
+index 58de6254739000c04393a3806d1c3e820dd47e75..c012a27260ec19884329b4848fac62ad49a74ff7 100644
 --- a/chrome/browser/ui/views/device_chooser_content_view.cc
 +++ b/chrome/browser/ui/views/device_chooser_content_view.cc
 @@ -7,6 +7,7 @@
@@ -2250,7 +2239,7 @@ index 49e56c99c1a82c19f911a23736c865af0bc2462d..e257232cdfa832927686d9c637675459
          views::ImageButton::MaterialIconStyle::kLarge,
          views::LayoutProvider::Get()->GetInsetsMetric(
 diff --git a/chrome/browser/ui/views/download/bubble/download_bubble_row_view.cc b/chrome/browser/ui/views/download/bubble/download_bubble_row_view.cc
-index 877765717be2283831e309fcf32e23424c867014..49cbd4089f3f188771ef85b772a3a704a6a34cc1 100644
+index 288a747807d9f41a963743a34a14d4fa42349247..1f910630cabbb471f96c3e195d3a66af108107b9 100644
 --- a/chrome/browser/ui/views/download/bubble/download_bubble_row_view.cc
 +++ b/chrome/browser/ui/views/download/bubble/download_bubble_row_view.cc
 @@ -7,6 +7,7 @@
@@ -2277,7 +2266,7 @@ index 877765717be2283831e309fcf32e23424c867014..49cbd4089f3f188771ef85b772a3a704
    subpage_icon_->SetProperty(
        views::kMarginsKey,
 diff --git a/chrome/browser/ui/views/download/download_shelf_view.cc b/chrome/browser/ui/views/download/download_shelf_view.cc
-index a3e10825eb48deda3f80e4ea64f44b346ed02df6..cac148d6548a36fc22f87a0dff3803f1984043c8 100644
+index f089cefccacad5187c350013bc19454f426150cf..7ff32ba028f4abc967fc3ac8417ffd723812a2c5 100644
 --- a/chrome/browser/ui/views/download/download_shelf_view.cc
 +++ b/chrome/browser/ui/views/download/download_shelf_view.cc
 @@ -11,6 +11,7 @@
@@ -2360,7 +2349,7 @@ index 664839c50ab52fa5e33e8518ba131c58361cba13..3d9687148ae8af66f73a69e9b1d0d331
  
    // Show a pin button for the context menu normal state icon when the action is
 diff --git a/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc b/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc
-index 1a2736bc3f4a824ee4fbb7c2bcf1f557d6ffac93..b78dff47a01f49e6701440d1f0bfb22658a1b3bd 100644
+index b0873f82fce4580c734e50bc42141a176b847d97..9763ebcf9813d101ad47cd4f4d50f918984de643 100644
 --- a/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc
 +++ b/chrome/browser/ui/views/extensions/extensions_menu_item_view.cc
 @@ -8,6 +8,7 @@
@@ -2371,7 +2360,7 @@ index 1a2736bc3f4a824ee4fbb7c2bcf1f557d6ffac93..b78dff47a01f49e6701440d1f0bfb226
  #include "base/functional/bind.h"
  #include "base/metrics/user_metrics.h"
  #include "base/metrics/user_metrics_action.h"
-@@ -147,18 +148,31 @@ ExtensionMenuItemView::ExtensionMenuItemView(
+@@ -149,18 +150,31 @@ ExtensionMenuItemView::ExtensionMenuItemView(
                    .SetAccessibleName(l10n_util::GetStringFUTF16(
                        IDS_EXTENSIONS_MENU_CONTEXT_MENU_TOOLTIP_ACCESSIBLE_NAME,
                        view_model_->GetActionName()))
@@ -2413,7 +2402,7 @@ index 1a2736bc3f4a824ee4fbb7c2bcf1f557d6ffac93..b78dff47a01f49e6701440d1f0bfb226
  
    if (allow_pinning) {
 diff --git a/chrome/browser/ui/views/find_bar_view.cc b/chrome/browser/ui/views/find_bar_view.cc
-index 4f006792e1fc851d3038e60f71ac646ed9c4e6d6..121c1a8660ef13eff9f0f4f9fc7c2f98391bee8f 100644
+index f425d8ef80d91a098ebd216f08e1fefd8f13f96d..0209c2d7291dc50e696597b2920992af4b2087d1 100644
 --- a/chrome/browser/ui/views/find_bar_view.cc
 +++ b/chrome/browser/ui/views/find_bar_view.cc
 @@ -8,6 +8,7 @@
@@ -2434,7 +2423,7 @@ index 4f006792e1fc851d3038e60f71ac646ed9c4e6d6..121c1a8660ef13eff9f0f4f9fc7c2f98
    const auto horizontal_margin =
        gfx::Insets::VH(0, layout_provider->GetDistanceMetric(
                               views::DISTANCE_UNRELATED_CONTROL_HORIZONTAL) /
-@@ -387,9 +391,12 @@ FindBarView::FindBarView(FindBarHost* host) {
+@@ -388,9 +392,12 @@ FindBarView::FindBarView(FindBarHost* host) {
    match_case_button_->SetToggledBackground(views::CreateRoundedRectBackground(
        ui::kColorSysTonalContainer,
        layout_provider->GetCornerRadiusMetric(views::Emphasis::kMaximum)));
@@ -2451,7 +2440,7 @@ index 4f006792e1fc851d3038e60f71ac646ed9c4e6d6..121c1a8660ef13eff9f0f4f9fc7c2f98
  
  FindBarView::~FindBarView() = default;
 diff --git a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
-index 454bc05a5dc135d4863fce4a0b92a5660175563d..208a3cedb609713f4b1240f95d186cb65e00c9e0 100644
+index aae263c3703beaf1f394b2edfa0224760a9528c9..2706f68ba14884feb1689c377971b4ab10856591 100644
 --- a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
 +++ b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
 @@ -6,6 +6,7 @@
@@ -2483,10 +2472,10 @@ index 454bc05a5dc135d4863fce4a0b92a5660175563d..208a3cedb609713f4b1240f95d186cb6
                    ui::ImageModel::FromVectorIcon(
                        *icon, kColorPipWindowForeground, kBackToTabImageSize));
 diff --git a/chrome/browser/ui/views/frame/system_menu_model_builder.cc b/chrome/browser/ui/views/frame/system_menu_model_builder.cc
-index 1c5647608daaf0c9b2111291dbf15206254b863c..04c18c91b762b182f3c1e6162f1e755230fb6240 100644
+index 581402036f3151b951fb07c36d486448d1fb0057..a99620547a2490524f4cb737ee3f85c9d4c6e4c8 100644
 --- a/chrome/browser/ui/views/frame/system_menu_model_builder.cc
 +++ b/chrome/browser/ui/views/frame/system_menu_model_builder.cc
-@@ -296,8 +296,12 @@ void SystemMenuModelBuilder::BuildSystemMenuForBrowserWindow(
+@@ -295,8 +295,12 @@ void SystemMenuModelBuilder::BuildSystemMenuForBrowserWindow(
  #if BUILDFLAG(IS_WIN)
    if (features::IsMenuSimplificationEnabled()) {
      model->AddSeparator(ui::NORMAL_SEPARATOR);
@@ -2502,7 +2491,7 @@ index 1c5647608daaf0c9b2111291dbf15206254b863c..04c18c91b762b182f3c1e6162f1e7552
  #endif  // BUILDFLAG(IS_WIN)
  
 diff --git a/chrome/browser/ui/views/global_media_controls/media_item_ui_helper.cc b/chrome/browser/ui/views/global_media_controls/media_item_ui_helper.cc
-index 6ca1af11a97109ea4227550ab1717be210a71250..a908c642c72797761944b467f11b55c7dfdbd6b1 100644
+index 5be62646efba0e17dda9b06c60af0cb5301c2a87..bac4b459c4b279e1436d3cc4b42588a8a18f265a 100644
 --- a/chrome/browser/ui/views/global_media_controls/media_item_ui_helper.cc
 +++ b/chrome/browser/ui/views/global_media_controls/media_item_ui_helper.cc
 @@ -4,6 +4,7 @@
@@ -2513,7 +2502,7 @@ index 6ca1af11a97109ea4227550ab1717be210a71250..a908c642c72797761944b467f11b55c7
  #include "chrome/app/vector_icons/vector_icons.h"
  #include "chrome/browser/media/router/media_router_feature.h"
  #include "chrome/browser/profiles/profile.h"
-@@ -288,7 +289,12 @@ const gfx::VectorIcon& GetVectorIcon(
+@@ -284,7 +285,12 @@ const gfx::VectorIcon& GetVectorIcon(
      global_media_controls::mojom::IconType icon) {
    switch (icon) {
      case global_media_controls::mojom::IconType::kInfo:
@@ -2597,7 +2586,7 @@ index 6b266f9cf518373e16291b032d0739d1445d5e03..b3c248147b88da63110fc0941160ca4f
                            .SetAccessibleName(l10n_util::GetStringUTF16(
                                IDS_INDIGO_TOOLBAR_CLOSE_ACCESSIBLE_NAME))
 diff --git a/chrome/browser/ui/views/infobars/infobar_view_unittest.cc b/chrome/browser/ui/views/infobars/infobar_view_unittest.cc
-index 3034e93289932a4d22435d61ccc7b1be0cfe3157..01d098113f45d1d25ffdf484f9f9fe6e436c5ac8 100644
+index 52ef367ff946480541b8198741a6b42e1e559d6d..1f6126ed3374eaf45dcbdfd34e0678c431949ce5 100644
 --- a/chrome/browser/ui/views/infobars/infobar_view_unittest.cc
 +++ b/chrome/browser/ui/views/infobars/infobar_view_unittest.cc
 @@ -9,6 +9,7 @@
@@ -2606,9 +2595,9 @@ index 3034e93289932a4d22435d61ccc7b1be0cfe3157..01d098113f45d1d25ffdf484f9f9fe6e
  
 +#include "base/command_line.h"
  #include "base/memory/raw_ptr.h"
+ #include "base/test/scoped_feature_list.h"
  #include "chrome/browser/infobars/confirm_infobar_creation_allowlist.h"
- #include "chrome/browser/ui/views/chrome_layout_provider.h"
-@@ -38,8 +39,12 @@ class TestInfoBarDelegateWithIcon : public infobars::InfoBarDelegate {
+@@ -47,8 +48,12 @@ class TestInfoBarDelegateWithIcon : public infobars::InfoBarDelegate {
    }
  
    const gfx::VectorIcon& GetVectorIcon() const override {
@@ -2624,18 +2613,18 @@ index 3034e93289932a4d22435d61ccc7b1be0cfe3157..01d098113f45d1d25ffdf484f9f9fe6e
  };
  
 diff --git a/chrome/browser/ui/views/location_bar/custom_tab_bar_view.cc b/chrome/browser/ui/views/location_bar/custom_tab_bar_view.cc
-index da5d3434deac410d8c897d2ac075925958f7cbea..56dfb33a919323e7d7f1247043c76928deeb2319 100644
+index 9c70dd37522c6038eb479adf1a829775c8833b07..35d18a3f7149d987a96d1407e3e616512d3240d7 100644
 --- a/chrome/browser/ui/views/location_bar/custom_tab_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/custom_tab_bar_view.cc
-@@ -6,6 +6,7 @@
- 
+@@ -7,6 +7,7 @@
  #include <memory>
  
+ #include "base/functional/bind.h"
 +#include "base/command_line.h"
  #include "base/memory/raw_ptr.h"
  #include "base/metrics/user_metrics.h"
  #include "chrome/app/chrome_command_ids.h"
-@@ -329,8 +330,12 @@ void CustomTabBarView::OnThemeChanged() {
+@@ -339,8 +340,12 @@ void CustomTabBarView::OnThemeChanged() {
        color_provider->GetColor(kColorPwaToolbarButtonIconDisabled);
    SetImageFromVectorIconWithColor(
        close_button_,
@@ -2651,10 +2640,10 @@ index da5d3434deac410d8c897d2ac075925958f7cbea..56dfb33a919323e7d7f1247043c76928
        {foreground_color, foreground_disabled_color});
  
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-index f697324f51154c579ed26462f8d0c29c6232ed2f..d2921e9b7c5967feeaeeffb0404ac8c24702cc4f 100644
+index b24d5ef67c36dadccdc086b21a4f92eccda2fe2c..f95796def37da2251099b4d232170d73b0eed69a 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-@@ -1678,12 +1678,19 @@ void LocationBarView::RefreshPageActionContainerViewAndIconsVisibility(
+@@ -1730,12 +1730,19 @@ void LocationBarView::RefreshPageActionContainerViewAndIconsVisibility(
  
  void LocationBarView::RefreshClearAllButtonIcon() {
    const bool touch_ui = ui::TouchUiController::Get()->touch_ui();
@@ -2903,18 +2892,18 @@ index 9079ca68fb3e81e766c82698b9a5bf4c835f8906..a72b3bbfd6c9370f30ad7654938a86e9
    auto text = is_muted_ ? IDS_PICTURE_IN_PICTURE_UNMUTE_TEXT
                          : IDS_PICTURE_IN_PICTURE_MUTE_TEXT;
 diff --git a/chrome/browser/ui/views/page_action/page_action_container_view_unittest.cc b/chrome/browser/ui/views/page_action/page_action_container_view_unittest.cc
-index 919aaeb4140e67033500187a13279ea0e42d8c9b..cf310d5e0ea42dbaec72118e762928434bcb4e7f 100644
+index 00594c76f7de437db35d22fa78e53f24482fdba4..b43dd364ed4c0f54f33ca05e3552113c37178167 100644
 --- a/chrome/browser/ui/views/page_action/page_action_container_view_unittest.cc
 +++ b/chrome/browser/ui/views/page_action/page_action_container_view_unittest.cc
-@@ -4,6 +4,7 @@
- 
- #include "chrome/browser/ui/views/page_action/page_action_container_view.h"
- 
+@@ -12,6 +12,7 @@
+ #include "base/functional/bind.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/scoped_observation.h"
 +#include "base/command_line.h"
  #include "base/test/scoped_feature_list.h"
  #include "chrome/browser/ui/actions/chrome_action_id.h"
  #include "chrome/browser/ui/page_action/page_action_model.h"
-@@ -75,7 +76,10 @@ TEST_F(PageActionContainerViewTest, GetPageActionView) {
+@@ -92,7 +93,10 @@ TEST_F(PageActionContainerViewTest, GetPageActionView) {
            .SetImage(ui::ImageModel::FromVectorIcon(
                features::IsRoundedIconsEnabled()
                    ? vector_icons::kArrowBackIcon
@@ -2927,7 +2916,7 @@ index 919aaeb4140e67033500187a13279ea0e42d8c9b..cf310d5e0ea42dbaec72118e76292843
                /*icon_size=*/16))
            .SetActionId(kTestPageActionId)
 diff --git a/chrome/browser/ui/views/page_action/page_action_view_unittest.cc b/chrome/browser/ui/views/page_action/page_action_view_unittest.cc
-index f39e05fc9cefbf8a99dfb57c3f26a52b92db7f65..61c2354486fa797d39a4e53988c6b6be31d7a49d 100644
+index e1e779f9e48785ebfe5a302262047cb152126f56..e18845493f7009f936d20a9a74ac7fa6b08c866c 100644
 --- a/chrome/browser/ui/views/page_action/page_action_view_unittest.cc
 +++ b/chrome/browser/ui/views/page_action/page_action_view_unittest.cc
 @@ -9,6 +9,7 @@
@@ -2938,7 +2927,7 @@ index f39e05fc9cefbf8a99dfb57c3f26a52b92db7f65..61c2354486fa797d39a4e53988c6b6be
  #include "base/functional/bind.h"
  #include "base/run_loop.h"
  #include "base/scoped_observation.h"
-@@ -112,8 +113,12 @@ class PageActionViewWithControllerTest : public ChromeViewsTestBase {
+@@ -116,8 +117,12 @@ class PageActionViewWithControllerTest : public ChromeViewsTestBase {
      ChromeViewsTestBase::SetUp();
      // Use any arbitrary vector icon.
      auto image = ui::ImageModel::FromVectorIcon(
@@ -2953,7 +2942,7 @@ index f39e05fc9cefbf8a99dfb57c3f26a52b92db7f65..61c2354486fa797d39a4e53988c6b6be
          ui::kColorSysPrimary, kDefaultIconSize);
      action_item_ = actions::ActionManager::Get().AddAction(
          actions::ActionItem::Builder()
-@@ -262,8 +267,12 @@ class PageActionViewTest : public ChromeViewsTestBase {
+@@ -266,8 +271,12 @@ class PageActionViewTest : public ChromeViewsTestBase {
    // Mock model and associated placeholder data.
    testing::NiceMock<MockPageActionModel> mock_model_;
    const ui::ImageModel mock_image_ = ui::ImageModel::FromVectorIcon(
@@ -2968,7 +2957,7 @@ index f39e05fc9cefbf8a99dfb57c3f26a52b92db7f65..61c2354486fa797d39a4e53988c6b6be
        ui::kColorSysPrimary,
        kDefaultIconSize);
    std::u16string mock_string_ = kTestText;
-@@ -700,8 +709,12 @@ TEST_F(PageActionViewTest, OnThemeChangedUpdatesIconImage) {
+@@ -704,8 +713,12 @@ TEST_F(PageActionViewTest, OnThemeChangedUpdatesIconImage) {
    // If the default size is the intended icon size, this test is useless.
    const int kOriginalIconSize = view_icon_size() + 1;
    auto icon_image = ui::ImageModel::FromVectorIcon(
@@ -2983,7 +2972,7 @@ index f39e05fc9cefbf8a99dfb57c3f26a52b92db7f65..61c2354486fa797d39a4e53988c6b6be
        ui::kColorSysPrimary, kOriginalIconSize);
    EXPECT_CALL(*model(), GetImage()).WillRepeatedly(ReturnRef(icon_image));
  
-@@ -755,8 +768,12 @@ TEST_F(PageActionViewTest, ChipCornerRadiiConsistentForVectorAndBitmapIcons) {
+@@ -759,8 +772,12 @@ TEST_F(PageActionViewTest, ChipCornerRadiiConsistentForVectorAndBitmapIcons) {
        ui::ImageModel::FromImage(gfx::Image::CreateFrom1xBitmap(bitmap));
  
    const ui::ImageModel vector_image = ui::ImageModel::FromVectorIcon(
@@ -3026,7 +3015,7 @@ index c9c66bac3fb59263755b676ad45731470ac3fd91..3be08a2d7893b317ebfca7858760d6e3
         kColorPageInfoChosenObjectDeleteButtonIconDisabled});
  
 diff --git a/chrome/browser/ui/views/page_info/page_info_main_view.cc b/chrome/browser/ui/views/page_info/page_info_main_view.cc
-index c479b2de38e5a54bdee7aa43001b6b26875246b9..fb2e2f787ddf3228268160922753ba8bc5f123a6 100644
+index de5de76c8a443a0023fff9e39a1ea97bb8c1e5d9..3ba630bf7d83298b71657f257fbe7077e7fe7e44 100644
 --- a/chrome/browser/ui/views/page_info/page_info_main_view.cc
 +++ b/chrome/browser/ui/views/page_info/page_info_main_view.cc
 @@ -7,6 +7,7 @@
@@ -3187,7 +3176,7 @@ index 5fa04fcde9b2ef2f65f7628a2e4c9acbd46adb85..a00cfe4083fa64519b679694cfcd1a9d
                                            : vector_icons::kBusinessOldIcon;
    return PageInfoViewFactory::GetImageModel(managed_vector_icon);
 diff --git a/chrome/browser/ui/views/passwords/manage_passwords_list_view.cc b/chrome/browser/ui/views/passwords/manage_passwords_list_view.cc
-index 5ac1aad3dd530a62f0418031af67783dbf69aea8..63b2e8701dcfca827d958ae7c7632439225f4a00 100644
+index 0f1c7267b396d7bbfca3f55f7f68e56837f3d639..5b4b2644a47222de27257a8b9036c352f1483b57 100644
 --- a/chrome/browser/ui/views/passwords/manage_passwords_list_view.cc
 +++ b/chrome/browser/ui/views/passwords/manage_passwords_list_view.cc
 @@ -4,6 +4,7 @@
@@ -3259,10 +3248,10 @@ index 72e47e0c8a359ae1781a65ea9a45d3e758223792..0813f941efbc73adb4cd31a31b1360e4
      content_view->AddChildView(std::move(error_icon));
  
 diff --git a/chrome/browser/ui/views/payments/payment_handler_header_view_util.cc b/chrome/browser/ui/views/payments/payment_handler_header_view_util.cc
-index 44d527e3d0c24dd1e5799e33748b67e820b344fe..f7b9c18b34c45679e76e98612228c71d63924289 100644
+index 3bb8a909be12c6daef8953ee6d9321b64a8775e9..cb07424f7e58d40faae5673ea1d652c2895a0a39 100644
 --- a/chrome/browser/ui/views/payments/payment_handler_header_view_util.cc
 +++ b/chrome/browser/ui/views/payments/payment_handler_header_view_util.cc
-@@ -7,6 +7,7 @@
+@@ -10,6 +10,7 @@
  #include <utility>
  
  #include "base/check.h"
@@ -3270,7 +3259,7 @@ index 44d527e3d0c24dd1e5799e33748b67e820b344fe..f7b9c18b34c45679e76e98612228c71d
  #include "base/feature_list.h"
  #include "chrome/browser/ui/layout_constants.h"
  #include "chrome/browser/ui/views/chrome_typography.h"
-@@ -231,11 +232,15 @@ void PaymentHandlerCloseButton::SetColorBasedOnBackground(
+@@ -241,11 +242,15 @@ void PaymentHandlerCloseButton::SetColorBasedOnBackground(
  
    // This view does not set its color using the browser theme color, as this
    // may differ from the header color, which is based on the web view theme.
@@ -3319,18 +3308,18 @@ index 43bfef0be05746179e11911683c2a5590caa920c..26f52cc8c62dca93f5c07a6da242a777
           kColorPaymentsRequestBackArrowButtonIconDisabled});
      constexpr int kBackArrowSize = 16;
 diff --git a/chrome/browser/ui/views/payments/payment_request_views_util.cc b/chrome/browser/ui/views/payments/payment_request_views_util.cc
-index e3b6790b89f29a97083259e778134f837abe2aa9..37388be3d3f23469a2b65f87fd7284ecee58534e 100644
+index cbc86f447bf23b71d1cd5de70f52a2e8262470f7..836f2b52df064a1008d31cf1ff5d1eb25a78aa41 100644
 --- a/chrome/browser/ui/views/payments/payment_request_views_util.cc
 +++ b/chrome/browser/ui/views/payments/payment_request_views_util.cc
-@@ -7,6 +7,7 @@
- #include <memory>
+@@ -8,6 +8,7 @@
  #include <utility>
  
+ #include "base/i18n/language_tag.h"
 +#include "base/command_line.h"
  #include "base/strings/utf_string_conversions.h"
  #include "chrome/browser/ui/views/chrome_typography.h"
  #include "chrome/browser/ui/views/payments/payment_request_dialog_view_ids.h"
-@@ -412,8 +413,12 @@ std::unique_ptr<views::View> CreateWarningView(const std::u16string& message,
+@@ -413,8 +414,12 @@ std::unique_ptr<views::View> CreateWarningView(const std::u16string& message,
      auto warning_icon = std::make_unique<views::ImageView>();
      warning_icon->SetCanProcessEventsWithinSubtree(false);
      warning_icon->SetImage(ui::ImageModel::FromVectorIcon(
@@ -3346,7 +3335,7 @@ index e3b6790b89f29a97083259e778134f837abe2aa9..37388be3d3f23469a2b65f87fd7284ec
      header_view->AddChildView(std::move(warning_icon));
      label->SetEnabledColor(ui::kColorAlertHighSeverity);
 diff --git a/chrome/browser/ui/views/payments/payment_sheet_view_controller.cc b/chrome/browser/ui/views/payments/payment_sheet_view_controller.cc
-index eea408cd6af19e956905f2412ebabb9f30c799aa..4998192d5ed19bf2c12bfa860268a06c8fc632cf 100644
+index 7fd7b8ee1e0261861b4a56312b4c1c89aed533f0..b9114a1874184aac21dc0a55b40fa6c04765afd0 100644
 --- a/chrome/browser/ui/views/payments/payment_sheet_view_controller.cc
 +++ b/chrome/browser/ui/views/payments/payment_sheet_view_controller.cc
 @@ -11,6 +11,7 @@
@@ -3356,8 +3345,8 @@ index eea408cd6af19e956905f2412ebabb9f30c799aa..4998192d5ed19bf2c12bfa860268a06c
 +#include "base/command_line.h"
  #include "base/functional/bind.h"
  #include "base/functional/callback.h"
- #include "base/i18n/message_formatter.h"
-@@ -290,12 +291,18 @@ class PaymentSheetRowBuilder {
+ #include "base/i18n/language_tag.h"
+@@ -291,12 +292,18 @@ class PaymentSheetRowBuilder {
          std::make_unique<views::ImageView>(ui::ImageModel::FromVectorIcon(
              features::IsRoundedIconsEnabled()
                  ? vector_icons::kArrowRightFlippableIcon
@@ -3379,7 +3368,7 @@ index eea408cd6af19e956905f2412ebabb9f30c799aa..4998192d5ed19bf2c12bfa860268a06c
      std::unique_ptr<PaymentRequestRowView> section = CreatePaymentSheetRow(
          GetPressedCallback(), section_name_, accessible_content_,
 diff --git a/chrome/browser/ui/views/picture_in_picture/document_pip_frame_view.cc b/chrome/browser/ui/views/picture_in_picture/document_pip_frame_view.cc
-index f1f7bfcb4f325056bc92c8fa097f02328229ab2a..0db2742fa3b9f4d446af44bf48b5fae612d84256 100644
+index b61aa10722ef602adf6a6a56d44ed14b12a25778..1b0a121a97c61dfb9f69d836cf7ab589763ef24e 100644
 --- a/chrome/browser/ui/views/picture_in_picture/document_pip_frame_view.cc
 +++ b/chrome/browser/ui/views/picture_in_picture/document_pip_frame_view.cc
 @@ -8,6 +8,7 @@
@@ -3390,7 +3379,7 @@ index f1f7bfcb4f325056bc92c8fa097f02328229ab2a..0db2742fa3b9f4d446af44bf48b5fae6
  #include "base/check.h"
  #include "base/check_deref.h"
  #include "base/feature_list.h"
-@@ -460,9 +461,16 @@ DocumentPipFrameView::DocumentPipFrameView(DocumentPipHost* host)
+@@ -511,9 +512,16 @@ DocumentPipFrameView::DocumentPipFrameView(DocumentPipHost* host)
          frame_view->GetWidget()->Close();
        }
      };
@@ -3489,7 +3478,7 @@ index 727814cdc1bb8462dd4d64d55995fbedc043fcc0..35a5894fa99221eb89309d6bcba69539
  }
  
 diff --git a/chrome/browser/ui/views/profiles/profile_menu_view.cc b/chrome/browser/ui/views/profiles/profile_menu_view.cc
-index cea9a0572a71e3fa6fe5627113d08d4f61ac574a..1d1055c3924c7178c36d580037b669a8d6b71699 100644
+index fe8ee0e09f1818c291bfc6ce31fd5ee77dd61719..0cca8ed1cdba1b7d59e85d035965ff21b2c25758 100644
 --- a/chrome/browser/ui/views/profiles/profile_menu_view.cc
 +++ b/chrome/browser/ui/views/profiles/profile_menu_view.cc
 @@ -9,6 +9,7 @@
@@ -3498,9 +3487,9 @@ index cea9a0572a71e3fa6fe5627113d08d4f61ac574a..1d1055c3924c7178c36d580037b669a8
  
 +#include "base/command_line.h"
  #include "ash/constants/web_app_id_constants.h"
+ #include "base/check.h"
  #include "base/feature_list.h"
- #include "base/functional/bind.h"
-@@ -1136,12 +1137,17 @@ void ProfileMenuView::MaybeBuildCloseBrowsersButton() {
+@@ -1153,12 +1154,17 @@ void ProfileMenuView::MaybeBuildCloseBrowsersButton() {
      }
    }
  
@@ -3522,7 +3511,7 @@ index cea9a0572a71e3fa6fe5627113d08d4f61ac574a..1d1055c3924c7178c36d580037b669a8
  
  void ProfileMenuView::MaybeBuildSignoutButton() {
 diff --git a/chrome/browser/ui/views/profiles/profile_picker_toolbar.cc b/chrome/browser/ui/views/profiles/profile_picker_toolbar.cc
-index 1b1527063d7d6162b4b33c2d74e22f51e38613c2..15ef6999e6540b0b55cb068009a52feee7b38611 100644
+index 25a6d522cc36b657eb0baf3177ed8ea276009844..20638f49ba72ea56e62defa1c7773eb4445784d0 100644
 --- a/chrome/browser/ui/views/profiles/profile_picker_toolbar.cc
 +++ b/chrome/browser/ui/views/profiles/profile_picker_toolbar.cc
 @@ -10,6 +10,7 @@
@@ -3533,7 +3522,7 @@ index 1b1527063d7d6162b4b33c2d74e22f51e38613c2..15ef6999e6540b0b55cb068009a52fee
  #include "chrome/app/vector_icons/vector_icons.h"
  #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
  #include "chrome/grit/generated_resources.h"
-@@ -98,11 +99,15 @@ class SignInBackButton : public ProfilePickerToolbarButton {
+@@ -112,11 +113,15 @@ class SignInBackButton : public ProfilePickerToolbarButton {
   public:
    explicit SignInBackButton(PressedCallback callback)
        : ProfilePickerToolbarButton(std::move(callback)) {
@@ -3553,7 +3542,7 @@ index 1b1527063d7d6162b4b33c2d74e22f51e38613c2..15ef6999e6540b0b55cb068009a52fee
 +                       : kBackArrowTouchOldIcon);
      SetTooltipText(l10n_util::GetStringUTF16(
          IDS_PROFILE_PICKER_BACK_BUTTON_SIGN_IN_LABEL));
-   }
+     SetProperty(views::kElementIdentifierKey,
 diff --git a/chrome/browser/ui/views/sad_tab_view.cc b/chrome/browser/ui/views/sad_tab_view.cc
 index 5d392b66a1500c171e6a2c8aed711cd23e816d40..0cbe4a98121cbd493551678fd485dc1a82d34a77 100644
 --- a/chrome/browser/ui/views/sad_tab_view.cc
@@ -3584,20 +3573,20 @@ index 5d392b66a1500c171e6a2c8aed711cd23e816d40..0cbe4a98121cbd493551678fd485dc1a
    const int unrelated_vertical_spacing =
        provider->GetDistanceMetric(views::DISTANCE_UNRELATED_CONTROL_VERTICAL);
 diff --git a/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller_browsertest.cc b/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller_browsertest.cc
-index 8c7862219d88f7d3e6f78fa1b89ee092e8af7efd..16ba5ec6f3ed2efa7ed1568e8f714a9b5a9372ca 100644
+index ae9798a93aa6ea0c3647cdb61e71a17364c8e555..e791ebea33e0125752f059096e07c1ce13dd5d81 100644
 --- a/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller_browsertest.cc
 +++ b/chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller_browsertest.cc
-@@ -4,6 +4,9 @@
- 
+@@ -5,6 +5,9 @@
  #include "chrome/browser/ui/views/send_tab_to_self/send_tab_to_self_bubble_controller.h"
  
+ #include "base/callback_list.h"
 +#include <tuple>
 +
 +#include "base/command_line.h"
  #include "base/notreached.h"
+ #include "base/run_loop.h"
  #include "base/scoped_observation.h"
- #include "base/test/metrics/histogram_tester.h"
-@@ -375,9 +378,13 @@ IN_PROC_BROWSER_TEST_F(SendTabToSelfBubbleControllerBrowserTest,
+@@ -405,9 +408,13 @@ IN_PROC_BROWSER_TEST_F(SendTabToSelfBubbleControllerBrowserTest,
    EXPECT_EQ(future.Get(), nullptr);
  
    // Verify that the failure toast is shown.
@@ -3681,7 +3670,7 @@ index b3c27e34ce735c60300a38af00044b508ec1db98..0764bb47d1d5cb6a6a32462d3b611e52
        &RecentActivityBubbleDialogView::ShowOptionsMenu, base::Unretained(this),
        base::Unretained(menu_button.get())));
 diff --git a/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc b/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc
-index b24396612f146a7abd58d98e13155fa97fddaa6e..9b5938e613c9e771163877096b882debbddf0495 100644
+index 587b4c1de0475c2ddceb2d0e5a56d58598026e5e..a82373fea0c032c16f5b0834f0ed5a77f6c183c8 100644
 --- a/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc
 +++ b/chrome/browser/ui/views/tabs/groups/tab_group_editor_bubble_view.cc
 @@ -11,6 +11,7 @@
@@ -3692,7 +3681,7 @@ index b24396612f146a7abd58d98e13155fa97fddaa6e..9b5938e613c9e771163877096b882deb
  #include "base/containers/flat_map.h"
  #include "base/containers/span.h"
  #include "base/feature_list.h"
-@@ -788,10 +789,14 @@ TabGroupEditorBubbleView::BuildNewTabInGroupButton() {
+@@ -709,10 +710,14 @@ TabGroupEditorBubbleView::BuildNewTabInGroupButton() {
        l10n_util::GetStringUTF16(IDS_TAB_GROUP_HEADER_CXMENU_NEW_TAB_IN_GROUP),
        base::BindRepeating(&TabGroupEditorBubbleView::NewTabInGroupPressed,
                            base::Unretained(this)),
@@ -3711,7 +3700,7 @@ index b24396612f146a7abd58d98e13155fa97fddaa6e..9b5938e613c9e771163877096b882deb
        GetAcceleratorText(IDC_ADD_NEW_TAB_TO_GROUP, browser_));
  
    menu_item->SetProperty(views::kElementIdentifierKey,
-@@ -830,10 +835,14 @@ TabGroupEditorBubbleView::BuildCloseGroupButton() {
+@@ -751,10 +756,14 @@ TabGroupEditorBubbleView::BuildCloseGroupButton() {
        TAB_GROUP_HEADER_CXMENU_CLOSE_GROUP, GetTextForCloseButton(),
        base::BindRepeating(&TabGroupEditorBubbleView::CloseGroupPressed,
                            base::Unretained(this)),
@@ -3731,7 +3720,7 @@ index b24396612f146a7abd58d98e13155fa97fddaa6e..9b5938e613c9e771163877096b882deb
  
    menu_item->SetProperty(views::kElementIdentifierKey,
 diff --git a/chrome/browser/ui/views/tabs/hovercard/tab_hover_card_bubble_view.cc b/chrome/browser/ui/views/tabs/hovercard/tab_hover_card_bubble_view.cc
-index e582c70239cba9924f189579ff12977660bb485b..f4cc9ebc5ca4ca9636108db42fc60ab0faf9678e 100644
+index 9a7c862c95e4286d0a153447cf79712b5130f67d..3565815a3468073566cb99f6f8ccd6b1697462f2 100644
 --- a/chrome/browser/ui/views/tabs/hovercard/tab_hover_card_bubble_view.cc
 +++ b/chrome/browser/ui/views/tabs/hovercard/tab_hover_card_bubble_view.cc
 @@ -10,6 +10,7 @@
@@ -4028,7 +4017,7 @@ index 3770de967059fe62c3eaf22eda8ba39c7f60b81b..4075795668b11e8a5b34d4dd9e21a29c
    // Add two child actions
    action_item()->AddChild(actions::ActionItem::Builder()
 diff --git a/chrome/browser/ui/views/toolbar/reload_button.cc b/chrome/browser/ui/views/toolbar/reload_button.cc
-index c7476a8018584177864765ae1bd329d0541cc5ef..c5505b33624f56ee824fef5047e3fa8a4b0b848c 100644
+index 0ef22455827e5430080baa53768d30e8e15de1b4..7d507ed48f6351da3540ee8c0573206353c92084 100644
 --- a/chrome/browser/ui/views/toolbar/reload_button.cc
 +++ b/chrome/browser/ui/views/toolbar/reload_button.cc
 @@ -1,4 +1,4 @@
@@ -4110,18 +4099,18 @@ index 3b4111828514ae4d61db3cd65271ce3b757a728b..0147c1a663f2cce4d36d86166023e90d
    toolbar_button->GetActionViewInterface()->ActionItemChangedImpl(
        action_item.get());
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_controller_unittest.cc b/chrome/browser/ui/views/toolbar/toolbar_controller_unittest.cc
-index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797ac225237 100644
+index 89c0ff20d8789e4c089e3849b660e825021fbee4..3d2095daf08282c2383ad43f54c975481c90935d 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_controller_unittest.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_controller_unittest.cc
-@@ -9,6 +9,7 @@
- #include <memory>
+@@ -10,6 +10,7 @@
  #include <variant>
  
+ #include "base/functional/callback_helpers.h"
 +#include "base/command_line.h"
  #include "base/memory/raw_ptr.h"
  #include "base/strings/strcat.h"
  #include "base/strings/string_number_conversions.h"
-@@ -271,7 +272,10 @@ TEST_F(PopOutHandlerTest, PopOutAndEndPopOut) {
+@@ -275,7 +276,10 @@ TEST_F(PopOutHandlerTest, PopOutAndEndPopOut) {
                    kDummyButton, 0,
                    &(features::IsRoundedIconsEnabled()
                          ? vector_icons::kErrorFilledIcon
@@ -4133,7 +4122,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                    kDummyActivateView, kDummyObservedView),
                false)},
        std::vector<ui::ElementIdentifier>({kDummyButton}), 1, container_view(),
-@@ -378,7 +382,10 @@ class ToolbarControllerUnitTest : public ChromeViewsTestBase {
+@@ -382,7 +386,10 @@ class ToolbarControllerUnitTest : public ChromeViewsTestBase {
                       kDummyButton1, 0,
                       &(features::IsRoundedIconsEnabled()
                             ? vector_icons::kErrorFilledIcon
@@ -4145,7 +4134,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                       kDummyActivateView, kDummyObservedView),
                   false),
               ToolbarController::ResponsiveElementInfo(
-@@ -386,7 +393,10 @@ class ToolbarControllerUnitTest : public ChromeViewsTestBase {
+@@ -390,7 +397,10 @@ class ToolbarControllerUnitTest : public ChromeViewsTestBase {
                       kDummyButton2, 0,
                       &(features::IsRoundedIconsEnabled()
                             ? vector_icons::kErrorFilledIcon
@@ -4157,7 +4146,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                       kDummyActivateView, kDummyObservedView),
                   true),
               ToolbarController::ResponsiveElementInfo(
-@@ -394,7 +404,10 @@ class ToolbarControllerUnitTest : public ChromeViewsTestBase {
+@@ -398,7 +408,10 @@ class ToolbarControllerUnitTest : public ChromeViewsTestBase {
                       kDummyButton3, 0,
                       &(features::IsRoundedIconsEnabled()
                             ? vector_icons::kErrorFilledIcon
@@ -4169,7 +4158,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                       kDummyActivateView, kDummyObservedView),
                   true)}},
          std::vector<ui::ElementIdentifier>(
-@@ -616,7 +629,10 @@ TEST_F(ToolbarControllerUnitTest, InValidFirstSectionAddsNoLeadingSeparator) {
+@@ -623,7 +636,10 @@ TEST_F(ToolbarControllerUnitTest, InValidFirstSectionAddsNoLeadingSeparator) {
                         kDummyButton1, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4181,7 +4170,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     true),
                 ToolbarController::ResponsiveElementInfo(
-@@ -624,7 +640,10 @@ TEST_F(ToolbarControllerUnitTest, InValidFirstSectionAddsNoLeadingSeparator) {
+@@ -631,7 +647,10 @@ TEST_F(ToolbarControllerUnitTest, InValidFirstSectionAddsNoLeadingSeparator) {
                         kDummyButton2, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4193,7 +4182,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     true),
                 ToolbarController::ResponsiveElementInfo(
-@@ -632,7 +651,10 @@ TEST_F(ToolbarControllerUnitTest, InValidFirstSectionAddsNoLeadingSeparator) {
+@@ -639,7 +658,10 @@ TEST_F(ToolbarControllerUnitTest, InValidFirstSectionAddsNoLeadingSeparator) {
                         kDummyButton3, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4205,7 +4194,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     true)}),
            std::vector<ui::ElementIdentifier>(
-@@ -679,7 +701,10 @@ TEST_F(ToolbarControllerUnitTest, InValidSectionInMiddleAddsNoExtraSeparator) {
+@@ -686,7 +708,10 @@ TEST_F(ToolbarControllerUnitTest, InValidSectionInMiddleAddsNoExtraSeparator) {
                         kDummyButton1, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4217,7 +4206,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     true),
                 ToolbarController::ResponsiveElementInfo(
-@@ -687,7 +712,10 @@ TEST_F(ToolbarControllerUnitTest, InValidSectionInMiddleAddsNoExtraSeparator) {
+@@ -694,7 +719,10 @@ TEST_F(ToolbarControllerUnitTest, InValidSectionInMiddleAddsNoExtraSeparator) {
                         kDummyButton2, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4229,7 +4218,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     true),
                 ToolbarController::ResponsiveElementInfo(
-@@ -695,7 +723,10 @@ TEST_F(ToolbarControllerUnitTest, InValidSectionInMiddleAddsNoExtraSeparator) {
+@@ -702,7 +730,10 @@ TEST_F(ToolbarControllerUnitTest, InValidSectionInMiddleAddsNoExtraSeparator) {
                         kDummyButton3, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4241,7 +4230,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     true)}),
            std::vector<ui::ElementIdentifier>(
-@@ -742,7 +773,10 @@ TEST_F(ToolbarControllerUnitTest, InValidLastSectionAddsNoTrailingSeparator) {
+@@ -749,7 +780,10 @@ TEST_F(ToolbarControllerUnitTest, InValidLastSectionAddsNoTrailingSeparator) {
                         kDummyButton1, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4253,7 +4242,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     true),
                 ToolbarController::ResponsiveElementInfo(
-@@ -750,7 +784,10 @@ TEST_F(ToolbarControllerUnitTest, InValidLastSectionAddsNoTrailingSeparator) {
+@@ -757,7 +791,10 @@ TEST_F(ToolbarControllerUnitTest, InValidLastSectionAddsNoTrailingSeparator) {
                         kDummyButton2, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4265,7 +4254,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     true),
                 ToolbarController::ResponsiveElementInfo(
-@@ -758,7 +795,10 @@ TEST_F(ToolbarControllerUnitTest, InValidLastSectionAddsNoTrailingSeparator) {
+@@ -765,7 +802,10 @@ TEST_F(ToolbarControllerUnitTest, InValidLastSectionAddsNoTrailingSeparator) {
                         kDummyButton3, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4277,7 +4266,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     true)}),
            std::vector<ui::ElementIdentifier>(
-@@ -896,7 +936,10 @@ TEST_F(ToolbarControllerUnitTest, ButtonsOverflowLeftToRightInContainer) {
+@@ -1206,7 +1246,10 @@ TEST_F(ToolbarControllerUnitTest, ButtonsOverflowLeftToRightInContainer) {
                         kDummyButton1, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4289,7 +4278,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     false),
                 ToolbarController::ResponsiveElementInfo(
-@@ -904,7 +947,10 @@ TEST_F(ToolbarControllerUnitTest, ButtonsOverflowLeftToRightInContainer) {
+@@ -1214,7 +1257,10 @@ TEST_F(ToolbarControllerUnitTest, ButtonsOverflowLeftToRightInContainer) {
                         kDummyButton2, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4301,7 +4290,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     false),
                 ToolbarController::ResponsiveElementInfo(
-@@ -912,7 +958,10 @@ TEST_F(ToolbarControllerUnitTest, ButtonsOverflowLeftToRightInContainer) {
+@@ -1222,7 +1268,10 @@ TEST_F(ToolbarControllerUnitTest, ButtonsOverflowLeftToRightInContainer) {
                         kDummyButton3, 0,
                         &(features::IsRoundedIconsEnabled()
                               ? vector_icons::kErrorFilledIcon
@@ -4313,7 +4302,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
                         kDummyActivateView},
                     false)}),
            std::vector<ui::ElementIdentifier>(
-@@ -995,11 +1044,14 @@ TEST_F(ToolbarControllerUnitTest, ResponsiveActionsAreOrdered) {
+@@ -1305,11 +1354,14 @@ TEST_F(ToolbarControllerUnitTest, ResponsiveActionsAreOrdered) {
    using ActionId = actions::ActionId;
  
    ResponsiveElementInfo element0(
@@ -4333,7 +4322,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
        false);
    ResponsiveElementInfo action0(test_delegate->get_action_ids()[0]);
    ResponsiveElementInfo action1(test_delegate->get_action_ids()[1]);
-@@ -1081,18 +1133,24 @@ TEST_F(ToolbarControllerUnitTest, ResponsiveActionsAreNotOrdered) {
+@@ -1391,18 +1443,24 @@ TEST_F(ToolbarControllerUnitTest, ResponsiveActionsAreNotOrdered) {
    using ActionId = actions::ActionId;
  
    ResponsiveElementInfo element0(
@@ -4368,7 +4357,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
        false);
    ResponsiveElementInfo action0(test_delegate->get_action_ids()[0]);
    ResponsiveElementInfo action1(test_delegate->get_action_ids()[1]);
-@@ -1187,8 +1245,12 @@ TEST_F(ToolbarControllerUnitTest,
+@@ -1497,8 +1555,12 @@ TEST_F(ToolbarControllerUnitTest,
    ToolbarController::ResponsiveElementInfo trailing_element(
        ToolbarController::ElementIdInfo(
            kDummyButton2, 0,
@@ -4383,7 +4372,7 @@ index 41db8fd6993eff66c04306ca842e9c2f6b0f89b6..473ad2314654a0d4200431edc59cb797
            kDummyActivateView),
        false);
  
-@@ -1236,8 +1298,12 @@ TEST_F(ToolbarControllerUnitTest,
+@@ -1546,8 +1608,12 @@ TEST_F(ToolbarControllerUnitTest,
    ToolbarController::ResponsiveElementInfo trailing_element(
        ToolbarController::ElementIdInfo(
            kDummyButton2, 0,
@@ -4428,7 +4417,7 @@ index 613c1021a1b2b55fce38a19de74d6975d53ada53..3029bc1d994459d95bc703f2c4a61a00
        &PartialTranslateBubbleView::ShowOptionsMenu, base::Unretained(this),
        base::Unretained(tab_translate_options_button.get())));
 diff --git a/chrome/browser/ui/views/translate/translate_bubble_view.cc b/chrome/browser/ui/views/translate/translate_bubble_view.cc
-index 669dd1dc627f94e35e056e85b8889e7f113edcbf..7780983774bf3d40af4c7996dc7900afdc71152e 100644
+index f0ca2c210e67364d5d4469fa530fbbc8169c229e..9f42e2ab91b5fc45f93986657a5d0bfb4776e9e5 100644
 --- a/chrome/browser/ui/views/translate/translate_bubble_view.cc
 +++ b/chrome/browser/ui/views/translate/translate_bubble_view.cc
 @@ -13,6 +13,7 @@
@@ -4439,7 +4428,7 @@ index 669dd1dc627f94e35e056e85b8889e7f113edcbf..7780983774bf3d40af4c7996dc7900af
  #include "base/i18n/string_compare.h"
  #include "base/memory/singleton.h"
  #include "base/metrics/field_trial_params.h"
-@@ -1115,9 +1116,13 @@ std::unique_ptr<views::Button> TranslateBubbleView::CreateOptionsMenuButton() {
+@@ -1114,9 +1115,13 @@ std::unique_ptr<views::Button> TranslateBubbleView::CreateOptionsMenuButton() {
    // Three dots options menu button
    auto tab_translate_options_button =
        views::CreateVectorImageButtonWithNativeTheme(
@@ -4707,18 +4696,19 @@ index 0e2efda9cf9e0c032750946107055af31406b547..3063e4ccf7ab4664133de4ba0b2a7eaa
    // Add the `ignore` button only if the migration is not forced.
    if (!update.is_forced_migration) {
 diff --git a/chrome/browser/ui/views/webid/account_selection_view_base.cc b/chrome/browser/ui/views/webid/account_selection_view_base.cc
-index 8dbc1419c0a3465ce9f822966b5bcb05363116c6..1f286fc5764503000b1e52a57ead4782a900debf 100644
+index 73503b3a9548d0022d732a4e1a77fe42e06cb98f..cf33c079fb7034be98c94cd81591eeeeeadf6c57 100644
 --- a/chrome/browser/ui/views/webid/account_selection_view_base.cc
 +++ b/chrome/browser/ui/views/webid/account_selection_view_base.cc
-@@ -7,6 +7,7 @@
- #include <memory>
- 
+@@ -9,6 +9,8 @@
  #include "base/check_op.h"
+ #include "base/i18n/icubridge/icu_bridge.h"
+ #include "base/i18n/icubridge/list_formatter.h"
 +#include "base/command_line.h"
- #include "base/debug/dump_without_crashing.h"
++#include "base/debug/dump_without_crashing.h"
  #include "base/i18n/message_formatter.h"
- #include "base/i18n/unicodestring.h"
-@@ -171,8 +172,12 @@ HoverButtonSecondaryView::HoverButtonSecondaryView() {
+ #include "base/memory/raw_ptr.h"
+ #include "base/metrics/histogram_functions.h"
+@@ -146,8 +148,12 @@ HoverButtonSecondaryView::HoverButtonSecondaryView() {
    std::unique_ptr<views::ImageView> arrow_image_view =
        std::make_unique<views::ImageView>();
    arrow_image_view->SetImage(ui::ImageModel::FromVectorIcon(
@@ -4733,7 +4723,7 @@ index 8dbc1419c0a3465ce9f822966b5bcb05363116c6..1f286fc5764503000b1e52a57ead4782
        ui::kColorIcon, kArrowIconSize));
    arrow_image_view_ = AddChildView(std::move(arrow_image_view));
  }
-@@ -194,8 +199,12 @@ void HoverButtonSecondaryView::SetDisabledOpacity() {
+@@ -169,8 +175,12 @@ void HoverButtonSecondaryView::SetDisabledOpacity() {
    }
  
    arrow_image_view_->SetImage(ui::ImageModel::FromVectorIcon(
@@ -4749,7 +4739,7 @@ index 8dbc1419c0a3465ce9f822966b5bcb05363116c6..1f286fc5764503000b1e52a57ead4782
  }
  
 diff --git a/chrome/browser/ui/web_applications/web_app_menu_model.cc b/chrome/browser/ui/web_applications/web_app_menu_model.cc
-index 00b1b4245af67f0c79fa4c5c4681236a4e37fc9e..89ab39592d0e3efa6994927e31bd290146feda5a 100644
+index feb3d10a02c63575c8afe2cb1fa0de10f7a83bad..72492523e4467287e7572a2a4eb252d4daf7ade2 100644
 --- a/chrome/browser/ui/web_applications/web_app_menu_model.cc
 +++ b/chrome/browser/ui/web_applications/web_app_menu_model.cc
 @@ -4,6 +4,7 @@
@@ -4773,7 +4763,7 @@ index 00b1b4245af67f0c79fa4c5c4681236a4e37fc9e..89ab39592d0e3efa6994927e31bd2901
      }
      AddItemWithStringIdAndIcon(IDC_WEB_APP_UPGRADE_DIALOG,
 diff --git a/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc b/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc
-index 7e0b794dfe3e23ace79a315e520102e8672f5dfc..df92d6673ade3236a5949be61ad3ffecbdbca958 100644
+index 9b1834afe85d52fcfced25390ae6ca66f14d44fd..6d698b9e827387e867d7ee56abf184b57d0b2926 100644
 --- a/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc
 +++ b/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc
 @@ -16,6 +16,7 @@
@@ -4784,7 +4774,7 @@ index 7e0b794dfe3e23ace79a315e520102e8672f5dfc..df92d6673ade3236a5949be61ad3ffec
  #include "base/containers/fixed_flat_set.h"
  #include "base/containers/flat_map.h"
  #include "base/feature_list.h"
-@@ -705,9 +706,15 @@ std::string SearchboxHandler::VectorIconToResourceName(
+@@ -701,9 +702,15 @@ std::string SearchboxHandler::VectorIconToResourceName(
                    ? omnibox::kTranslateIcon.name
                    : omnibox::kAnswerTranslationChromeRefreshOldIcon.name)) {
      resource_name = kAnswerTranslationIconResourceName;
@@ -4803,7 +4793,7 @@ index 7e0b794dfe3e23ace79a315e520102e8672f5dfc..df92d6673ade3236a5949be61ad3ffec
      resource_name = kBookmarkIconResourceName;
    } else if (icon.name ==
               (features::IsRoundedIconsEnabled()
-@@ -744,9 +751,15 @@ std::string SearchboxHandler::VectorIconToResourceName(
+@@ -740,9 +747,15 @@ std::string SearchboxHandler::VectorIconToResourceName(
                                 ? omnibox::kExtensionFilledIcon.name
                                 : omnibox::kExtensionAppOldIcon.name)) {
      resource_name = kExtensionAppIconResourceName;
@@ -4822,7 +4812,7 @@ index 7e0b794dfe3e23ace79a315e520102e8672f5dfc..df92d6673ade3236a5949be61ad3ffec
      resource_name = kIncognitoIconResourceName;
    } else if (icon.name == (features::IsRoundedIconsEnabled()
                                 ? omnibox::kConversionPathIcon.name
-@@ -781,7 +794,11 @@ std::string SearchboxHandler::VectorIconToResourceName(
+@@ -773,7 +786,11 @@ std::string SearchboxHandler::VectorIconToResourceName(
    } else if (icon.name ==
               (features::IsRoundedIconsEnabled()
                    ? omnibox::kStarFilledIcon.name
@@ -4857,7 +4847,7 @@ index 8a678e8b9a99ba67fc9b9cbae0f82f3f9a5a052a..0ad8d0f958a19b359ebe3c03fe50817d
            infobars::InfoBarDelegate::BAD_FLAGS_INFOBAR_DELEGATE)) {
      auto* manager = infobars::BrowserInfoBarManager::From(g_browser_process);
 diff --git a/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc b/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc
-index b89b8a7a65637db3736495caf0a18c6390b9ad73..eeb53afb23a096d74165928ede4da8a0d9e36735 100644
+index abbc790d4023877ee4d0862416b28c898ff4d724..6635c1489c100310bad1dd38c3338d7e0b7a19bc 100644
 --- a/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc
 +++ b/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc
 @@ -7,6 +7,8 @@
@@ -4889,18 +4879,18 @@ index b89b8a7a65637db3736495caf0a18c6390b9ad73..eeb53afb23a096d74165928ede4da8a0
        l10n_util::GetStringUTF8(IDS_NEW_TAB_OTR_SUBTITLE_WITH_READING_LIST);
    replacements["incognitoTabHeading"] =
 diff --git a/chrome/browser/ui/webui/theme_source.cc b/chrome/browser/ui/webui/theme_source.cc
-index 4cdcbbd47faf50e922ca233fb4ae458b78e1e916..f77f5851922f757134e5040e94f751bd4633f9f2 100644
+index fa14f3b86efddd3ba9b9010057ee2867ad59527f..cd7b9edc91cc39364812c768950135f106f190ab 100644
 --- a/chrome/browser/ui/webui/theme_source.cc
 +++ b/chrome/browser/ui/webui/theme_source.cc
-@@ -7,6 +7,7 @@
- #include <algorithm>
- #include <string_view>
+@@ -16,6 +16,7 @@
+ #include <vector>
  
+ #include "base/containers/lru_cache.h"
 +#include "base/command_line.h"
  #include "base/functional/bind.h"
  #include "base/logging.h"
  #include "base/memory/ref_counted_memory.h"
-@@ -160,6 +161,20 @@ void ThemeSource::StartDataRequest(
+@@ -164,6 +165,20 @@ void ThemeSource::StartDataRequest(
      resource_id = ResourcesUtil::GetThemeResourceId(parsed_path);
    }
  
@@ -4922,18 +4912,18 @@ index 4cdcbbd47faf50e922ca233fb4ae458b78e1e916..f77f5851922f757134e5040e94f751bd
    // take significant time to serve or, at worst, crash the browser due to OOM.
    // We don't want to clamp to the max scale factor, though, for devices that
 diff --git a/chrome/browser/ui/webui/webui_toolbar/icon_table.cc b/chrome/browser/ui/webui/webui_toolbar/icon_table.cc
-index 59757b0553ccca7be300bbe00dfd8925bddb6542..d47607578b8f70fa70b507ce12056f373cee90ea 100644
+index 39f1c375db01a05e8a8818200312cd809a9230a3..bdd10e226f8be1c76fd794cd27829ecb78bcdb4d 100644
 --- a/chrome/browser/ui/webui/webui_toolbar/icon_table.cc
 +++ b/chrome/browser/ui/webui/webui_toolbar/icon_table.cc
-@@ -101,6 +101,7 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
+@@ -109,6 +109,7 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
            {{&kIncognitoRefreshMenuOldIcon},
             {"webui-toolbar:incognito", IconType::kIconSet}},
            {{&kInfoIcon}, {"webui-toolbar:info", IconType::kIconSet}},
 +          {{&kInfoThoriumIcon}, {"webui-toolbar:info", IconType::kIconSet}},
            {{&kInstallDesktopChromeRefreshOldIcon},
-            {"webui-toolbar:install_desktop", IconType::kIconSet}},
-           {{&kLinkChromeRefreshOldIcon},
-@@ -150,6 +151,8 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
+            {"webui-toolbar-shared:install_desktop", IconType::kIconSet}},
+           {{&kKeyOldIcon},
+@@ -162,6 +163,8 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
             {"webui-toolbar:zoom_in", IconType::kIconSet}},
            {{&omnibox::kBookmarkChromeRefreshOldIcon},
             {"webui-toolbar:star", IconType::kIconSet}},
@@ -4942,7 +4932,7 @@ index 59757b0553ccca7be300bbe00dfd8925bddb6542..d47607578b8f70fa70b507ce12056f37
            {{&omnibox::kCalculatorChromeRefreshOldIcon},
             {"webui-toolbar:equal", IconType::kIconSet}},
            {{&omnibox::kChromeProductIcon},
-@@ -171,6 +174,8 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
+@@ -183,6 +186,8 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
             {"webui-toolbar:find_in_page", IconType::kIconSet}},
            {{&omnibox::kHttpChromeRefreshOldIcon},
             {"webui-toolbar:info", IconType::kIconSet}},
@@ -4951,7 +4941,7 @@ index 59757b0553ccca7be300bbe00dfd8925bddb6542..d47607578b8f70fa70b507ce12056f37
            {{&omnibox::kHttpOldIcon},
             {"webui-toolbar:info", IconType::kIconSet}},
            {{&omnibox::kInfoIcon}, {"webui-toolbar:info", IconType::kIconSet}},
-@@ -197,11 +202,17 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
+@@ -209,11 +214,17 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
            {{&omnibox::kSparkIcon}, {"webui-toolbar:spark", IconType::kIconSet}},
            {{&omnibox::kStarActiveChromeRefreshOldIcon},
             {"webui-toolbar:star_filled", IconType::kIconSet}},
@@ -4969,7 +4959,7 @@ index 59757b0553ccca7be300bbe00dfd8925bddb6542..d47607578b8f70fa70b507ce12056f37
            {{&omnibox::kSubdirectoryArrowRightIcon},
             {"webui-toolbar:subdirectory_arrow_right", IconType::kIconSet}},
            {{&omnibox::kSubdirectoryArrowRightOldIcon},
-@@ -256,6 +267,8 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
+@@ -290,6 +301,8 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
             {"webui-toolbar:chrome_extension_off", IconType::kIconSet}},
            {{&vector_icons::kExtensionOldIcon},
             {"webui-toolbar:extension_filled", IconType::kIconSet}},
@@ -4978,17 +4968,17 @@ index 59757b0553ccca7be300bbe00dfd8925bddb6542..d47607578b8f70fa70b507ce12056f37
            {{&vector_icons::kExtensionOnOldIcon},
             {"webui-toolbar:chrome_extension_check", IconType::kIconSet}},
            {{&vector_icons::kFeedbackIcon},
-@@ -306,6 +319,8 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
-            {"webui-toolbar:no_encryption", IconType::kIconSet}},
-           {{&vector_icons::kNotSecureWarningChromeRefreshOldIcon},
-            {"webui-toolbar:warning", IconType::kIconSet}},
+@@ -394,6 +407,8 @@ const base::flat_map<const gfx::VectorIcon*, IconInfo>& KnownIcons() {
+            {"webui-toolbar-shared:notifications_off", IconType::kIconSet}},
+           {{&vector_icons::kNotificationsOffIcon},
+            {"webui-toolbar-shared:notifications_off", IconType::kIconSet}},
 +          {{&vector_icons::kNotSecureWarningChromeRefreshOldThoriumIcon},
 +           {"webui-toolbar:warning", IconType::kIconSet}},
            {{&vector_icons::kPasskeyIcon},
-            {"webui-toolbar:passkey", IconType::kIconSet}},
-           {{&vector_icons::kPasswordManagerIcon},
+            {"webui-toolbar-shared:passkey", IconType::kIconSet}},
+           {{&vector_icons::kPasskeyOldIcon},
 diff --git a/chrome/browser/ui/webui/webui_toolbar/icon_table_unittest.cc b/chrome/browser/ui/webui/webui_toolbar/icon_table_unittest.cc
-index 718ff64e983de0f1d85a8726d3c7b302ab4cd647..c83493d9f9f58e82997aeb51cf6c23038f583fae 100644
+index 1d3f1fc22109e78e287324f78689c11a76715760..452724d57093591be3079093eae716d81f514bb2 100644
 --- a/chrome/browser/ui/webui/webui_toolbar/icon_table_unittest.cc
 +++ b/chrome/browser/ui/webui/webui_toolbar/icon_table_unittest.cc
 @@ -6,6 +6,7 @@
@@ -4999,7 +4989,7 @@ index 718ff64e983de0f1d85a8726d3c7b302ab4cd647..c83493d9f9f58e82997aeb51cf6c2303
  #include "build/branding_buildflags.h"
  #include "chrome/app/vector_icons/vector_icons.h"
  #include "chrome/browser/ui/webui/webui_toolbar/webui_toolbar_test_utils.h"
-@@ -530,7 +531,10 @@ TEST_F(IconTableTest, ExtensionIconsAreMapped) {
+@@ -540,7 +541,10 @@ TEST_F(IconTableTest, ExtensionIconsAreMapped) {
        &omnibox::kExtensionFilledIcon,
        &omnibox::kExtensionAppOldIcon,
        &vector_icons::kExtensionFilledIcon,
@@ -5012,7 +5002,7 @@ index 718ff64e983de0f1d85a8726d3c7b302ab4cd647..c83493d9f9f58e82997aeb51cf6c2303
        &vector_icons::kChromeExtensionIcon,
        &vector_icons::kChromeExtensionCheckIcon,
 diff --git a/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc b/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc
-index 19139d918a759248fc5e9261eca2085115cc24e2..28387a46d41e0dcd8e04f5ad0ecf3b9bff046a0d 100644
+index 6f16baacccea919249fb4e071abcb3e03a137d8d..cdbc23553b9ac1b1a7349b590c6a62a1a3290e16 100644
 --- a/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc
 +++ b/chrome/browser/ui/webui_browser/webui_browser_page_handler.cc
 @@ -4,6 +4,7 @@
@@ -5083,7 +5073,7 @@ index 1c1420d0b2b7ae5ed96bb7d4f7725f84d935f1d7..5a903d49a189c43a75762e9504d3e4c6
    scene.AddUiElement(kRoot, std::move(icon));
    base::TimeTicks start_time = gfx::MsToTicks(1);
 diff --git a/components/live_caption/views/caption_bubble.cc b/components/live_caption/views/caption_bubble.cc
-index a27382f67bd7088ab07478ec740d6ed6ede35be2..8ce691baba1b1fdd8a9d1b2133fd0c84430b7283 100644
+index 09df92f324ac71d15e8e08611a1470d4da418e72..d05e1ce0e26343b018778b9ea58e3e6069100ca1 100644
 --- a/components/live_caption/views/caption_bubble.cc
 +++ b/components/live_caption/views/caption_bubble.cc
 @@ -11,6 +11,7 @@
@@ -5157,7 +5147,7 @@ index a27382f67bd7088ab07478ec740d6ed6ede35be2..8ce691baba1b1fdd8a9d1b2133fd0c84
    views::SetImageFromVectorIconWithColor(
        expand_button_,
 diff --git a/components/omnibox/browser/autocomplete_match.cc b/components/omnibox/browser/autocomplete_match.cc
-index 5922244bedaa5cb7b013fde03a3fe93fdd5fd89a..8250983afa063235d5ad081d4c3e1ca53a14aab6 100644
+index ebbd2e6d09bcdf5f194f06914522596d67b439a0..0d8051248d2eae75e2b6647f5c12160995129a42 100644
 --- a/components/omnibox/browser/autocomplete_match.cc
 +++ b/components/omnibox/browser/autocomplete_match.cc
 @@ -10,6 +10,7 @@
@@ -5168,7 +5158,7 @@ index 5922244bedaa5cb7b013fde03a3fe93fdd5fd89a..8250983afa063235d5ad081d4c3e1ca5
  #include "base/check_op.h"
  #include "base/containers/fixed_flat_map.h"
  #include "base/feature_list.h"
-@@ -605,8 +606,14 @@ const gfx::VectorIcon& AutocompleteMatch::GetVectorIcon(
+@@ -606,8 +607,14 @@ const gfx::VectorIcon& AutocompleteMatch::GetVectorIcon(
    if (is_bookmark && type != Type::kHistoryEmbeddingsAnswer &&
        type != Type::kStarterPack) {
      return features::IsRoundedIconsEnabled()
@@ -5344,7 +5334,7 @@ index 3a4b1145fb0e89223e96e682ad36c8116ad76317..252c67545f0038934e3cafc2b22106ea
 +                .name);
  }
 diff --git a/components/omnibox/browser/searchbox_utils.cc b/components/omnibox/browser/searchbox_utils.cc
-index 35777c61b783c0ffc21f85b6a9d53cb3c94a9acf..77641a2ae8d530946cae0dc3392b1aefa8d2d799 100644
+index a5c9b3538d4cbe91245d660b60ddb7a410d719a5..7a914a763ca7f1b5c6b5f789e119c9d6bc00b61c 100644
 --- a/components/omnibox/browser/searchbox_utils.cc
 +++ b/components/omnibox/browser/searchbox_utils.cc
 @@ -7,6 +7,7 @@
@@ -5355,7 +5345,7 @@ index 35777c61b783c0ffc21f85b6a9d53cb3c94a9acf..77641a2ae8d530946cae0dc3392b1aef
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/histogram_macros.h"
  #include "base/metrics/user_metrics.h"
-@@ -590,7 +591,10 @@ const gfx::VectorIcon& GetKeywordVectorIcon(const TemplateURL& turl) {
+@@ -605,7 +606,10 @@ const gfx::VectorIcon& GetKeywordVectorIcon(const TemplateURL& turl) {
      case StarterPackId::kBookmarks:
        return features::IsRoundedIconsEnabled()
                   ? omnibox::kStarFilledIcon
@@ -5368,7 +5358,7 @@ index 35777c61b783c0ffc21f85b6a9d53cb3c94a9acf..77641a2ae8d530946cae0dc3392b1aef
        return features::IsRoundedIconsEnabled()
                   ? vector_icons::kHistoryIcon
 diff --git a/components/omnibox/browser/searchbox_utils_unittest.cc b/components/omnibox/browser/searchbox_utils_unittest.cc
-index 68975ad516ed49e0fc53155ada7d1ea136d41dae..88282c17dc34955f6a483993fcfb61c3b5abb30f 100644
+index c1c6a18b6471d182c4ea0cd724c07d80f1ebab05..d63cae3807d819f8c67664bca41c075857120344 100644
 --- a/components/omnibox/browser/searchbox_utils_unittest.cc
 +++ b/components/omnibox/browser/searchbox_utils_unittest.cc
 @@ -7,6 +7,7 @@
@@ -5379,7 +5369,7 @@ index 68975ad516ed49e0fc53155ada7d1ea136d41dae..88282c17dc34955f6a483993fcfb61c3
  #include "base/memory/scoped_refptr.h"
  #include "base/test/metrics/histogram_tester.h"
  #include "base/test/scoped_feature_list.h"
-@@ -326,7 +327,11 @@ TEST_F(SearchboxUtilsTest, GetKeywordVectorIcon) {
+@@ -365,7 +366,11 @@ TEST_F(SearchboxUtilsTest, GetKeywordVectorIcon) {
      feature_list.InitAndDisableFeature(features::kRoundedIcons);
      EXPECT_EQ(omnibox::kSearchSparkOldIcon.name,
                GetKeywordVectorIcon(aimode_turl).name);
@@ -5434,7 +5424,7 @@ index cd61a9aca26579c8bd016e14bd1c58fba5ee1967..fdf1a88e421e9113419f96bf9d819644
  }
  
 diff --git a/content/browser/web_contents/aura/gesture_nav_simple.cc b/content/browser/web_contents/aura/gesture_nav_simple.cc
-index c8aaf84504676c934f363b4c5ce2bf217988d996..c87de0c98213526998c6c26a5e6a10606dc6d4ab 100644
+index 8a93b7fe7b8dc33e6fc6131eaec2316842a1e2f6..0a705022da843c534262965c7466137b2d034598 100644
 --- a/content/browser/web_contents/aura/gesture_nav_simple.cc
 +++ b/content/browser/web_contents/aura/gesture_nav_simple.cc
 @@ -6,6 +6,7 @@
@@ -5467,7 +5457,7 @@ index c8aaf84504676c934f363b4c5ce2bf217988d996..c87de0c98213526998c6c26a5e6a1060
 +                               : vector_icons::kForwardArrowOldThoriumIcon));
    }
  
-   root_layer_.SetBounds(content_bounds);
+   root_layer_.SetName("GestureNavSimple:AffordanceRoot");
 diff --git a/content/browser/webui/shared_resources_data_source.cc b/content/browser/webui/shared_resources_data_source.cc
 index f7842c32af382be593422e0e2fedae2d16eb5423..6803b81a4e251e720b5cf5137e2f730ec321dbec 100644
 --- a/content/browser/webui/shared_resources_data_source.cc
@@ -5586,7 +5576,7 @@ index a7f01025526ecbd3ccc916adce1cc7e519e63c75..6a6432203b90afd335aa08172752c9f9
        </if>
        <if expr="not is_android and not is_ios">
 diff --git a/ui/views/bubble/bubble_frame_view.cc b/ui/views/bubble/bubble_frame_view.cc
-index 7a07de8525ebdc6cd15cdb72eb4e4ed0219e2727..a4a8092ebdae4c0ef5a2ca774655e7636395e77e 100644
+index 7e5893ca72c3360a4330f88f8d9b2958751d015d..2d7cceec620e05e074444d48b0db1b19a302394c 100644
 --- a/ui/views/bubble/bubble_frame_view.cc
 +++ b/ui/views/bubble/bubble_frame_view.cc
 @@ -7,6 +7,7 @@
@@ -5597,7 +5587,7 @@ index 7a07de8525ebdc6cd15cdb72eb4e4ed0219e2727..a4a8092ebdae4c0ef5a2ca774655e763
  #include "base/check.h"
  #include "base/functional/bind.h"
  #include "build/build_config.h"
-@@ -182,9 +183,13 @@ std::unique_ptr<Label> BubbleFrameView::CreateDefaultTitleLabel(
+@@ -188,9 +189,13 @@ std::unique_ptr<Label> BubbleFrameView::CreateDefaultTitleLabel(
  std::unique_ptr<Button> BubbleFrameView::CreateCloseButton(
      Button::PressedCallback callback) {
    auto close_button = CreateVectorImageButtonWithNativeTheme(
@@ -5770,18 +5760,18 @@ index 4171cd3e9380adbb4d02f4c62969bd09859980eb..887f198b5e94fced2b9d7199d348dd84
    SetImageModel(Button::STATE_NORMAL, drop_arrow_image);
  }
 diff --git a/ui/views/controls/menu/menu_item_view.cc b/ui/views/controls/menu/menu_item_view.cc
-index bec5da2003f29a5bd24673c473eb41018623048e..b257d93cd773dc62937a9edb14de181034f395e6 100644
+index e656286d85de7d8784880dd053fc758ebbaeab4e..8861a8febca3e12d65abb17c3dacd366168d381f 100644
 --- a/ui/views/controls/menu/menu_item_view.cc
 +++ b/ui/views/controls/menu/menu_item_view.cc
-@@ -16,6 +16,7 @@
- #include <utility>
+@@ -17,6 +17,7 @@
+ #include <vector>
  
  #include "base/auto_reset.h"
 +#include "base/command_line.h"
  #include "base/i18n/case_conversion.h"
  #include "base/strings/utf_string_conversions.h"
  #include "build/build_config.h"
-@@ -1888,6 +1889,9 @@ void MenuItemView::UpdateSelectionBasedState(bool paint_as_selected) {
+@@ -2004,6 +2005,9 @@ void MenuItemView::UpdateSelectionBasedState(bool paint_as_selected) {
    last_paint_as_selected_ = paint_as_selected;
    const Colors colors = CalculateColors(paint_as_selected);
    if (submenu_arrow_image_view_) {
@@ -5791,7 +5781,7 @@ index bec5da2003f29a5bd24673c473eb41018623048e..b257d93cd773dc62937a9edb14de1810
      const ui::ColorVariant arrow_color =
          submenu_arrow_color_id_.has_value()
              ? ui::ColorVariant(GetEnabledInViewsSubtree()
-@@ -1895,10 +1899,16 @@ void MenuItemView::UpdateSelectionBasedState(bool paint_as_selected) {
+@@ -2011,10 +2015,16 @@ void MenuItemView::UpdateSelectionBasedState(bool paint_as_selected) {
                                     : ui::kColorMenuIconDisabled)
              : ui::ColorVariant(colors.icon_color);
      const gfx::VectorIcon& submenu_arrow_icon =
@@ -5813,7 +5803,7 @@ index bec5da2003f29a5bd24673c473eb41018623048e..b257d93cd773dc62937a9edb14de1810
          ui::ImageModel::FromVectorIcon(submenu_arrow_icon, arrow_color));
    }
 diff --git a/ui/views/controls/tree/tree_view.cc b/ui/views/controls/tree/tree_view.cc
-index 7d0677c06712695215533c04b9b38f9bd7c63908..82fcc118d8cb5c64f5aa5d9922ac137e4b0cad37 100644
+index 9a3792115964b26603c0432dcafe472d41aeeed0..388493762fb5d4ab67478a0998734e618a5fda58 100644
 --- a/ui/views/controls/tree/tree_view.cc
 +++ b/ui/views/controls/tree/tree_view.cc
 @@ -8,6 +8,7 @@
@@ -5824,7 +5814,7 @@ index 7d0677c06712695215533c04b9b38f9bd7c63908..82fcc118d8cb5c64f5aa5d9922ac137e
  #include "base/i18n/rtl.h"
  #include "base/memory/ptr_util.h"
  #include "build/build_config.h"
-@@ -1260,8 +1261,12 @@ void TreeView::PaintExpandControl(gfx::Canvas* canvas,
+@@ -1258,8 +1259,12 @@ void TreeView::PaintExpandControl(gfx::Canvas* canvas,
                                    const gfx::Rect& node_bounds,
                                    bool expanded) {
    gfx::ImageSkia arrow = gfx::CreateVectorIcon(

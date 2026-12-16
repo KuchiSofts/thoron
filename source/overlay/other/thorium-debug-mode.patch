@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/base/BUILD.gn b/base/BUILD.gn
-index 76fb572811d0984f38ed2a4aaec34db7bb3e3b45..b19171d65d856afd3b8f5bab9e9914c8df9d60d2 100644
+index ce01ff2a30de7af43ca57c585c6f316668ff3cca..a128eaeacd6d000e96db96a271a57a00661de69c 100644
 --- a/base/BUILD.gn
 +++ b/base/BUILD.gn
-@@ -1213,6 +1213,7 @@ component("base") {
+@@ -1217,6 +1217,7 @@ component("base") {
      "//build:chromecast_buildflags",
      "//build:robolectric_buildflags",
      "//third_party/abseil-cpp:absl",
@@ -15,7 +15,7 @@ index 76fb572811d0984f38ed2a4aaec34db7bb3e3b45..b19171d65d856afd3b8f5bab9e9914c8
    ]
  
    sources += [
-@@ -3085,6 +3086,7 @@ buildflag_header("debugging_buildflags") {
+@@ -3161,6 +3162,7 @@ buildflag_header("debugging_buildflags") {
      "ENABLE_ALLOCATION_TRACE_RECORDER_FULL_REPORTING=$build_allocation_trace_recorder_full_reporting",
      "PRINT_UNSYMBOLIZED_STACK_TRACES=$print_unsymbolized_stack_traces",
      "ENABLE_CHECK_ELISION_WARNING=$enable_check_elision_warning",
@@ -77,7 +77,7 @@ index 4b3b7ee07ba65acc141c61db981beabd51875b3d..59888a3abfda62a6726daa88a0ece1e8
    if (!GetFileAttributesEx(file_path.value().c_str(), GetFileExInfoStandard,
                             &attr)) {
 diff --git a/base/logging.cc b/base/logging.cc
-index b7221d75c2ef1b6474bc0317585dbbfb8c01d76b..0fc67b81b5fe18e1e43cff41bacab898986a05e3 100644
+index c5dc5301048bc5274924a1094f3ba8fd5a914c5a..53a8a3e03dac943d6320e48f996b2f13abfdf4ac 100644
 --- a/base/logging.cc
 +++ b/base/logging.cc
 @@ -10,6 +10,7 @@
@@ -88,7 +88,7 @@ index b7221d75c2ef1b6474bc0317585dbbfb8c01d76b..0fc67b81b5fe18e1e43cff41bacab898
  #include <cstring>
  #include <ctime>
  #include <iomanip>
-@@ -429,6 +430,7 @@ void WriteToFd(int fd, const char* data, size_t length) {
+@@ -425,6 +426,7 @@ void WriteToFd(int fd, const char* data, size_t length) {
  }
  
  void SetLogFatalCrashKey(LogMessage* log_message) {
@@ -96,7 +96,7 @@ index b7221d75c2ef1b6474bc0317585dbbfb8c01d76b..0fc67b81b5fe18e1e43cff41bacab898
    // In case of an out-of-memory condition, this code could be reentered when
    // constructing and storing the key. Using a static is not thread-safe, but if
    // multiple threads are in the process of a fatal crash at the same time, this
-@@ -445,6 +447,7 @@ void SetLogFatalCrashKey(LogMessage* log_message) {
+@@ -441,6 +443,7 @@ void SetLogFatalCrashKey(LogMessage* log_message) {
    static auto* const crash_key = base::debug::AllocateCrashKeyString(
        "LOG_FATAL", base::debug::CrashKeySize::Size1024);
    base::debug::SetCrashKeyString(crash_key, log_message->BuildCrashString());
@@ -104,7 +104,7 @@ index b7221d75c2ef1b6474bc0317585dbbfb8c01d76b..0fc67b81b5fe18e1e43cff41bacab898
  }
  
  std::string BuildCrashString(const char* file,
-@@ -560,10 +563,24 @@ uint32_t GetLoggingDestination() {
+@@ -564,10 +567,24 @@ uint32_t GetLoggingDestination() {
    return g_logging_destination;
  }
  
@@ -129,7 +129,7 @@ index b7221d75c2ef1b6474bc0317585dbbfb8c01d76b..0fc67b81b5fe18e1e43cff41bacab898
  
    // Return true here unless we know ~LogMessage won't do anything.
    return g_logging_destination != LOG_NONE || g_log_message_handler ||
-@@ -575,7 +592,7 @@ bool ShouldCreateLogMessage(int severity) {
+@@ -579,7 +596,7 @@ bool ShouldCreateLogMessage(int severity) {
  // set, or only LOG_TO_FILE is set, since that is useful for local development
  // and debugging.
  bool ShouldLogToStderr(int severity) {
@@ -138,7 +138,7 @@ index b7221d75c2ef1b6474bc0317585dbbfb8c01d76b..0fc67b81b5fe18e1e43cff41bacab898
      return true;
    }
  
-@@ -686,7 +703,7 @@ void DisplayDebugMessageInDialog(std::string_view str) {
+@@ -690,7 +707,7 @@ void DisplayDebugMessageInDialog(std::string_view str) {
    // You can just look at stderr.
    if (base::win::IsUser32AndGdi32Available()) {
      MessageBoxW(nullptr, base::as_wcstr(base::UTF8ToUTF16(str)), L"Fatal error",
@@ -147,7 +147,7 @@ index b7221d75c2ef1b6474bc0317585dbbfb8c01d76b..0fc67b81b5fe18e1e43cff41bacab898
    } else {
      OutputDebugStringW(base::as_wcstr(base::UTF8ToUTF16(str)));
    }
-@@ -707,8 +724,11 @@ void LogMessage::Flush() {
+@@ -711,8 +728,11 @@ void LogMessage::Flush() {
    // Don't let actions from this method affect the system error after returning.
    base::ScopedClearLastError scoped_clear_last_error;
  
@@ -160,7 +160,7 @@ index b7221d75c2ef1b6474bc0317585dbbfb8c01d76b..0fc67b81b5fe18e1e43cff41bacab898
    // Include a stack trace on a fatal, unless a debugger is attached.
    if (severity_ == LOGGING_FATAL && !base::debug::BeingDebugged()) {
      base::debug::StackTrace stack_trace;
-@@ -742,6 +762,7 @@ void LogMessage::Flush() {
+@@ -746,6 +766,7 @@ void LogMessage::Flush() {
    std::string str_newline(stream_.str());
    TraceLogMessage(file_, line_, str_newline.substr(message_start_));
  
@@ -168,7 +168,7 @@ index b7221d75c2ef1b6474bc0317585dbbfb8c01d76b..0fc67b81b5fe18e1e43cff41bacab898
    // FATAL messages should always run the assert handler and crash, even if a
    // message handler marks them as otherwise handled.
    absl::Cleanup handle_fatal_message = [&] {
-@@ -753,6 +774,7 @@ void LogMessage::Flush() {
+@@ -757,6 +778,7 @@ void LogMessage::Flush() {
    if (severity_ == LOGGING_FATAL) {
      SetLogFatalCrashKey(this);
    }
@@ -191,10 +191,10 @@ index 26bed110a9eb6a32c76432124dd0c4c3ff4ec11b..70cbfd02378eb36d90832e620a9e8dc1
  BASE_EXPORT bool ShouldCreateLogMessage(int severity);
  
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
-index ca7a5e6f1aeed3b4399c3f1227f44dabbfc2feb1..7baee04cc13826088073d77ed0b844b3214e9378 100644
+index 563fda10f95028a7f7f569f50bd97d3a0c85d15d..3a1c9599f449a3432b1ed7668de7b5e07188d83b 100644
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
-@@ -4153,7 +4153,7 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
+@@ -4146,7 +4146,7 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
      }
    }
  

@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/download/internal/common/download_item_impl.cc b/components/download/internal/common/download_item_impl.cc
-index 91eb2937f65e11471ddc1bc872f459dec20b2e3a..13d5cc9008b332db2636424ef6b1161f80a64100 100644
+index 9c382cd16d98dae658bd02242c8227feed04935b..67b29d61de53853b503d338274a2eb840b3b940d 100644
 --- a/components/download/internal/common/download_item_impl.cc
 +++ b/components/download/internal/common/download_item_impl.cc
 @@ -47,6 +47,10 @@
@@ -40,7 +40,7 @@ index 91eb2937f65e11471ddc1bc872f459dec20b2e3a..13d5cc9008b332db2636424ef6b1161f
  // Most of the cancellation pathways behave the same whether the cancellation
  // was initiated by ther user (CANCELED) or initiated due to browser context
  // shutdown (SHUTDOWN).
-@@ -2109,7 +2128,8 @@ void DownloadItemImpl::OnDownloadRenamedToFinalName(
+@@ -2112,7 +2131,8 @@ void DownloadItemImpl::OnDownloadRenamedToFinalName(
      return;
    }
  
@@ -50,7 +50,7 @@ index 91eb2937f65e11471ddc1bc872f459dec20b2e3a..13d5cc9008b332db2636424ef6b1161f
      // full_path is now the current and target file path.
      DCHECK(!full_path.empty());
      destination_info_.target_path = full_path;
-@@ -2124,6 +2144,10 @@ void DownloadItemImpl::OnDownloadRenamedToFinalName(
+@@ -2127,6 +2147,10 @@ void DownloadItemImpl::OnDownloadRenamedToFinalName(
    DCHECK(download_file_);
    ReleaseDownloadFile(false);
  

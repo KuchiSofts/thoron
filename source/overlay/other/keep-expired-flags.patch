@@ -4,7 +4,7 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/webui/flags/flags_state.cc b/components/webui/flags/flags_state.cc
-index 7cdbff36d7abfebea41256e9f42867f39c0ee69d..94a5aad8e9b754a89f8063fac585625fc58de9b7 100644
+index 781d316d2cacbc226156862b8aafca9e1c3b40a4..7d1fa47fb4df61c405f20e9ace7645ab3221a29d 100644
 --- a/components/webui/flags/flags_state.cc
 +++ b/components/webui/flags/flags_state.cc
 @@ -1,4 +1,4 @@
@@ -21,7 +21,7 @@ index 7cdbff36d7abfebea41256e9f42867f39c0ee69d..94a5aad8e9b754a89f8063fac585625f
  #include "components/variations/field_trial_config/field_trial_util.h"
  #include "components/variations/variations_associated_data.h"
  #include "components/variations/variations_switches.h"
-@@ -703,14 +704,19 @@ void FlagsState::GetFlagFeatureEntries(
+@@ -699,14 +700,19 @@ void FlagsState::GetFlagFeatureEntries(
    int current_platform = GetCurrentPlatform();
  
    for (const FeatureEntry& entry : feature_entries_) {
@@ -43,7 +43,7 @@ index 7cdbff36d7abfebea41256e9f42867f39c0ee69d..94a5aad8e9b754a89f8063fac585625f
  
      base::ListValue supported_platforms;
      AddOsStrings(entry.supported_platforms, &supported_platforms);
-@@ -1122,7 +1128,9 @@ bool FlagsState::IsSupportedFeature(const FlagsStorage* storage,
+@@ -1118,7 +1124,9 @@ bool FlagsState::IsSupportedFeature(const FlagsStorage* storage,
        continue;
      }
      if (delegate_ && delegate_->ShouldExcludeFlag(storage, entry)) {

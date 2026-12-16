@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 9469400d339f8bedf5d60617fbd0b3a84d3305d8..562d7504519d5a4c47808f3617c731d830c81ad9 100644
+index 3dacee3a721f7ea5be4066512a77c91a52cdec2b..3389f3832d2882921f86a3d706b45e5a15afa1c4 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
-@@ -348,6 +348,7 @@ if (!is_android) {
+@@ -333,6 +333,7 @@ if (!is_android) {
        "//chrome/browser/ui/fuzzy_search",
        "//chrome/browser/ui/interaction",
        "//chrome/browser/ui/lens",
@@ -16,10 +16,10 @@ index 9469400d339f8bedf5d60617fbd0b3a84d3305d8..562d7504519d5a4c47808f3617c731d8
        "//chrome/browser/ui/page_info",
        "//chrome/browser/ui/page_info:about_this_site_icon",
 diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
-index 66af63af2653863a989b72062e4689033bf5deeb..16ffe2dbc278a35bb3b0a151250088848eed8146 100644
+index 120fdf2b9c85c0dceb938f00f4ef53b73d668fe4..d8cb77a6da7b8a88991819e4a05653e0b42635a4 100644
 --- a/chrome/browser/ui/browser_actions.cc
 +++ b/chrome/browser/ui/browser_actions.cc
-@@ -136,6 +136,7 @@
+@@ -142,6 +142,7 @@
  #include "chrome/browser/ui/lens/lens_string_utils.h"
  #include "chrome/browser/ui/location_bar/location_bar.h"
  #include "chrome/browser/ui/omnibox/ai_mode_page_action_controller.h"
@@ -27,7 +27,7 @@ index 66af63af2653863a989b72062e4689033bf5deeb..16ffe2dbc278a35bb3b0a15125008884
  #include "chrome/browser/ui/page_action/page_action_controller.h"
  #include "chrome/browser/ui/page_action/page_action_triggers.h"
  #include "chrome/browser/ui/page_info/page_info_dialog.h"
-@@ -4783,6 +4784,13 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4889,6 +4890,13 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
                },
                bwi))
            .SetActionId(kActionSharingHub)
@@ -42,10 +42,10 @@ index 66af63af2653863a989b72062e4689033bf5deeb..16ffe2dbc278a35bb3b0a15125008884
  
    root_action_item_->AddChild(
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..406d95c2300f6f32755354fe5f0aef704aa332c1 100644
+index d9c2776a57968cffbb0c73a3412f603fe8dab504..0faa7af5e056cfe09dd59a03d891c00263900d60 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -3010,9 +3010,9 @@ void BrowserCommandController::UpdateCommandsForProfile() {
+@@ -1898,9 +1898,9 @@ void BrowserCommandController::UpdateCommandsForProfile() {
  
  void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
  #if !BUILDFLAG(IS_CHROMEOS)
@@ -58,7 +58,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..406d95c2300f6f32755354fe5f0aef70
    const bool sharing_enabled =
        profile()->GetPrefs()->GetBoolean(prefs::kDesktopSharingHubEnabled);
  
-@@ -3022,6 +3022,7 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
+@@ -1910,6 +1910,7 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
            action_item->SetVisible(sharing_enabled);
          }
        };
@@ -83,7 +83,7 @@ index 9d96f8a0c0bd2baee0a45164524dee53d4ba63d5..730f7ec9ef8f55b6b013ca73fd93c47a
  
  #endif  // CHROME_BROWSER_UI_OMNIBOX_OMNIBOX_PEDAL_IMPLEMENTATIONS_H_
 diff --git a/chrome/browser/ui/page_action/BUILD.gn b/chrome/browser/ui/page_action/BUILD.gn
-index 6204f0b8268d973524dd87ea74831361dd3cf7ec..ef512bf865e53290f61d960a39bd089769154177 100644
+index 41e0f83ab38e076980ec34623fff5159a3b989dc..627f4d5772939f7468d9fb83c73a3bbd67aa57e7 100644
 --- a/chrome/browser/ui/page_action/BUILD.gn
 +++ b/chrome/browser/ui/page_action/BUILD.gn
 @@ -70,6 +70,7 @@ if (!is_android) {
@@ -95,7 +95,7 @@ index 6204f0b8268d973524dd87ea74831361dd3cf7ec..ef512bf865e53290f61d960a39bd0897
        "//components/user_education/product_messaging",
        "//content/public/browser",
 diff --git a/chrome/browser/ui/page_action/action_ids.h b/chrome/browser/ui/page_action/action_ids.h
-index 31b76346aad5520407205c6f4d33a2f737df1c82..407ad8ed81a8c6deab89fe769281d1e1ba25a506 100644
+index d627846700444d042861fa9cd939f24734af1116..aa3505f5be1d640f090314896cc013555a5873a2 100644
 --- a/chrome/browser/ui/page_action/action_ids.h
 +++ b/chrome/browser/ui/page_action/action_ids.h
 @@ -52,6 +52,7 @@ inline constexpr auto kActionIds = std::to_array<actions::ActionId>({
@@ -107,10 +107,10 @@ index 31b76346aad5520407205c6f4d33a2f737df1c82..407ad8ed81a8c6deab89fe769281d1e1
      kActionFakePageActionForDebug,
      kActionWalletReminderNotice,
 diff --git a/chrome/browser/ui/page_action/page_action_icon_type.h b/chrome/browser/ui/page_action/page_action_icon_type.h
-index 3f3af819540f83c6e5531a2c9b202121add64629..7d4b7a1842b004ac6cf758b18c1eb9ce7420466d 100644
+index 9f10b8cec89d7bf629d5e1f4ed6abbc9f058acaa..922c4b3c350166b64f835c8ca04f927a4c094596 100644
 --- a/chrome/browser/ui/page_action/page_action_icon_type.h
 +++ b/chrome/browser/ui/page_action/page_action_icon_type.h
-@@ -29,7 +29,7 @@ enum class PageActionIconType {
+@@ -34,7 +34,7 @@ enum class PageActionIconType {
    kAutofillAddress = 14,
    kSaveCard = 15,
    // DEPRECATED: kSendTabToSelf = 16,
@@ -120,18 +120,18 @@ index 3f3af819540f83c6e5531a2c9b202121add64629..7d4b7a1842b004ac6cf758b18c1eb9ce
    // DEPRECATED: kSmsRemoteFetcher = 19,
    kTranslate = 20,
 diff --git a/chrome/browser/ui/page_action/page_action_properties_provider.cc b/chrome/browser/ui/page_action/page_action_properties_provider.cc
-index ac0829b58074bf682ab7396376fdb96d03e97c45..6bf02966d726dc0b068906b53c37cb845d6f3113 100644
+index 5ab90288cb306482f030d06ba5cb88895c905243..8fc19a0e0c0903144f12aa5930f1ba27c9997e6f 100644
 --- a/chrome/browser/ui/page_action/page_action_properties_provider.cc
 +++ b/chrome/browser/ui/page_action/page_action_properties_provider.cc
 @@ -12,6 +12,7 @@
- #include "chrome/browser/ui/browser_element_identifiers.h"
+ #include "chrome/browser/ui/page_action/action_ids.h"
  #include "chrome/browser/ui/page_action/page_action_controller.h"
  #include "chrome/browser/ui/page_action/page_action_icon_type.h"
 +#include "chrome/browser/ui/sharing_hub/sharing_hub_bubble_controller.h"
  #include "ui/actions/action_id.h"
  
  namespace {
-@@ -312,6 +313,18 @@ constexpr auto kPageActionProperties = base::MakeFixedFlatMap<
+@@ -313,6 +314,18 @@ constexpr auto kPageActionProperties = base::MakeFixedFlatMap<
                  kSecurityTrustAndPermissions,
          },
      },
@@ -190,10 +190,10 @@ index dd8784f81c36e382eb03f2458f42b73b26ebacce..3c81a38629f6ddc6bcb52c3e1bda7fa3
        anchor, attempt,
        SharingHubBubbleController::CreateOrGetFromWebContents(
 diff --git a/chrome/browser/ui/tabs/BUILD.gn b/chrome/browser/ui/tabs/BUILD.gn
-index b92d02b116a91185e2c45df3cf8e2125dfb50283..21244417b5eff9e2116c8f785efe6d1965c161af 100644
+index 2890259f77bd2265a68130bb2a96f9eef7c76a2b..9042bcc9233a238f099b9cad446e7d502d385e32 100644
 --- a/chrome/browser/ui/tabs/BUILD.gn
 +++ b/chrome/browser/ui/tabs/BUILD.gn
-@@ -608,6 +608,7 @@ if (!is_android) {
+@@ -618,6 +618,7 @@ if (!is_android) {
        "//chrome/browser/safe_browsing",
        "//chrome/browser/search",
        "//chrome/browser/sessions",
@@ -202,10 +202,10 @@ index b92d02b116a91185e2c45df3cf8e2125dfb50283..21244417b5eff9e2116c8f785efe6d19
        "//chrome/browser/site_protection",
        "//chrome/browser/skills:public",
 diff --git a/chrome/browser/ui/tabs/tab_features.cc b/chrome/browser/ui/tabs/tab_features.cc
-index aaef65951a4b1dda3c098c4fd34d8b43e99d731f..c3733a1c82afa6b0626c6633100eb2a95cc6803a 100644
+index bc809130c3fc25e27a3e8e1cf50f9b7a0ffe6497..b95d72e306f02df40a3c7e2ec85e63d32029f8e4 100644
 --- a/chrome/browser/ui/tabs/tab_features.cc
 +++ b/chrome/browser/ui/tabs/tab_features.cc
-@@ -95,6 +95,7 @@
+@@ -94,6 +94,7 @@
  #include "chrome/browser/profiles/profile_key.h"
  #include "chrome/browser/resource_coordinator/tab_helper.h"
  #include "chrome/browser/sessions/session_tab_helper_factory.h"
@@ -213,7 +213,7 @@ index aaef65951a4b1dda3c098c4fd34d8b43e99d731f..c3733a1c82afa6b0626c6633100eb2a9
  #include "chrome/browser/signin/identity_manager_factory.h"
  #include "chrome/browser/site_protection/site_protection_metrics_observer.h"
  #include "chrome/browser/ssl/ask_before_http_dialog_controller.h"
-@@ -520,6 +521,12 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
+@@ -522,6 +523,12 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
                page_actions::PageActionPropertiesProvider(),
                pinned_actions_model);
  
@@ -227,10 +227,10 @@ index aaef65951a4b1dda3c098c4fd34d8b43e99d731f..c3733a1c82afa6b0626c6633100eb2a9
      translate_page_action_controller_ =
          std::make_unique<TranslatePageActionController>(tab);
 diff --git a/chrome/browser/ui/webui/webui_toolbar/utils/toolbar_button_utils.cc b/chrome/browser/ui/webui/webui_toolbar/utils/toolbar_button_utils.cc
-index dd2794db55c3d77cee24e25dc2b3ad9ba46eebb9..bdca0214cbf2d6efc61aa090615ecc809eca02e5 100644
+index 438a05902639fb7717950f5eb10537327fea3d14..208bcb5f6fd6c36837c603bf91ca6ec56f15998b 100644
 --- a/chrome/browser/ui/webui/webui_toolbar/utils/toolbar_button_utils.cc
 +++ b/chrome/browser/ui/webui/webui_toolbar/utils/toolbar_button_utils.cc
-@@ -554,6 +554,8 @@ actions::ActionId MojomPageActionIdToActionId(
+@@ -571,6 +571,8 @@ actions::ActionId MojomPageActionIdToActionId(
        return kActionAnchoredContextualCue;
      case MojomPageActionId::kActionAutofillPayment:
        return kActionAutofillPayment;
@@ -239,7 +239,7 @@ index dd2794db55c3d77cee24e25dc2b3ad9ba46eebb9..bdca0214cbf2d6efc61aa090615ecc80
      case MojomPageActionId::kActionShowPaymentsChurnedUsersBubble:
        return kActionShowPaymentsChurnedUsersBubble;
      case MojomPageActionId::kActionFakePageActionForDebug:
-@@ -632,6 +634,8 @@ MojomPageActionId ActionIdToMojomPageActionId(actions::ActionId action_id) {
+@@ -651,6 +653,8 @@ MojomPageActionId ActionIdToMojomPageActionId(actions::ActionId action_id) {
        return MojomPageActionId::kActionAnchoredContextualCue;
      case kActionAutofillPayment:
        return MojomPageActionId::kActionAutofillPayment;
@@ -249,10 +249,10 @@ index dd2794db55c3d77cee24e25dc2b3ad9ba46eebb9..bdca0214cbf2d6efc61aa090615ecc80
        return MojomPageActionId::kActionShowPaymentsChurnedUsersBubble;
      case kActionFakePageActionForDebug:
 diff --git a/components/browser_apis/ui_controllers/toolbar/toolbar_ui_api_data_model.mojom b/components/browser_apis/ui_controllers/toolbar/toolbar_ui_api_data_model.mojom
-index 655d1913ed91476def72adb7dd8cb3fa690c5857..36bb9780187d3cddd83a71b4f176c7fba1d62322 100644
+index c21aed78e472b525e58b5b64b843fc5fb6560617..3e737dd4ba665325964b14b50a45f4b943c62772 100644
 --- a/components/browser_apis/ui_controllers/toolbar/toolbar_ui_api_data_model.mojom
 +++ b/components/browser_apis/ui_controllers/toolbar/toolbar_ui_api_data_model.mojom
-@@ -539,6 +539,7 @@ enum PageActionId {
+@@ -540,6 +540,7 @@ enum PageActionId {
    kActionGlicContextualCueing,
    kActionAnchoredContextualCue,
    kActionAutofillPayment,
@@ -261,7 +261,7 @@ index 655d1913ed91476def72adb7dd8cb3fa690c5857..36bb9780187d3cddd83a71b4f176c7fb
    kActionFakePageActionForDebug,
    kActionWalletReminderNotice,
 diff --git a/tools/metrics/histograms/metadata/page/enums.xml b/tools/metrics/histograms/metadata/page/enums.xml
-index 0a64ec0f79d4e4a0b130c7633be6350cf8f13504..c49b3f080596d59982363d281853e7398ef8f7d4 100644
+index 4a84a3296b15fd527a57ad3fa390a396d13dbe02..51628f241f3c91d533bdde21a71e421161fb9b6f 100644
 --- a/tools/metrics/histograms/metadata/page/enums.xml
 +++ b/tools/metrics/histograms/metadata/page/enums.xml
 @@ -259,7 +259,7 @@ chromium-metrics-reviews@google.com.

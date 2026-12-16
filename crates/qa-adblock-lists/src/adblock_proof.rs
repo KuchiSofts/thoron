@@ -803,7 +803,7 @@ pub fn launch_command(browser: &Path, profile: &Path, port: u16, mode: &str, ext
     // the browser reads only the last --disable-features: one switch for all; the native engine is on by
     // default (P5.24), so a configuration without it turns it off
     // plain http test sites: no HTTPS-First (Thoron turns it on by default, S.21)
-    let mut disable = vec!["HttpsUpgrades", "HttpsFirstBalancedModeAutoEnable"];
+    let mut disable: Vec<&str> = thoron_qa::adblock_cosmetic_check::NO_HTTPS_FIRST.split(',').collect();
     if mode.contains("ubo") {
         let extension = extension
             .map(thoron_qa::files::py_path)

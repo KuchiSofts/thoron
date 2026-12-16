@@ -2520,10 +2520,10 @@ index 19ae6a092132e0b8239bc30c631c369ef69daf46..5d6547c56d67da1f4a342f14ed4344fa
       {syncable_prefs_ids::kAppLanguagePromptShown, syncer::PREFERENCES,
 diff --git a/chrome/browser/thoron_portable/BUILD.gn b/chrome/browser/thoron_portable/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..c48e798b46e195ba53058341a827ea2dc650a797
+index 0000000000000000000000000000000000000000..588e111415a75da13e638fc86377b45e5634582a
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/BUILD.gn
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,39 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -2544,6 +2544,7 @@ index 0000000000000000000000000000000000000000..c48e798b46e195ba53058341a827ea2d
 +      "//base",
 +      "//components/os_crypt/async/browser",
 +      "//components/prefs",
++      "//chrome/install_static:install_static_util",
 +      "//components/thoron_portable_key",
 +      "//sql",
 +    ]
@@ -2564,10 +2565,10 @@ index 0000000000000000000000000000000000000000..c48e798b46e195ba53058341a827ea2d
 +}
 diff --git a/chrome/browser/thoron_portable/unlock_dialog_win.cc b/chrome/browser/thoron_portable/unlock_dialog_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3dad4d93c995931fa92a1506ccd03db2bb3e71b3
+index 0000000000000000000000000000000000000000..b26e1294d5523fa14d1f4bc1902f1b8222ff77d2
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_dialog_win.cc
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,293 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -2826,16 +2827,30 @@ index 0000000000000000000000000000000000000000..3dad4d93c995931fa92a1506ccd03db2
 +                                   reinterpret_cast<LPARAM>(&state)) == 1;
 +}
 +
-+bool AskToStartWithoutKeyFile() {
++bool AskToStartWithoutKeyFile(bool only_from_values) {
 +  return ::MessageBoxW(
 +             nullptr,
-+             L"This portable copy was locked with a passphrase, but its key "
-+             L"file (\"Thoron Portable Key\" in its User Data folder) is "
-+             L"missing, so its saved passwords and sign-ins cannot be "
-+             L"opened.\n\nChoose No to quit and put the file back from a "
-+             L"backup of this copy.\n\nChoose Yes to start without them: "
-+             L"they stay unreadable unless the file comes back, and new ones "
-+             L"are kept for this PC and this Windows account only.",
++             only_from_values
++                 // Local State does not say the copy is locked, but its
++                 // saved passwords and cookies have no key beside them.
++                 ? L"This portable copy looks locked with a passphrase: its "
++                   L"saved passwords and sign-ins are encrypted, but neither "
++                   L"its key file (\"Thoron Portable Key\" in its User Data "
++                   L"folder) nor the key an unlocked copy keeps in its \"Local "
++                   L"State\" file is there.\n\nIf you locked this copy, "
++                   L"choose No to quit and put the key file back from a "
++                   L"backup.\n\nIf you never locked it, its \"Local State\" "
++                   L"file was lost or damaged: choose Yes to start. The saved "
++                   L"passwords and sign-ins stay unreadable, and new ones are "
++                   L"kept for this PC and this Windows account only."
++                 : L"This portable copy was locked with a passphrase, but its "
++                   L"key file (\"Thoron Portable Key\" in its User Data "
++                   L"folder) is missing, so its saved passwords and sign-ins "
++                   L"cannot be opened.\n\nChoose No to quit and put the file "
++                   L"back from a backup of this copy.\n\nChoose Yes to start "
++                   L"without them: they stay unreadable unless the file comes "
++                   L"back, and new ones are kept for this PC and this Windows "
++                   L"account only.",
 +             kTitle,
 +             MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING | MB_SETFOREGROUND |
 +                 MB_TOPMOST) == IDYES;
@@ -2849,7 +2864,7 @@ index 0000000000000000000000000000000000000000..3dad4d93c995931fa92a1506ccd03db2
 +}  // namespace thoron_portable
 diff --git a/chrome/browser/thoron_portable/unlock_dialog_win.h b/chrome/browser/thoron_portable/unlock_dialog_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..1cea786b720e055cb3a73bdda04c5916c6bf1890
+index 0000000000000000000000000000000000000000..335d596b6473462f688aac4d70d1adc8ff999bea
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_dialog_win.h
 @@ -0,0 +1,46 @@
@@ -2894,7 +2909,7 @@ index 0000000000000000000000000000000000000000..1cea786b720e055cb3a73bdda04c5916
 +
 +// A locked copy whose key file is missing: true when the person chooses to
 +// start without its saved passwords and sign-ins; quitting is the default.
-+bool AskToStartWithoutKeyFile();
++bool AskToStartWithoutKeyFile(bool only_from_values);
 +
 +}  // namespace thoron_portable
 +
@@ -3397,10 +3412,10 @@ index 0000000000000000000000000000000000000000..2c3cfc70d223ce352e2e1e562b5f83be
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_LINUX_H_
 diff --git a/chrome/browser/thoron_portable/unlock_win.cc b/chrome/browser/thoron_portable/unlock_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..93746bae506231fbcd4634c73a5af674446f86c4
+index 0000000000000000000000000000000000000000..aff526e9cbbb8c15056029601b3a2bb199b65839
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_win.cc
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,258 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3419,6 +3434,7 @@ index 0000000000000000000000000000000000000000..93746bae506231fbcd4634c73a5af674
 +#include "base/strings/cstring_view.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "chrome/browser/thoron_portable/unlock_dialog_win.h"
++#include "chrome/install_static/thoron_portable.h"
 +#include "components/prefs/pref_service.h"
 +#include "components/os_crypt/async/browser/thoron_profile_key.h"
 +#include "components/thoron_portable_key/key_file.h"
@@ -3598,11 +3614,14 @@ index 0000000000000000000000000000000000000000..93746bae506231fbcd4634c73a5af674
 +  }
 +  if (!has_key_file || stored.problem == tpk::StoreProblem::kNoKeyFile) {
 +    bool locked = local_state && local_state->GetBoolean(kLockedPref);
-+    if (!locked && local_state && HoldsLockedValues(user_data_dir, local_state)) {
++    bool only_from_values = false;
++    if (!locked && local_state && install_static::IsThoronPortableCopy() &&
++        HoldsLockedValues(user_data_dir, local_state)) {
 +      // A lock's values, no key file, and Local State says unlocked: the key
 +      // file was taken and Local State edited. Treated as locked (from its
 +      // values, so also when this write does not reach the drive).
 +      locked = true;
++      only_from_values = true;
 +      local_state->SetBoolean(kLockedPref, true);
 +      local_state->CommitPendingWrite();
 +    }
@@ -3610,7 +3629,7 @@ index 0000000000000000000000000000000000000000..93746bae506231fbcd4634c73a5af674
 +      // The key file is gone: put back from a backup, or start without what
 +      // it kept locked (then they cannot be opened, and new ones are kept
 +      // the way an unlocked copy keeps them).
-+      if (!AskToStartWithoutKeyFile()) {
++      if (!AskToStartWithoutKeyFile(only_from_values)) {
 +        g_quit = true;
 +        return UnlockResult::kQuit;
 +      }
@@ -22429,10 +22448,10 @@ index 0000000000000000000000000000000000000000..15482d1f575b4237aaaf18c0f85bb71e
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/key_file.cc b/components/thoron_portable_key/key_file.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b15dfba9b1c5873c5f939294674cc79c8c73cf77
+index 0000000000000000000000000000000000000000..876e9716417c91b124ad649afd13859e2f235102
 --- /dev/null
 +++ b/components/thoron_portable_key/key_file.cc
-@@ -0,0 +1,528 @@
+@@ -0,0 +1,533 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -22921,6 +22940,11 @@ index 0000000000000000000000000000000000000000..b15dfba9b1c5873c5f939294674cc79c
 +  }
 +  const size_t before = file.remembered_pcs.size();
 +  std::erase_if(file.remembered_pcs, [&store](const RememberedPcLock& pc) {
++    // an older format's blob of this account goes too: an older Thoron could
++    // still open the copy with it
++    if (store.IsOlderFormatOfThisAccount(pc.blob)) {
++      return true;
++    }
 +    if (!store.Unprotect(pc.blob).has_value()) {
 +      return false;
 +    }
@@ -24431,10 +24455,10 @@ index 0000000000000000000000000000000000000000..cc4b210662965521ecfbd3340124acbe
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/os_key_store.cc b/components/thoron_portable_key/os_key_store.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ee44f83a845a71f6430067d65faa71b3f0e0c743
+index 0000000000000000000000000000000000000000..6aaf9a47c527bd13d9cab91cea35b9701dd3f033
 --- /dev/null
 +++ b/components/thoron_portable_key/os_key_store.cc
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,226 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24593,6 +24617,26 @@ index 0000000000000000000000000000000000000000..ee44f83a845a71f6430067d65faa71b3
 +    return secret;
 +  }
 +
++  bool IsOlderFormatOfThisAccount(base::span<const uint8_t> blob) override {
++    if (blob.empty() || IdOf(blob)) {
++      return false;
++    }
++    // Before the seal files a blob was DPAPI's output alone, with the fixed
++    // entropy: it opens with that for this account only.
++    const std::vector<uint8_t> entropy_bytes = EntropyOf({});
++    DATA_BLOB input = BlobOf(blob);
++    DATA_BLOB entropy = BlobOf(entropy_bytes);
++    DATA_BLOB output = {};
++    if (!::CryptUnprotectData(&input, nullptr, &entropy, nullptr, nullptr,
++                              CRYPTPROTECT_UI_FORBIDDEN, &output)) {
++      return false;
++    }
++    // SAFETY: CryptUnprotectData gives cbData bytes at pbData.
++    Wipe(UNSAFE_BUFFERS(base::span(output.pbData, output.cbData)));
++    ::LocalFree(output.pbData);
++    return true;
++  }
++
 +  bool Forget(base::span<const uint8_t> blob) override {
 +    const std::optional<base::span<const uint8_t>> id = IdOf(blob);
 +    if (!id) {
@@ -24622,6 +24666,14 @@ index 0000000000000000000000000000000000000000..ee44f83a845a71f6430067d65faa71b3
 +
 +}  // namespace
 +
++bool OsKeyStore::Forget(base::span<const uint8_t> blob) {
++  return true;
++}
++
++bool OsKeyStore::IsOlderFormatOfThisAccount(base::span<const uint8_t> blob) {
++  return false;
++}
++
 +std::unique_ptr<OsKeyStore> CreateOsKeyStore() {
 +#if BUILDFLAG(IS_WIN)
 +  return std::make_unique<DpapiKeyStore>();
@@ -24635,10 +24687,10 @@ index 0000000000000000000000000000000000000000..ee44f83a845a71f6430067d65faa71b3
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/os_key_store.h b/components/thoron_portable_key/os_key_store.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..52a4b56260cf71209f3e11d571c5b39c1b7437b7
+index 0000000000000000000000000000000000000000..20c676fb74e8ac62f929e1d25352726e58b6d82f
 --- /dev/null
 +++ b/components/thoron_portable_key/os_key_store.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,58 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -24681,7 +24733,12 @@ index 0000000000000000000000000000000000000000..52a4b56260cf71209f3e11d571c5b39c
 +  // file, a backup of the drive, then no longer opens here. On Windows the
 +  // blob's seal file is deleted; the desktop's keyring keeps an item. True
 +  // when nothing is left.
-+  virtual bool Forget(base::span<const uint8_t> blob) { return true; }
++  virtual bool Forget(base::span<const uint8_t> blob);
++  // True for a blob this account's store made in an older format that no
++  // longer opens (Windows before the seal files): it is dropped by "Forget
++  // this PC" and when this PC is remembered again, so an older Thoron cannot
++  // still open the copy with it. Never true for another store's blob.
++  virtual bool IsOlderFormatOfThisAccount(base::span<const uint8_t> blob);
 +};
 +
 +// The system's store: DPAPI on Windows, the desktop's keyring through the
@@ -25085,10 +25142,10 @@ index 0000000000000000000000000000000000000000..d5cba83aad2050f67bd7a104194dde02
 +#endif  // COMPONENTS_THORON_PORTABLE_KEY_OS_KEY_STORE_LINUX_H_
 diff --git a/components/thoron_portable_key/os_key_store_unittest.cc b/components/thoron_portable_key/os_key_store_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..f61c1aa160b1357499f23f6d691630a0d895f304
+index 0000000000000000000000000000000000000000..02f8622dfc37f6a3e08f52e91ea4c29d49e554a5
 --- /dev/null
 +++ b/components/thoron_portable_key/os_key_store_unittest.cc
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,183 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -25108,6 +25165,10 @@ index 0000000000000000000000000000000000000000..f61c1aa160b1357499f23f6d691630a0
 +#include "testing/gtest/include/gtest/gtest.h"
 +
 +#if BUILDFLAG(IS_WIN)
++#include <windows.h>
++
++#include <dpapi.h>
++
 +#include "base/base_paths_win.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/test/scoped_path_override.h"
@@ -25177,6 +25238,34 @@ index 0000000000000000000000000000000000000000..f61c1aa160b1357499f23f6d691630a0
 +  std::vector<uint8_t> old_format = *second;
 +  old_format[0] = 'X';
 +  EXPECT_FALSE(store->Unprotect(old_format));
++}
++
++// A blob of the format before the seal files (DPAPI with the fixed entropy
++// alone) no longer opens, but is known as this account's, so "Forget this PC"
++// drops it; a blob of the current format, or bytes of anything else, is not.
++TEST(ThoronOsKeyStoreTest, DpapiOlderFormatIsKnown) {
++  base::ScopedTempDir local;
++  ASSERT_TRUE(local.CreateUniqueTempDir());
++  base::ScopedPathOverride local_app_data(base::DIR_LOCAL_APP_DATA,
++                                          local.GetPath());
++  std::unique_ptr<OsKeyStore> store = CreateOsKeyStore();
++  std::vector<uint8_t> secret(32, 0x33);
++  static constexpr char kOldEntropy[] = "Thoron portable key: this PC";
++  DATA_BLOB input = {static_cast<DWORD>(secret.size()), secret.data()};
++  DATA_BLOB entropy = {static_cast<DWORD>(sizeof(kOldEntropy) - 1),
++                       reinterpret_cast<BYTE*>(const_cast<char*>(kOldEntropy))};
++  DATA_BLOB output = {};
++  ASSERT_TRUE(::CryptProtectData(&input, L"Thoron portable key", &entropy,
++                                 nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN,
++                                 &output));
++  std::vector<uint8_t> older(output.pbData, output.pbData + output.cbData);
++  ::LocalFree(output.pbData);
++  EXPECT_FALSE(store->Unprotect(older));
++  EXPECT_TRUE(store->IsOlderFormatOfThisAccount(older));
++  std::optional<std::vector<uint8_t>> current = store->Protect(secret);
++  ASSERT_TRUE(current);
++  EXPECT_FALSE(store->IsOlderFormatOfThisAccount(*current));
++  EXPECT_FALSE(store->IsOlderFormatOfThisAccount(std::vector<uint8_t>(40, 7)));
 +}
 +
 +#elif BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)

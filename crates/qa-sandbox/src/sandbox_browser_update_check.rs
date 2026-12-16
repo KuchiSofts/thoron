@@ -31,6 +31,23 @@ use thoron_common::pyjson::{json, Map, Text, Value};
 use thoron_common::tls;
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
+
+/// The release variant an installer is for, read from its name (`thoron_SSE4.2_mini_installer.exe`,
+/// `thoron-<version>-win-x64-sse4-installer.exe`): the manifest must name the variant the installed copy is,
+/// or the copy rightly says there is no update for its kind of computer.
+pub fn variant_of(installer: &Path) -> &'static str {
+    let name = installer
+        .file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if name.contains("sse4") {
+        "win-x64-sse4"
+    } else if name.contains("arm64") {
+        "win-arm64-armv8"
+    } else {
+        VARIANT
+    }
+}
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{folders, wsb as sandbox_wsb, Results, INSIDE as SANDBOX_INSIDE};
@@ -655,7 +672,7 @@ pub fn problems(r: &Results, older: &str, newer: &str, ntlm_proxy: bool) -> Vec<
 }
 
 /// The package entry of the manifest: the newer installer, for an installed copy of the test variant.
-fn packages(package: &Path) -> Result<ManifestValue> {
+fn packages(package: &Path, variant: &str) -> Result<ManifestValue> {
     let name = package
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -663,7 +680,7 @@ fn packages(package: &Path) -> Result<ManifestValue> {
     let url = format!("https://github.com/{GH_REPO}/releases/download/v{NEWER_THORON}/{name}");
     let entry = thoron_update_manifest::file_entry(package, &url)?;
     Ok(ManifestValue::map([(
-        VARIANT,
+        variant,
         ManifestValue::map([("installed", ManifestValue::map([("full", entry)]))]),
     )]))
 }
@@ -694,9 +711,15 @@ pub fn prepare(
     )?;
     let package = work
         .join("in/www")
-        .join(format!("thoron-{newer}-{VARIANT}-installer.exe"));
+        .join(format!("thoron-{newer}-{}-installer.exe", variant_of(newer_installer)));
     files::copy2(newer_installer, &package)?;
-    let (raw, sig) = st::signed_packages(newer, packages(&package)?, Some(older), key, NEWER_THORON)?;
+    let (raw, sig) = st::signed_packages(
+        newer,
+        packages(&package, variant_of(newer_installer))?,
+        Some(older),
+        key,
+        NEWER_THORON,
+    )?;
     fs::write(work.join("in/www/update.json"), raw)?;
     fs::write(work.join("in/www/update.json.sig"), sig)?;
     files::write_text(&work.join("in/read_status.js"), READ_STATUS)?;

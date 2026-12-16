@@ -12,6 +12,7 @@ Explanations live in the design docs under `docs/design/`.
 
 ### Fixed
 
+- **QA:** the Sandbox check of an installed copy's update names the variant of the installer it is given in its test manifest; an SSE4 copy rightly found no update for its kind of computer in a manifest that named only AVX2.
 - **QA:** the portable launcher and update checks accept a scratch folder written with forward slashes; they compared it with the backslashes the browser shows and failed a good update.
 
 ## [0.1.9] - 2026-12-16

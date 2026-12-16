@@ -7,7 +7,7 @@
 use thoron_qa::error::Result;
 
 use super::Temp;
-use crate::sandbox_check::{self as sc, Facts, Found, Proc, Row, Seen};
+use crate::sandbox_check::{self as sc, Facts, Found, Isolation, Proc, Region, Row, Seen};
 
 const LOCKED: [&str; 4] = [
     "strict handle checks",
@@ -28,6 +28,7 @@ fn facts() -> Facts {
         privileges: 0,
         in_job: true,
         mitigations: LOCKED.iter().map(|m| m.to_string()).collect(),
+        reserved: sc::V8_SANDBOX_BYTES,
     }
 }
 
@@ -52,6 +53,11 @@ fn free(pid: u64, kind: &str, cmd: &str, in_job: bool) -> Proc {
             privileges: 5,
             in_job,
             mitigations: Vec::new(),
+            reserved: if kind == "gpu" {
+                32 * sc::GIB
+            } else {
+                sc::V8_SANDBOX_BYTES
+            },
             ..facts()
         },
     )
@@ -85,6 +91,7 @@ fn sandbox_on() -> Seen {
                 integrity: Some(0x1000),
                 privileges: 1,
                 mitigations: vec!["no extension points".into()],
+                reserved: 32 * sc::GIB,
                 ..facts()
             },
         ),
@@ -152,7 +159,37 @@ fn sandbox_on() -> Seen {
         gpu: Some(true),
         browser: "Thoron/1.2.3".into(),
         features: vec!["NetworkServiceSandbox: off".into()],
+        isolation: isolated(),
     }
+}
+
+/// Site isolation as the real build shows it: the test page's frame in a renderer of its own.
+fn isolated() -> Isolation {
+    Isolation {
+        mode: Some("Site Per Process, Origin Keyed Processes by Default".into()),
+        oopifs: Some(1),
+        grown: vec![(15, 3 * MIB), (17, 300 * MIB), (18, 530 * MIB)],
+    }
+}
+
+const MIB: i64 = sc::MIB as i64;
+
+/// A browser started with --disable-site-isolation-trials: its sandbox is on, its sites share their processes.
+fn isolation_off() -> Seen {
+    let mut seen = sandbox_on();
+    for p in seen
+        .procs
+        .iter_mut()
+        .filter(|p| matches!(p.kind.as_str(), "browser" | "renderer"))
+    {
+        p.cmd.push_str(" --disable-site-isolation-trials");
+    }
+    seen.isolation = Isolation {
+        mode: Some("Disabled".into()),
+        oopifs: Some(0),
+        grown: vec![(15, MIB), (17, 790 * MIB)],
+    };
+    seen
 }
 
 fn sandbox_off() -> Seen {
@@ -180,6 +217,7 @@ fn sandbox_off() -> Seen {
         gpu: Some(false),
         browser: "Thoron/1.2.3".into(),
         features: Vec::new(),
+        isolation: isolated(),
     }
 }
 
@@ -630,9 +668,16 @@ fn run_with(seen: Vec<Seen>, switches: &[&str]) -> Ran {
 
 #[test]
 fn test_sandbox_on_and_control_caught() {
-    let (problems, text, said, started) = run_with(vec![sandbox_on(), sandbox_off()], &[]);
+    let (problems, text, said, started) = run_with(vec![sandbox_on(), sandbox_off(), isolation_off()], &[]);
     assert_eq!(problems, Vec::<String>::new());
-    assert_eq!(started, [Vec::<String>::new(), vec!["--no-sandbox".to_string()]]);
+    assert_eq!(
+        started,
+        [
+            Vec::<String>::new(),
+            vec!["--no-sandbox".to_string()],
+            vec!["--disable-site-isolation-trials".to_string()]
+        ]
+    );
     let verdicts: Vec<&String> = said
         .iter()
         .filter(|l| l.starts_with("PASS") || l.starts_with("FAIL"))
@@ -641,25 +686,71 @@ fn test_sandbox_on_and_control_caught() {
         verdicts,
         [
             "PASS  the browser's sandbox: no witness reports a problem",
-            "PASS  negative control: switch 5 report(s), system 9 report(s), pages 4 report(s)"
+            "PASS  negative control: switch 5 report(s), system 9 report(s), pages 4 report(s)",
+            "PASS  site isolation: no witness reports a problem",
+            "PASS  the V8 sandbox: no witness reports a problem",
+            "PASS  site isolation's negative control: switch 3 report(s), system 1 report(s), pages 2 report(s)"
         ]
     );
     assert!(text.starts_with("Sandbox on (Thoron/1.2.3)\n"));
     assert!(text.contains("\n\nNegative control, started with --no-sandbox (Thoron/1.2.3)\n"));
-    assert!(text.ends_with("every witness reported the browser started with --no-sandbox."));
+    assert!(text.contains("\n\nNegative control, started with --disable-site-isolation-trials (Thoron/1.2.3)\n"));
+    assert!(text.contains("every witness reported the browser started with --disable-site-isolation-trials."));
+    assert!(text.ends_with("\n\nSITE ISOLATION: PASSED\nV8 SANDBOX: PASSED"));
 }
 
 #[test]
 fn test_a_browser_without_its_sandbox_fails() {
-    let (problems, text, said, _) = run_with(vec![sandbox_off(), sandbox_off()], &[]);
+    let (problems, text, said, _) = run_with(vec![sandbox_off(), sandbox_off(), isolation_off()], &[]);
     assert_eq!(problems.len(), 18);
     assert!(said.contains(&"FAIL  the browser's sandbox: 18 problem(s)".to_string()));
-    assert!(text.ends_with(&problems.join("\n")));
+    assert!(text.ends_with(&format!(
+        "{}\n\nSITE ISOLATION: PASSED\nV8 SANDBOX: PASSED",
+        problems.join("\n")
+    )));
+}
+
+#[test]
+fn test_a_browser_without_site_isolation_or_v8_sandbox_fails() {
+    let mut seen = isolation_off();
+    seen.procs[5].facts.as_mut().unwrap().reserved = 8 * sc::GIB;
+    let (problems, text, said, _) = run_with(vec![seen, sandbox_off(), isolation_off()], &[]);
+    assert_eq!(
+        problems,
+        [
+            "browser 10 runs with --disable-site-isolation-trials",
+            "renderer 15 runs with --disable-site-isolation-trials",
+            "renderer 16 runs with --disable-site-isolation-trials",
+            "renderer 17 grew by 790 MiB, the memory of the test page and of its cross-site frame: they share one \
+             process",
+            "chrome://process-internals says the site isolation mode is \"Disabled\", not Site Per Process (full site \
+             isolation)",
+            "chrome://process-internals counts no out-of-process frame, though the test page holds a cross-site one",
+            "renderer 15 holds no V8 sandbox: its longest reservation is 8 GiB, the sandbox and its guard regions \
+             take 1376 GiB"
+        ]
+    );
+    assert!(said.contains(&"PASS  the browser's sandbox: no witness reports a problem".to_string()));
+    assert!(said.contains(&"FAIL  site isolation: 6 problem(s)".to_string()));
+    assert!(said.contains(&"FAIL  the V8 sandbox: 1 problem(s)".to_string()));
+    assert!(text.ends_with("\n\nSITE ISOLATION: FAILED\nV8 SANDBOX: FAILED"));
+}
+
+#[test]
+fn test_a_site_isolation_control_that_is_not_caught_fails() {
+    let (problems, text, said, _) = run_with(vec![sandbox_on(), sandbox_off(), sandbox_on()], &[]);
+    let expected: Vec<String> = sc::WITNESSES.iter().map(|name| isolation_missed(name)).collect();
+    assert_eq!(problems, expected);
+    assert!(said.contains(
+        &"FAIL  site isolation's negative control: switch 0 report(s), system 0 report(s), pages 0 report(s)"
+            .to_string()
+    ));
+    assert!(text.ends_with("\n\nSITE ISOLATION: FAILED\nV8 SANDBOX: PASSED"));
 }
 
 #[test]
 fn test_a_control_that_is_not_caught_fails() {
-    let (problems, _, said, _) = run_with(vec![sandbox_on(), sandbox_on()], &[]);
+    let (problems, _, said, _) = run_with(vec![sandbox_on(), sandbox_on(), isolation_off()], &[]);
     let expected: Vec<String> = sc::WITNESSES.iter().map(|name| missed(name)).collect();
     assert_eq!(problems, expected);
     assert!(
@@ -689,7 +780,7 @@ fn test_a_weakened_browser_is_named() {
         f.integrity = Some(0x2000);
         f.restricted = false;
     });
-    let (problems, text, _, started) = run_with(vec![weak, sandbox_off()], &["--disable-gpu-sandbox"]);
+    let (problems, text, _, started) = run_with(vec![weak, sandbox_off(), isolation_off()], &["--disable-gpu-sandbox"]);
     assert_eq!(started[0], ["--disable-gpu-sandbox"]);
     assert!(text.starts_with("Started with --disable-gpu-sandbox (Thoron/1.2.3)\n"));
     assert_eq!(
@@ -738,4 +829,235 @@ fn test_a_table_of_any_shape_is_read_as_python_read_it() {
     );
     assert_eq!(pids(json!([["Process"], {"a": 1}])), Err("KeyError: 0".into()));
     assert_eq!(pids(json!({"a": 1})), Err("KeyError: 0".into()));
+}
+
+// --- site isolation and the V8 sandbox (ROADMAP S.20) -------------------------------------------------------------
+
+fn isolation_missed(name: &str) -> String {
+    format!(
+        "negative control: the {name} witness did not notice a browser started with --disable-site-isolation-trials"
+    )
+}
+
+fn region(base: u64, size: u64, kind: u32) -> Region {
+    Region {
+        base,
+        size,
+        state: 0x2000, // MEM_RESERVE
+        kind,
+    }
+}
+
+#[test]
+fn test_the_longest_reservation() {
+    const MAPPED: u32 = 0x4_0000;
+    let g = sc::GIB;
+    // V8's sandbox as Windows lists it in a real renderer: placeholders side by side, split as they are used
+    let sandbox = [
+        region(0x200 * g, 64 * g, sc::MEM_PRIVATE),
+        region(0x240 * g, 16 * g, sc::MEM_PRIVATE),
+        region(0x250 * g, 1008 * g, sc::MEM_PRIVATE),
+        region(0x640 * g, 288 * g, sc::MEM_PRIVATE),
+    ];
+    assert_eq!(sc::longest_reserved(&sandbox), sc::V8_SANDBOX_BYTES);
+    assert_eq!(sc::gib(sc::V8_SANDBOX_BYTES), "1376 GiB");
+    // the Control Flow Guard bitmap is mapped memory, larger still: it does not count
+    let mut with_cfg = sandbox.to_vec();
+    with_cfg.push(region(0x7df5_e114_0000, 2048 * g, MAPPED));
+    assert_eq!(sc::longest_reserved(&with_cfg), sc::V8_SANDBOX_BYTES);
+    // a gap, a free region or a mapped region breaks the run
+    let mut broken = sandbox.to_vec();
+    broken[2].base += 4096;
+    assert_eq!(sc::longest_reserved(&broken), 1008 * g); // the moved region now touches neither neighbour
+    let mut freed = sandbox.to_vec();
+    freed[1].state = sc::MEM_FREE;
+    assert_eq!(sc::longest_reserved(&freed), 1296 * g);
+    let mut mapped = sandbox.to_vec();
+    mapped[2].kind = MAPPED;
+    assert_eq!(sc::longest_reserved(&mapped), 288 * g);
+    // shared memory V8 put into its sandbox (an ArrayBuffer over shared memory): a small mapped view inside keeps
+    // the run whole
+    let mut shared = sandbox.to_vec();
+    shared[2] = region(0x250 * g, 500 * g, sc::MEM_PRIVATE);
+    shared.insert(3, region(0x250 * g + 500 * g, 2 * g, MAPPED));
+    shared.insert(4, region(0x250 * g + 502 * g, 506 * g, sc::MEM_PRIVATE));
+    assert_eq!(sc::longest_reserved(&shared), sc::V8_SANDBOX_BYTES);
+    // but a mapped view never starts a run, and one larger than the limit ends it
+    assert_eq!(sc::longest_reserved(&[region(0, 4 * g, MAPPED)]), 0);
+    let mut big = shared.clone();
+    big[3].size = sc::MAPPED_IN_RUN_MOST + g;
+    big[4].base = big[3].base + big[3].size;
+    assert!(sc::longest_reserved(&big) < sc::V8_SANDBOX_BYTES);
+    assert_eq!(sc::longest_reserved(&[]), 0);
+    // a region at the very top of the address space does not overflow
+    assert_eq!(sc::longest_reserved(&[region(u64::MAX - 10, 11, sc::MEM_PRIVATE)]), 11);
+}
+
+#[test]
+#[cfg(windows)]
+fn test_reads_this_processs_address_space_from_windows() {
+    // this test program runs no V8: its longest private reservation is far from a V8 sandbox, but not nothing
+    let mine = sc::windows_facts(u64::from(std::process::id())).unwrap();
+    assert!(mine.reserved > 0);
+    assert!(mine.reserved < sc::V8_SANDBOX_BYTES);
+}
+
+#[test]
+fn test_v8_sandbox() {
+    assert_eq!(sc::v8_problems(&sandbox_on().procs), Vec::<String>::new());
+    let partial = changed(15, |f| f.reserved = 8 * sc::GIB);
+    assert_eq!(
+        sc::v8_problems(&partial.procs),
+        ["renderer 15 holds no V8 sandbox: its longest reservation is 8 GiB, the sandbox and its guard regions take \
+          1376 GiB"]
+    );
+    let gpu = changed(12, |f| f.reserved = 2 * sc::V8_SANDBOX_BYTES);
+    assert_eq!(
+        sc::v8_problems(&gpu.procs),
+        [
+            "gpu 12 runs no JavaScript but holds a reservation of 2752 GiB: the V8 sandbox cannot be told from other \
+          memory"
+        ]
+    );
+    // only renderers and the GPU process are judged: the browser and the utilities may run V8 or not
+    let other = changed(14, |f| f.reserved = 0);
+    assert_eq!(sc::v8_problems(&other.procs), Vec::<String>::new());
+    let mut unread = sandbox_on();
+    unread.procs[5].facts = None;
+    unread.procs[2].facts = None;
+    assert_eq!(
+        sc::v8_problems(&unread.procs),
+        ["renderer 15: its address space could not be read"]
+    );
+    unread.procs.truncate(5);
+    assert_eq!(
+        sc::v8_problems(&unread.procs),
+        ["no renderer process found, so the V8 sandbox could not be checked"]
+    );
+}
+
+#[test]
+fn test_site_isolation_switches() {
+    assert_eq!(sc::isolation_switch_problems(&sandbox_on().procs), Vec::<String>::new());
+    let mut seen = sandbox_on();
+    seen.procs[0]
+        .cmd
+        .push_str(" --single-process --disable-site-isolation-for-policy");
+    seen.procs[5].cmd.push_str(" --disable-site-isolation-trials-x");
+    assert_eq!(
+        sc::isolation_switch_problems(&seen.procs),
+        [
+            "browser 10 runs with --disable-site-isolation-for-policy",
+            "browser 10 runs with --single-process"
+        ]
+    );
+    assert!(sc::carries("a --no-sandbox", "--no-sandbox"));
+    assert!(!sc::carries("a --no-sandbox-zygote", "--no-sandbox"));
+}
+
+#[test]
+fn test_site_isolation_modes() {
+    assert!(sc::full_isolation("Site Per Process"));
+    assert!(sc::full_isolation("Site Per Process, Isolate Origins, COOP"));
+    assert!(!sc::full_isolation("Site Per Process (Ads Excluded)"));
+    assert!(!sc::full_isolation("Isolate Origins, COOP"));
+    assert!(!sc::full_isolation("Disabled"));
+    assert!(!sc::full_isolation(""));
+    assert_eq!(sc::isolation_modes(" a,, b "), ["a", "b"]);
+}
+
+#[test]
+fn test_site_isolation_pages() {
+    assert_eq!(sc::isolation_page_problems(&isolated()), Vec::<String>::new());
+    let ads = Isolation {
+        mode: Some("Site Per Process (Ads Excluded)".into()),
+        ..isolated()
+    };
+    assert_eq!(
+        sc::isolation_page_problems(&ads),
+        [
+            "chrome://process-internals says the site isolation mode is \"Site Per Process (Ads Excluded)\", not Site \
+          Per Process (full site isolation)"
+        ]
+    );
+    assert_eq!(
+        sc::isolation_page_problems(&Isolation::default()),
+        [
+            "chrome://process-internals does not say the site isolation mode",
+            "chrome://process-internals does not say how many out-of-process frames there are"
+        ]
+    );
+}
+
+#[test]
+fn test_site_isolation_from_windows_memory() {
+    assert_eq!(sc::isolation_system_problems(&isolated()), Vec::<String>::new());
+    let shared = |grown: Vec<(u64, i64)>| sc::isolation_system_problems(&Isolation { grown, ..isolated() });
+    assert_eq!(
+        shared(vec![(15, MIB), (17, 790 * MIB)]),
+        ["renderer 17 grew by 790 MiB, the memory of the test page and of its cross-site frame: they share one process"]
+    );
+    assert_eq!(
+        shared(vec![(15, 20 * MIB)]),
+        ["no renderer grew by the 512 MiB the test page's cross-site frame filled: site isolation could not be checked"]
+    );
+    assert_eq!(shared(Vec::new()), shared(vec![(15, 20 * MIB)]));
+    assert_eq!(
+        shared(vec![(17, 520 * MIB), (18, 40 * MIB)]),
+        [
+            "no renderer but 17 (the cross-site frame's) grew by the 256 MiB the test page filled: the page's own \
+          process was not seen"
+        ]
+    );
+    // a renderer that shrank does not count
+    assert_eq!(
+        shared(vec![(17, 520 * MIB), (18, -300 * MIB), (19, 260 * MIB)]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        sc::growth(&[(15, 100), (16, 50)], &[(15, 160), (17, 30)]),
+        [(15, 60), (17, 30)]
+    );
+}
+
+#[test]
+fn test_site_isolation_control() {
+    let found = sc::judge_isolation(&isolation_off());
+    assert_eq!(sc::isolation_control_problems(&found), Vec::<String>::new());
+    assert_eq!(sc::judge_isolation(&sandbox_on()), Found::default());
+    for name in sc::WITNESSES {
+        assert_eq!(
+            sc::isolation_control_problems(&found.with(name, Vec::new())),
+            [isolation_missed(name)],
+            "silent {name}"
+        );
+    }
+    // seeing nothing is not catching the control
+    let mut blind = isolation_off();
+    blind.isolation = Isolation::default();
+    assert_eq!(
+        sc::isolation_control_problems(&sc::judge_isolation(&blind)),
+        [isolation_missed("system"), isolation_missed("pages")]
+    );
+}
+
+#[test]
+fn test_runtime_evidence_text() {
+    let text = sc::describe("Sandbox on", &sandbox_on());
+    assert!(text.contains(
+        "  site isolation:\n    chrome://process-internals shows: mode \"Site Per Process, Origin Keyed Processes \
+         by Default\", out-of-process frames 1\n    Windows: while the page filled 256 MiB and its cross-site frame \
+         512 MiB, grew: renderer 17 by 300 MiB, renderer 18 by 530 MiB\n"
+    ));
+    assert!(text.contains(
+        "  V8 sandbox (the longest reservation of private address space, Windows):\n    gpu 12: 32 GiB\n    \
+         renderer 15: 1376 GiB\n    renderer 16: 1376 GiB"
+    ));
+    let mut bare = sandbox_on();
+    bare.isolation = Isolation::default();
+    bare.procs[5].facts = None;
+    let text = sc::describe("x", &bare);
+    assert!(text.contains("mode not said, out-of-process frames not said\n"));
+    assert!(text.contains("no renderer grew\n"));
+    assert!(text.contains("    renderer 15: not read\n"));
 }

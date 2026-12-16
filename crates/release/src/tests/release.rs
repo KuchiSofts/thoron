@@ -45,7 +45,7 @@ pub const CHANGELOG: &str = "# Changelog\n\nOne line per change.\n\n## [Unreleas
 pub const SOAK_REPORT: &str = "Soak: 8.00 h, 4168 rounds of 6 tabs\nBuild: 158.0.8127.3000\nSOAK: PASSED\n";
 pub const SANDBOX_EVIDENCE: &str =
     "Sandbox on (Chrome/158.0.8127.3000)\n  Windows reports:\n    renderer 1: Untrusted \
-                                    integrity\n\nSANDBOX CHECK: PASSED\n";
+                                    integrity\n\nSITE ISOLATION: PASSED\nV8 SANDBOX: PASSED\n\nSANDBOX CHECK: PASSED\n";
 pub const NETWORK_DOC: &str =
     "| Host | Asked by |\n|---|---|\n| `update.googleapis.com`, `edgedl.me.gvt1.com` | update_client |\n";
 pub const NETWORK_REPORT: &str = "{\"label\": \"Thoron\", \"build\": \"158.0.8127.3000\", \"seconds\": 240, \"switches\": \

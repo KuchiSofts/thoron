@@ -1001,5 +1001,8 @@ fn test_the_manifest_names_the_variant_of_the_installer() {
     assert_eq!(of(Path::new("thoron_SSE4.2_mini_installer.exe")), "win-x64-sse4");
     assert_eq!(of(Path::new("thoron-1.0-win-x64-sse4-installer.exe")), "win-x64-sse4");
     assert_eq!(of(Path::new("thoron_AVX2_mini_installer.exe")), "win-x64-avx2");
-    assert_eq!(of(Path::new("thoron-1.0-win-arm64-armv8-installer.exe")), "win-arm64-armv8");
+    assert_eq!(
+        of(Path::new("thoron-1.0-win-arm64-armv8-installer.exe")),
+        "win-arm64-armv8"
+    );
 }

@@ -2290,7 +2290,7 @@ index a368f7d22dab9635a5a9eba5b65f0b18ea381227..70348212ca7d2efcd865fe2cb086de1d
      </div>
    </div>
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-index 515cea435e5c09065f4be554b1627d7be243f58f..0ce6c8cb7b94676b6e20cece0192c3624c1ebb2a 100644
+index 515cea435e5c09065f4be554b1627d7be243f58f..4c3a57fcac6ba0f3cfce90ab1527d6d48fc21423 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 @@ -63,9 +63,27 @@ export class SettingsImportDataDialogElement extends
@@ -2314,7 +2314,7 @@ index 515cea435e5c09065f4be554b1627d7be243f58f..0ce6c8cb7b94676b6e20cece0192c362
 +      chrome.settingsPrivate.PrefObject<boolean>|undefined;
 +  private accessor startupTypePref_:
 +      chrome.settingsPrivate.PrefObject<number>|undefined;
-+  protected accessor startupPagesPref_:
++  private accessor startupPagesPref_:
 +      chrome.settingsPrivate.PrefObject<string[]>|undefined;
 +  private startSettingsBefore_: string|null = null;
 +
@@ -2444,30 +2444,22 @@ index a51a5ea89f17facaafffb7e78b9a7d4e82d8e8b1..d28917e02441dc387ed98924896880d7
          class="cr-nav-menu-item menu-item">
        <cr-icon icon="${this.getRouteIcon_(routes.ABOUT)}"></cr-icon>
 diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
-index 1323457cd9314b62e9235633e628ac072b281a17..263537fed8aa5de68a457e17f0c26a102758b95a 100644
+index 1323457cd9314b62e9235633e628ac072b281a17..b29853846617edcf3535233baedca1d44d2b1b80 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.ts
 +++ b/chrome/browser/resources/settings/settings_menu/settings_menu.ts
-@@ -70,6 +70,8 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
-        * Dictionary defining page visibility.
-        */
-       pageVisibility_: {type: Object},
-+      // Thoron adblock (P5.30): its own page, while it is on
-+      showThoronAdblock_: {type: Boolean},
-     };
-   }
- 
-@@ -84,6 +86,10 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
+@@ -84,6 +84,11 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
    protected accessor pageVisibility_: PageVisibility|undefined = pageVisibility;
    private readonly showAiPage_: boolean = loadTimeData.getBoolean('showAiPage');
    private pathToActionMap_: Map<string, string>;
 +  // Thoron adblock (P5.30): "Thoron adblock" opens chrome://adblock
-+  protected accessor showThoronAdblock_: boolean =
++  // Thoron adblock (P5.30): its own page, while it is on
++  protected readonly showThoronAdblock_: boolean =
 +      loadTimeData.valueExists('thoronAdblock') &&
 +      loadTimeData.getBoolean('thoronAdblock');
  
    private metricsBrowserProxy_: MetricsBrowserProxy =
        MetricsBrowserProxyImpl.getInstance();
-@@ -159,7 +165,7 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
+@@ -159,7 +164,7 @@ export class SettingsMenuElement extends SettingsMenuElementBase {
     */
    protected onLinkClick_(event: Event) {
      if ((event.target as HTMLElement)
@@ -7575,18 +7567,27 @@ index 0000000000000000000000000000000000000000..1a6b50d5f31156d3373b20fc72eb4f04
 +  return std::make_unique<VersionUpdaterThoron>();
 +}
 diff --git a/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc b/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc
-index d4014302dcf9520c64e51e0be5c5d3992378ff61..9d8489e017622720bc0899f702c2ed5a73eadfdd 100644
+index d4014302dcf9520c64e51e0be5c5d3992378ff61..8060d87e9669a35bb65711006f266c3b92975f37 100644
 --- a/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc
 +++ b/chrome/browser/ui/webui/new_tab_page/new_tab_page_handler.cc
-@@ -88,6 +88,7 @@
+@@ -88,6 +88,8 @@
  #include "components/search_engines/template_url_service.h"
  #include "components/search_provider_logos/logo_service.h"
  #include "components/search_provider_logos/switches.h"
 +#include "components/signin/public/identity_manager/accounts_in_cookie_jar_info.h"
++#include "components/signin/public/identity_manager/identity_manager.h"
  #include "components/segmentation_platform/public/constants.h"
  #include "components/segmentation_platform/public/input_context.h"
  #include "components/segmentation_platform/public/prediction_options.h"
-@@ -627,6 +628,17 @@ void NewTabPageHandler::GetMostVisitedSettings(
+@@ -117,6 +119,7 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
+ #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+ #include "chrome/browser/ui/views/side_panel/customize_chrome/customize_chrome_utils.h"
++#include "chrome/browser/signin/identity_manager_factory.h"
+ #include "components/user_education/webui/help_bubble_handler.h"  // nogncheck
+ #include "ui/webui/tracked_element/tracked_element_handler.h"
+ #include "ui/webui/tracked_element/tracked_element_web_ui.h"
+@@ -627,6 +630,17 @@ void NewTabPageHandler::GetMostVisitedSettings(
  }
  
  void NewTabPageHandler::GetDoodle(GetDoodleCallback callback) {

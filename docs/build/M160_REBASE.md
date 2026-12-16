@@ -53,5 +53,15 @@ Checked again as on 159: Thorium's search engine data version stays one above Ch
   (`MOVED_STRING_FILES` in `crates/build-tools/src/setup.rs`) and hands upstream's scripts copies of the lists
   with the new paths, only where the file really moved.
 - 160's page checks (ESLint) refuse a protected member the template does not use and a reactive property
-  read once from `loadTimeData`: three of the import dialog's pref mirrors are private now, and one method of
-  the downloads item.
+  read once from `loadTimeData`: the import dialog's four pref mirrors and one method of the downloads item
+  are private now; the downloads page's URL flag and the settings menu's ad blocker flag are plain read-only
+  fields.
+- The first build on 160 found what the patches name that 160 removed, each fixed in the tree and carried
+  into its patch with `thoron-build patch-edit`:
+  - `restore_download_shelf`: the `VectorExperimental` pointer kind is gone, and the shelf's item list is
+    a plain `raw_ptr` now, which keeps the full use-after-free protection, as 160 did with most such lists;
+  - the shelf's "Send" and "This file is dangerous" strings are gone, so it uses 160's own translated strings
+    of the same meaning ("Scan", "This file is dangerous");
+  - its drag metric is gone with its function (Thoron sends no metrics).
+  - `ks-native-adblock-hook`: the new tab page's doodle check (S.15) includes the identity manager
+    headers itself, since 160 no longer brings them in.

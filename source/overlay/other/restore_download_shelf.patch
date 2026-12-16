@@ -1194,10 +1194,10 @@ index 69de6ef807a93fe8770927dd556352303b073116..8ff58067613f1ee2c5854d1a0fe15e47
        "download_ui_context_menu_view.cc",
 diff --git a/chrome/browser/ui/views/download/download_item_view.cc b/chrome/browser/ui/views/download/download_item_view.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b0e533720fccb68a556ffce7731e9d7200a5fc54
+index 0000000000000000000000000000000000000000..7c7eef22e1c8539402d985901993d3edd2470c48
 --- /dev/null
 +++ b/chrome/browser/ui/views/download/download_item_view.cc
-@@ -0,0 +1,1386 @@
+@@ -0,0 +1,1377 @@
 +// Copyright 2026 The Chromium Authors and Alex313031
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1565,7 +1565,7 @@ index 0000000000000000000000000000000000000000..b0e533720fccb68a556ffce7731e9d72
 +  scan_button_ = AddChildView(std::make_unique<views::MdTextButton>(
 +      base::BindRepeating(&DownloadItemView::ExecuteCommand,
 +                          base::Unretained(this), DownloadCommands::DEEP_SCAN),
-+      l10n_util::GetStringUTF16(IDS_SCAN_DOWNLOAD)));
++      l10n_util::GetStringUTF16(IDS_DOWNLOAD_BUBBLE_SCAN)));
 +#if BUILDFLAG(ENTERPRISE_CONTENT_ANALYSIS)
 +  review_button_ = AddChildView(std::make_unique<views::MdTextButton>(
 +      base::BindRepeating(&DownloadItemView::ReviewButtonPressed,
@@ -1673,7 +1673,6 @@ index 0000000000000000000000000000000000000000..b0e533720fccb68a556ffce7731e9d72
 +    // TODO(shaktisahu): Make DragDownloadItem work with a model.
 +    DragDownloadItem(model_->GetDownloadItem(), file_icon,
 +                     widget ? widget->GetNativeView() : gfx::NativeView());
-+    RecordDownloadShelfDragInfo(DownloadDragInfo::DRAG_STARTED);
 +  }
 +  return true;
 +}
@@ -1722,14 +1721,6 @@ index 0000000000000000000000000000000000000000..b0e533720fccb68a556ffce7731e9d72
 +    shelf_->RemoveDownloadView(this);
 +    // WARNING: |this| has been deleted!
 +    return;
-+  }
-+
-+  // OnDownloadUpdated can be called multiple times while the state is complete.
-+  // One example of this is if the file gets removed.
-+  if (!has_download_completion_been_logged_ &&
-+      model_->GetState() == download::DownloadItem::COMPLETE) {
-+    RecordDownloadShelfDragInfo(DownloadDragInfo::DOWNLOAD_COMPLETE);
-+    has_download_completion_been_logged_ = true;
 +  }
 +}
 +
@@ -2323,7 +2314,7 @@ index 0000000000000000000000000000000000000000..b0e533720fccb68a556ffce7731e9d72
 +    return {l10n_util::GetStringUTF16(IDS_PROMPT_DOWNLOAD_DEEP_SCANNED_SAFE),
 +            STYLE_GREEN};
 +  }
-+  constexpr int kDangerous = IDS_PROMPT_DOWNLOAD_DEEP_SCANNED_OPENED_DANGEROUS;
++  constexpr int kDangerous = IDS_DEEP_SCANNED_OPENED_DANGEROUS_DESCRIPTION;
 +  if (type == DangerType::DOWNLOAD_DANGER_TYPE_DEEP_SCANNED_OPENED_DANGEROUS) {
 +    return {l10n_util::GetStringUTF16(kDangerous), STYLE_RED};
 +  }
@@ -2586,10 +2577,10 @@ index 0000000000000000000000000000000000000000..b0e533720fccb68a556ffce7731e9d72
 +END_METADATA
 diff --git a/chrome/browser/ui/views/download/download_item_view.h b/chrome/browser/ui/views/download/download_item_view.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..21811f092722692ac98b8caa028ab4f373965ad8
+index 0000000000000000000000000000000000000000..9562efb8b457baf956fd382c02328215ea7d7afd
 --- /dev/null
 +++ b/chrome/browser/ui/views/download/download_item_view.h
-@@ -0,0 +1,332 @@
+@@ -0,0 +1,329 @@
 +// Copyright 2015 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -2912,9 +2903,6 @@ index 0000000000000000000000000000000000000000..21811f092722692ac98b8caa028ab4f3
 +
 +  float current_scale_;
 +
-+  // Whether the download's completion has already been logged. This is used to
-+  // avoid inaccurate repeated logging.
-+  bool has_download_completion_been_logged_ = false;
 +
 +  // Method factory used to delay reenabling of the item when opening the
 +  // downloaded file.
@@ -3386,7 +3374,7 @@ index 0000000000000000000000000000000000000000..f089cefccacad5187c350013bc19454f
 +END_METADATA
 diff --git a/chrome/browser/ui/views/download/download_shelf_view.h b/chrome/browser/ui/views/download/download_shelf_view.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..54ef3c63dbc8415f7ce9444bedd1f2478336198b
+index 0000000000000000000000000000000000000000..8665133fbb5df4fd8c7ee41dfe510245b1501195
 --- /dev/null
 +++ b/chrome/browser/ui/views/download/download_shelf_view.h
 @@ -0,0 +1,126 @@
@@ -3495,7 +3483,7 @@ index 0000000000000000000000000000000000000000..54ef3c63dbc8415f7ce9444bedd1f247
 +  // the DownloadShelfView is deleted.
 +  // TODO(pkasting): Remove this in favor of making these the children of a
 +  // nested view, so they can easily be laid out and iterated.
-+  std::vector<raw_ptr<DownloadItemView, VectorExperimental>> download_views_;
++  std::vector<raw_ptr<DownloadItemView>> download_views_;
 +
 +  // Button for showing all downloads (chrome://downloads).
 +  raw_ptr<views::MdTextButton> show_all_view_;

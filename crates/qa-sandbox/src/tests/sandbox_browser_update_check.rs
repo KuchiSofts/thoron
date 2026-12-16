@@ -993,3 +993,13 @@ fn test_the_beats_name_a_folder_as_pythons_str_of_it() {
     let folders = crate::sandbox_browser_update_check::app_folders(&app).unwrap();
     assert_eq!(thoron_qa::py::dumps(&json!(folders)), r#"["1\ud800", "2.0", "\u00e9"]"#);
 }
+
+#[test]
+fn test_the_manifest_names_the_variant_of_the_installer() {
+    use std::path::Path;
+    let of = crate::sandbox_browser_update_check::variant_of;
+    assert_eq!(of(Path::new("thoron_SSE4.2_mini_installer.exe")), "win-x64-sse4");
+    assert_eq!(of(Path::new("thoron-1.0-win-x64-sse4-installer.exe")), "win-x64-sse4");
+    assert_eq!(of(Path::new("thoron_AVX2_mini_installer.exe")), "win-x64-avx2");
+    assert_eq!(of(Path::new("thoron-1.0-win-arm64-armv8-installer.exe")), "win-arm64-armv8");
+}

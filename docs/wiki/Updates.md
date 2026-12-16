@@ -5,8 +5,9 @@ deletes, moves or changes your bookmarks, passwords, history, tabs or extensions
 
 Status: the updater is in the browser and covered by its unit tests. With builds signed by Thoron's real
 release key, an installed Thoron and a portable copy have each updated themselves from the About page to the
-next build, with one relaunch and the profile kept. It starts working with the first published release.
-Until then the About page says Thoron is up to date, and you update by hand ([below](#before-the-first-release)).
+next build, with one relaunch and the profile kept. Releases are published since 0.1.5, and on 2026-12-15 an
+installed Thoron updated itself from build 3401 to the published 0.1.5 this way. You can also update by hand
+([below](#updating-by-hand)).
 
 ## How it works
 
@@ -239,10 +240,10 @@ There is no rollback for an installed Thoron, and the browser does not take a pr
 yet. Before you install a newer version by hand, close Thoron and copy `%LOCALAPPDATA%\Thoron\User Data`
 somewhere.
 
-## Before the first release
+## Updating by hand
 
 Every build since 159.0.8154.1300 holds Thoron's release key (made on 2026-11-22) and checks every update
-against it. No release is published yet, so for now:
+against it, so Thoron finds the published releases by itself. To update by hand instead:
 
 - Update a portable copy by hand, as above.
 - Update an installed Thoron by closing it, copying `%LOCALAPPDATA%\Thoron\User Data` somewhere as a backup,

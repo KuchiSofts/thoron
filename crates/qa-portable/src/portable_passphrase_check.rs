@@ -799,7 +799,58 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
         found.push("missing: Yes left the copy marked as locked".into());
     }
     c.report("missing", found, "No quit, Yes started without");
+
+    // junk-new: locked again, the key file deleted and a junk "Thoron Portable Key.new" put in its place; the start
+    // must still ask about the missing key file, not take the junk file as an unfinished first setup
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    lock_on_page(s)?;
+    s.close()?;
+    *session = None;
+    fs::remove_file(&key_file)?;
+    fs::write(c.user_data.join(format!("{KEY_FILE}.new")), b"not a key file")?;
+    let found = start_must_ask(c, "junk-new")?;
+    c.report("junk-new", found, "a junk .new file did not skip the question");
+
+    // edited: locked again, the key file deleted and Local State edited to say the copy is not locked; the lock's
+    // values in the cookie database still make the start ask
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    s.body(&c.cookies.url("/set"))?;
+    lock_on_page(s)?;
+    s.close()?;
+    *session = None;
+    fs::remove_file(&key_file)?;
+    let path = c.user_data.join("Local State");
+    let text = files::read_text(&path)?;
+    let marked = "\"thoron_portable\":{\"locked\":true";
+    let mut found = Vec::new();
+    if text.matches(marked).count() == 1 {
+        fs::write(&path, text.replace(marked, "\"thoron_portable\":{\"locked\":false"))?;
+        found.extend(start_must_ask(c, "edited")?);
+    } else {
+        found.push("edited: Local State does not mark the copy as locked in one place".into());
+    }
+    c.report("edited", found, "an edited Local State did not skip the question");
     Ok(())
+}
+
+/// Starts the copy, which must ask about its missing key file; Yes starts it without (so the next step finds a copy
+/// that is not locked).
+fn start_must_ask(c: &mut Check, step: &str) -> Result<Vec<String>> {
+    let mut proc = c.start()?;
+    let mut found = Vec::new();
+    match c.win.wait_dialog(proc.pid(), IDYES, 60.0) {
+        Ok(boxed) => {
+            c.win.press(boxed, IDYES);
+            Session::new(proc, &c.user_data)?.close()?;
+        }
+        Err(_) => {
+            found.push(format!("{step}: the start did not ask about the missing key file"));
+            proc.kill();
+        }
+    }
+    Ok(found)
 }
 
 pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<String>> {

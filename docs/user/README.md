@@ -11,6 +11,7 @@ with the stage of the [roadmap](../../ROADMAP.md) that brings it (an ID such as 
 | [Install on Linux](INSTALL_LINUX.md) | The `.deb` package and the portable folder on Linux, which package fits your processor, the sandbox and AppArmor, removing Thoron |
 | [Import](IMPORT.md) | Bringing your profile, open tabs and passwords over from Thorium and Chrome, today with small command-line tools |
 | [Updates and rollback](UPDATES.md) | How Thoron looks for updates, what the About page says, the update modes, updating and rolling back a portable copy |
+| [Secure connections](SECURE_CONNECTIONS.md) | HTTPS by default: what the warning before an insecure page means, opening one site anyway, the setting (from 0.1.6) |
 | [Portable passphrase](PORTABLE_PASSPHRASE.md) | Locking a portable copy's passwords and sign-ins with a passphrase, a recovery key and remembered PCs (built, not in a release yet) |
 
 ## How the guides are tested

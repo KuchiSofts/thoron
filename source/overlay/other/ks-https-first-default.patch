@@ -1,0 +1,50 @@
+Thoron: HTTPS-First mode is on by default.
+
+A page asked for over http is tried over https first. When a site has no https, Thoron shows a warning
+before it loads the page, also for private sites such as a router's page or a company intranet, and the
+person can go on to that one site; Thoron remembers the choice for that site. The setting stays in Settings
+> Privacy and security > Security > Always use secure connections, and a person who turns it off or picks
+the mode for public sites only keeps that choice. Profiles that never changed the setting get the new
+default too. Where HTTPS upgrades are switched off (--disable-features=HttpsUpgrades), the default stays
+off, so a test run's plain http test sites keep loading.
+
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clause
+
+diff --git a/chrome/browser/ui/browser_ui_prefs.cc b/chrome/browser/ui/browser_ui_prefs.cc
+index a29b45f..4b73678 100644
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -7,6 +7,7 @@
+ #include <memory>
+ #include <string>
+ 
++#include "base/feature_list.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
+@@ -14,6 +15,7 @@
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/upgrade_detector/upgrade_detector.h"
+ #include "chrome/common/buildflags.h"
++#include "chrome/common/chrome_features.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/policy/core/common/policy_pref_names.h"
+ #include "components/pref_registry/pref_registry_syncable.h"
+@@ -225,8 +227,14 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
+                                 false);
+ #endif
+ 
++  // Thoron: HTTPS-First mode is on unless the person turned it off: a page asked
++  // for over http is tried over https first, and Thoron asks before it loads one
++  // that has no https, also on private sites (ROADMAP S.21). Not where HTTPS
++  // upgrades are switched off (--disable-features=HttpsUpgrades, as Thoron's
++  // own test tools do for their plain http test sites).
+   registry->RegisterBooleanPref(
+-      prefs::kHttpsOnlyModeEnabled, false,
++      prefs::kHttpsOnlyModeEnabled,
++      base::FeatureList::IsEnabled(features::kHttpsUpgrades),
+       user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
+   registry->RegisterBooleanPref(
+       prefs::kHttpsFirstBalancedMode, false,

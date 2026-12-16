@@ -13,6 +13,13 @@ installer, the first start, updates while Thoron runs, ThoronSetup installing on
 the portable package on exFAT and FAT32 drives, a portable copy's traces, policies, imports and the portable passphrase on a new PC. Dialog buttons are found by their IDs, never by their words, because the
 Sandbox shows the host's Windows language.
 
+### What the build PC cannot test
+
+Its processor has no user-mode hardware shadow stacks (CET; `IsUserCetAvailableInEnvironment` says no), and
+the Sandbox has the host's processor. A program built with CET therefore runs here as if it had none. Turning
+CET on for Chromium's three helpers that Chromium builds without it (ROADMAP S.20) waits for a PC with an Intel
+processor of the 11th generation or newer, or an AMD Zen 3 or newer.
+
 ## Ubuntu 24.04 and 26.04 LTS x64: WSL test distributions
 
 Two WSL distributions, `thoron-test-2404` and `thoron-test-2604`, made from Microsoft's store images of

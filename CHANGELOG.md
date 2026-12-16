@@ -8,6 +8,7 @@ Explanations live in the design docs under `docs/design/`.
 
 ### Added
 
+- **Adblock:** the first signed update of Thoron adblock's resources (scriptlets and stand-in files) is published at the release tagged `adblock-resources`; a copy takes it in only when its signature holds and its serial is higher than the one it has.
 - **Release:** Thoron 0.1.9 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.19, signed with the release keys; the wiki names it.
 - **Security:** [`docs/security/RUST_PARTS.md`](docs/security/RUST_PARTS.md) lists the parts of Chromium 160 that read untrusted data and have a Rust replacement, whether each is on, and what Thoron does with it; `thoron-qa bench --browser-arg` measures one build with a switch on and off (ROADMAP S.23).
 

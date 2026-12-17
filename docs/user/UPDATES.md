@@ -18,7 +18,9 @@
 This is in the browser and covered by its unit tests, and it works with the published releases since 0.1.5. With builds signed by Thoron's real key, an installed Thoron and a portable copy have each updated
 themselves from the About page to the next build, with one relaunch and the profile kept (a portable
 copy on 2026-11-23, an installed one in Windows Sandbox on 2026-11-24). On 2026-12-15 an installed Thoron
-updated itself from build 3401 to the published 0.1.5 the same way (ROADMAP P3.20).
+updated itself from build 3401 to the published 0.1.5 the same way. On 2026-12-17 an installed Thoron 0.1.5
+and a portable copy of 0.1.5, each started and left alone, updated themselves to the published 0.1.9 ten
+minutes after their start, with one relaunch (ROADMAP P3.20).
 For an installed Thoron on Windows:
 
 1. **When it looks.** 10 minutes after Thoron starts and then every 5 hours, in the update mode `auto`
@@ -51,8 +53,8 @@ with Thoron's installer.
 **What the requests carry.** They are plain HTTPS requests for public files through the browser's own
 network: no profile, no cookies or other credentials, nothing stored in the cache, no identifier and no
 usage data. A redirect away from HTTPS is refused. GitHub answers with a redirect to its file host
-(`objects.githubusercontent.com` or `release-assets.githubusercontent.com`). The update never opens
-`User Data`. What the updater keeps (the serial number of the newest manifest it accepted, and the
+(`objects.githubusercontent.com` or `release-assets.githubusercontent.com`). The update never opens a
+profile. What the updater keeps (the serial number of the newest manifest it accepted, and the
 statements that introduce a new signing key) is in
 the browser's `Local State`, outside every profile. Details:
 [NETWORK.md, section 7.1](../security/NETWORK.md#71-the-updater-roadmap-p320) and
@@ -125,7 +127,7 @@ Each update registers the task again for the new version; if you switched the ta
 Scheduler, it stays off. Uninstalling Thoron removes the task. A Thoron installed for every user of the PC
 has no task: someone with administrator rights updates it.
 
-**Setting the mode.** A switch in Settings comes later (ROADMAP P3.20). Today the mode is set with
+**Setting the mode.** A switch in Settings comes later (ROADMAP P3.26). Today the mode is set with
 Thoron's updater, `thoron_update.exe`, which only the portable package holds, in its version folder. The
 mode is kept in the file `update-mode` in the `Application` folder; without that file it is `auto`. For a
 portable copy:
@@ -255,19 +257,18 @@ last two are kept.
 A portable copy's updater takes such a snapshot when you ask for it (`--snapshot-profile` with
 `--apply-package`, section 5) and puts it back with `--rollback --restore-profile`, after saying what is lost
 and waiting for `--confirm` (above). The browser does not take one by itself before a major update yet, and
-has no rollback button (ROADMAP P3.20): until it does, back up yourself before an update.
+has no rollback button (ROADMAP P3.27): until it does, back up yourself before an update.
 
 ### An installed Thoron
 
 An installed Thoron has no rollback yet: only the portable package holds Thoron's own updater
-(ROADMAP P3.20). Before you install a newer version, close Thoron and copy `%LOCALAPPDATA%\Thoron\User Data`
+(ROADMAP P3.27). Before you install a newer version, close Thoron and copy `%LOCALAPPDATA%\Thoron\User Data`
 somewhere.
 
 ## 7. Comes later
 
 | What | Stage |
 |---|---|
-| The first published release, and an installed Thoron and a portable copy updating themselves from it to the next | P3.20 |
 | The same on Linux (a portable copy, a per-user install with a systemd user timer; a `.deb` copy is updated by apt) | P3.23 |
-| The update mode in Settings | P3.20 |
-| In the browser itself: a profile snapshot before a major update, and a rollback with a warning and your confirmation (today a portable copy's command line has both) | P3.20 |
+| The update mode in Settings | P3.26 |
+| In the browser itself: a profile snapshot before a major update, and a rollback with a warning and your confirmation (today a portable copy's command line has both) | P3.27 |

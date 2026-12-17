@@ -132,7 +132,10 @@ Thoron installs next to Thorium and leaves it as it was: it has its own folder, 
 key and file associations, and either one can be removed without affecting the other. To bring your
 Thorium profile over, see [Import](IMPORT.md).
 
-| Updates by itself ([Updates](UPDATES.md)) | P3.20 |
+**Comes later:**
+
+| What | Stage |
+|---|---|
 | Signed programs, so Windows does not warn | S.8 |
 
 ## 4. Remove Thoron

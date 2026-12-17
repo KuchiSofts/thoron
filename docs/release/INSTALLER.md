@@ -142,6 +142,29 @@ Found on the way: the Sandbox takes this PC's display language, so the check sta
 come, so the browser was driven by a small Python script inside the Sandbox with real time limits (now
 `thoron-qa-sandbox-inside`, a program of its own: the Sandbox runs no Python).
 
+**A real update on the browser's own schedule** (P3.20; 2026-12-17; two runs of a one-off script, not yet a
+tracked check). In the Sandbox with the network on, Thoron 0.1.5 was installed by its own installer, started once
+to make its profile and closed; a file was put into the profile and the profile's snapshot taken. Then it was
+started again and left alone: nothing was clicked and the About page was not opened. In both runs the installer
+of 0.1.9 was running 10 minutes and 11 seconds after that start, and 10 to 20 seconds later the folder
+160.0.8195.1900 and `new_thoron.exe` lay beside the running 0.1.5, which went on as it was.
+
+The first run did not say who had started the installer, and the installer of 0.1.5 also registers the daily
+task, which can update too ([Updates](../user/UPDATES.md), section 4). So the second run switched that task off
+first (it had never run, and Task Scheduler had set its next run for noon of that day) and logged every new
+process with the one that started it: `thoron.exe` started
+`thoron-160.0.8195.1900-win-x64-avx2-installer.exe --silent --do-not-launch-chrome` from the `Update` folder next
+to `Application`, and the task never ran. Closed by its window and started once, the browser was 0.1.9: its
+`chrome.dll` was loaded from 160.0.8195.1900, `new_thoron.exe` was gone, only the new version's folder was left,
+the file in the profile was still there and `thoron-profile-check` found 1:1 on what it compared. Pass.
+
+What these runs do not show: the profile was one start old (in the second run two pages had been opened in it: 6
+cookies, no bookmarks or passwords), and its tabs are not compared, because such a profile does not continue where
+it left off. What a new version keeps of a used profile is checked on copies of real profiles before a release
+(ROADMAP Q.7), and for sign-ins it is ROADMAP P3.25. Found on the way: the installer starts its crash handler
+with `User Data\Crashpad` as its folder, as Chromium's installer does for an install of one user
+(`installer_crash_reporting.cc`); no profile is opened.
+
 **Installed by ThoronSetup, one release after the other** (`thoron-qa-sandbox sandbox-thoron-setup-check`, P3.19;
 2026-11-27). In the Sandbox, without a network, the same `thoron_setup_for_tests.exe` (built from the
 159.0.8154.34 tree; it reads a release from a folder and trusts only the published test key) was given the
@@ -157,6 +180,29 @@ only ever asks github.com. In the Sandbox it could not be pointed at a stand-in:
 at all without a network adapter, the hosts file was not used with one, and Windows' HTTP client read no
 per-user proxy even five minutes after it was set (Windows' own traffic did go through it). Its own run,
 with Thoron's key, comes with the first published release.
+
+**The shipped Setup and the next release** (P3.19; 2026-12-17; one run each of a one-off script, not yet a
+tracked check). In the Sandbox with the network on, the `ThoronSetup.exe` that 0.1.5 shipped, the file of the
+published release and matching its `SHA256SUMS`, was started as a person starts it (without `--scheduled`).
+
+Over an installed 0.1.5 (159.0.8154.3405, put there by its own installer and not started yet): Setup found 0.1.9
+on GitHub, downloaded its installer in 4 seconds, checked it against the signed manifest and ran it. The installer
+asked; Install and then OK were pressed by their IDs. About 25 seconds after Setup's first window Setup ended with
+0; then only the folder 160.0.8195.1900 was there, `thoron.exe` was 0.1.9 and Setup's download folder was empty.
+Pass.
+
+On a Windows with nothing installed: the same, and for the first 120 seconds of the installer's question nothing
+was pressed. Nothing was installed in that time; once Install was pressed 0.1.9 was installed in 14 seconds, and
+after OK Setup ended with 0. Pass.
+
+So Setup waits for the installer, and the installer waits for its answer, on a first install as on an update: its
+code starts the install only on Install, and Cancel is the default. In two more runs over the installed 0.1.5
+where nothing pressed Install, Setup stood at "Installing Thoron 0.1.9..." until it was stopped after 15 minutes,
+and 0.1.5 was left as it was. The run of 2026-12-15 (ROADMAP P3.19) did not record how Install was pressed.
+
+Started one second after the Sandbox's network first answered, this Setup said it could not reach Thoron's
+releases and waited with that message: the Setup of 0.1.5 looks once (P3.24 made later Setups try again). Started
+40 seconds after the logon in a new Sandbox, it found the release.
 
 **Which `ThoronSetup` a multi-variant release carries (ROADMAP P2.29, decided 2026-12-13).** Each build
 compiles `ThoronSetup.exe` with its own compiler profile (`AVX2`, `SSE4.2`, or `ARM64`), and Authenticode

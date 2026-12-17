@@ -67,7 +67,7 @@ the next start, without touching the profile. Thoron's updater therefore only ha
 
 Rules:
 
-- The update never opens `User Data`. Every release must pass the profile check on real profiles (Q.7).
+- The update never opens a profile. Every release must pass the profile check on real profiles (Q.7).
 - Before an update to a new Chromium major version, the critical profile files are snapshotted, because an
   older version cannot open a profile a newer one has used (P3.7).
 - Three settings: update automatically (default), tell me only, off.

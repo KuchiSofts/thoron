@@ -339,11 +339,22 @@ PORTABLE LAUNCHER CHECK: PASSED
 writes: `thoron_update.exe --root <package>\Application --status` answered `current: 158.0.8127.3010`,
 `previous: none`, `mode: auto`.
 
+**A real update, from one published release to the next** (2026-12-17; one run of a one-off script in Windows
+Sandbox with the network on, not yet a tracked check). The portable package of the published 0.1.5 (matching its
+`SHA256SUMS`) was unpacked, started once with two pages and closed; a file was put into its profile and the
+profile's snapshot taken. Started again through the launcher and left alone, 10 minutes and 16 seconds later
+`thoron.exe` started `thoron_update.exe --apply-package` with the portable package of 0.1.9, which it had
+downloaded into `Application\Update`; 4 seconds later `current` named 160.0.8195.1900, with 159.0.8154.3405 kept
+as the version before, and the running browser went on as 0.1.5. Closed and started once through the launcher, its
+`chrome.dll` was loaded from 160.0.8195.1900. The file in the profile was still there, `thoron-profile-check`
+found 1:1 on what it compared (6 cookies, no bookmarks or passwords; the tabs of such a new profile are not
+compared), and nothing was installed on the PC: no `%LOCALAPPDATA%\Thoron` and no task. Pass.
+
 ## 6. Not there yet
 
 | What | Until then | Stage |
 |---|---|---|
-| Updates | The release keys exist since 2026-11-22, and a copy built with them has updated itself from its About page to the next build. Its own updater unpacks the new version beside the old one, puts it in place and refreshes the launcher, and the relaunch runs it (`thoron-qa-portable portable-update-check` does the update with the real programs and a real package, offline). Until the first release is published there is nothing to update to: by hand, close Thoron and replace everything in the folder except `User Data` | P2.15, P3.20 |
+| The update mode on a page, and the browser's own profile snapshot before a major update | The command line: `thoron_update.exe --mode`, and `--snapshot-profile` with `--apply-package` ([Updates](../user/UPDATES.md), sections 4 and 6). Updates themselves work: a copy of the published 0.1.5 updated itself to 0.1.9 (section 5) | P3.26, P3.27 |
 | A profile that opens on any PC | Built, not in a release yet: `chrome://thoron-portable` locks the copy's passwords and sign-ins with a passphrase, and they open on any PC once it is typed ([portable passphrase](../user/PORTABLE_PASSPHRASE.md)). Until a release has it, they are locked to the Windows account they were saved with (DPAPI). The browser's flag that stores them unprotected is deliberately not used | P4.9 |
 | Taking over a Thorium portable folder | `thoron-adopt-portable` (`crates/adopt-portable`: copy, check, protect the key, check every password and cookie; the original untouched), then the passphrase on `chrome://thoron-portable` | P4.10 (done) |
 | The browser started without the launcher from a portable folder | It uses the PC's profile | no stage yet; it belongs with the launcher |

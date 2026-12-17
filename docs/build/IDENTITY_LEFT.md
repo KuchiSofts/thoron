@@ -44,8 +44,7 @@ Still Thorium's:
    It is not done yet because it changes what the installer does, not only what it shows: after a
    first install the browser starts when the result page is closed with OK, and an update no longer
    counts as a first install. That needs an install test first: a first install, an update, and both
-   again next to an installed Thorium, whose keys must stay untouched. It fits the one installer of
-   ROADMAP **P3.19**.
+   again next to an installed Thorium, whose keys must stay untouched. It is ROADMAP **P3.28**.
 2. Native messaging hosts: read Thoron's key first, keep the others. A patch, not a text edit: look
    under `SOFTWARE\Thoron\NativeMessagingHosts`, then under Thorium's key, then under Chrome's. Nothing
    stops working, and a helper can register for Thoron alone. Thorium's key can go in a later release,

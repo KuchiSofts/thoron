@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "thoron_version": "0.1.10",
+  "build": "160.0.8195.1901",
+  "items": [
+    {
+      "item": "soak",
+      "variant": "win-x64-avx2",
+      "state": "owed"
+    },
+    {
+      "item": "bench",
+      "variant": "win-x64-avx2",
+      "state": "owed"
+    },
+    {
+      "item": "soak",
+      "variant": "win-x64-sse4",
+      "state": "owed"
+    },
+    {
+      "item": "bench",
+      "variant": "win-x64-sse4",
+      "state": "owed"
+    },
+    {
+      "item": "perf-report",
+      "state": "owed"
+    }
+  ]
+}

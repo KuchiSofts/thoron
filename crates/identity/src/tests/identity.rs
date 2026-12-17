@@ -213,11 +213,12 @@ mod persian_prompt_tests {
 
     #[test]
     fn test_a_prompt_that_is_gone_or_reworded_stops_the_run() {
-        let refused = r"_fa\.xtb: translation \d+ or \d+ starts with .* in 0 places, expected one$";
+        let gone = r"_fa\.xtb: translation \d+ or \d+ is there 0 time\(s\), 0 of them starting with .*; expected one, starting so$";
+        let refused = r"_fa\.xtb: translation \d+ or \d+ is there 1 time\(s\), 0 of them starting with .*; expected one, starting so$";
         // the translation is not in the file
         assert_refused(
             edit_persian_prompt("<translation id=\"1\">\u{200f}Thoron</translation>\n"),
-            refused,
+            gone,
         );
         // it is there and starts with other words: upstream changed it, and a person must look
         assert_refused(edit_persian_prompt(&translations(">\u{200f}Chromium ")), refused);
@@ -231,8 +232,39 @@ mod persian_prompt_tests {
     fn test_two_translations_that_start_so_stop_the_run() {
         assert_refused(
             edit_persian_prompt(&translations(PERSIAN_PROMPT.0).repeat(2)),
-            r"_fa\.xtb: translation \d+ or \d+ starts with .* in 2 places, expected one$",
+            r"_fa\.xtb: translation \d+ or \d+ is there 2 time\(s\), 2 of them starting with .*; expected one, starting so$",
         );
+    }
+
+    #[test]
+    fn test_the_prompt_under_both_ids_stops_the_run_whatever_the_second_says() {
+        let (old, new) = PERSIAN_PROMPT;
+        let [first, second] = PERSIAN_PROMPT_IDS;
+        // each with a known start
+        assert_refused(
+            edit_persian_prompt(&[translations_under(first, old), translations_under(second, new)].concat()),
+            r"is there 2 time\(s\), 2 of them starting with .*; expected one, starting so$",
+        );
+        // one with a known start, the other with other words: the one a build would show is not the one edited
+        for other in [">\u{200f}Chromium ", ">"] {
+            assert_refused(
+                edit_persian_prompt(&[translations_under(first, old), translations_under(second, other)].concat()),
+                r"is there 2 time\(s\), 1 of them starting with .*; expected one, starting so$",
+            );
+        }
+    }
+
+    #[test]
+    fn test_the_two_ids_are_those_of_the_english_message_under_each_name() {
+        // GRIT makes a translation's id from its English message: a wrong digit in either id, or a message
+        // upstream words anew, would refuse every tree, and nothing else would say why
+        let id = |name: &str| {
+            tclib::generate_message_id(
+                &format!("{name} is trying to modify settings for filling payment methods."),
+                "",
+            )
+        };
+        assert_eq!([id(NAME), id("Thoron")], PERSIAN_PROMPT_IDS.map(String::from));
     }
 }
 

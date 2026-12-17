@@ -578,10 +578,17 @@ fn test_the_importer_s_names_are_kept_in_the_browser_s_library_and_seen_in_every
     fs::write(b.build.join("1.2.3.4").join("chrome.dll"), program()).unwrap();
     fs::write(b.build.join("1.2.3.4").join("chrome_elf.dll"), program()).unwrap();
     fs::write(b.build.join("thoron.exe"), program()).unwrap();
+    // a Linux build's programs have no suffix: the browser's own, and another one
+    fs::write(b.build.join("thoron"), program()).unwrap();
+    fs::write(b.build.join("thoron_update"), program()).unwrap();
     let result = ic::scan(Some(&b.build), None, None, None, None).unwrap();
     assert_eq!(
         classes(&result),
         expect(&[
+            ("thoron", name, "kept"),
+            ("thoron", folder, "kept"),
+            ("thoron_update", name, "seen"),
+            ("thoron_update", folder, "unsorted"),
             ("chrome.dll", name, "kept"),
             ("chrome.dll", folder, "kept"),
             ("chrome_elf.dll", name, "seen"),

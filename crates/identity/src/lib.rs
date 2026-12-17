@@ -902,21 +902,25 @@ pub const PERSIAN_PROMPT_IDS: [&str; 2] = ["8866634540642535514", "6926500736784
 pub fn edit_persian_prompt(text: &str) -> Result<(String, usize), IdentityError> {
     let (old, new) = PERSIAN_PROMPT;
     let mut edited = text.to_string();
-    let (mut was, mut is) = (0, 0);
+    let (mut there, mut was, mut is) = (0, 0, 0);
     for id in PERSIAN_PROMPT_IDS {
         let at = format!("<translation id=\"{id}\"");
         let (from, to) = (format!("{at}{old}"), format!("{at}{new}"));
+        there += text.matches(&at).count();
         was += text.matches(&from).count();
         is += text.matches(&to).count();
         edited = edited.replace(&from, &to);
     }
-    if was + is != 1 {
+    // one translation under one of the two ids, and that one starts with a known text: a second one under the
+    // other id, whatever it says, is a file this edit was not written for
+    if there != 1 || was + is != 1 {
         return Err(IdentityError(format!(
-            "{PERSIAN_PATH}: translation {} starts with {} or with {} in {} places, expected one",
+            "{PERSIAN_PATH}: translation {} is there {there} time(s), {} of them starting with {} or with {}; \
+             expected one, starting so",
             PERSIAN_PROMPT_IDS.join(" or "),
+            was + is,
             thoron_common::python::repr(&old[1..]),
             thoron_common::python::repr(&new[1..]),
-            was + is
         )));
     }
     Ok((edited, was))

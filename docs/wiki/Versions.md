@@ -40,7 +40,7 @@ You meet the build version:
 
 ## Which version you have
 
-Open the About page, or `chrome://version`. When you report a bug, give the version `chrome://version` shows.
+Open the About page (menu, Help, About Thoron), or `chrome://version`. When you report a bug, give the version the About page shows.
 
 ## Which Chromium
 

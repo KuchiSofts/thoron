@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 85% complete
 
-`█████████████████░░░` **214 of 251** tasks done · 20 in progress · updated 2026-12-17
+`█████████████████░░░` **214 of 253** tasks done · 21 in progress · updated 2026-12-17
 
 #### Phases
 
@@ -243,9 +243,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 | | Area | Progress | Done |
 |:-:|---|---|--:|
-| 🔄 | **S** [Security](ROADMAP.md#security-s) | `███████████████░░░░░` 74% | 17 / 23 |
+| 🔄 | **S** [Security](ROADMAP.md#security-s) | `██████████████░░░░░░` 71% | 17 / 24 |
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 60% | 9 / 15 |
-| 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 91% | 10 / 11 |
+| 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `█████████████████░░░` 83% | 10 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
 | 🔄 | **B** [Branding](ROADMAP.md#branding-b) | `█████████████████░░░` 86% | 6 / 7 |
 | ✅ | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `████████████████████` 100% | 6 / 6 |
@@ -486,7 +486,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>S · Security</b> · 17 / 23</summary>
+<summary>🔄 <b>S · Security</b> · 17 / 24</summary>
 
 - ✅ **S.1** Audit every upstream merge and release with `tools/audit` (`--strict`, with every finding reviewed by a human)
 - 🔄 **S.2** Threat model for the updater, import and portable encryption (`docs/security/THREAT_MODEL.md`)
@@ -510,6 +510,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **S.20** Exploit mitigations checked on every shipped program: Control Flow Guard, hardware shadow stacks (CET), ASLR with high entropy and DEP, the V8 sandbox, and strict site isolation; `thoron-release` refuses a build in which one is missing
 - ✅ **S.21** HTTPS by default: HTTPS-First mode on, so a page asked for over http is tried over https first and the person is asked before an unencrypted page loads
 - 🔄 **S.22** Thoron's own parsers fuzzed on a schedule: the update manifest, the delta package, the key statements and the adblock filter reader run under their fuzzers (libFuzzer, already in the tree) for an hour each week, with any crash turned into a test
+- ⬜ **S.24** A pull request cannot hide text from its reader: every file a pull request changes, of any type, is checked for invisible characters by the main branch's own copy of the check, so a pull request cannot change the check that judges it
 - 🔄 **S.23** Chromium's own Rust parts turned on: where Chromium ships a memory-safe Rust replacement of a C++ part that reads untrusted data (images, fonts, other parsers), Thoron uses it once it is stable
 
 </details>
@@ -534,7 +535,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>D · Docs</b> · 10 / 11</summary>
+<summary>🔄 <b>D · Docs</b> · 10 / 12</summary>
 
 - ✅ **D.1** Keep README, ROADMAP, CHANGELOG, CREDITS, NOTICE and docs current on every change (definition of done)
 - ✅ **D.2** User guides: install, import, updates and rollback, portable passphrase (`docs/user/`)
@@ -547,6 +548,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **D.9** Project wiki: what Thoron is, install, update, import, privacy and security, versions, building, questions and answers; updated with every release
 - ✅ **D.10** Short changelog: one line per change under Added, Changed, Fixed, Removed and Security, per Thoron version; the long explanations stay in the design docs
 - ✅ **D.11** The README and the wiki show Thoron at work: GIFs and pictures recorded from a build by `thoron-demo` (a new profile, a made-up local site and mailbox, the browser's own windows only), small enough for GitHub
+- 🔄 **D.12** Discussions for ideas and questions: a form for each, the issue chooser pointing to them, `SUPPORT.md`, and the way ideas and changes from outside are handled written in `CONTRIBUTING.md` (read in full before anything is built or run, written again by the maintainers when taken, credited by GitHub name unless the author asks otherwise)
 
 </details>
 <details>
@@ -628,7 +630,8 @@ issue. [`SECURITY.md`](SECURITY.md) has the details and what to expect.
 ## Contributing
 
 Contributions are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers the commit style, the definition of
-done, copyright and attribution, and the content standards. Bugs and ideas go to
+done, copyright and attribution, the content standards, and how ideas and changes from outside are handled.
+Ideas and questions go to [Discussions](https://github.com/KuchiSofts/thoron/discussions), bugs to
 [Issues](https://github.com/KuchiSofts/thoron/issues).
 
 ## Credits

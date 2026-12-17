@@ -261,6 +261,71 @@ fn test_a_backslash_turned_into_a_control_character_is_flagged() {
 }
 
 #[test]
+fn test_a_character_nobody_sees_is_flagged() {
+    let t = Temp::new();
+    let doc = t.root().join("docs").join("note.md");
+    fs::create_dir_all(doc.parent().unwrap()).unwrap();
+    // a reordered word, a word split unseen, and a message in tag characters
+    fs::write(
+        &doc,
+        "# Note\r\nthe file is \u{202e}txt.exe\r\npass\u{200b}word\nplain\u{e0049}\u{e0067}\n",
+    )
+    .unwrap();
+    let problems = check_hidden_chars(t.root(), std::slice::from_ref(&doc)).unwrap();
+    assert_eq!(
+        problems,
+        [
+            "docs/note.md:2: invisible character U+202E (a text direction control): a reader does not see it",
+            "docs/note.md:3: invisible character U+200B (a zero-width character): a reader does not see it",
+            "docs/note.md:4: invisible character U+E0049 (a tag character): a reader does not see it",
+            "docs/note.md:4: invisible character U+E0067 (a tag character): a reader does not see it",
+        ]
+    );
+    // what else draws nothing: a filler, a run of variation selectors, a line separator
+    let more = t.root().join("docs").join("more.md");
+    fs::write(
+        &more,
+        "a\u{3164}b\nA\u{fe01}\u{e0101}\nfirst\u{2028}second\nA\u{fe0f}\n",
+    )
+    .unwrap();
+    assert_eq!(
+        check_hidden_chars(t.root(), std::slice::from_ref(&more)).unwrap(),
+        [
+            "docs/more.md:1: invisible character U+3164 (an invisible filler): a reader does not see it",
+            "docs/more.md:2: invisible character U+FE01 (a variation selector): a reader does not see it",
+            "docs/more.md:2: invisible character U+E0101 (a variation selector): a reader does not see it",
+            "docs/more.md:3: invisible character U+2028 (a line separator): a reader does not see it",
+            "docs/more.md:4: invisible character U+FE0F (a variation selector): a reader does not see it",
+        ]
+    );
+    // the selector that asks for the picture form of a sign is seen as that sign
+    fs::write(&more, "done \u{2705}\u{fe0f} and warned \u{26a0}\u{fe0f}\n").unwrap();
+    assert_eq!(
+        check_hidden_chars(t.root(), std::slice::from_ref(&more)).unwrap(),
+        Vec::<String>::new()
+    );
+    // a file that is not UTF-8 cannot be read for them
+    fs::write(&more, b"# Title\nfine\nbroken \xff\xfe here\n").unwrap();
+    assert_eq!(
+        check_hidden_chars(t.root(), &[more]).unwrap(),
+        ["docs/more.md:3: not UTF-8 text: it cannot be read for invisible characters"]
+    );
+    // a byte order mark at the start is an encoding mark; anywhere else it is a zero-width character
+    let marked = t.root().join("docs").join("marked.md");
+    fs::write(
+        &marked,
+        "\u{feff}# Title\nan accent \u{e9} and a sign \u{2705} are seen\n",
+    )
+    .unwrap();
+    assert_eq!(
+        check_hidden_chars(t.root(), std::slice::from_ref(&marked)).unwrap(),
+        Vec::<String>::new()
+    );
+    fs::write(&marked, "# Title\nmid\u{feff}dle\n").unwrap();
+    assert_eq!(check_hidden_chars(t.root(), &[marked]).unwrap().len(), 1);
+}
+
+#[test]
 fn test_main_requires_readme_at_root() {
     let t = Temp::new();
     assert_eq!(main(t.root(), false).0, 2);
@@ -346,6 +411,34 @@ fn test_main_scans_scripts_and_every_doc_folder_of_ours() {
         t.write(rel, "root is X:\\work here\n"); // privacy-check: allow
         assert_eq!(main(t.root(), true).0, 1, "{rel}");
     }
+}
+
+#[test]
+fn test_main_refuses_a_character_nobody_sees_in_every_file_of_ours_and_in_a_patch() {
+    for rel in [
+        "SUPPORT.md",
+        ".github/pull_request_template.md",
+        ".github/DISCUSSION_TEMPLATE/ideas.yml",
+        ".github/workflows/checks.yml",
+        "docs/security/NET.md",
+        "crates/x/src/lib.rs",
+        "source/overlay/other/ks-x.patch",
+    ] {
+        let t = Temp::new();
+        t.write("README.md", "# ok\n");
+        t.write(rel, "pass\u{200b}word\n");
+        assert_eq!(main(t.root(), false).0, 1, "{rel}");
+        t.write(rel, "password\n");
+        assert_eq!(main(t.root(), false).0, 0, "{rel}");
+    }
+    // a long dash in a patch is other people's text and stays
+    let t = Temp::new();
+    t.write("README.md", "# ok\n");
+    t.write("source/overlay/other/ks-x.patch", "+// a range 1\u{2013}2\n");
+    assert_eq!(main(t.root(), false).0, 0);
+    // and in a file of ours it is refused, also under .github
+    t.write(".github/ISSUE_TEMPLATE/config.yml", "about: a range 1\u{2013}2\n");
+    assert_eq!(main(t.root(), false).0, 1);
 }
 
 #[test]

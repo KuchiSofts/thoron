@@ -1,0 +1,37 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask anything about using or building Thoron. If something is broken, a [bug report](https://github.com/KuchiSofts/thoron/issues/new/choose) is the better place.
+
+        - A security problem does not belong here. Report it privately: https://github.com/KuchiSofts/thoron/security/advisories/new
+        - Attach no crash dump, log or file from your profile. They can hold passwords, cookies and history.
+        - Write nothing personal here: no names, account names, e-mail addresses or PC names.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you are trying to do, and what happens instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Thoron version
+      description: From the About page (menu, Help, About Thoron), for example "Version 0.1.9 ... Based on Chromium 160.0.8195.19".
+  - type: dropdown
+    id: platform
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Ubuntu or another Linux
+        - Not about one system
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried already
+      description: Settings you changed, pages of the wiki you read. A screenshot as PNG or JPEG is welcome. Quote an error message in a line or two, not a whole log.

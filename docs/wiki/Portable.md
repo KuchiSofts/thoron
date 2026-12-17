@@ -195,8 +195,8 @@ The full guide: [PORTABLE_PASSPHRASE.md](https://github.com/KuchiSofts/thoron/bl
 A Thorium portable folder keeps its passwords and cookies unprotected. To move it into a Thoron
 portable copy, with the Thoron copy closed and its `User Data` empty, run the program `thoron-adopt-portable.exe`
 from the release's tools file, `thoron-<version>-win-x64-tools.zip`, checked against `SHA256SUMS` and unpacked
-(until a release is out, `cargo build --release --locked -p thoron-adopt-portable` builds it from the repository
-into `target\release`):
+(or build it from the repository: `cargo build --release --locked -p thoron-adopt-portable` puts it into
+`target\release`):
 
 ```powershell
 .\thoron-adopt-portable.exe --from <the Thorium portable folder> --into <ThoronPortable>
@@ -210,9 +210,9 @@ remember that deleted files on a USB drive can often be recovered.
 
 ## Updates
 
-A portable copy updates itself from its About page once releases are published: its own updater unpacks the
-new version beside the old one, puts it in place and refreshes the launcher, and the relaunch runs it. Until
-then, or if you prefer it, you update by hand. Both ways, and rolling back to the version before, are on
+A portable copy updates itself from its About page: its own updater unpacks the new version beside the old
+one, puts it in place and refreshes the launcher, and the relaunch runs it. If you prefer it, you update by
+hand. Both ways, and rolling back to the version before, are on
 [Updates](Updates#a-portable-copy).
 
 ## Remove a portable copy

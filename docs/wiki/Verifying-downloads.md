@@ -10,7 +10,7 @@ proves that `SHA256SUMS` itself came from Thoron. Together they show that your f
 published.
 
 Releases are published since 0.1.5, and each has `SHA256SUMS` and `SHA256SUMS.minisig` among its files. The
-first time takes about five minutes; later ones take one.
+first check takes about five minutes; later ones take one.
 
 ## The public keys
 

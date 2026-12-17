@@ -146,9 +146,8 @@ Set-Content -Path "$env:LOCALAPPDATA\Thoron\Application\update-mode" -Value off
 
 ## 5. Update a portable copy by hand
 
-A portable copy updates itself from its About page, as in section 2, once releases are published (with
-builds signed by the real key this was done in a test on 2026-11-23). Until then, or when you prefer to do
-it yourself, there are two ways.
+A portable copy updates itself from its About page, as in section 2. When you prefer to do it yourself,
+there are two ways.
 
 ### With Thoron's updater (keeps the version before)
 

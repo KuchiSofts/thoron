@@ -138,7 +138,7 @@ so there is never an administrator prompt, and it stores no password.
 
 ## A portable copy
 
-A portable copy updates itself from its About page once releases are published. Its updater unpacks the new
+A portable copy updates itself from its About page. Its updater unpacks the new
 version beside the old one, puts it in place and refreshes `Thoron.exe`, and the relaunch runs it. Your
 profile is not touched.
 
@@ -253,7 +253,7 @@ against it, so Thoron finds the published releases by itself. To update by hand 
 
 ## On Linux
 
-- The `.deb` is updated by apt, from Thoron's signed APT repository, which goes live with the first release
+- The `.deb` is updated by apt, from Thoron's signed APT repository, which goes live with the first Linux release
   ([Install on Linux](Install-on-Linux#updates-through-apt)).
 - A portable copy and a per-user install update themselves from inside Thoron: the next release is
   downloaded, one relaunch runs it, and the profile stays as it was. Nothing asks for `sudo`.

@@ -6,7 +6,7 @@ Thoron for Windows x64 comes in two forms:
   stays inside the folder.
 - The installer puts Thoron into your own Windows account.
 
-**Thoron 0.1.5 for Windows x64 is out:** [`ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) installs it, or take a file from the
+**Thoron 0.1.10 for Windows x64 is out:** [`ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) installs it, or take a file from the
 [latest release](https://github.com/KuchiSofts/thoron/releases/latest). For Linux see [Install on Linux](INSTALL_LINUX.md); ARM64 follows later
 (ROADMAP P2b.1).
 
@@ -71,7 +71,7 @@ Good to know:
   [PORTABLE.md](../release/PORTABLE.md#4-what-stays-in-the-folder-and-what-a-portable-copy-leaves-on-the-pc).
 - Saved passwords and sign-ins are locked to your Windows account: read
   [Portable passphrase](PORTABLE_PASSPHRASE.md) before you save any.
-- A portable copy updates itself from its About page once releases are published; until then, or by hand,
+- A portable copy updates itself from its About page; to do it by hand,
   see [Updates](UPDATES.md#5-update-a-portable-copy-by-hand).
 - At its first start a portable copy offers to import from another browser (the welcome page, section 3).
   It does not offer to become the default browser: Windows does not know a portable copy as a program.

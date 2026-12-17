@@ -161,8 +161,8 @@ out. Someone with administrator rights installs it with the installer ([Install]
 ## Passwords are gone on another PC
 
 A portable copy's saved passwords and sign-ins are locked to the Windows account that saved them. On another
-PC or account they cannot be read. The passphrase lock answers this once it is in a release
-([Portable](Portable#the-passphrase-lock)). With the lock:
+PC or account they cannot be read. The passphrase lock answers this: it is in the Windows releases, and its
+independent security review is still to come ([Portable](Portable#the-passphrase-lock)). With the lock:
 
 - A missing or damaged `Thoron Portable Key` file: Thoron says so at the start and does not carry on as if
   nothing happened. Put the file back from your backup of the copy.

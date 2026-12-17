@@ -123,6 +123,9 @@ pub const SHORT_SOAK_HOURS: f64 = 1.0;
 /// The first release that goes out before its long measurements and owes them afterwards (`follow_up`). Older
 /// releases passed every gate before they were published and owe nothing.
 pub const FOLLOW_UP_SINCE: &str = "0.1.10";
+/// The first release whose page loads follow it (ROADMAP Q.11): the first one that has a run of the release before
+/// it to be compared with.
+pub const PAGE_LOAD_SINCE: &str = "0.1.11";
 /// ROADMAP P4.1: deltas from each of the previous 3 releases.
 pub const MOST_DELTAS: usize = 3;
 /// ROADMAP P3.19, P2.29: the x64 online installer (from the SSE4.2 build in a multi-variant release) and the

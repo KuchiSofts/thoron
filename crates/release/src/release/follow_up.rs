@@ -73,6 +73,9 @@ pub struct Kind {
     pub help: &'static str,
     /// The gate that asked for it before a release, at full strength.
     pub check: fn(&Release, &Path) -> Result<Checked, Error>,
+    /// Where the repository keeps the evidence once it passed, for the release after to be compared with it;
+    /// `follow-up record` puts it there.
+    pub kept: Option<&'static str>,
 }
 
 /// Every kind of evidence that follows a release. Another kind is one more entry here (its gate, and the first
@@ -87,6 +90,7 @@ pub const KINDS: &[Kind] = &[
         option: "--soak",
         help: "thoron-qa-browser soak's report of a full run of the release's build (ROADMAP Q.4)",
         check: soak_evidence,
+        kept: None,
     },
     Kind {
         name: "bench",
@@ -97,6 +101,7 @@ pub const KINDS: &[Kind] = &[
         help: "thoron-qa bench --series 3's result for the release's build, which its \"version\" names; it is \
                compared with docs/perf/baseline.json (ROADMAP Q.3)",
         check: bench_evidence,
+        kept: None,
     },
     Kind {
         name: "perf-report",
@@ -107,6 +112,18 @@ pub const KINDS: &[Kind] = &[
         help: "the release's before-and-after speed report in docs/perf/ (ROADMAP Q.9); its title names the \
                release, as thoron-qa-browser update-perf --after-label \"Thoron <version>\" writes it",
         check: report_evidence,
+        kept: None,
+    },
+    Kind {
+        name: "page-load",
+        what: "the page loads",
+        per_variant: false,
+        since: PAGE_LOAD_SINCE,
+        option: "--page-load",
+        help: "thoron-qa-browser page-load run --json's result for the release's build, replayed from the \
+               recording; it is compared with docs/perf/page-load-baseline.json (ROADMAP Q.11)",
+        check: page_load_run_evidence,
+        kept: Some(crate::page_load_gate::BASELINE),
     },
 ];
 
@@ -195,6 +212,35 @@ fn report_evidence(release: &Release, report: &Path) -> Result<Checked, Error> {
         Ok(read.path)
     } else {
         Err(problems)
+    })
+}
+
+fn page_load_run_evidence(release: &Release, run: &Path) -> Result<Checked, Error> {
+    let before = page_load_before(release.repo, release.thoron);
+    let before = before.as_ref().map(|(thoron, build)| (thoron.as_str(), build.as_str()));
+    page_load_evidence(release.repo, run, release.thoron, release.build, before)
+}
+
+/// The release whose run of page loads the one of Thoron `thoron` is compared with, its version and its build:
+/// the newest release before it whose record has the page loads passed, or that did not owe them (the last
+/// release before the first that does: its run is kept by hand). A release whose page loads are owed or failed
+/// is stepped over: a run that was refused is no measure for the next one. `None` when no record before it
+/// stands.
+pub fn page_load_before(repo: &Path, thoron: &str) -> Option<(String, String)> {
+    let limit = version::thoron_key(thoron).ok()?;
+    let mut earlier: Vec<String> = glob(&records_folder(repo), "*.json")
+        .iter()
+        .filter_map(|path| name_of(path).strip_suffix(".json").map(str::to_string))
+        .filter(|v| is_plain_version(v) && version::thoron_key(v).is_ok_and(|key| key < limit))
+        .collect();
+    earlier.sort_by_key(|v| std::cmp::Reverse(version::thoron_key(v).unwrap_or_default()));
+    earlier.into_iter().find_map(|v| {
+        let record = read(repo, &v).ok()??;
+        let stands = match record.items.iter().find(|item| item.kind == "page-load") {
+            Some(item) => matches!(item.state, State::Passed { .. }),
+            None => true,
+        };
+        stands.then_some((v, record.build))
     })
 }
 
@@ -842,7 +888,7 @@ fn record_parser() -> Parser {
     opts.extend([
         Opt::value("--failed")
             .metavar("ITEM")
-            .help("the item that failed (soak, bench, perf-report); with --note"),
+            .help("the item that failed (soak, bench, perf-report, page-load); with --note"),
         Opt::value("--note").help("one line that says what is done about the failed item"),
     ]);
     Parser::new(format!("{PROG} record"), "", opts)
@@ -937,6 +983,18 @@ fn record_command(a: &Namespace, out: &mut dyn Write, err: &mut dyn Write) -> Re
         }
         Err(why) => return refuse(format!("{name} {why}")),
     };
+    // evidence of something this release does not owe is said, not passed over
+    if let Some(early) = KINDS
+        .iter()
+        .find(|k| a.get(k.option).is_some() && !kinds.iter().any(|owed| owed.name == k.name))
+    {
+        return refuse(format!(
+            "Thoron {thoron} does not owe {}: the releases from {} on do ({})",
+            early.what(),
+            early.since,
+            early.option
+        ));
+    }
     let given: Vec<(&'static Kind, PathBuf)> = kinds
         .iter()
         .filter_map(|kind| a.get(kind.option).map(|path| (*kind, path_arg(path))))
@@ -1046,6 +1104,21 @@ fn record_command(a: &Namespace, out: &mut dyn Write, err: &mut dyn Write) -> Re
     write(&repo, &record)?;
     for line in &said {
         let _ = writeln!(out, "follow-up: Thoron {thoron}: {line}");
+    }
+    // evidence the release after is compared with takes its place in the repository now, and only now: before
+    // it passed it would have been compared with itself
+    for (kind, path) in &given {
+        if let Some(kept) = kind.kept {
+            let to = kept.split('/').fold(repo.clone(), |path, part| path.join(part));
+            if let Some(folder) = to.parent() {
+                make_dirs(folder)?;
+            }
+            copy2(&evidence_file(&repo, path), &to)?;
+            let _ = writeln!(
+                out,
+                "follow-up: {kept} is now this run: the release after is compared with it. Commit it with the record"
+            );
+        }
     }
     let open = record.items.iter().filter(|item| item.open()).count();
     let _ = match open {

@@ -654,6 +654,7 @@ dependencies = [
  "thoron-browser-checks",
  "thoron-common",
  "thoron-qa",
+ "thoron-release",
 ]
 
 [[package]]

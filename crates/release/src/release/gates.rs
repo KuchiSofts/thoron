@@ -641,6 +641,82 @@ pub fn benchmark_problems(repo: &Path, bench: &Path, thoron: Option<&str>, build
     Ok(out)
 }
 
+/// The page-load gate of one build (ROADMAP Q.11), which follows a release: why its run is refused, or the line
+/// its record keeps. The run (`thoron-qa-browser page-load run --json`) must name this build, be replayed from the
+/// recording, have measured every page of the run of the release before (`docs/perf/page-load-baseline.json`), and
+/// its pages must not load more than 5 % slower, unless docs/perf/EXPLAINED.md explains that for this version.
+///
+/// `before` is the release the kept run has to be of, its version and its build
+/// (`follow_up::page_load_before`): a run kept of any other build, of this release itself or of none is refused,
+/// so a release is never compared with itself or with a run that was left behind.
+pub fn page_load_evidence(
+    repo: &Path,
+    run: &Path,
+    thoron: &str,
+    build: &str,
+    before: Option<(&str, &str)>,
+) -> Result<Result<String, Vec<String>>, Error> {
+    use crate::{page_load_gate, perf_gate};
+    let load = |path: &Path| -> Result<Value, &'static str> {
+        let text = crate::py::read_text(path, false).map_err(|e| match e {
+            crate::py::ReadError::Os(text) => class_of(&text),
+            crate::py::ReadError::Decode(_) => "UnicodeDecodeError",
+        })?;
+        pyjson::loads(&text).map_err(|_| "JSONDecodeError")
+    };
+    let kept = page_load_gate::BASELINE;
+    let baseline = match load(&repo.join(kept)) {
+        Ok(baseline) => baseline,
+        Err("FileNotFoundError") => {
+            return Ok(Err(vec![format!(
+                "{kept} is not there: the run of the release before, which this one is compared with"
+            )]))
+        }
+        Err(class) => return Ok(Err(vec![format!("{kept} could not be read ({class})")])),
+    };
+    let results = match load(run) {
+        Ok(results) => results,
+        Err(class) => return Ok(Err(vec![format!("the page-load run could not be read ({class})")])),
+    };
+    let mut problems = match page_load_gate::build(&results) {
+        Some(found) if found == build => Vec::new(),
+        Some(found) => vec![format!(
+            "the page-load run is of build {found}, not {build} (the first browser of the run is the one that is \
+             read: the release's own goes first)"
+        )],
+        None => vec![format!(
+            "the page-load run names no build (its first browser has no \"version\"): measure build {build} with this \
+             release's thoron-qa-browser page-load run, which writes the build it measured"
+        )],
+    };
+    match (before, page_load_gate::build(&baseline)) {
+        (None, _) => problems.push(format!(
+            "no release before Thoron {thoron} has a follow-up record whose page loads stand: there is no run to \
+             compare this one with"
+        )),
+        (Some((_, wanted)), Some(found)) if found == wanted => {}
+        // a run of this release in the kept file would be compared with itself, and pass
+        (Some((earlier, wanted)), Some(found)) if found == build => problems.push(format!(
+            "{kept} is a run of build {build} itself: it has to be the run of Thoron {earlier}, build {wanted}"
+        )),
+        (Some((earlier, wanted)), Some(found)) => problems.push(format!(
+            "{kept} is a run of build {found}: it has to be the run of Thoron {earlier}, build {wanted}, the \
+             newest release before this one whose page loads did not fail"
+        )),
+        (Some((earlier, wanted)), None) => problems.push(format!(
+            "{kept} names no build (its first browser has no \"version\"): it has to be the run of Thoron \
+             {earlier}, build {wanted}, made with thoron-qa-browser page-load run"
+        )),
+    }
+    let explained = repo_text(&repo.join(perf_gate::EXPLAINED))?.unwrap_or_default();
+    problems.extend(page_load_gate::problems(&baseline, &results, thoron, &explained));
+    Ok(if problems.is_empty() {
+        Ok(page_load_gate::summary(&baseline, &results))
+    } else {
+        Err(problems)
+    })
+}
+
 /// The file an evidence option names: as given, or inside the repository when it is no file as given.
 pub fn evidence_file(repo: &Path, path: &Path) -> PathBuf {
     if path.is_absolute() || path.is_file() {

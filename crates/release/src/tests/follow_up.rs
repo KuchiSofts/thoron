@@ -666,10 +666,318 @@ mod record_written_tests {
         for older in ["0.1.2", "0.1.9", "0.0.99", "next", ""] {
             assert!(fu::kinds_for(older).is_empty(), "{older}");
         }
-        for owing in ["0.1.10", "0.1.11", "0.2.0", "1.0.0"] {
+        // the first release that owes anything has no run of page loads before it to be compared with
+        let kinds: Vec<&str> = fu::kinds_for("0.1.10").iter().map(|k| k.name).collect();
+        assert_eq!(kinds, ["soak", "bench", "perf-report"]);
+        for owing in ["0.1.11", "0.2.0", "1.0.0"] {
             let kinds: Vec<&str> = fu::kinds_for(owing).iter().map(|k| k.name).collect();
-            assert_eq!(kinds, ["soak", "bench", "perf-report"], "{owing}");
+            assert_eq!(kinds, ["soak", "bench", "perf-report", "page-load"], "{owing}");
         }
+    }
+}
+
+/// The page loads of a release follow it, from the release after the first (ROADMAP Q.11).
+mod page_load_tests {
+    use super::*;
+
+    const BASELINE: &str = "docs/perf/page-load-baseline.json";
+    /// A run of two pages as `thoron-qa-browser page-load run --json` writes it: replayed, one browser, its build.
+    const RUN: &str = concat!(
+        "{\"mode\": \"replay\", \"runs\": 10, \"pages\": 2, \"browsers\": {\"Thoron\": {",
+        "\"version\": \"158.0.8127.3000\", \"summary\": {\"cold\": {\"lcp\": 500.0}}, \"missing_responses\": 0, ",
+        "\"sites\": {\"https://a.example/\": {\"cold\": {\"lcp\": 400.0}, \"failed\": 0}, ",
+        "\"https://b.example/\": {\"cold\": {\"lcp\": 600.0}, \"failed\": 0}}}}}\n",
+    );
+
+    fn pages(a: &str, b: &str) -> String {
+        RUN.replace("{\"cold\": {\"lcp\": 400.0}", &format!("{{\"cold\": {{\"lcp\": {a}}}"))
+            .replace("{\"cold\": {\"lcp\": 600.0}", &format!("{{\"cold\": {{\"lcp\": {b}}}"))
+    }
+
+    /// The repository after 0.1.11 was prepared: its record owes the page loads, and the run of 0.1.10 is kept.
+    fn owing_page_loads() -> ReleaseFixture {
+        let f = next_fixture();
+        let mut before = Record::new(FIRST, "158.0.8127.2900");
+        before.set(fu::kind("soak").unwrap(), Some(VARIANT), passed_with('a'));
+        before.set(fu::kind("bench").unwrap(), Some(VARIANT), passed_with('b'));
+        before.set(fu::kind("perf-report").unwrap(), None, passed_with('c'));
+        fu::write(&f.repo, &before).unwrap();
+        prepared(&f, short());
+        fs::remove_dir_all(&f.dist).unwrap();
+        f.repo_file(BASELINE, &RUN.replace("158.0.8127.3000", "158.0.8127.2900"));
+        f
+    }
+
+    fn record_second(f: &ReleaseFixture, run: &str) -> (i32, String, String) {
+        let file = evidence(f, "page-load-run.json", run);
+        follow_up(
+            f,
+            &argv!["record", "--repo", f.repo, "--version", SECOND, "--page-load", file],
+        )
+    }
+
+    fn page_load_state(f: &ReleaseFixture) -> String {
+        let record = fu::read(&f.repo, SECOND).unwrap().expect("a record");
+        states(&record)
+            .into_iter()
+            .find(|s| s.starts_with("page-load "))
+            .expect("the item")
+    }
+
+    fn refused_with(f: &ReleaseFixture, run: &str, says: &str) {
+        let (code, out, err) = record_second(f, run);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(err.contains(says), "{says} in {err}");
+        assert_eq!(page_load_state(f), "page-load owed");
+    }
+
+    #[test]
+    fn test_the_release_after_the_first_owes_its_page_loads_and_a_run_as_fast_is_recorded() {
+        let f = owing_page_loads();
+        assert_eq!(page_load_state(&f), "page-load owed");
+        // the first release has no such item, and is not asked for one
+        assert!(!read(&record_file(&f, FIRST)).contains("page-load"));
+        // 5 % slower is still within the limit: the pages' own numbers decide, not the run's summary line
+        let at_limit = pages("425.0", "625.0").replace("\"lcp\": 500.0", "\"lcp\": 900.0");
+        let (code, out, err) = record_second(&f, &at_limit);
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(
+            page_load_state(&f),
+            "page-load passed: median cold largest contentful paint 525 ms over 2 page(s), 500 ms for build \
+             158.0.8127.2900 (docs/perf/page-load-baseline.json)"
+        );
+        // the run that passed is what the release after is compared with: the tool keeps it, nobody copies it
+        assert!(
+            out.contains("docs/perf/page-load-baseline.json is now this run: the release after is compared with it"),
+            "{out}"
+        );
+        assert_eq!(read(&f.repo.join(BASELINE)), at_limit);
+        // and it is not taken a second time: it would be compared with itself
+        let (code, _, err) = record_second(&f, &pages("100.0", "100.0"));
+        assert_eq!(code, 1);
+        assert!(
+            err.contains(
+                "docs/perf/page-load-baseline.json is a run of build 158.0.8127.3000 itself: it has to be the run \
+                 of Thoron 0.1.10, build 158.0.8127.2900"
+            ),
+            "{err}"
+        );
+        assert_eq!(read(&f.repo.join(BASELINE)), at_limit);
+    }
+
+    #[test]
+    fn test_a_run_that_is_refused_leaves_the_kept_run_alone() {
+        let f = owing_page_loads();
+        let kept = read(&f.repo.join(BASELINE));
+        refused_with(&f, &pages("450.0", "650.0"), "10.0 % slower");
+        assert_eq!(read(&f.repo.join(BASELINE)), kept);
+        // a failed item keeps nothing either
+        let (code, out, err) = follow_up(
+            &f,
+            &argv![
+                "record",
+                "--repo",
+                f.repo,
+                "--version",
+                SECOND,
+                "--failed",
+                "page-load",
+                "--note",
+                "the lists are read too early; fixed in 0.1.12"
+            ],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(read(&f.repo.join(BASELINE)), kept);
+    }
+
+    #[test]
+    fn test_the_run_a_release_is_compared_with_is_of_the_newest_release_whose_page_loads_stand() {
+        let f = owing_page_loads();
+        // 0.1.10 did not owe its page loads: its run is the one kept by hand
+        assert_eq!(
+            fu::page_load_before(&f.repo, SECOND),
+            Some((FIRST.to_string(), "158.0.8127.2900".to_string()))
+        );
+        // nothing before the first record
+        assert_eq!(fu::page_load_before(&f.repo, FIRST), None);
+        assert_eq!(fu::page_load_before(&f.repo, "not a version"), None);
+        // while 0.1.11 owes them, and when they failed, the release after it is still held to 0.1.10's run
+        let third = "0.1.12";
+        assert_eq!(fu::page_load_before(&f.repo, third).unwrap().0, FIRST);
+        let mut second = fu::read(&f.repo, SECOND).unwrap().unwrap();
+        second.set(
+            fu::kind("page-load").unwrap(),
+            None,
+            State::Failed("fixed in 0.1.12".into()),
+        );
+        fu::write(&f.repo, &second).unwrap();
+        assert_eq!(fu::page_load_before(&f.repo, third).unwrap().0, FIRST);
+        // once they passed, 0.1.11's run is the measure
+        second.set(fu::kind("page-load").unwrap(), None, passed_with('d'));
+        fu::write(&f.repo, &second).unwrap();
+        assert_eq!(
+            fu::page_load_before(&f.repo, third),
+            Some((SECOND.to_string(), "158.0.8127.3000".to_string()))
+        );
+    }
+
+    #[test]
+    fn test_pages_that_load_slower_are_refused_until_that_is_explained() {
+        let f = owing_page_loads();
+        let slower = pages("450.0", "650.0");
+        refused_with(
+            &f,
+            &slower,
+            "the median largest contentful paint of cold loads is 550 ms, 10.0 % slower than the previous 500 ms",
+        );
+        refused_with(
+            &f,
+            &slower,
+            &format!("page_load_cold_lcp is not explained in docs/perf/EXPLAINED.md for {SECOND}"),
+        );
+        // an explanation of another measure or of another version does not count
+        f.repo_file(
+            "docs/perf/EXPLAINED.md",
+            &format!(
+                "# Explained\n\n- {SECOND} startup_ms: the profile is read earlier; accepted.\n\
+                 - 9.9.9 page_load_cold_lcp: the lists are read before the first request; accepted.\n"
+            ),
+        );
+        refused_with(&f, &slower, "page_load_cold_lcp is not explained");
+        f.repo_file(
+            "docs/perf/EXPLAINED.md",
+            &format!("# Explained\n\n- {SECOND} page_load_cold_lcp: the lists are read before the first request; accepted.\n"),
+        );
+        let (code, out, err) = record_second(&f, &slower);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(page_load_state(&f).starts_with("page-load passed: median cold largest contentful paint 550 ms"));
+    }
+
+    #[test]
+    fn test_a_run_of_another_build_or_one_that_is_not_like_the_one_before_is_refused() {
+        let f = owing_page_loads();
+        refused_with(
+            &f,
+            &RUN.replace("158.0.8127.3000", "158.0.8127.2900"),
+            "the page-load run is of build 158.0.8127.2900, not 158.0.8127.3000",
+        );
+        // a run of several browsers is read by its first one: another browser first is another build
+        refused_with(
+            &f,
+            &RUN.replace(
+                "\"browsers\": {",
+                "\"browsers\": {\"Chrome\": {\"version\": \"158.0.8127.30\", \"sites\": {}}, ",
+            ),
+            "the page-load run is of build 158.0.8127.30, not 158.0.8127.3000 (the first browser of the run",
+        );
+        refused_with(
+            &f,
+            &RUN.replace("\"version\": \"158.0.8127.3000\", ", ""),
+            "the page-load run names no build",
+        );
+        // fewer loads of each page than the kept run made give a rougher median
+        refused_with(
+            &f,
+            &RUN.replace("\"runs\": 10", "\"runs\": 3"),
+            "the release's run loaded each page 3 time(s) and the baseline 10: run it with --runs 10 or more",
+        );
+        // a faster run of the live network says nothing: it is refused, not passed
+        refused_with(
+            &f,
+            &pages("100.0", "100.0").replace("\"mode\": \"replay\"", "\"mode\": \"online\""),
+            "the release's run was not replayed from a recording",
+        );
+        // a page the run before measured and this one did not: the median would be of other pages
+        refused_with(
+            &f,
+            &pages("400.0", "0"),
+            "1 page(s) the baseline measured have no cold largest contentful paint in the release's run \
+             (https://b.example/)",
+        );
+        refused_with(&f, "not json", "the page-load run could not be read (JSONDecodeError)");
+        // a page only this run measured does not move the medians: both are of the pages of the run before
+        let one_more = RUN.replace(
+            "\"sites\": {",
+            "\"sites\": {\"https://0.example/\": {\"cold\": {\"lcp\": 9000.0}, \"failed\": 0}, ",
+        );
+        let (code, out, err) = record_second(&f, &one_more);
+        assert_eq!(code, 0, "{out}{err}");
+    }
+
+    #[test]
+    fn test_without_the_run_of_the_release_before_nothing_is_compared() {
+        let f = owing_page_loads();
+        fs::remove_file(f.repo.join(BASELINE)).unwrap();
+        refused_with(
+            &f,
+            RUN,
+            "docs/perf/page-load-baseline.json is not there: the run of the release before",
+        );
+        f.repo_file(BASELINE, "not json");
+        refused_with(
+            &f,
+            RUN,
+            "docs/perf/page-load-baseline.json could not be read (JSONDecodeError)",
+        );
+        // the release's own run kept as the baseline before it was recorded: it would pass against itself
+        f.repo_file(BASELINE, RUN);
+        refused_with(
+            &f,
+            RUN,
+            "docs/perf/page-load-baseline.json is a run of build 158.0.8127.3000 itself: it has to be the run of \
+             Thoron 0.1.10, build 158.0.8127.2900",
+        );
+        // a run that was left behind, of a build that is not the release before
+        f.repo_file(BASELINE, &RUN.replace("158.0.8127.3000", "158.0.8127.2800"));
+        refused_with(
+            &f,
+            RUN,
+            "docs/perf/page-load-baseline.json is a run of build 158.0.8127.2800: it has to be the run of Thoron \
+             0.1.10, build 158.0.8127.2900, the newest release before this one whose page loads did not fail",
+        );
+        // and a kept run that names no build is the run of no release
+        f.repo_file(BASELINE, &RUN.replace("\"version\": \"158.0.8127.3000\", ", ""));
+        refused_with(
+            &f,
+            RUN,
+            "docs/perf/page-load-baseline.json names no build (its first browser has no \"version\"): it has to \
+             be the run of Thoron 0.1.10, build 158.0.8127.2900",
+        );
+        // without a record of a release before, there is nothing a kept run could be of
+        fs::remove_file(record_file(&f, FIRST)).unwrap();
+        refused_with(
+            &f,
+            RUN,
+            "no release before Thoron 0.1.11 has a follow-up record whose page loads stand",
+        );
+    }
+
+    #[test]
+    fn test_a_release_that_does_not_owe_its_page_loads_is_told_so() {
+        let f = owing();
+        let run = evidence(&f, "page-load-run.json", RUN);
+        not_asked(
+            &f,
+            &argv!["record", "--repo", f.repo, "--version", FIRST, "--page-load", run],
+            "Thoron 0.1.10 does not owe the page loads: the releases from 0.1.11 on do (--page-load)",
+        );
+    }
+
+    #[test]
+    fn test_the_release_after_waits_for_the_page_loads() {
+        let f = owing_page_loads();
+        let tags: Vec<String> = ["v0.1.5", "v0.1.9", "v0.1.10", "v0.1.11"]
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        let found = fu::gate_problems(&f.repo, &tags, Some("0.1.12"));
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("Thoron 0.1.11 still owes the page loads")
+                    && p.contains("thoron-release follow-up record --page-load")),
+            "{found:?}"
+        );
     }
 }
 

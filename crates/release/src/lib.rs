@@ -25,6 +25,7 @@ pub mod changelog;
 pub mod delta;
 pub mod elf_check;
 pub mod package_audit;
+pub mod page_load_gate;
 pub mod pe_check;
 pub mod perf_gate;
 pub mod portable;

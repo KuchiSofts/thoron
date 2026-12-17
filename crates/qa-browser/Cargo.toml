@@ -20,3 +20,4 @@ regex = "1"
 thoron-browser-checks = { path = "../browser-checks" }
 thoron-common = { path = "../common" }
 thoron-qa = { path = "../qa" }
+thoron-release = { path = "../release" }

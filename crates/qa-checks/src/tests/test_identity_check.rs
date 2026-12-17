@@ -318,7 +318,7 @@ fn test_the_browser_a_profile_is_imported_from_keeps_its_name_only_in_a_program_
         "160.0.8195.1901/Installer/setup.exe",
         "thoron_update",
     ] {
-        assert!(!ic::imported_from(&item(file, "text", "Thorium")), "{file}");
+        assert!(!ic::imported_from(&item(file, "text", ic::IMPORTED_FROM[0])), "{file}");
     }
     // and only the whole text: a sentence with the name in it is judged as before
     assert!(!ic::imported_from(&item(
@@ -566,11 +566,12 @@ fn expect(pairs: &[(&str, &str, &'static str)]) -> BTreeMap<(String, String), &'
 #[test]
 fn test_the_importer_s_names_are_kept_in_the_browser_s_library_and_seen_in_every_other_program() {
     let b = Build::new("importer");
+    let [name, folder] = ic::IMPORTED_FROM;
     let program = || {
         let version = make_version(&[("ProductName", "Thoron"), ("CompanyName", "KuchiSofts")]);
         [
             make_pe(&[(id(16), id(1), version)]),
-            b"\0Thorium\0Thorium\\User Data\0".to_vec(),
+            format!("\0{name}\0{folder}\0").into_bytes(),
         ]
         .concat()
     };
@@ -581,12 +582,12 @@ fn test_the_importer_s_names_are_kept_in_the_browser_s_library_and_seen_in_every
     assert_eq!(
         classes(&result),
         expect(&[
-            ("chrome.dll", "Thorium", "kept"),
-            ("chrome.dll", "Thorium\\User Data", "kept"),
-            ("chrome_elf.dll", "Thorium", "seen"),
-            ("chrome_elf.dll", "Thorium\\User Data", "unsorted"),
-            ("thoron.exe", "Thorium", "seen"),
-            ("thoron.exe", "Thorium\\User Data", "unsorted"),
+            ("chrome.dll", name, "kept"),
+            ("chrome.dll", folder, "kept"),
+            ("chrome_elf.dll", name, "seen"),
+            ("chrome_elf.dll", folder, "unsorted"),
+            ("thoron.exe", name, "seen"),
+            ("thoron.exe", folder, "unsorted"),
         ])
     );
 }

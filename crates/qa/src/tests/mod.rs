@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 mod adblock;
 mod bench;
+mod bench_build;
 mod cdp;
 mod files;
 mod fuzz_run;

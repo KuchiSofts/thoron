@@ -491,6 +491,18 @@ fn test_the_program_must_be_at_the_top() {
 }
 
 #[test]
+fn test_a_manifest_of_another_version_is_refused() {
+    // what an out folder used for one release after the other leaves in the browser folder
+    let s = Setup::new();
+    s.refused_files(
+        &format!(
+            "{VERSION}/157.0.1.2.manifest is the manifest of another version (157.0.1.2; this build is {VERSION})"
+        ),
+        with(&[(&format!("{VERSION}/157.0.1.2.manifest"), b"x")]),
+    );
+}
+
+#[test]
 fn test_one_version_folder() {
     let s = Setup::new();
     s.refused_files("one version folder", with(&[("157.0.1.2/chrome.dll", b"x")]));

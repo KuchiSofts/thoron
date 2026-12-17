@@ -25,16 +25,41 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                - the wiki pages in docs/wiki fail the docs linter or do not name the version (D.9);
                - there is no soak report of this build (--soak, thoron-qa-browser soak), or the run did
                  not pass or was shorter than 1 h (Q.4). No option leaves the soak out;
-               - a benchmark is given (--bench) and a measure regressed against docs/perf/baseline.json
-                 without an explanation in docs/perf/EXPLAINED.md (Q.3);
-               - the newest release still owes one of its long measurements, has a failed one without a
-                 note, or has no record of them (thoron-release follow-up check).
+               - a benchmark is given (--bench) and it is not of this build (thoron-qa bench writes the
+                 build it measured into the result's "version"; a result without it is refused), or a
+                 measure regressed against docs/perf/baseline.json without an explanation in
+                 docs/perf/EXPLAINED.md (Q.3);
+               - a speed report is given (--perf-report) and its title does not name the Thoron version
+                 that is released. thoron-qa-browser update-perf begins a report with
+                 "# <after label> against <before label>", so run it with --after-label "Thoron <version>";
+               - an evidence file (--sandbox-evidence, --network-report, --update-check,
+                 --installed-update-check, --soak, --bench, --perf-report) is older than the newest program
+                 the build ships, in the out dir: chrome.dll, the installer, thoron_launcher.exe,
+                 thoron_update.exe and ThoronSetup.exe. One build number serves a release, so a build that
+                 is made again after a fix keeps its number, and a report of the build before names it too.
+                 This holds times against each other and nothing more;
+               - the launcher or the updater is older than chrome/VERSION of --src: nothing builds them
+                 again with the browser, so build thoron_launcher and thoron_update_cli after the version
+                 is raised;
+               - the browser folder or the installer's chrome.7z holds files of another version: a second
+                 version folder, or a <four numbers>.manifest that is not the build's. An out dir that is
+                 used for one release after the other keeps each build's manifest, and the installer takes
+                 every one of them: delete the *.manifest of other versions from the out dir, delete
+                 chrome.7z there, and build mini_installer again;
+               - the newest release, or a release below this one that has a record in docs/perf/follow-up
+                 of --repo, still owes one of its long measurements, has a failed one without a note, or
+                 has a record that cannot be read (thoron-release follow-up check). The records count
+                 whatever the tags say: fetch the tags, and delete by hand the record of a build that was
+                 never published.
              A release goes out before its long measurements: the full soak (8 h) and the benchmark of
              each variant, and the before-and-after speed report (--perf-report, Q.9), may follow it.
              prepare writes what the release owes into docs/perf/follow-up/<Thoron version>.json of --repo,
              for a person to commit with the release's docs: an item whose evidence was given is passed at
-             once, the others are owed, and the variants of a release go into one file. thoron-release
-             follow-up takes the evidence afterwards, and the next release waits for it.
+             once, with the SHA-256 of its file, the others are owed, and the variants of a release go into
+             one file. A record of another build of the version starts again only while it holds no result;
+             one that has a passed or failed item is refused, and is deleted by hand when that build was
+             never published. thoron-release follow-up takes the evidence afterwards, and the next release
+             waits for it.
              The release folder then also holds the portable .zip and the licence bundle
              (thoron-<version>-licenses.zip: LICENSE.md, NOTICE, CREDITS.md, the patch licence inventory
              and the GPL text of the build tree), both listed in SHA256SUMS.

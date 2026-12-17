@@ -91,6 +91,46 @@ pub fn audit<S: AsRef<str>>(names: &[S], platform: &str) -> Vec<String> {
     problems
 }
 
+/// Files of another version in a browser folder or in an installer's archive (empty when there are none): a folder
+/// named like a build version that is not `version`, or a `<four numbers>.manifest` of another version. An out
+/// folder used for one release after the other keeps each build's `<version>.manifest`, and the installer's file
+/// list takes every one of them.
+pub fn other_versions<S: AsRef<str>>(names: &[S], version: &str) -> Vec<String> {
+    const REMEDY: &str = "delete the *.manifest of other versions from the out folder, delete chrome.7z there, and \
+                          build mini_installer again";
+    let mut folders: Vec<String> = Vec::new();
+    let mut manifests = Vec::new();
+    for name in names {
+        let path = norm(name.as_ref());
+        let parts: Vec<&str> = path.split('/').collect();
+        let Some((last, above)) = parts.split_last() else {
+            continue;
+        };
+        for (at, part) in above.iter().enumerate() {
+            if crate::delta::is_version(part) && *part != version {
+                let folder = parts[..=at].join("/");
+                if !folders.contains(&folder) {
+                    folders.push(folder);
+                }
+            }
+        }
+        let lower = last.to_ascii_lowercase();
+        if let Some(other) = lower
+            .strip_suffix(".manifest")
+            .filter(|v| crate::delta::is_version(v) && *v != version)
+        {
+            manifests.push(format!(
+                "{path} is the manifest of another version ({other}; this build is {version}): {REMEDY}"
+            ));
+        }
+    }
+    folders
+        .into_iter()
+        .map(|folder| format!("{folder}/ is the folder of another version (this build is {version}): {REMEDY}"))
+        .chain(manifests)
+        .collect()
+}
+
 /// [`audit`], with Python's refusal of a platform that is not in [`PLATFORMS`] (a ValueError there; `audit`
 /// takes any other platform as Linux).
 pub fn audit_checked<S: AsRef<str>>(names: &[S], platform: &str) -> Result<Vec<String>, String> {

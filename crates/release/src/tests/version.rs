@@ -138,25 +138,31 @@ fn tagged_repo(tags: &[&str]) -> Temp {
 }
 
 #[test]
-fn test_cli_rebuild() {
+fn test_cli_rebuild_raises_nothing_on_its_own() {
+    // the build number rose alone before, and the tags could not say whether it rose since the last release:
+    // it rises with the version now, in one step
     let tmp = Temp::new("version");
-    let repo = tagged_repo(&[]);
+    let repo = tagged_repo(&["v0.1.9"]);
     let repo = arg(repo.path());
-    let src = chrome_tree(&tmp, &v::set_version_file(VERSION_FILE, 0).unwrap());
-    assert_eq!(
-        run(v::main, &["rebuild", "--src", &src, "--to", "1", "--repo", &repo]).0,
-        0
-    );
-    assert!(version_text(&tmp).contains("PATCH=3001"));
-    assert_eq!(
-        run(v::main, &["rebuild", "--src", &src, "--to", "1", "--repo", &repo]).0,
-        2
-    );
-    // the tags are needed: without the repository nothing is raised
-    let (code, _, err) = run(v::main, &["rebuild", "--src", &src, "--to", "2"]);
-    assert_eq!(code, 2);
-    assert!(err.contains("the following arguments are required: --repo"), "{err}");
-    assert!(version_text(&tmp).contains("PATCH=3001"));
+    let converted = v::thoron_version_file(&v::set_version_file(VERSION_FILE, 0).unwrap(), "0.1.9").unwrap();
+    let src = chrome_tree(&tmp, &converted);
+    for args in [
+        vec!["rebuild", "--src", &src, "--to", "1", "--repo", &repo],
+        vec!["rebuild", "--src", &src, "--to", "1"],
+        vec!["rebuild", "--to", "x"],
+        vec!["rebuild"],
+    ] {
+        let (code, out, err) = run(v::main, &args);
+        assert_eq!((code, out.as_str()), (2, ""), "{args:?}");
+        assert_eq!(
+            err,
+            "version: `rebuild` raises nothing on its own any more: the build number rises with Thoron's version, \
+             once for each release, in one step: thoron-release version thoron --src <chromium src> --to <x.y.z> \
+             --rebuild <n> --repo <repository>\n",
+            "{args:?}"
+        );
+        assert_eq!(version_text(&tmp), converted);
+    }
 }
 
 #[test]
@@ -206,20 +212,65 @@ fn test_cli_thoron() {
     let tmp = Temp::new("version");
     let repo = tagged_repo(&[]);
     let repo = arg(repo.path());
-    let src = chrome_tree(&tmp, &v::set_version_file(VERSION_FILE, 1).unwrap());
-    // a tree without a Thoron version takes its first one
+    let converted = v::set_version_file(VERSION_FILE, 1).unwrap();
+    let src = chrome_tree(&tmp, &converted);
+    let thoron = |to: &str, rebuild: &str| {
+        run(
+            v::main,
+            &[
+                "thoron",
+                "--src",
+                &src,
+                "--to",
+                to,
+                "--rebuild",
+                rebuild,
+                "--repo",
+                &repo,
+            ],
+        )
+    };
+    // a tree without a Thoron version takes the first one and no other
+    for other in ["0.1.2", "0.2.0", "0.1.0", "1.0.0", "0.1.01", "next"] {
+        let (code, out, err) = thoron(other, "1");
+        assert_eq!((code, out.as_str()), (2, ""), "{other}");
+        assert_eq!(
+            err,
+            format!("version: Thoron {other} is not the first version: with no release yet a tree takes 0.1.1\n")
+        );
+        assert_eq!(version_text(&tmp), converted);
+    }
+    // the build number does not go back, and nothing is changed when it would
+    let (code, _, err) = thoron("0.1.1", "0");
+    assert_eq!(code, 2);
+    assert_eq!(err, "version: rebuild 0 is not higher than the current one (1)\n");
+    assert_eq!(version_text(&tmp), converted);
+    // the rebuild number a new Chromium's `set` gave the tree is kept
     assert_eq!(
-        run(v::main, &["thoron", "--src", &src, "--to", "0.1.1", "--repo", &repo]).0,
-        0
+        thoron("0.1.1", "1"),
+        (0, "Thoron 0.1.1 (build 158.0.8127.3001)\n".to_string(), String::new())
     );
     assert!(version_text(&tmp).contains("THORON_VERSION=0.1.1"));
-    assert_eq!(
-        run(v::main, &["thoron", "--src", &src, "--to", "0.1.1", "--repo", &repo]).0,
-        2
-    );
-    let (code, _, err) = run(v::main, &["thoron", "--src", &src, "--to", "0.1.2"]);
-    assert_eq!(code, 2);
-    assert!(err.contains("the following arguments are required: --repo"), "{err}");
+    assert_eq!(thoron("0.1.1", "1").0, 2);
+    assert_eq!(thoron("0.1.2", "2").0, 2);
+    for (args, missing) in [
+        (
+            vec!["thoron", "--src", &src, "--to", "0.1.2", "--rebuild", "2"],
+            "--repo",
+        ),
+        (
+            vec!["thoron", "--src", &src, "--to", "0.1.2", "--repo", &repo],
+            "--rebuild",
+        ),
+        (vec!["thoron", "--src", &src, "--rebuild", "2", "--repo", &repo], "--to"),
+    ] {
+        let (code, _, err) = run(v::main, &args);
+        assert_eq!(code, 2);
+        assert!(
+            err.contains(&format!("the following arguments are required: {missing}")),
+            "{err}"
+        );
+    }
     assert_eq!(
         run(
             v::main,
@@ -269,31 +320,129 @@ fn test_a_tree_is_raised_once_for_each_release() {
 }
 
 #[test]
-fn test_cli_thoron_and_rebuild_refuse_a_tree_that_was_raised_and_not_released() {
+fn test_a_raise_goes_to_the_version_right_after_the_newest_release() {
+    let released = tags(&["v0.1.5", "v0.1.9", "adblock-resources"]);
+    assert_eq!(v::next_problem("0.1.10", &released), None);
+    assert_eq!(v::next_problem("0.2.0", &released), None);
+    for other in ["0.1.9", "0.1.11", "0.1.12", "0.2.1", "1.0.0", "0.1.010", "v0.1.10", ""] {
+        assert_eq!(
+            v::next_problem(other, &released).unwrap(),
+            format!(
+                "Thoron {other} does not follow the newest release 0.1.9: a tree is raised to 0.1.10 or 0.2.0 (the \
+                 repository's tags are the releases; fetch them first)"
+            )
+        );
+    }
+    // with no release yet, the first version only
+    assert_eq!(v::next_problem("0.1.1", &tags(&[])), None);
+    assert_eq!(
+        v::next_problem("0.1.2", &tags(&["adblock-resources"])).unwrap(),
+        "Thoron 0.1.2 is not the first version: with no release yet a tree takes 0.1.1"
+    );
+}
+
+#[test]
+fn test_the_version_and_the_build_number_rise_in_one_step() {
+    let released = v::thoron_version_file(&v::set_version_file(VERSION_FILE, 1).unwrap(), "0.1.9").unwrap();
+    // the next rebuild of the same Chromium
+    let raised = v::raised_version_file(&released, "0.1.10", 2).unwrap();
+    assert!(
+        raised.contains("PATCH=3002\n") && raised.contains("THORON_REBUILD=2\n"),
+        "{raised}"
+    );
+    assert!(raised.contains("THORON_VERSION=0.1.10\n"), "{raised}");
+    // a new Chromium raised the build number already (a tree fresh from `set`, with no Thoron version): the
+    // rebuild number it has is kept, or raised
+    let fresh = v::set_version_file(VERSION_FILE, 1).unwrap();
+    let kept = v::raised_version_file(&fresh, "0.1.10", 1).unwrap();
+    assert!(
+        kept.contains("PATCH=3001\n") && kept.contains("THORON_VERSION=0.1.10\n"),
+        "{kept}"
+    );
+    assert!(v::raised_version_file(&fresh, "0.1.10", 2)
+        .unwrap()
+        .contains("PATCH=3002\n"));
+    // on the Chromium of the release before, the version never rises over the same build number: such a tree
+    // could not be released, and could not be raised again
+    says(
+        v::raised_version_file(&released, "0.1.10", 1),
+        "rebuild 1 is not higher than the current one (1)",
+    );
+    // never back, never out of range, and never a version that is not higher
+    says(
+        v::raised_version_file(&released, "0.1.10", 0),
+        "rebuild 0 is not higher than the current one (1)",
+    );
+    says(
+        v::raised_version_file(&fresh, "0.1.10", 0),
+        "rebuild 0 is not higher than the current one (1)",
+    );
+    says(v::raised_version_file(&released, "0.1.10", 100), "rebuild must be 0-99");
+    assert!(v::raised_version_file(&released, "0.1.8", 2).is_err());
+    assert!(v::raised_version_file(&released, "0.1", 2).is_err());
+    // a tree that is not converted has no rebuild number to raise
+    says(
+        v::raised_version_file(VERSION_FILE, "0.1.10", 1),
+        "chrome/VERSION is not converted yet: use `set` first",
+    );
+}
+
+#[test]
+fn test_cli_thoron_refuses_a_tree_that_was_raised_and_not_released() {
     let repo = tagged_repo(&["v0.1.5", "v0.1.9"]);
     let path = arg(repo.path());
     let tmp = Temp::new("version");
     // the tree as the release 0.1.9 left it
     let released = v::thoron_version_file(&v::set_version_file(VERSION_FILE, 1).unwrap(), "0.1.9").unwrap();
     let src = chrome_tree(&tmp, &released);
-    let rebuild = |to: &str| run(v::main, &["rebuild", "--src", &src, "--to", to, "--repo", &path]);
-    let thoron = |to: &str| run(v::main, &["thoron", "--src", &src, "--to", to, "--repo", &path]);
-    // the first raise after the release: the build number, then the version
-    let (code, out, err) = rebuild("2");
-    assert_eq!(
-        (code, out.as_str()),
-        (0, "Thoron 0.1.9 (build 158.0.8127.3002)\n"),
-        "{err}"
-    );
-    let (code, out, err) = thoron("0.1.10");
+    let thoron = |to: &str, rebuild: &str| {
+        run(
+            v::main,
+            &[
+                "thoron",
+                "--src",
+                &src,
+                "--to",
+                to,
+                "--rebuild",
+                rebuild,
+                "--repo",
+                &path,
+            ],
+        )
+    };
+    // not to a version that does not follow the release
+    for other in ["0.1.11", "0.1.9", "0.2.1"] {
+        let (code, out, err) = thoron(other, "2");
+        assert_eq!((code, out.as_str()), (2, ""));
+        assert!(
+            err.starts_with(&format!(
+                "version: Thoron {other} does not follow the newest release 0.1.9: a tree is raised to 0.1.10 or 0.2.0"
+            )),
+            "{err}"
+        );
+        assert_eq!(version_text(&tmp), released);
+    }
+    // nor over the build number the release had
+    let (code, out, err) = thoron("0.1.10", "1");
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!(err, "version: rebuild 1 is not higher than the current one (1)\n");
+    assert_eq!(version_text(&tmp), released);
+    // the first raise after the release: the version and the build number together
+    let (code, out, err) = thoron("0.1.10", "2");
     assert_eq!(
         (code, out.as_str()),
         (0, "Thoron 0.1.10 (build 158.0.8127.3002)\n"),
         "{err}"
     );
     let raised = version_text(&tmp);
-    // raised and not released: neither rises again, and the file stays as it is
-    for (code, out, err) in [rebuild("3"), thoron("0.1.11"), thoron("0.2.0")] {
+    // raised and not released: it does not rise again, in either number, and the file stays as it is
+    for (code, out, err) in [
+        thoron("0.1.11", "3"),
+        thoron("0.2.0", "3"),
+        thoron("0.1.10", "3"),
+        thoron("0.1.10", "2"),
+    ] {
         assert_eq!((code, out.as_str()), (2, ""));
         assert!(
             err.starts_with("version: Thoron 0.1.10 is not released yet (the repository has no tag v0.1.10;"),
@@ -303,27 +452,120 @@ fn test_cli_thoron_and_rebuild_refuse_a_tree_that_was_raised_and_not_released() 
             err.contains("Everything finished until then ships as Thoron 0.1.10"),
             "{err}"
         );
+        assert!(
+            err.ends_with("A raise that was withdrawn is undone by hand, in chrome/VERSION\n"),
+            "{err}"
+        );
         assert_eq!(version_text(&tmp), raised);
     }
     // once 0.1.10 is published, the tree is raised for the next release
     git(repo.path(), &["tag", "v0.1.10"]);
-    assert_eq!(rebuild("3").0, 0);
-    assert_eq!(thoron("0.1.11").0, 0);
+    assert_eq!(thoron("0.1.12", "3").0, 2);
+    assert_eq!(thoron("0.1.11", "3").0, 0);
     let text = version_text(&tmp);
     assert!(
         text.contains("PATCH=3003") && text.contains("THORON_VERSION=0.1.11"),
         "{text}"
     );
-    assert_eq!(rebuild("4").0, 2);
     // a folder that is no repository has no tags to read
     let nowhere = arg(&repo.join("missing"));
     assert_eq!(
         run(
             v::main,
-            &["thoron", "--src", &src, "--to", "0.1.12", "--repo", &nowhere]
+            &[
+                "thoron",
+                "--src",
+                &src,
+                "--to",
+                "0.1.12",
+                "--rebuild",
+                "4",
+                "--repo",
+                &nowhere
+            ]
         )
         .0,
         2
+    );
+}
+
+#[test]
+fn test_a_tree_whose_raise_was_withdrawn_by_hand_is_released_as_it_is() {
+    // a raise to 0.1.11 was withdrawn in chrome/VERSION by hand, the one way back: the tree is at 0.1.10 again,
+    // with the build number 0.1.10 had, and 0.1.10 is not released
+    let repo = tagged_repo(&["v0.1.5", "v0.1.9"]);
+    let path = arg(repo.path());
+    let tmp = Temp::new("version");
+    let tree = "MAJOR=160\nMINOR=0\nBUILD=8195\nPATCH=1901\nTHORON_REBUILD=1\nTHORON_VERSION=0.1.10\n";
+    let src = chrome_tree(&tmp, tree);
+    // no version command changes it
+    for args in [
+        vec![
+            "thoron",
+            "--src",
+            &src,
+            "--to",
+            "0.1.11",
+            "--rebuild",
+            "2",
+            "--repo",
+            &path,
+        ],
+        vec![
+            "thoron",
+            "--src",
+            &src,
+            "--to",
+            "0.1.10",
+            "--rebuild",
+            "1",
+            "--repo",
+            &path,
+        ],
+        vec![
+            "thoron",
+            "--src",
+            &src,
+            "--to",
+            "0.1.10",
+            "--rebuild",
+            "2",
+            "--repo",
+            &path,
+        ],
+        vec!["rebuild", "--src", &src, "--to", "2", "--repo", &path],
+    ] {
+        let (code, out, _) = run(v::main, &args);
+        assert_eq!((code, out.as_str()), (2, ""), "{args:?}");
+        assert_eq!(version_text(&tmp), tree);
+    }
+    // and prepare takes it as the next release
+    let released = tags(&["v0.1.5", "v0.1.9"]);
+    assert_eq!(
+        crate::release::thoron_version_problems(Some("0.1.10"), &released),
+        Vec::<String>::new()
+    );
+    assert_eq!(run(v::main, &["next", "--repo", &path]).1, "0.1.10\n");
+    // after 0.1.10 is published, the next raise is one step
+    git(repo.path(), &["tag", "v0.1.10"]);
+    let (code, out, err) = run(
+        v::main,
+        &[
+            "thoron",
+            "--src",
+            &src,
+            "--to",
+            "0.1.11",
+            "--rebuild",
+            "2",
+            "--repo",
+            &path,
+        ],
+    );
+    assert_eq!(
+        (code, out.as_str()),
+        (0, "Thoron 0.1.11 (build 160.0.8195.1902)\n"),
+        "{err}"
     );
 }
 

@@ -773,6 +773,11 @@ pub fn build_with(
     let mut problems = parts_problems(launcher, updater, Some(variant))?;
     let names = files(chrome_bin)?;
     problems.extend(source_problems(&names, false));
+    // what an out folder used for one release after the other leaves in the build's browser folder: the manifest
+    // of another version than the folder's own. Asked of a build before it is packaged, never of a made package
+    if let Ok(version) = browser_version(&names) {
+        problems.extend(package_audit::other_versions(&names, &version));
+    }
     if !problems.is_empty() {
         return err(format!("the build may not be packaged: {}", problems.join("; ")));
     }

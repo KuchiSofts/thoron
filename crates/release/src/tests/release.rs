@@ -19,7 +19,7 @@ use super::elf_check::elf64;
 use super::pe_check::make_pe;
 use super::portable::program;
 use super::portable_linux::{deb_with, the_deb};
-use super::support::{put, Temp};
+use super::support::{put, set_written, Temp};
 use crate::changelog;
 use crate::release::{self as rel, Assembly, Error, Hooks};
 use crate::version as ver;
@@ -59,7 +59,7 @@ pub const INSTALLED_REPORT: &str = "Installed update check (thoron-qa-sandbox sa
                                     158.0.8127.3000\nFrom: 156.0.8078.28\nPrevious installer: \
                                     thoron_156.0.8078.28_AVX2_mini_installer.exe\nRoute: direct\n\
                                     SANDBOX BROWSER UPDATE CHECK: PASSED\n";
-pub const BENCH: &str = "{\"browser\": \"Thoron\", \"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}, \
+pub const BENCH: &str = "{\"browser\": \"Thoron\", \"version\": \"158.0.8127.3000\", \"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}, \
                          \"memory_1_tab_mb\": {\"median\": 180.0, \"spread_pct\": 1.0}, \"memory_20_tabs_mb\": \
                          {\"median\": 900.0, \"spread_pct\": 1.0}, \"idle_cpu_pct\": {\"median\": 0.4, \"spread_pct\": \
                          20.0}}";
@@ -400,6 +400,9 @@ pub struct ReleaseFixture {
     pub highlights: PathBuf,
     /// What git lists as the repository's tags.
     pub tags: RefCell<Vec<String>>,
+    /// The build number the tree and the out folder are of (`set_version` sets it): the installer's archive and
+    /// the benchmark of a prepare are this build's, as a real build's are.
+    pub built: RefCell<String>,
     /// What GitHub lists as upstream's contributors, or the class of what asking raised.
     pub people: RefCell<Result<Vec<pyjson::Value>, String>>,
     pub fetches: RefCell<Vec<String>>,
@@ -446,6 +449,7 @@ impl ReleaseFixture {
             security: root.join("security.json"),
             highlights: root.join("highlights.md"),
             tags: RefCell::new(vec!["v0.1.1".into()]),
+            built: RefCell::new(BUILD.into()),
             people: RefCell::new(Ok(people())),
             fetches: RefCell::new(Vec::new()),
             tag_asks: RefCell::new(Vec::new()),
@@ -506,6 +510,7 @@ impl ReleaseFixture {
 
     /// The build tree of that version, with what a build of it writes and the wiki page that names it.
     pub fn set_version(&self, build: &str, thoron: Option<&str>) {
+        *self.built.borrow_mut() = build.to_string();
         let parts: Vec<&str> = build.split('.').collect();
         let mut lines = vec![
             format!("MAJOR={}", parts[0]),
@@ -518,6 +523,8 @@ impl ReleaseFixture {
             lines.push(format!("THORON_VERSION={thoron}"));
         }
         fs::write(self.src.join("chrome/VERSION"), lines.join("\n") + "\n").unwrap();
+        // the version was raised before the programs of the out folder were built
+        set_written(&self.src.join("chrome/VERSION"), -3600);
         self.record(vec![
             (
                 "source_tag",
@@ -607,7 +614,10 @@ impl ReleaseFixture {
                 self.people.borrow().clone()
             }),
             private_strings_file: Box::new(|| self.repo.join("no-such-list")),
-            list_archive: Box::new(|_: &Path, _: &str| Ok(GOOD_LIST.iter().map(|s| s.to_string()).collect())),
+            list_archive: Box::new(|_: &Path, _: &str| {
+                let built = self.built.borrow();
+                Ok(GOOD_LIST.iter().map(|s| s.replace(BUILD, &built)).collect())
+            }),
             check_args: Box::new(|text: &str, platform: &str| {
                 thoron_build::release_args::check(&self.decided_keys(text), platform).map_err(|f| f.message)
             }),
@@ -637,7 +647,11 @@ impl ReleaseFixture {
         let root = self.root();
         let previous = p.previous.unwrap_or_else(|| "156.0.8078.28".into());
         let bench_file = root.join("bench.json");
-        fs::write(&bench_file, p.bench.unwrap_or_else(|| BENCH.into())).unwrap();
+        fs::write(
+            &bench_file,
+            p.bench.unwrap_or_else(|| BENCH.replace(BUILD, &self.built.borrow())),
+        )
+        .unwrap();
         let soak_file = root.join("soak.txt");
         fs::write(&soak_file, p.soak.unwrap_or_else(|| SOAK_REPORT.into())).unwrap();
         let sandbox_file = root.join("sandbox.txt");

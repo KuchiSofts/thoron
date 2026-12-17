@@ -196,3 +196,71 @@ fn test_a_dotted_or_dotless_i_matches_as_in_python() {
     );
     assert_eq!(crate::py::ignorecase("ap\u{130}-ms-w\u{131}n"), "api-ms-win");
 }
+
+#[test]
+fn test_files_of_another_version_are_found_by_name() {
+    const REMEDY: &str = "delete the *.manifest of other versions from the out folder, delete chrome.7z there, and \
+                          build mini_installer again";
+    let version = "158.0.8127.3000";
+    // the build's own folder and manifest, and names that only look like a version
+    let clean = with(
+        GOOD_WIN,
+        &[
+            "Chrome-bin/158.0.8127.3000/158.0.8127.3000.manifest",
+            "Chrome-bin/158.0.8127.3000/chrome.dll.manifest",
+            "Chrome-bin/158.0.8127.3000/1.2.3.manifest",
+            "Chrome-bin/158.0.8127.3000/Extensions/1.2.3.4_0/manifest.json",
+            "Chrome-bin/158.0.8127.3000/notes-158.0.8127.2900.manifest",
+        ],
+    );
+    assert_eq!(pa::other_versions(&clean, version), Vec::<String>::new());
+    assert_eq!(pa::other_versions(&Vec::<String>::new(), version), Vec::<String>::new());
+    // an out folder used for one release after the other: the installer's file list took every manifest
+    let mut reused = clean.clone();
+    reused.extend(with(
+        &[],
+        &[
+            "Chrome-bin/158.0.8127.3000/158.0.8127.2900.manifest",
+            "Chrome-bin\\158.0.8127.3000\\158.0.8127.3001.MANIFEST",
+        ],
+    ));
+    assert_eq!(
+        pa::other_versions(&reused, version),
+        [
+            format!(
+                "Chrome-bin/158.0.8127.3000/158.0.8127.2900.manifest is the manifest of another version \
+                 (158.0.8127.2900; this build is 158.0.8127.3000): {REMEDY}"
+            ),
+            format!(
+                "Chrome-bin/158.0.8127.3000/158.0.8127.3001.MANIFEST is the manifest of another version \
+                 (158.0.8127.3001; this build is 158.0.8127.3000): {REMEDY}"
+            ),
+        ]
+    );
+    // a second version folder, and a folder that is all another version's: each is named once
+    let two = with(
+        GOOD_WIN,
+        &[
+            "Chrome-bin/158.0.8127.2900/chrome.dll",
+            "Chrome-bin/158.0.8127.2900/Locales/en-US.pak",
+            "Chrome-bin/158.0.8127.2900/158.0.8127.2900.manifest",
+        ],
+    );
+    assert_eq!(
+        pa::other_versions(&two, version),
+        [
+            format!("Chrome-bin/158.0.8127.2900/ is the folder of another version (this build is 158.0.8127.3000): {REMEDY}"),
+            format!(
+                "Chrome-bin/158.0.8127.2900/158.0.8127.2900.manifest is the manifest of another version \
+                 (158.0.8127.2900; this build is 158.0.8127.3000): {REMEDY}"
+            ),
+        ]
+    );
+    // a browser folder's own names, which begin at the version folder
+    assert_eq!(
+        pa::other_versions(&["thoron.exe", "158.0.8127.3000/chrome.dll"], "158.0.8127.3001"),
+        [format!(
+            "158.0.8127.3000/ is the folder of another version (this build is 158.0.8127.3001): {REMEDY}"
+        )]
+    );
+}

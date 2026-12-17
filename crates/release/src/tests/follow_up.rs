@@ -130,7 +130,7 @@ fn states(record: &Record) -> Vec<String> {
         .map(|item| {
             let state = match &item.state {
                 State::Owed => "owed".to_string(),
-                State::Passed(summary) => format!("passed: {summary}"),
+                State::Passed { summary, .. } => format!("passed: {summary}"),
                 State::Failed(note) => format!("failed: {note}"),
             };
             match &item.variant {
@@ -139,6 +139,14 @@ fn states(record: &Record) -> Vec<String> {
             }
         })
         .collect()
+}
+
+/// An item that passed, with the hash of an evidence file of its own (`of` is one hex digit).
+fn passed_with(of: char) -> State {
+    State::Passed {
+        summary: "8.00 h".into(),
+        sha256: of.to_string().repeat(64),
+    }
 }
 
 /// A file with `text` beside the fixture's build, for an option to name.
@@ -210,7 +218,8 @@ mod before_publishing_tests {
     #[test]
     fn test_a_soak_of_one_hour_is_enough_and_half_an_hour_is_not() {
         let f = ReleaseFixture::new();
-        for hours in ["1.00", "0.96", "2.50", "8.00"] {
+        // a run may end 0.01 h short of its length, which the report's two places can hide, and no more
+        for hours in ["1.00", "0.99", "2.50", "8.00"] {
             let (code, out, err) = f.prepare_with(
                 &[],
                 Prep {
@@ -224,7 +233,8 @@ mod before_publishing_tests {
         }
         for (hours, says) in [
             ("0.50", "0.50 h, not 1"),
-            ("0.94", "0.94 h, not 1"),
+            ("0.95", "0.95 h, not 1"),
+            ("0.98", "0.98 h, not 1"),
             ("0.00", "0.00 h, not 1"),
         ] {
             refused(
@@ -302,6 +312,64 @@ mod before_publishing_tests {
             },
             "performance: the benchmark or docs/perf/baseline.json could not be read (JSONDecodeError)",
         );
+        // and it must be this build's: the result names the build it measured, a label names none
+        refused(
+            &f,
+            Prep {
+                bench: Some(BENCH.replace(BUILD, "158.0.8127.2900")),
+                ..Prep::default()
+            },
+            "performance: the benchmark is of build 158.0.8127.2900, not 158.0.8127.3000",
+        );
+        let version = format!("\"version\": \"{BUILD}\", ");
+        for unnamed in [
+            BENCH.replace(&version, ""),
+            BENCH.replace(BUILD, ""),
+            BENCH
+                .replace(&version, "")
+                .replace("\"browser\": \"Thoron\"", &format!("\"browser\": \"Thoron {BUILD}\"")),
+        ] {
+            assert_ne!(unnamed, BENCH);
+            refused(
+                &f,
+                Prep {
+                    bench: Some(unnamed),
+                    ..Prep::default()
+                },
+                "performance: the benchmark names no build (its \"version\" is empty): measure build 158.0.8127.3000",
+            );
+        }
+    }
+
+    #[test]
+    fn test_a_speed_report_given_before_publishing_names_this_release() {
+        let f = fixture();
+        for (text, says) in [
+            (
+                "# Thoron 0.1.9 against Thoron 0.1.5 (ROADMAP Q.9), 2026-12-16\n\n- Faster.\n",
+                "performance report: report.md measures 'Thoron 0.1.9', not Thoron 0.1.10: its title must name the \
+                 release (thoron-qa-browser update-perf --after-label \"Thoron 0.1.10\")",
+            ),
+            (
+                "# Thoron 0.1.100 against Thoron 0.1.10 (ROADMAP Q.9), 2026-12-16\n\n- Faster.\n",
+                "performance report: report.md measures 'Thoron 0.1.100', not Thoron 0.1.10",
+            ),
+            (
+                "# Notes on the cache\n\nThoron 0.1.10 against Thoron 0.1.9: nothing measured.\n",
+                "performance report: report.md does not begin as thoron-qa-browser update-perf begins a report",
+            ),
+        ] {
+            f.repo_file("docs/perf/report.md", text);
+            let (code, out, err) = f.prepare(&argv!["--perf-report", "docs/perf/report.md"]);
+            assert_eq!(code, 1, "{out}{err}");
+            assert!(err.contains(&format!("release: {says}")), "{says} in {err}");
+            f.assert_nothing_packaged(None);
+        }
+        f.repo_file(
+            "docs/perf/report.md",
+            "\n# Thoron 0.1.10 (AVX2) against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n- Faster.\n",
+        );
+        f.passes(&argv!["--perf-report", "docs/perf/report.md"]);
     }
 }
 
@@ -423,6 +491,27 @@ mod record_written_tests {
         );
         assert!(!out.contains("the 8 h soak of win-x64-avx2"), "{out}");
         assert_eq!(record_of(&f).variants(), [VARIANT, SSE4]);
+        // the first variant's soak and benchmark, given again for the second, are not the second's evidence
+        let out = prepared(
+            &f,
+            Prep {
+                dist: Some(f.dist.with_file_name("dist-sse4-again")),
+                variant: Some(SSE4.into()),
+                ..Prep::default()
+            },
+        );
+        for line in [
+            "release: the 8 h soak of win-x64-sse4 is not passed by the file that is already the evidence of the 8 h \
+             soak of win-x64-avx2\n",
+            "release: the benchmark of win-x64-sse4 is not passed by the file that is already the evidence of the \
+             benchmark of win-x64-avx2\n",
+        ] {
+            assert!(out.contains(line), "{line} in {out}");
+        }
+        assert_eq!(
+            states(&record_of(&f))[2..4],
+            ["soak win-x64-sse4 owed", "bench win-x64-sse4 owed"]
+        );
     }
 
     #[test]
@@ -467,9 +556,9 @@ mod record_written_tests {
     }
 
     #[test]
-    fn test_a_record_of_another_build_of_the_version_starts_again() {
+    fn test_a_record_of_another_build_starts_again_only_while_it_holds_no_result() {
         let f = fixture();
-        prepared(&f, Prep::default());
+        prepared(&f, short());
         fs::remove_dir_all(&f.dist).unwrap();
         // the version is built again before it is published: a rebuild, of which the old evidence says nothing
         let rebuilt = "158.0.8127.3001";
@@ -488,8 +577,8 @@ mod record_written_tests {
         );
         assert!(
             out.contains(
-                "release: docs/perf/follow-up/0.1.10.json was the record of build 158.0.8127.3000, which was not \
-                 published under this version; it starts again for build 158.0.8127.3001\n"
+                "release: docs/perf/follow-up/0.1.10.json was the record of build 158.0.8127.3000 and held no result; \
+                 it starts again for build 158.0.8127.3001\n"
             ),
             "{out}"
         );
@@ -497,6 +586,44 @@ mod record_written_tests {
         assert_eq!(
             fu::begin(&f.repo, FIRST, BUILD).unwrap(),
             (Record::new(FIRST, BUILD), Some(rebuilt.to_string()))
+        );
+        // once it holds a result it is not started again: that release may be published, with its tag not here
+        fs::remove_dir_all(&f.dist).unwrap();
+        for result in [passed_with('a'), State::Failed("fixed in 0.1.11".into())] {
+            let mut record = record_of(&f);
+            record.set(fu::kind("soak").unwrap(), Some(VARIANT), result);
+            fu::write(&f.repo, &record).unwrap();
+            let held = record_text(&f);
+            let says = "docs/perf/follow-up/0.1.10.json is the record of build 158.0.8127.3001 and has results (1 \
+                        item(s) passed or failed), and this build is 158.0.8127.3000: a record with results is not \
+                        started again. If build 158.0.8127.3001 was never published, delete the file by hand and \
+                        prepare again";
+            assert_eq!(fu::begin(&f.repo, FIRST, BUILD).unwrap_err(), says);
+            f.set_version(BUILD, Some(FIRST));
+            refused(&f, short(), &format!("follow-up: {says}"));
+            assert_eq!(record_text(&f), held);
+            f.set_version(rebuilt, Some(FIRST));
+        }
+        // the same build goes on with what it holds, and says that it does
+        let out = prepared(
+            &f,
+            Prep {
+                soak: Some(again(&soak("1.00"))),
+                update: Some(again(UPDATE_REPORT)),
+                sandbox: Some(again(SANDBOX_EVIDENCE)),
+                network: Some(again(NETWORK_REPORT)),
+                without: vec!["--bench"],
+                dist: Some(f.dist.with_file_name("dist-again")),
+                ..Prep::default()
+            },
+        );
+        assert!(
+            out.contains(
+                "release: docs/perf/follow-up/0.1.10.json already held 1 result(s) of win-x64-avx2 for build \
+                 158.0.8127.3001; they are kept. If the build was made again since they were taken, delete the file \
+                 by hand and prepare again\n"
+            ),
+            "{out}"
         );
     }
 
@@ -523,8 +650,9 @@ mod record_written_tests {
             &f,
             short(),
             "follow-up: docs/perf/follow-up/0.1.10.json is not a follow-up record: the item soak is passed without \
-             one short line that sums up its evidence; it is not written over: put it right from the repository's \
-             history, or remove it when no variant of Thoron 0.1.10 is prepared yet",
+             one short line that sums up its evidence and the SHA-256 of its evidence file: an item is set passed by \
+             prepare or follow-up record, from a file they checked; it is not written over: put it right from the \
+             repository's history, or remove it when no variant of Thoron 0.1.10 is prepared yet",
         );
         assert_eq!(record_text(&f), damaged);
     }
@@ -558,13 +686,34 @@ mod record_command_tests {
             &argv!["--variant", VARIANT, "--soak", seven],
             "the 8 h soak of win-x64-avx2: the soak test ran 7.00 h, not 8",
         );
+        // a run may end 0.01 h short of its length, which the report's two places can hide, and no more
+        let short = evidence(&f, "soak-short.txt", &soak("7.98"));
+        not_recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", short],
+            "the 8 h soak of win-x64-avx2: the soak test ran 7.98 h, not 8",
+        );
+        let nearly = evidence(&f, "soak-nearly.txt", &soak("7.99"));
+        recorded(&f, &argv!["--variant", VARIANT, "--soak", nearly]);
         let eight = evidence(&f, "soak-8h.txt", FULL_SOAK);
         let out = recorded(&f, &argv!["--variant", VARIANT, "--soak", eight]);
+        let hash = sha(FULL_SOAK.as_bytes());
         assert_eq!(
             out,
-            "follow-up: Thoron 0.1.10: the 8 h soak of win-x64-avx2 passed (8.00 h; trend over the second half +2.11 \
-             MB per hour)\nfollow-up: docs/perf/follow-up/0.1.10.json is written; Thoron 0.1.10 still owes 2 \
-             item(s). Commit it\n"
+            format!(
+                "follow-up: Thoron 0.1.10: the 8 h soak of win-x64-avx2 passed (8.00 h; trend over the second half \
+                 +2.11 MB per hour; sha256 {hash})\nfollow-up: docs/perf/follow-up/0.1.10.json is written; Thoron \
+                 0.1.10 still owes 2 item(s). Commit it\n"
+            )
+        );
+        // the record holds the hash of the evidence file beside its summary, and nothing else of it
+        assert!(
+            record_text(&f).contains(&format!(
+                "      \"state\": \"passed\",\n      \"summary\": \"8.00 h; trend over the second half +2.11 MB per \
+                 hour\",\n      \"sha256\": \"{hash}\"\n"
+            )),
+            "{}",
+            record_text(&f)
         );
         assert_eq!(
             states(&record_of(&f)),
@@ -623,6 +772,39 @@ mod record_command_tests {
             &argv!["--perf-report", outside],
             "the before-and-after speed report: performance report must live inside docs/perf/",
         );
+        // a benchmark of another build, or one that names none, is not this release's
+        let other = evidence(&f, "other.json", &BENCH.replace(BUILD, "158.0.8127.2900"));
+        not_recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--bench", other],
+            "the benchmark of win-x64-avx2: the benchmark is of build 158.0.8127.2900, not 158.0.8127.3000",
+        );
+        let unnamed = evidence(&f, "unnamed.json", &BENCH.replace(BUILD, ""));
+        not_recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--bench", unnamed],
+            "the benchmark of win-x64-avx2: the benchmark names no build",
+        );
+        // a .md of docs/perf that is no speed report of this release is not one
+        for (name, text, says) in [
+            (
+                "docs/perf/2026-11-16-soak-8h.md",
+                "# Memory soak test, 8 hours (2026-11-16)\n\nThoron 0.1.10 passed.\n",
+                "2026-11-16-soak-8h.md does not begin as thoron-qa-browser update-perf begins a report",
+            ),
+            (
+                "docs/perf/2026-12-16-0.1.5-to-0.1.9.md",
+                "# Thoron 0.1.9 against Thoron 0.1.5 (ROADMAP Q.9), 2026-12-16\n\n- Faster.\n",
+                "2026-12-16-0.1.5-to-0.1.9.md measures 'Thoron 0.1.9', not Thoron 0.1.10",
+            ),
+        ] {
+            f.repo_file(name, text);
+            not_recorded(
+                &f,
+                &argv!["--perf-report", name],
+                &format!("the before-and-after speed report: {says}"),
+            );
+        }
         // one refusal among several keeps all of them out of the record
         let bench = evidence(&f, "bench.json", BENCH);
         not_recorded(
@@ -669,6 +851,23 @@ mod record_command_tests {
                 format!("perf-report passed: {report}"),
             ]
         );
+        // each with the hash of its own file; the report's is of the file in the repository
+        let hashes: Vec<String> = record_of(&f)
+            .items
+            .iter()
+            .map(|item| match &item.state {
+                State::Passed { sha256, .. } => sha256.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            hashes,
+            [
+                sha(SOAK_REPORT.as_bytes()),
+                sha(BENCH.as_bytes()),
+                sha(&fs::read(f.repo.join(report)).unwrap()),
+            ]
+        );
         // a regression that is explained for the version passes, as before a release
         let g = owing();
         g.repo_file(
@@ -683,6 +882,43 @@ mod record_command_tests {
                 "--bench",
                 evidence(&g, "slower.json", &slower_bench())
             ],
+        );
+    }
+
+    #[test]
+    fn test_no_file_is_the_evidence_of_two_items() {
+        // a soak or a benchmark of one variant says nothing of the other: the report names its build only
+        let f = fixture();
+        prepared(&f, short());
+        f.record(vec![("variant", str_value(SSE4)), ("source_tag", str_value("v0.1.10"))]);
+        prepared(
+            &f,
+            Prep {
+                dist: Some(f.dist.with_file_name("dist-sse4")),
+                variant: Some(SSE4.into()),
+                ..short()
+            },
+        );
+        let eight = evidence(&f, "soak-8h.txt", SOAK_REPORT);
+        recorded(&f, &argv!["--variant", VARIANT, "--soak", eight]);
+        not_recorded(
+            &f,
+            &argv!["--variant", SSE4, "--soak", eight],
+            "the 8 h soak of win-x64-sse4: this file is already the evidence of the 8 h soak of win-x64-avx2: each \
+             item has evidence of its own",
+        );
+        // the same file again for its own item is no second item
+        recorded(&f, &argv!["--variant", VARIANT, "--soak", eight]);
+        // a run of its own, which is another file, is taken
+        let own = evidence(&f, "soak-8h-sse4.txt", &soak("8.02"));
+        recorded(&f, &argv!["--variant", SSE4, "--soak", own]);
+        assert_eq!(
+            states(&record_of(&f))[..3],
+            [
+                "soak win-x64-avx2 passed: 8.00 h",
+                "bench win-x64-avx2 owed",
+                "soak win-x64-sse4 passed: 8.02 h"
+            ]
         );
     }
 
@@ -930,12 +1166,16 @@ mod check_command_tests {
         );
         let (code, out, _) = check(&f, &[]);
         assert_eq!(
-            (code, out.as_str()),
+            (code, out),
             (
                 1,
-                "Thoron 0.1.10 (build 158.0.8127.3000):\n    passed  the 8 h soak of win-x64-avx2: 8.00 h\n    failed  \
-                 the benchmark of win-x64-avx2: start-up 12 % slower; fixed in 0.1.11\n    owed    the \
-                 before-and-after speed report\nfollow-up: 1 item(s) owed, 0 record(s) missing or not in order\n"
+                format!(
+                    "Thoron 0.1.10 (build 158.0.8127.3000):\n    passed  the 8 h soak of win-x64-avx2: 8.00 h; sha256 \
+                     {}\n    failed  the benchmark of win-x64-avx2: start-up 12 % slower; fixed in 0.1.11\n    owed    \
+                     the before-and-after speed report\nfollow-up: 1 item(s) owed, 0 record(s) missing or not in \
+                     order\n",
+                    sha(SOAK_REPORT.as_bytes())
+                )
             )
         );
         recorded(&f, &argv!["--failed", "perf-report", "--note", "measured with 0.1.11"]);
@@ -1037,7 +1277,7 @@ mod gate_tests {
     }
 
     fn passed() -> State {
-        State::Passed("8.00 h".into())
+        passed_with('a')
     }
 
     #[test]
@@ -1059,8 +1299,11 @@ mod gate_tests {
 
     #[test]
     fn test_everything_passed_allows_it() {
-        let f = with_record(passed(), passed(), State::Passed("docs/perf/report.md".into()));
-        assert_eq!(fu::gate_problems(&f.repo, &f.tags.borrow()), Vec::<String>::new());
+        let f = with_record(passed(), passed_with('b'), passed_with('c'));
+        assert_eq!(
+            fu::gate_problems(&f.repo, &f.tags.borrow(), Some(SECOND)),
+            Vec::<String>::new()
+        );
         f.passes(&[]);
         // and the next release has its own record now
         assert!(record_file(&f, SECOND).is_file());
@@ -1071,7 +1314,7 @@ mod gate_tests {
         let f = with_record(
             passed(),
             State::Failed("start-up 12 % slower; fixed in 0.1.11".into()),
-            passed(),
+            passed_with('c'),
         );
         f.passes(&[]);
         // a person set an item failed by hand, with no note
@@ -1096,15 +1339,90 @@ mod gate_tests {
         // 0.1.10 after the release 0.1.9: no record of 0.1.9, and none is asked for
         let f = fixture();
         assert!(!f.repo.join("docs/perf/follow-up").exists());
-        assert_eq!(fu::gate_problems(&f.repo, &f.tags.borrow()), Vec::<String>::new());
+        assert_eq!(
+            fu::gate_problems(&f.repo, &f.tags.borrow(), Some(FIRST)),
+            Vec::<String>::new()
+        );
         prepared(&f, Prep::default());
-        // a first release (no tag at all) owes nothing either
-        assert_eq!(fu::gate_problems(&f.repo, &[]), Vec::<String>::new());
-        // and only the newest release is asked: an older one's record is not read
-        let g = with_record(passed(), passed(), passed());
+        // a first release (no tag at all, no record) owes nothing either
+        let first = ReleaseFixture::new();
+        assert_eq!(fu::gate_problems(&first.repo, &[], Some("0.1.1")), Vec::<String>::new());
+        // and a file named for a release before the first that owes anything is not read
+        let g = with_record(passed(), passed_with('b'), passed_with('c'));
         g.repo_file("docs/perf/follow-up/0.1.9.json", "not a record");
-        assert_eq!(fu::gate_problems(&g.repo, &g.tags.borrow()), Vec::<String>::new());
+        assert_eq!(
+            fu::gate_problems(&g.repo, &g.tags.borrow(), Some(SECOND)),
+            Vec::<String>::new()
+        );
         assert_eq!(rel::FOLLOW_UP_SINCE, "0.1.10");
+    }
+
+    #[test]
+    fn test_a_record_that_owes_blocks_whatever_the_tags_say() {
+        // 0.1.10 was published from its draft: its tag is on GitHub and was not fetched here
+        let f = owing();
+        f.set_version(BUILD, Some(SECOND));
+        assert_eq!(*f.tags.borrow(), ["v0.1.5", "v0.1.9"]);
+        let found = fu::gate_problems(&f.repo, &f.tags.borrow(), Some(SECOND));
+        assert_eq!(
+            found,
+            [
+                "Thoron 0.1.10 still owes the 8 h soak of win-x64-avx2: measure it and give it to thoron-release \
+                 follow-up record --soak",
+                "Thoron 0.1.10 still owes the benchmark of win-x64-avx2: measure it and give it to thoron-release \
+                 follow-up record --bench",
+                "Thoron 0.1.10 still owes the before-and-after speed report: measure it and give it to \
+                 thoron-release follow-up record --perf-report",
+                "Thoron 0.1.10 has a record and no release tag in this repository: fetch the tags. If that build was \
+                 never published, delete docs/perf/follow-up/0.1.10.json by hand",
+            ]
+        );
+        let (code, out, err) = f.prepare(&[]);
+        assert_eq!(code, 1, "{out}{err}");
+        for line in &found {
+            assert!(
+                err.contains(&format!("release: follow-up: {line}\n")),
+                "{line} in {err}"
+            );
+        }
+        assert_eq!(out, "release: 4 problem(s); nothing was packaged\n");
+        assert!(!record_file(&f, SECOND).exists());
+        // the record of the version that is prepared is its own, and a record of a later one is not this gate's
+        assert_eq!(
+            fu::gate_problems(&f.repo, &f.tags.borrow(), Some(FIRST)),
+            Vec::<String>::new()
+        );
+        // with no version to prepare, every record counts
+        assert_eq!(fu::gate_problems(&f.repo, &f.tags.borrow(), None), found);
+        assert_eq!(fu::gate_problems(&f.repo, &f.tags.borrow(), Some("next")), found);
+        // a record that cannot be read blocks too, and so does a file that is named for no release
+        f.repo_file(RECORD, "{}");
+        f.repo_file("docs/perf/follow-up/notes.json", "{}");
+        assert_eq!(
+            fu::gate_problems(&f.repo, &f.tags.borrow(), Some(SECOND)),
+            [
+                "docs/perf/follow-up/notes.json is named for no Thoron version: the folder holds the records of \
+                 releases only",
+                "Thoron 0.1.10: docs/perf/follow-up/0.1.10.json is not a follow-up record: its schema is not 1",
+                "Thoron 0.1.10 has a record and no release tag in this repository: fetch the tags. If that build was \
+                 never published, delete docs/perf/follow-up/0.1.10.json by hand",
+            ]
+        );
+        // once it owes nothing, the next release goes on, tag or no tag
+        fs::remove_file(f.repo.join("docs/perf/follow-up/notes.json")).unwrap();
+        let mut record = Record::new(FIRST, BUILD);
+        record.set(fu::kind("soak").unwrap(), Some(VARIANT), passed());
+        record.set(fu::kind("bench").unwrap(), Some(VARIANT), passed_with('b'));
+        record.set(
+            fu::kind("perf-report").unwrap(),
+            None,
+            State::Failed("measured with 0.1.11".into()),
+        );
+        fu::write(&f.repo, &record).unwrap();
+        assert_eq!(
+            fu::gate_problems(&f.repo, &f.tags.borrow(), Some(SECOND)),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
@@ -1122,16 +1440,23 @@ mod gate_tests {
 
     #[test]
     fn test_a_record_a_person_changed_is_a_problem_and_never_a_pass() {
-        let f = with_record(passed(), passed(), passed());
+        let f = with_record(passed(), passed_with('b'), passed_with('c'));
         let good = read(&record_file(&f, FIRST));
         assert_eq!(fu::release_problems(&f.repo, FIRST), Vec::<String>::new());
-        let soak_item = "    {\n      \"item\": \"soak\",\n      \"variant\": \"win-x64-avx2\",\n      \"state\": \
-                         \"passed\",\n      \"summary\": \"8.00 h\"\n    },\n";
+        let (a, b, c) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
+        let soak_item = format!(
+            "    {{\n      \"item\": \"soak\",\n      \"variant\": \"win-x64-avx2\",\n      \"state\": \
+             \"passed\",\n      \"summary\": \"8.00 h\",\n      \"sha256\": \"{a}\"\n    }},\n"
+        );
+        let soak_item = soak_item.as_str();
         assert!(good.contains(soak_item), "{good}");
-        let report_item =
-            ",\n    {\n      \"item\": \"perf-report\",\n      \"state\": \"passed\",\n      \"summary\": \
-                           \"8.00 h\"\n    }";
+        let report_item = format!(
+            ",\n    {{\n      \"item\": \"perf-report\",\n      \"state\": \"passed\",\n      \"summary\": \"8.00 \
+             h\",\n      \"sha256\": \"{c}\"\n    }}"
+        );
+        let report_item = report_item.as_str();
         assert!(good.contains(report_item), "{good}");
+        let soak_hash = format!(",\n      \"sha256\": \"{a}\"");
         let bytes: &[u8] = &[0x7b, 0xff, 0x7d];
         for (changed, says) in [
             (String::new(), "is not JSON"),
@@ -1178,18 +1503,44 @@ mod gate_tests {
                 "it names the 8 h soak of win-x64-avx2 twice",
             ),
             (
-                good.replace(
-                    ",\n      \"summary\": \"8.00 h\"\n    },\n    {\n      \"item\": \"bench\"",
-                    "\n    },\n    {\n      \"item\": \"bench\"",
-                ),
+                good.replacen(",\n      \"summary\": \"8.00 h\"", "", 1),
                 "the item soak is passed without one short line that sums up its evidence",
             ),
             (
-                good.replace(
-                    "\"state\": \"passed\",\n      \"summary\": \"8.00 h\"\n    },\n    {\n      \"item\": \"bench\"",
-                    "\"state\": \"passed\",\n      \"summary\": \"\"\n    },\n    {\n      \"item\": \"bench\"",
-                ),
+                good.replacen("\"summary\": \"8.00 h\"", "\"summary\": \"\"", 1),
                 "the item soak is passed without one short line that sums up its evidence",
+            ),
+            // a pass a person typed: no hash of an evidence file, or what is none
+            (
+                good.replace(&soak_hash, ""),
+                "the item soak is passed without one short line that sums up its evidence and the SHA-256 of its \
+                 evidence file: an item is set passed by prepare or follow-up record, from a file they checked",
+            ),
+            (
+                good.replace(&a, &"A".repeat(64)),
+                "the item soak is passed without one short line that sums up its evidence and the SHA-256",
+            ),
+            (
+                good.replace(&a, &"a".repeat(63)),
+                "the item soak is passed without one short line that sums up its evidence and the SHA-256",
+            ),
+            (
+                good.replace(&a, "see the soak of 2026-12-17"),
+                "the item soak is passed without one short line that sums up its evidence and the SHA-256",
+            ),
+            (
+                good.replace(&format!("\"sha256\": \"{a}\""), "\"sha256\": 7"),
+                "the item soak has a sha256 that is not text",
+            ),
+            // one file as the evidence of two items
+            (
+                good.replace(&b, &a),
+                "the benchmark of win-x64-avx2 and the 8 h soak of win-x64-avx2 have the same evidence file: each \
+                 item has evidence of its own",
+            ),
+            (
+                good.replace(&c, &b),
+                "the before-and-after speed report and the benchmark of win-x64-avx2 have the same evidence file",
             ),
             (
                 good.replacen("\"state\": \"passed\"", "\"state\": \"waived\"", 1),
@@ -1200,6 +1551,10 @@ mod gate_tests {
                 good.replacen("\"state\": \"passed\"", "\"state\": \"owed\"", 1),
                 "the item soak is not in order (state 'owed'): an item is owed, passed with a summary, or failed \
                  with a note",
+            ),
+            (
+                good.replacen("\"state\": \"passed\"", "\"state\": \"failed\"", 1),
+                "the item soak is not in order (state 'failed')",
             ),
             (
                 good.replacen(
@@ -1251,7 +1606,7 @@ mod gate_tests {
                 "{says} in {found:?}"
             );
             // the same file stops the next release
-            assert_eq!(fu::gate_problems(&f.repo, &f.tags.borrow()), found);
+            assert_eq!(fu::gate_problems(&f.repo, &f.tags.borrow(), Some(SECOND)), found);
         }
         // a record with no item at all, and one that is not text
         f.repo_file(
@@ -1287,8 +1642,24 @@ mod gate_tests {
         bad.set(
             fu::kind("soak").unwrap(),
             Some(VARIANT),
-            State::Passed("8.00 h\nand more".into()),
+            State::Passed {
+                summary: "8.00 h\nand more".into(),
+                sha256: "a".repeat(64),
+            },
         );
+        // no pass without the hash of its evidence, and no file as the evidence of two items
+        let mut unhashed = record.clone();
+        unhashed.set(
+            fu::kind("soak").unwrap(),
+            Some(VARIANT),
+            State::Passed {
+                summary: "8.00 h".into(),
+                sha256: String::new(),
+            },
+        );
+        let mut twice = record.clone();
+        twice.set(fu::kind("soak").unwrap(), Some(VARIANT), passed_with('a'));
+        twice.set(fu::kind("soak").unwrap(), Some(SSE4), passed_with('a'));
         let mut half = Record::new(FIRST, BUILD);
         half.set(fu::kind("soak").unwrap(), Some(VARIANT), State::Owed);
         // nor a record of a version that is none, which would name a file outside the folder
@@ -1298,6 +1669,8 @@ mod gate_tests {
         line_end.thoron = "0.1.10\n".into();
         for refused in [
             bad,
+            unhashed,
+            twice,
             half,
             elsewhere,
             line_end,
@@ -1314,6 +1687,19 @@ mod gate_tests {
         assert!(!record_file(&f, "0.1.9").exists());
         assert_eq!(names(&f.repo.join("docs/perf")), ["baseline.json", "follow-up"]);
         assert_eq!(names(&f.repo.join("docs/perf/follow-up")), ["0.1.10.json"]);
+        // a write is whole or not at all: it goes beside the record first, and what a write that was cut short
+        // left there is no record to anything that reads the folder, and is gone after the next write
+        let beside = f.repo.join("docs/perf/follow-up/0.1.10.json.tmp");
+        fs::write(&beside, "{\"schema\": 1, \"thoron_ver").unwrap();
+        assert_eq!(fu::read(&f.repo, FIRST).unwrap(), Some(record.clone()));
+        assert_eq!(
+            fu::gate_problems(&f.repo, &[], Some(SECOND)).len(),
+            6,
+            "five owed items and the line on the tag, none on the .tmp"
+        );
+        fu::write(&f.repo, &record).unwrap();
+        assert_eq!(names(&f.repo.join("docs/perf/follow-up")), ["0.1.10.json"]);
+        assert_eq!(read(&path), before);
         for none in ["../0.1.10", "0.1.10\n", "0.1.010", "v0.1.10", ""] {
             assert!(fu::read(&f.repo, none)
                 .unwrap_err()
@@ -1396,6 +1782,24 @@ mod publish_tests {
             assert!(out.contains("nothing was published"), "{out}");
         }
         assert_eq!(fu::publish_problems(&f.repo, &f.dist, "0.1.9"), Vec::<String>::new());
+        // a build record whose name does not say its build and variant is not passed over, and a folder with
+        // none has nothing to hold the record against
+        f.repo_file(RECORD, &text);
+        let stray = f.dist.join("BUILDINFO-notes.json");
+        fs::write(&stray, "{}").unwrap();
+        assert_eq!(
+            fu::publish_problems(&f.repo, &f.dist, FIRST),
+            [
+                "BUILDINFO-notes.json is not named as a build record is (BUILDINFO-<build>-<variant>.json), so \
+                 docs/perf/follow-up/0.1.10.json cannot be held against it"
+            ]
+        );
+        fs::remove_file(&stray).unwrap();
+        let empty = Temp::new("follow-up-empty");
+        assert_eq!(
+            fu::publish_problems(&f.repo, empty.path(), FIRST),
+            ["the folder holds no build record (BUILDINFO-*.json) to hold docs/perf/follow-up/0.1.10.json against"]
+        );
         // what is no version is never read as a release that owes nothing
         f.repo_file(RECORD, &text);
         assert_eq!(fu::publish_problems(&f.repo, &f.dist, FIRST), Vec::<String>::new());

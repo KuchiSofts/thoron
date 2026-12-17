@@ -15,11 +15,14 @@
 //!   record the repository already holds, and an item whose full evidence was given is `passed` at once;
 //! - `follow-up record` takes an item's evidence afterwards, checked by the gate that asked for it before a
 //!   release, and `follow-up check` prints what each release owes;
-//! - the gate `follow-up` of the next release's `prepare` refuses it while the newest release still owes an item.
+//! - the gate `follow-up` of the next release's `prepare` refuses it while the newest release, or any record of
+//!   a version below the one prepared, still owes an item: a release tag that was not fetched hides nothing.
 //!
-//! The record is written by these tools only and read as what a person may have changed: anything in it that
-//! they would not have written is a problem, never a pass. The full text is in `doc/follow_up.txt`, the
-//! program's `--help`.
+//! An item is `passed` only with a summary and the SHA-256 of its evidence file, and no file is the evidence of
+//! two items. The record holds no path and no time. It is written by these tools only and read as what a person
+//! may have changed: what does not have the form they write is a problem. The form is all they can check: the
+//! evidence files are not in the repository, so the record is read by a person like any other change. The full
+//! text is in `doc/follow_up.txt`, the program's `--help`.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -91,8 +94,8 @@ pub const KINDS: &[Kind] = &[
         per_variant: true,
         since: FOLLOW_UP_SINCE,
         option: "--bench",
-        help: "thoron-qa bench --series 3's result for the release's build; it is compared with \
-               docs/perf/baseline.json (ROADMAP Q.3)",
+        help: "thoron-qa bench --series 3's result for the release's build, which its \"version\" names; it is \
+               compared with docs/perf/baseline.json (ROADMAP Q.3)",
         check: bench_evidence,
     },
     Kind {
@@ -101,7 +104,8 @@ pub const KINDS: &[Kind] = &[
         per_variant: false,
         since: FOLLOW_UP_SINCE,
         option: "--perf-report",
-        help: "the release's before-and-after speed report in docs/perf/ (ROADMAP Q.9)",
+        help: "the release's before-and-after speed report in docs/perf/ (ROADMAP Q.9); its title names the \
+               release, as thoron-qa-browser update-perf --after-label \"Thoron <version>\" writes it",
         check: report_evidence,
     },
 ];
@@ -171,7 +175,7 @@ fn soak_evidence(release: &Release, report: &Path) -> Result<Checked, Error> {
 }
 
 fn bench_evidence(release: &Release, bench: &Path) -> Result<Checked, Error> {
-    let problems = performance_problems(release.repo, Some(bench), Some(release.thoron))?;
+    let problems = benchmark_problems(release.repo, bench, Some(release.thoron), release.build)?;
     if !problems.is_empty() {
         return Ok(Err(problems));
     }
@@ -182,9 +186,27 @@ fn bench_evidence(release: &Release, bench: &Path) -> Result<Checked, Error> {
 }
 
 fn report_evidence(release: &Release, report: &Path) -> Result<Checked, Error> {
-    Ok(match read_perf_report(release.repo, report) {
-        Ok(report) => Ok(report.path),
-        Err(error) => Err(vec![error.text()]),
+    let read = match read_perf_report(release.repo, report) {
+        Ok(read) => read,
+        Err(error) => return Ok(Err(vec![error.text()])),
+    };
+    let problems = perf_report_problems(release.repo, report, release.thoron);
+    Ok(if problems.is_empty() {
+        Ok(read.path)
+    } else {
+        Err(problems)
+    })
+}
+
+/// An item's evidence, checked by its gate and then hashed: the state the record keeps, or why it is refused.
+pub fn evidence(kind: &Kind, release: &Release, path: &Path) -> Result<Result<State, Vec<String>>, Error> {
+    Ok(match (kind.check)(release, path)? {
+        Ok(summary) if is_line(&summary) => Ok(State::Passed {
+            summary,
+            sha256: sha256_file(&evidence_file(release.repo, path))?,
+        }),
+        Ok(_) => Err(vec!["its evidence gives no short line to record".into()]),
+        Err(problems) => Err(problems),
     })
 }
 
@@ -198,14 +220,23 @@ pub fn is_line(text: &str) -> bool {
     !text.trim().is_empty() && text.chars().count() <= LONGEST_LINE && !text.chars().any(char::is_control)
 }
 
+/// Whether a text is a SHA-256 as these tools write it: 64 digits of lower-case hex.
+pub fn is_sha256(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 // --- the record --------------------------------------------------------------------------------------------------
 
 /// Where an item stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
     Owed,
-    /// With the short summary of its evidence.
-    Passed(String),
+    /// With the short summary of its evidence, and the SHA-256 of the evidence file as it was given: a pass
+    /// without it is none. The record holds no path and no time of the file.
+    Passed {
+        summary: String,
+        sha256: String,
+    },
     /// With the note that says what is done about it. It is empty only in a record a person changed, and the gate
     /// refuses that.
     Failed(String),
@@ -234,7 +265,7 @@ impl Item {
     pub fn open(&self) -> bool {
         match &self.state {
             State::Owed => true,
-            State::Passed(_) => false,
+            State::Passed { .. } => false,
             State::Failed(note) => note.trim().is_empty(),
         }
     }
@@ -318,31 +349,58 @@ impl Record {
         self.items.sort_by_key(order);
     }
 
+    /// The other item whose evidence is the file of that SHA-256, as a line names it. No file is the evidence of
+    /// two items: a soak or a benchmark of one variant says nothing of another.
+    pub fn other_with(&self, kind: &Kind, variant: Option<&str>, sha256: &str) -> Option<String> {
+        self.items
+            .iter()
+            .filter(|item| !(item.kind == kind.name && item.variant.as_deref() == variant))
+            .find(|item| matches!(&item.state, State::Passed { sha256: held, .. } if held == sha256))
+            .map(Item::named)
+    }
+
     /// What `prepare` writes for `variant`: its items and the release's own. An item is `passed` at once when
     /// the evidence given before publishing (`given`, by kind) already holds at full strength; else it stays as
     /// the record had it (another run of `prepare` on this build, or `follow-up record`), and is `owed` when the
-    /// record did not hold it. Nothing is ever turned back into `owed`.
-    pub fn take(&mut self, repo: &Path, variant: &str, given: &dyn Fn(&Kind) -> Option<PathBuf>) -> Result<(), Error> {
+    /// record did not hold it. Nothing is ever turned back into `owed`. The lines returned say what was given
+    /// at full strength and still is not passed.
+    pub fn take(
+        &mut self,
+        repo: &Path,
+        variant: &str,
+        given: &dyn Fn(&Kind) -> Option<PathBuf>,
+    ) -> Result<Vec<String>, Error> {
         let (thoron, build) = (self.thoron.clone(), self.build.clone());
         let release = Release {
             repo,
             thoron: &thoron,
             build: &build,
         };
+        let mut said = Vec::new();
         for kind in kinds_for(release.thoron) {
             let variant = kind.per_variant.then_some(variant);
             let full = match given(kind) {
-                Some(path) => (kind.check)(&release, &path)?.ok().filter(|summary| is_line(summary)),
+                Some(path) => evidence(kind, &release, &path)?.ok(),
                 None => None,
             };
-            match full {
-                Some(summary) => self.set(kind, variant, State::Passed(summary)),
-                None if self.place(kind, variant).is_none() => self.set(kind, variant, State::Owed),
-                None => {}
+            if let Some(State::Passed { summary, sha256 }) = full {
+                match self.other_with(kind, variant, &sha256) {
+                    None => {
+                        self.set(kind, variant, State::Passed { summary, sha256 });
+                        continue;
+                    }
+                    Some(other) => said.push(format!(
+                        "{} is not passed by the file that is already the evidence of {other}",
+                        kind.named(variant)
+                    )),
+                }
+            }
+            if self.place(kind, variant).is_none() {
+                self.set(kind, variant, State::Owed);
             }
         }
         self.sort();
-        Ok(())
+        Ok(said)
     }
 
     /// One line for each item the next release waits for, naming the release and the item.
@@ -381,9 +439,10 @@ impl Record {
                 }
                 match &item.state {
                     State::Owed => pairs.push(("state", Value::str("owed"))),
-                    State::Passed(summary) => {
+                    State::Passed { summary, sha256 } => {
                         pairs.push(("state", Value::str("passed")));
                         pairs.push(("summary", Value::str(summary)));
+                        pairs.push(("sha256", Value::str(sha256)));
                     }
                     State::Failed(note) => {
                         pairs.push(("state", Value::str("failed")));
@@ -429,7 +488,11 @@ fn text_of<'v>(value: &'v Value, key: &str, of: &str) -> Result<Option<&'v str>,
 }
 
 fn parse_item(value: &Value, kinds: &[&'static Kind]) -> Result<Item, String> {
-    only_keys(value, &["item", "variant", "state", "summary", "note"], "an item")?;
+    only_keys(
+        value,
+        &["item", "variant", "state", "summary", "sha256", "note"],
+        "an item",
+    )?;
     let Some(name) = text_of(value, "item", "an item")? else {
         return Err("an item has no name".into());
     };
@@ -452,20 +515,25 @@ fn parse_item(value: &Value, kinds: &[&'static Kind]) -> Result<Item, String> {
     let state = match (
         text_of(value, "state", &of)?,
         text_of(value, "summary", &of)?,
+        text_of(value, "sha256", &of)?,
         text_of(value, "note", &of)?,
     ) {
-        (Some("owed"), None, None) => State::Owed,
-        (Some("passed"), Some(summary), None) if is_line(summary) => State::Passed(summary.to_string()),
-        (Some("passed"), _, None) => {
+        (Some("owed"), None, None, None) => State::Owed,
+        (Some("passed"), Some(summary), Some(sha256), None) if is_line(summary) && is_sha256(sha256) => State::Passed {
+            summary: summary.to_string(),
+            sha256: sha256.to_string(),
+        },
+        (Some("passed"), _, _, None) => {
             return Err(format!(
-                "{of} is passed without one short line that sums up its evidence"
+                "{of} is passed without one short line that sums up its evidence and the SHA-256 of its evidence \
+                 file: an item is set passed by prepare or follow-up record, from a file they checked"
             ))
         }
-        (Some("failed"), None, note) => match note.map(str::trim).unwrap_or_default() {
+        (Some("failed"), None, None, note) => match note.map(str::trim).unwrap_or_default() {
             note if note.is_empty() || is_line(note) => State::Failed(note.to_string()),
             _ => return Err(format!("{of} has a note that is not one short line")),
         },
-        (state, _, _) => {
+        (state, _, _, _) => {
             return Err(format!(
                 "{of} is not in order (state {}): an item is owed, passed with a summary, or failed with a note",
                 state.map_or_else(|| "None".to_string(), py::repr)
@@ -517,6 +585,18 @@ pub fn parse(text: &str, thoron: &str) -> Result<Record, String> {
         {
             return Err(because(format!("it names {} twice", item.named())));
         }
+        if let State::Passed { sha256, .. } = &item.state {
+            let kind = kinds
+                .iter()
+                .find(|k| k.name == item.kind)
+                .expect("a kind parse_item found");
+            if let Some(other) = record.other_with(kind, item.variant.as_deref(), sha256) {
+                return Err(because(format!(
+                    "{} and {other} have the same evidence file: each item has evidence of its own",
+                    item.named()
+                )));
+            }
+        }
         record.items.push(item);
     }
     let variants = record.variants();
@@ -567,18 +647,34 @@ pub fn write(repo: &Path, record: &Record) -> Result<PathBuf, Error> {
     }
     let path = record_path(repo, &record.thoron);
     make_dirs(&parent_of(&path))?;
-    write_lf(&path, &text)?;
+    // whole or not at all: written beside the record, then moved over it, so that a write that is cut short
+    // leaves the record as it was (the name ends in .tmp, which nothing reads as a record)
+    let beside = path.with_file_name(format!("{}.tmp", name_of(&path)));
+    write_lf(&beside, &text)?;
+    if let Err(error) = std::fs::rename(&beside, &path) {
+        let _ = std::fs::remove_file(&beside);
+        return Err(open_error(&error, &path));
+    }
     Ok(path)
 }
 
 /// The record `prepare` goes on from, read before anything is packaged: the one the repository holds when it is
 /// of this build (another variant of the release was prepared before), else a new one. A record of another build
-/// is of a build that was not published under this version (a tagged version is never prepared again), so it
-/// starts again; that build is returned to be said. The error is a whole line: a file that is no record is never
-/// written over.
+/// that holds nothing but owed items starts again; that build is returned to be said. One that holds a result is
+/// not started again: the release it is of may be published already, with its tag not fetched here. The error is
+/// a whole line: a file that is no record is never written over.
 pub fn begin(repo: &Path, thoron: &str, build: &str) -> Result<(Record, Option<String>), String> {
     match read(repo, thoron) {
         Ok(Some(record)) if record.build == build => Ok((record, None)),
+        Ok(Some(record)) if record.items.iter().any(|item| item.state != State::Owed) => Err(format!(
+            "{} is the record of build {} and has results ({} item(s) passed or failed), and this build is {build}: \
+             a record with results is not started again. If build {} was never published, delete the file by hand \
+             and prepare again",
+            record_name(thoron),
+            record.build,
+            record.items.iter().filter(|item| item.state != State::Owed).count(),
+            record.build
+        )),
         Ok(Some(record)) => Ok((Record::new(thoron, build), Some(record.build))),
         Ok(None) => Ok((Record::new(thoron, build), None)),
         Err(why) => Err(format!(
@@ -619,13 +715,46 @@ pub fn release_problems(repo: &Path, thoron: &str) -> Vec<String> {
     }
 }
 
-/// The gate `follow-up` of `prepare`: why the newest release among `tags` forbids the next one. A first release
-/// (no tag) owes nothing.
-pub fn gate_problems(repo: &Path, tags: &[String]) -> Vec<String> {
-    match version::latest_thoron(tags) {
-        Some(latest) => release_problems(repo, &latest),
-        None => Vec::new(),
+/// The gate `follow-up` of `prepare`: why Thoron `preparing` may not be released yet. The newest release among
+/// `tags` must owe nothing, and so must every record the repository holds of a version below `preparing`,
+/// whatever the tags say: a release that was published from its draft has its tag on GitHub, and here only once
+/// the tags are fetched. With no version to prepare, every record counts. A file of the folder that is named for
+/// no version is a problem too. A first release (no tag, no record) owes nothing.
+pub fn gate_problems(repo: &Path, tags: &[String], preparing: Option<&str>) -> Vec<String> {
+    let limit = preparing.and_then(|v| version::thoron_key(v).ok());
+    let released = version::released(tags);
+    let mut versions: Vec<String> = version::latest_thoron(tags).into_iter().collect();
+    let mut out = Vec::new();
+    for path in glob(&records_folder(repo), "*.json") {
+        let file = name_of(&path);
+        let Some(thoron) = file.strip_suffix(".json").filter(|v| is_plain_version(v)) else {
+            out.push(format!(
+                "{FOLDER}/{file} is named for no Thoron version: the folder holds the records of releases only"
+            ));
+            continue;
+        };
+        let below = match (limit, version::thoron_key(thoron)) {
+            (Some(limit), Ok(key)) => key < limit,
+            _ => true,
+        };
+        if below && !versions.iter().any(|v| v == thoron) {
+            versions.push(thoron.to_string());
+        }
     }
+    versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());
+    for thoron in &versions {
+        let found = release_problems(repo, thoron);
+        let untagged = !found.is_empty() && !released.iter().any(|v| v == thoron);
+        out.extend(found);
+        if untagged {
+            out.push(format!(
+                "Thoron {thoron} has a record and no release tag in this repository: fetch the tags. If that build \
+                 was never published, delete {} by hand",
+                record_name(thoron)
+            ));
+        }
+    }
+    out
 }
 
 /// Why a release folder may not become the draft of Thoron `thoron` yet: the repository holds no record of what
@@ -655,9 +784,19 @@ pub fn publish_problems(repo: &Path, dist: &Path, thoron: &str) -> Vec<String> {
     };
     let mut out = Vec::new();
     let variants = record.variants();
-    for path in glob(dist, "BUILDINFO-*.json") {
+    let records = glob(dist, "BUILDINFO-*.json");
+    if records.is_empty() {
+        out.push(format!(
+            "the folder holds no build record (BUILDINFO-*.json) to hold {name} against"
+        ));
+    }
+    for path in records {
         let file = name_of(&path);
         let Some(found) = buildinfo_name_re().captures(&file) else {
+            out.push(format!(
+                "{file} is not named as a build record is (BUILDINFO-<build>-<variant>.json), so {name} cannot be \
+                 held against it"
+            ));
             continue;
         };
         let (build, variant) = (&found[1], &found[2]);
@@ -878,12 +1017,17 @@ fn record_command(a: &Namespace, out: &mut dyn Write, err: &mut dyn Write) -> Re
     let mut said = Vec::new();
     for (kind, path) in &given {
         let named = kind.named(of(kind));
-        match (kind.check)(&release, path)? {
-            Ok(summary) if is_line(&summary) => {
-                said.push(format!("{named} passed ({summary})"));
-                record.set(kind, of(kind), State::Passed(summary));
-            }
-            Ok(_) => problems.push(format!("{named}: its evidence gives no short line to record")),
+        match evidence(kind, &release, path)? {
+            Ok(State::Passed { summary, sha256 }) => match record.other_with(kind, of(kind), &sha256) {
+                Some(other) => problems.push(format!(
+                    "{named}: this file is already the evidence of {other}: each item has evidence of its own"
+                )),
+                None => {
+                    said.push(format!("{named} passed ({summary}; sha256 {sha256})"));
+                    record.set(kind, of(kind), State::Passed { summary, sha256 });
+                }
+            },
+            Ok(_) => problems.push(format!("{named}: its evidence gives no state to record")),
             Err(found) => problems.extend(found.into_iter().map(|p| format!("{named}: {p}"))),
         }
     }
@@ -966,7 +1110,9 @@ fn check_command(a: &Namespace, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             let named = item.named();
             let _ = match &item.state {
                 State::Owed => writeln!(out, "    owed    {named}"),
-                State::Passed(summary) => writeln!(out, "    passed  {named}: {summary}"),
+                State::Passed { summary, sha256 } => {
+                    writeln!(out, "    passed  {named}: {summary}; sha256 {sha256}")
+                }
                 State::Failed(note) if note.is_empty() => writeln!(out, "    failed  {named}: no note"),
                 State::Failed(note) => writeln!(out, "    failed  {named}: {note}"),
             };

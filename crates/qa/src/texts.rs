@@ -42,6 +42,10 @@ the medians of its series agree within 3 % (or within the floor), whatever singl
 still be thrown off by other work, and the per-run spread stays in the report beside it. The overall median and
 per-run spread are then those of every run of every series. The baseline is measured in series, so a release
 benchmark for the gate is too (--series 3); the gate refuses one in single runs.
+
+The result names the build it measured in "version": the one version folder beside the program
+(158.0.8127.3010), or the program's own file version in a build's out folder. It is read from the browser,
+never from --label, and the release tools take a result only for the build it names.
     thoron-qa bench --browser <out>\thoron.exe --work C:\thoron-build\bench --runs 5 --warmup 1
         --series 3 --out docs/perf/<name>.json --md docs/perf/<name>.md
 "#;

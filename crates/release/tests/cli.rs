@@ -105,9 +105,26 @@ fn test_refusals_of_the_command_line_are_argparses() {
     let (code, _, err) = run(&["elf-check", "--deb", "a.deb", "--dir", "b", "--variant", "linux-x64"]);
     assert_eq!(code, Some(2));
     assert!(err.contains("error: argument --dir: not allowed with argument --deb"));
-    let (code, _, err) = run(&["version", "rebuild", "--src", ".", "--to", "x"]);
+    let (code, _, err) = run(&[
+        "version",
+        "thoron",
+        "--src",
+        ".",
+        "--to",
+        "0.1.1",
+        "--rebuild",
+        "x",
+        "--repo",
+        ".",
+    ]);
     assert_eq!(code, Some(2));
-    assert!(err.contains("error: argument --to: invalid int value: 'x'"));
+    assert!(err.contains("error: argument --rebuild: invalid int value: 'x'"));
+    let (code, out, err) = run(&["version", "rebuild", "--src", ".", "--to", "1"]);
+    assert_eq!((code, out.as_str()), (Some(2), ""));
+    assert!(
+        err.starts_with("version: `rebuild` raises nothing on its own any more"),
+        "{err}"
+    );
 }
 
 #[test]

@@ -138,17 +138,27 @@ Commands are run from the repository root in the build window of
    next rebuild. The build number and Thoron's own version rise once for each release, right after the
    release before is published, and everything finished until the next release ships under that version
    (the owner's rule of 2026-12-17). So the tree is usually raised already; the version must be higher than
-   the newest release tag, and `next` prints the lowest one allowed (fetch the tags first). `rebuild` and
-   `thoron` read the release tags of `--repo` and refuse a tree whose Thoron version is no release tag yet:
-   it was raised already and is not released. Run `rebuild` before `thoron`; a tree without a Thoron version
-   (a new Chromium, after `set`) takes its first one:
+   the newest release tag, and `next` prints the lowest one allowed (fetch the tags first). `thoron` raises
+   both numbers in one step. `--to` is the version right after the newest release tag of `--repo` (the next
+   PATCH, or the next MINOR with PATCH 0) and no other; `--rebuild` is the build's rebuild number, the next
+   one on the same Chromium, or the one the tree has after `set` on a new Chromium. It refuses a tree whose
+   Thoron version is no release tag yet (it was raised already and is not released), a version that does not
+   follow the newest release, and a rebuild number that does not rise on the same Chromium. A tree without a
+   Thoron version (a new Chromium, after `set`) takes the same version and keeps its rebuild number.
+   `rebuild` raises nothing on its own any more, and says so.
 
    ```powershell
    thoron-release version next --repo .
    thoron-release version set --src <chromium src> --rebuild 0
-   thoron-release version rebuild --src <chromium src> --to <n> --repo .                   # once, after a release
-   thoron-release version thoron --src <chromium src> --to <next 0.MINOR.PATCH> --repo .   # once, after a release
+   thoron-release version thoron --src <chromium src> --to <next 0.MINOR.PATCH> --rebuild <n> --repo .   # once, after a release
    ```
+
+   The tools never lower a version. A raise that was withdrawn has one way back: `chrome/VERSION` is edited
+   by hand (`PATCH`, `THORON_REBUILD` and `THORON_VERSION` together), and the tree is then released as it is.
+   After the version changes, build `thoron_launcher` and `thoron_update_cli` again: nothing builds them with
+   the browser, and `prepare` refuses a launcher or an updater that is older than `chrome/VERSION`. In an out
+   dir that was used for the release before, delete the `<build version>.manifest` files of other versions
+   and `chrome.7z` before the build ([`WINDOWS.md`](../build/WINDOWS.md), section 8).
 
 9. Put the source the release is built from into `main` (ROADMAP **P2.25**), with the `Security` line
    in `CHANGELOG.md` (section 5) in the same change:
@@ -201,8 +211,11 @@ Commands are run from the repository root in the build window of
     folder cannot become the portable package, when `CREDITS.md` or `NOTICE` are not current, when
     `CHANGELOG.md` is not in its short form or lists no change for the release, and when the wiki pages
     fail the linter or do not name the version. It asks for a soak of this build of at least 1 hour
-    (`--soak`; no option leaves it out), and it stops while the release before still owes one of its long
-    measurements (section 4.3). `--security` and `--highlights` put the fixes and the
+    (`--soak`; no option leaves it out), and it stops while the release before, or any release below this
+    one that has a record in `docs/perf/follow-up/`, still owes one of its long measurements (section 4.3).
+    It also refuses evidence that is older than the build, a launcher or an updater that is older than the
+    version, and an installer or a browser folder with files of another version (the notes below).
+    `--security` and `--highlights` put the fixes and the
     hand-written opening into `NOTES.md` (section 5), and `--perf-report` links the before-and-after
     speed report from `docs/perf/` (ROADMAP Q.9).
     `--manifest-key` makes the signed update manifest ([`MANIFEST.md`](../update/MANIFEST.md), section
@@ -241,11 +254,32 @@ Commands are run from the repository root in the build window of
       `thoron-qa-browser update-perf run` (or `update-perf report` from saved Q.1 JSON files), and the
       report and its SVG charts are committed. Given to `prepare`, it is linked at the release's tag in
       `NOTES.md` with its summary bullets (ROADMAP Q.9); made after the release, it is given to
-      `thoron-release follow-up record --perf-report`. Both refuse a file outside `docs/perf/`.
+      `thoron-release follow-up record --perf-report`. Both refuse a file outside `docs/perf/`, and a
+      report whose title does not name the release: `update-perf` begins a report with
+      `# <after label> against <before label>`, so run it with `--after-label "Thoron <version>"`.
     - `--bench` (the result of `thoron-qa bench --series 3` for this build) may be left out: the release
-      then owes the benchmark. One that is given is compared with `docs/perf/baseline.json` as before, and a
-      regression that `docs/perf/EXPLAINED.md` does not explain stops `prepare`. A `--soak` report of 8 hours
-      or more settles the full soak at once.
+      then owes the benchmark. One that is given must be of this build: `thoron-qa bench` reads the build
+      number from the browser it measured and writes it into the result (`version`), and a result of
+      another build, or one that names none, is refused. It is compared with `docs/perf/baseline.json` as
+      before, and a regression that `docs/perf/EXPLAINED.md` does not explain stops `prepare`. A `--soak`
+      report of 8 hours or more settles the full soak at once.
+    - Evidence is held against the time of the build. One build number serves a release, so a build that
+      is made again after a fix keeps its number, and a report of the build before names it too. Every
+      evidence file (`--sandbox-evidence`, `--network-report`, `--update-check`,
+      `--installed-update-check`, `--soak`, `--bench`, `--perf-report`) must be newer than the newest
+      program the build ships, in the out dir: `chrome.dll`, the installer, `thoron_launcher.exe`,
+      `thoron_update.exe` and `ThoronSetup.exe`. `prepare` names each older file ("taken before this build
+      was made: run it again"). This is a check of times and nothing more: a report that was copied or
+      saved again passes it. The full answer, each report carrying the hash of the binary it ran, is a
+      task of its own (ROADMAP **Q.16**). The files inside the installer's archive and in the staged
+      browser folder carry a fixed time, for a build that can be made again byte for byte, so their times
+      are never used.
+    - Files of another version stop `prepare`: a browser folder or an installer archive (`chrome.7z`) with
+      a second version folder, with a version folder that is not the build's, or with a
+      `<four numbers>.manifest` of another version. An out dir that is used for one release after the
+      other keeps each build's `<build version>.manifest`, and the installer's file list takes every one
+      of them. The message names the file; delete the `*.manifest` of other versions from the out dir,
+      delete `chrome.7z` there, and build `mini_installer` again.
     - `prepare` writes `docs/perf/follow-up/<Thoron version>.json` into `--repo`: what the release owes once
       it is published (section 4.3). Prepare each variant with the same repository, so that the one file
       names them all, and commit it with the release's docs before step 14.
@@ -314,7 +348,9 @@ Commands are run from the repository root in the build window of
 | Changelog and wiki (ROADMAP **D.10**, **D.9**) | `thoron-release release prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |
 | The build starts, the sandbox is in force, nothing crashes | `thoron-browser-checks smoke` | `SMOKE: PASSED` |
 | Memory, the short soak (ROADMAP **Q.4**) | `thoron-qa-browser soak` on the build for at least 1 hour, given to `thoron-release release prepare --soak` | `SOAK: PASSED`, of this build, at least 1 hour; no option of `prepare` leaves it out. The full soak follows the release (section 4.3) |
-| The release before owes nothing (section 4.3) | `thoron-release follow-up check --repo .` (also run by `thoron-release release prepare` for the newest release tag) | Its record in `docs/perf/follow-up/` has no owed item and no failed item without a note |
+| The release before owes nothing (section 4.3) | `thoron-release follow-up check --repo .` (also run by `thoron-release release prepare` for the newest release tag and for every record of a version below the one it prepares) | Its record in `docs/perf/follow-up/` has no owed item and no failed item without a note |
+| The evidence is of this build, by its time | `thoron-release release prepare` | Every evidence file is newer than the newest program the build ships, in the out dir; the launcher and the updater are newer than `chrome/VERSION`. A check of times only (ROADMAP **Q.16**) |
+| No file of another version | `thoron-release release prepare`, for the browser folder and the installer's `chrome.7z` | One version folder, the build's, and no `<four numbers>.manifest` of another version |
 | The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `thoron-release release prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a release after the first without it |
 | The last release, installed, updates itself to this one (THREAT_MODEL U14) | `thoron-qa-sandbox sandbox-browser-update-check --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `thoron-release release prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; `prepare` refuses a Windows release after the first without it |
 | Package contents | `thoron-release package-audit` (also run by `thoron-release release prepare`, for the installer and the portable package) | The Thoron program is there; no Widevine, no upstream-named file; no profile data in the portable package |
@@ -346,14 +382,23 @@ held every release back. Nothing is left out, it is only moved, and the release 
 | Item | Tool | Passes when |
 |---|---|---|
 | `soak`: the full soak, for each variant (ROADMAP **Q.4**) | `thoron-qa-browser soak` on the release's build, 8 hours | `SOAK: PASSED`, of the release's build, at least 8 hours |
-| `bench`: the benchmark, for each variant (ROADMAP **Q.3**) | `thoron-qa bench --series 3` on the release's build | No measure regressed against `docs/perf/baseline.json`, or `docs/perf/EXPLAINED.md` explains it for the version |
-| `perf-report`: the before-and-after speed report, once for the release (ROADMAP **Q.9**) | `thoron-qa-browser update-perf run` | A `.md` report in `docs/perf/`, committed with its charts |
+| `bench`: the benchmark, for each variant (ROADMAP **Q.3**) | `thoron-qa bench --series 3` on the release's build | The result names the release's build (`version`); no measure regressed against `docs/perf/baseline.json`, or `docs/perf/EXPLAINED.md` explains it for the version |
+| `perf-report`: the before-and-after speed report, once for the release (ROADMAP **Q.9**) | `thoron-qa-browser update-perf run --after-label "Thoron <version>"` | A `.md` report in `docs/perf/` whose title names the release, committed with its charts |
 
 - `prepare` writes the release's record, `docs/perf/follow-up/<Thoron version>.json`, with one entry for each
-  item: `owed`, `passed` (with a short summary of the evidence) or `failed` (with a note). Evidence that was
-  already given to `prepare` (a soak of 8 hours, a benchmark, the report) is `passed` at once. `publish`
-  refuses a release without the record. Nobody writes the record by hand: a record the tools would not have
-  written is a problem, never a pass.
+  item: `owed`, `passed` (with a short summary of the evidence and the SHA-256 of the evidence file) or
+  `failed` (with a note). Evidence that was already given to `prepare` (a soak of 8 hours, a benchmark, the
+  report) is `passed` at once. `publish` refuses a release without the record. Nobody writes the record by
+  hand. What the tools check of a record is its form: the keys they write and no other, each item of the
+  release once, a `passed` item with one line of summary and a SHA-256 that no other item of the record
+  has, a `failed` item with its note. A record that fails this is a problem, never a pass. The hash names
+  the file that was checked; the file is not kept and the hash is not checked again, so the tools cannot
+  tell a record that was typed by hand in the right form. The review of the commit that changes the record
+  is what stands against that.
+- A record is of one build. `prepare` starts the record of another build again only while it holds no
+  result; one that has a passed or a failed item is refused, and when that build was never published the
+  file is deleted by hand and `prepare` is run again. Results of the same build are kept, and `prepare`
+  says so: when the build was made again under its number since they were taken, delete the file too.
 - After the release each item is measured and given to `thoron-release follow-up record`. It checks the
   evidence as `prepare` did when it asked for it before a release (a soak of 7 hours, of another build or
   one that failed is refused), and it never makes a record or sets an item passed without evidence:
@@ -368,11 +413,15 @@ held every release back. Nothing is left out, it is only moved, and the release 
 - A measurement that fails is recorded as failed, with one line that says what is done about it, and the
   fix goes into the next update:
   `thoron-release follow-up record --repo . --version <Thoron version> --variant <variant> --failed soak --note "<the fix, and the release it ships in>"`.
-- Commit the record after each change. `prepare` refuses the next release while the newest release tag still
-  owes an item, has a failed item without a note, or has no record. Releases before 0.1.10 passed every
-  gate before they were published and owe nothing.
+- Commit the record after each change. `prepare` refuses the next release while the newest release tag, or
+  any record of a version below the one it prepares, still owes an item, has a failed item without a note,
+  cannot be read, or (for the tag) is missing. The records count whatever the tags say: a release that was
+  published from its draft has its tag on GitHub, and in a clone only after the tags are fetched. Releases
+  before 0.1.10 passed every gate before they were published and owe nothing.
 - A soak report names its build and not its variant: give each variant the report of a run of its own
-  package.
+  package. The tools refuse one file as the evidence of two items.
+- `follow-up record` does not see the out dir, so it cannot hold a report's time against the build's as
+  `prepare` does: give it reports of the build that was published (ROADMAP **Q.16**).
 
 ## 5. How the release notes name the fixes
 
@@ -418,11 +467,14 @@ and the cause becomes a roadmap task.
 [ ] Nothing else merged from upstream (or audit-diff --strict, every finding reviewed)
 [ ] pipeline apply: 0 rejects; thoron-identity and rust-crates run
 [ ] thoron-release version set: build version and Thoron version set
+[ ] A reused out dir: no <build version>.manifest of another version, chrome.7z deleted before the build;
+    thoron_launcher and thoron_update_cli built after the version was raised
 [ ] source/ exported and verified; CHANGELOG has its Security line; the checks workflow passed
 [ ] release-args check passed; build finished; BUILDINFO written
 [ ] smoke: SMOKE: PASSED
 [ ] thoron-qa-portable profile-rehearsal on a copy of a real profile: everything kept
 [ ] thoron-release follow-up check --repo .: the release before owes nothing
+[ ] Every report given to prepare was taken after the build was last made (a build made again: run them again)
 [ ] thoron-qa-browser soak on this build, 1 h or more: SOAK: PASSED, given to prepare --soak
 [ ] thoron-qa bench (offline) compared with the last release, given to prepare --bench, or owed afterwards
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED

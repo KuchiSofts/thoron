@@ -259,6 +259,11 @@ autoninja -j 12 -C $outDir chrome mini_installer
   stopped.
 - Time: about 2 hours 35 minutes on the reference machine, with a 12 GB output folder
   ([`BUILD_BUDGET.md`](BUILD_BUDGET.md)).
+- A reused output folder: after the version is raised, delete the `<build version>.manifest` files of older
+  versions and `chrome.7z` from it before building, and build `thoron_launcher` and `thoron_update_cli`
+  again. The installer's file list takes every `*.*.*.*.manifest` it finds, and
+  `thoron-release release prepare` refuses an installer or a browser folder with the manifest of another
+  version, and a launcher or an updater that is older than `chrome/VERSION`.
 
 The outputs are `thoron.exe`, `chrome.dll` and the installer `thoron_AVX2_mini_installer.exe`.
 The installer installs no upstream-named file: the upstream updater's `thor_ver` marker, the upstream
@@ -460,7 +465,7 @@ and upstream commit from [`source/UPSTREAM.json`](../../source/UPSTREAM.json) (t
    thoron-release version set --src $env:THORON_BUILD_ROOT\chromium159\src --rebuild 0
    ```
 
-   Use `thoron-release version thoron --src <chromium src> --to <0.MINOR.PATCH> --repo .` when matching a specific Thoron version (`docs/security/SECURITY_RELEASES.md`, step 8); it reads the release tags of `--repo` and raises a tree once for each release.
+   Use `thoron-release version thoron --src <chromium src> --to <0.MINOR.PATCH> --rebuild 0 --repo .` to give the tree its Thoron version (`docs/security/SECURITY_RELEASES.md`, step 8); it reads the release tags of `--repo`, takes only the version right after the newest release, and raises a tree once for each release.
 
 5. Compose and check `args.gn` from the materialized tree (`other\AVX2\win_AVX2_args.gn` for AVX2, `other\SSE4.2\args_SSE4.2.gn` for SSE4, or `arm\win_ARM_args.gn` for ARM64), run `gn gen`, and build `chrome mini_installer` as in section 8.
 6. Run the smoke test from section 9 (`thoron-browser-checks smoke`). Release packaging, signing and evidence checks are documented in [`docs/security/SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md) and [`docs/release/TOOLS.md`](../release/TOOLS.md).

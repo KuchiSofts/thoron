@@ -132,6 +132,20 @@ pub fn run(
     )
 }
 
+/// A file's time of last writing, set to `seconds` after now (before now when negative): what a build or a
+/// report that was made then has.
+pub fn set_written(path: &Path, seconds: i64) {
+    let span = std::time::Duration::from_secs(seconds.unsigned_abs());
+    let now = std::time::SystemTime::now();
+    let at = if seconds < 0 { now - span } else { now + span };
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(at)
+        .unwrap();
+}
+
 /// A path as text, for a command line.
 pub fn arg(path: &Path) -> String {
     path.to_string_lossy().into_owned()

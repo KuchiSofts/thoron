@@ -9,8 +9,8 @@ Do both checks, always. A checksum alone only proves that your file matches `SHA
 proves that `SHA256SUMS` itself came from Thoron. Together they show that your file is the one Thoron
 published.
 
-There is no release yet, so there is nothing to check today. The steps below are for the first release and
-every one after it. The first time takes about five minutes; later ones take one.
+Releases are published since 0.1.5, and each has `SHA256SUMS` and `SHA256SUMS.minisig` among its files. The
+first check takes about five minutes; later ones take one.
 
 ## The public keys
 

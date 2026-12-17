@@ -65,7 +65,7 @@ repository (section 2a).
 ### 2a. Updates through apt
 
 Thoron's APT repository is signed with Thoron's own key, and apt trusts that key for this repository only
-([how it is made](../release/APT.md)). **It goes live with the first release** (ROADMAP P2.10, P2.12); until
+([how it is made](../release/APT.md)). **It goes live with the first Linux release** (ROADMAP P2.10, P2.12); until
 then these steps have nothing to fetch. The key's fingerprint is `82F8C3647375F9842EECD9F74CA0C6EA3B45335B`.
 
 ```bash

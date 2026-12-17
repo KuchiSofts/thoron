@@ -61,7 +61,7 @@ yourself only if you want your bookmarks, passwords and history gone for good.
 
 ### Updates through apt
 
-Thoron's APT repository is signed with Thoron's own OpenPGP key, and apt trusts it for this repository only. It goes live with the first release; until then the steps below have nothing to fetch.
+Thoron's APT repository is signed with Thoron's own OpenPGP key, and apt trusts it for this repository only. It goes live with the first Linux release; until then the steps below have nothing to fetch.
 
 Fingerprint of the repository's signing key: `82F8C3647375F9842EECD9F74CA0C6EA3B45335B`.
 

@@ -355,11 +355,11 @@ compared), and nothing was installed on the PC: no `%LOCALAPPDATA%\Thoron` and n
 | What | Until then | Stage |
 |---|---|---|
 | The update mode on a page, and the browser's own profile snapshot before a major update | The command line: `thoron_update.exe --mode`, and `--snapshot-profile` with `--apply-package` ([Updates](../user/UPDATES.md), sections 4 and 6). Updates themselves work: a copy of the published 0.1.5 updated itself to 0.1.9 (section 5) | P3.26, P3.27 |
-| A profile that opens on any PC | Built, not in a release yet: `chrome://thoron-portable` locks the copy's passwords and sign-ins with a passphrase, and they open on any PC once it is typed ([portable passphrase](../user/PORTABLE_PASSPHRASE.md)). Until a release has it, they are locked to the Windows account they were saved with (DPAPI). The browser's flag that stores them unprotected is deliberately not used | P4.9 |
+| A profile that opens on any PC | In the Windows releases since 0.1.5, its independent security review still to come: `chrome://thoron-portable` locks the copy's passwords and sign-ins with a passphrase, and they open on any PC once it is typed ([portable passphrase](../user/PORTABLE_PASSPHRASE.md)). In a copy that is not locked, they are locked to the Windows account they were saved with (DPAPI). The browser's flag that stores them unprotected is deliberately not used | P4.9 |
 | Taking over a Thorium portable folder | `thoron-adopt-portable` (`crates/adopt-portable`: copy, check, protect the key, check every password and cookie; the original untouched), then the passphrase on `chrome://thoron-portable` | P4.10 (done) |
 | The browser started without the launcher from a portable folder | It uses the PC's profile | no stage yet; it belongs with the launcher |
 | The first run's offers (import, P3.21) in a portable copy | Not adapted to a portable copy | P3.21 |
-| A signed `.zip` of a real release | `thoron-release release prepare` makes it, lists it in `SHA256SUMS` and signs that list with the release key (made 2026-11-22); no release is published yet | P2.15 |
+| A signed `.zip` of a real release | `thoron-release release prepare` makes it, lists it in `SHA256SUMS` and signs that list with the release key (made 2026-11-22); every release since 0.1.5 has one | P2.15 (done) |
 | Signed program files, the launcher among them | Windows may warn about an unknown publisher | S.8 |
 | An ARM64 portable package on a real device | Built since 2026-12-02 (`win-arm64-armv8`: an ARM64 launcher and updater, every program checked to be ARM64), not yet run on an ARM64 computer | P2b.4, P2b.5 |
 | A test on a real USB drive, by a person | Section 4.2 | P2.8, P3.12 |

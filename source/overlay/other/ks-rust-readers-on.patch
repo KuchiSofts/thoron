@@ -1,9 +1,9 @@
 Thoron: Chromium's Rust readers of JPEG images, site icons (ICO) and Brotli responses are on by default.
 
-Chromium 160 ships memory-safe Rust replacements of these readers of untrusted data and trials them on every
-platform; Thoron uses no field trials, so it turns them on itself (ROADMAP S.23, docs/security/RUST_PARTS.md).
-Measured on Thoron 0.1.9 with thoron-qa bench in 3 series: start-up, memory with 1 and 20 tabs and idle CPU stay
-within 2.1 % of the build without them. A person can still turn each off in about:flags or with
+Chromium 160 ships memory-safe Rust replacements of these readers of untrusted data and lists a field trial of
+each on every platform; Thoron uses no field trials, so it turns them on itself (ROADMAP S.23,
+docs/security/RUST_PARTS.md). RustyJpegFeature also moves the browser's own JPEG encoding and decoding to Rust,
+and RustBrotliInNet the decompression of TLS certificates. Each is turned off again with
 --disable-features=RustyJpegFeature,RustyIcoFeature,RustBrotliInNet.
 
 Origin: Thoron

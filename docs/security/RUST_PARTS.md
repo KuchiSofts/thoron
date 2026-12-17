@@ -10,9 +10,11 @@ Thoron turns a part on when three things are true:
 
 1. it reads untrusted data (from a page, a download or a file a person opens);
 2. Google already runs it in a field trial on every desktop platform, so it is past the experimental stage;
-3. Thoron's own measurements show no loss, with the part on against the same build with it off: start-up,
-   memory and idle CPU before it is turned on; Speedometer 3, JetStream 2 and the page checks on the first
-   release that carries it. A part that loses there is turned off again in the next update.
+3. Thoron's own checks show no loss, with the part on against the same build with it off: what the reader reads
+   comes out the same (for the three readers below: every picture the C++ reader shows is shown, and looks the
+   same, and a Brotli response gives the same bytes); start-up, memory and idle CPU, which show what having the
+   part switched on costs; and Speedometer 3, JetStream 2 and the page loads on the first release that carries
+   it. A part that loses there is turned off again in the next update.
 
 ## Chromium 160
 
@@ -21,11 +23,11 @@ Thoron turns a part on when three things are true:
 | PNG decoder (`SkPngRustDecoder`) | images on pages | on, the only PNG decoder | - | on (Chromium's default) |
 | CBOR reader and writer | security keys (WebAuthn) data | on | - | on (Chromium's default) |
 | OpenH264 encoding glue | video calls | on | - | on (Chromium's default) |
-| JPEG decoder (`RustyJpegFeature`) | images on pages | off | all platforms | **on** (`ks-rust-readers-on.patch`) |
+| JPEG decoder (`RustyJpegFeature`) | images on pages; the switch also moves the browser's own JPEG encoding and decoding (`ui/gfx/codec`) | off | all platforms | **on** (`ks-rust-readers-on.patch`) |
 | ICO decoder (`RustyIcoFeature`) | site icons | off | all platforms | **on** (`ks-rust-readers-on.patch`) |
-| Brotli decoder in the network stack (`RustBrotliInNet`) | compressed responses | off | all platforms | **on** (`ks-rust-readers-on.patch`) |
-| HTTP chunked decoder (`HttpChunkedDecoderInRust`) | responses of every HTTP/1.1 server | off | desktop and Android | off: start-up measured 11.6 % slower, measured again before a decision |
-| ORB sniffers (`OrbSniffersInRust`) | responses checked before a page may read them | off | desktop and Android | off: start-up measured 6.0 % slower, measured again before a decision |
+| Brotli decoder in the network stack (`RustBrotliInNet`) | compressed responses, and compressed TLS certificates | off | all platforms | **on** (`ks-rust-readers-on.patch`) |
+| HTTP chunked decoder (`HttpChunkedDecoderInRust`) | responses of every HTTP/1.1 server | off | desktop and Android | off: start-up measured 11.6 % slower, not repeatably; measured again before a decision |
+| ORB sniffers (`OrbSniffersInRust`) | responses checked before a page may read them | off | desktop and Android | off: start-up measured 6.0 % slower, not repeatably; measured again before a decision |
 | Process security policy (`ChildProcessSecurityPolicyRust`) | the browser's own record of what each process may open | off | desktop and Android | off until Chromium turns it on: it is no reader of data but the rule of what each process may open, and a mistake in a new version of it could let a page reach what it should not |
 | Phishing model loader (`RustPhishingModelSetter`) | Safe Browsing's model | off | desktop and Android | not used: Safe Browsing is off without keys ([SAFE_BROWSING.md](SAFE_BROWSING.md)) |
 | CSV password import (`UseRustCsvPasswordParser`) | a passwords file a person imports | off | none | stays off until Google trials it |
@@ -55,8 +57,19 @@ the part in brackets.
 | ORB sniffers | 290.8 ms (+6.0 %) | 276.4 MB (+0.1 %) | 637.2 MB (+1.4 %) | 0.0 % |
 | Process security policy | 278.7 ms (+1.6 %) | 275.2 MB (-0.3 %) | 631.8 MB (+0.6 %) | 0.0 % |
 
-The start-up of the two slower parts varied by 4 % and 9 % between series, more than the 3 % a measure needs to
-count as repeatable, so they are measured again, side by side with the build without them, before they are judged.
+What these numbers show, and what they do not:
 
-Thoron 0.1.11 is the first release with the JPEG, ICO and Brotli readers on. Its Speedometer 3, JetStream 2 and
-page loads are measured against 0.1.10 after it is out, and the results are added here.
+- The benchmark loads a plain page, so it runs none of the readers. It shows what having a part switched on
+  costs at start and in memory. It cannot show a reader that is slower or that fails on a picture: the reader
+  check and the page loads show that.
+- Memory repeated between series in every row but one (one tab with the process security policy on, 3.7 %),
+  and its medians stay within 2.1 % of the build without the part.
+- Start-up did not repeat between series in any row but the last (the build as released 4.2 %, JPEG 4.7 %, ICO
+  3.5 %, Brotli 9.3 %, the HTTP chunked decoder 4.0 %, the ORB sniffers 8.6 %; a measure needs 3 % to count as
+  repeatable), so that column decides nothing by itself. The two parts that read slowest there stay off until
+  they are measured again, side by side with the build without them.
+
+Thoron 0.1.11 is the first release with the JPEG, ICO and Brotli readers on. Before it is published the three are
+checked on its build against the C++ readers, picture by picture (JPEG baseline, progressive and CMYK, and ICO) and
+byte by byte (Brotli). Its Speedometer 3, JetStream 2 and page loads are measured against 0.1.10 after it is out.
+The results are added here.

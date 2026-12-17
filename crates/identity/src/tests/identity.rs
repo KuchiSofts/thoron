@@ -171,12 +171,17 @@ mod os_message_tests {
 mod persian_prompt_tests {
     use super::*;
 
-    /// Two translations of the file; the second is the prompt, which starts with `start`.
-    fn translations(start: &str) -> String {
+    /// Two translations of the file; the second is the prompt, under `id`, which starts with `start`.
+    fn translations_under(id: &str, start: &str) -> String {
         format!(
             "<translation id=\"1\">\u{200f}Thoron</translation>\n<translation \
-             id=\"{PERSIAN_PROMPT_ID}\"{start}\u{645}\u{6cc}</translation>\n"
+             id=\"{id}\"{start}\u{645}\u{6cc}</translation>\n"
         )
+    }
+
+    /// The same, under the id a tree fresh from upstream's string step has.
+    fn translations(start: &str) -> String {
+        translations_under(PERSIAN_PROMPT_IDS[0], start)
     }
 
     #[test]
@@ -184,7 +189,13 @@ mod persian_prompt_tests {
         let (old, new) = PERSIAN_PROMPT;
         assert_eq!(edit_persian_prompt(&translations(old)).unwrap(), (translations(new), 1));
         // the mark that sets the line right to left is still first, and "device" went with the name
-        assert!(translations(new).contains(&format!("id=\"{PERSIAN_PROMPT_ID}\">\u{200f}Thoron \u{645}")));
+        assert!(translations(new).contains(&format!("id=\"{}\">\u{200f}Thoron \u{645}", PERSIAN_PROMPT_IDS[0])));
+        // the same under the id the translation has once this tool has moved it: a second run changes nothing
+        for id in PERSIAN_PROMPT_IDS {
+            let (was, is) = (translations_under(id, old), translations_under(id, new));
+            assert_eq!(edit_persian_prompt(&was).unwrap(), (is.clone(), 1), "{id}");
+            assert_eq!(edit_persian_prompt(&is).unwrap(), (is.clone(), 0), "{id}");
+        }
         assert_eq!(old.replace(&format!("{UPSTREAM_OS} device"), "Thoron"), new);
     }
 
@@ -202,7 +213,7 @@ mod persian_prompt_tests {
 
     #[test]
     fn test_a_prompt_that_is_gone_or_reworded_stops_the_run() {
-        let refused = r"_fa\.xtb: translation 6926500736784410073 starts with .* in 0 places, expected one$";
+        let refused = r"_fa\.xtb: translation \d+ or \d+ starts with .* in 0 places, expected one$";
         // the translation is not in the file
         assert_refused(
             edit_persian_prompt("<translation id=\"1\">\u{200f}Thoron</translation>\n"),
@@ -220,7 +231,7 @@ mod persian_prompt_tests {
     fn test_two_translations_that_start_so_stop_the_run() {
         assert_refused(
             edit_persian_prompt(&translations(PERSIAN_PROMPT.0).repeat(2)),
-            r"_fa\.xtb: translation 6926500736784410073 starts with .* in 2 places, expected one$",
+            r"_fa\.xtb: translation \d+ or \d+ starts with .* in 2 places, expected one$",
         );
     }
 }
@@ -684,8 +695,12 @@ mod apply_tests {
             let text = product.to_string() + &os_strings(rel, UPSTREAM_OS, UPSTREAM_OS);
             write_bytes(&tree.src.join(rel), text.as_bytes());
         }
-        let prompt =
-            |start: &str| format!("<translation id=\"{PERSIAN_PROMPT_ID}\"{start}\u{645}\u{6cc}</translation>\n");
+        let prompt = |start: &str| {
+            format!(
+                "<translation id=\"{}\"{start}\u{645}\u{6cc}</translation>\n",
+                PERSIAN_PROMPT_IDS[0]
+            )
+        };
         write_bytes(&tree.src.join(PERSIAN_PATH), prompt(PERSIAN_PROMPT.0).as_bytes());
         let files = [CHROMIUM_STRINGS_PATH, GENERATED_PATH, PAGE_INFO_PATH, PERSIAN_PATH];
         let summary = apply(&tree.src, &repo(), &options(&files)).unwrap();

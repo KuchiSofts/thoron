@@ -887,28 +887,39 @@ pub const PERSIAN_PATH: &str = "components/strings/components_chromium_strings_f
 /// Thoron: the English message names the browser, and so does every other translation of it. The first character
 /// is the translation's right-to-left mark.
 pub const PERSIAN_PROMPT: (&str, &str) = (">\u{200f}ThoriumOS device ", ">\u{200f}Thoron ");
-/// The id of that translation: the edit is tied to it, so the same words at the start of another translation
-/// are not taken for it, and a file where this translation starts with neither text stops the run.
-pub const PERSIAN_PROMPT_ID: &str = "6926500736784410073";
+/// The ids of that translation: the edit is tied to them, so the same words at the start of another translation
+/// are not taken for it, and a file where this translation starts with neither text stops the run. A translation's
+/// id is made from its English message, so there are two: the one upstream's string step leaves it under (the
+/// message names upstream there), and the one it has once the message names Thoron. This tool moves the
+/// translation to the second later in the same run, so a tree fresh from upstream has the first and a tree
+/// this tool has seen has the second.
+pub const PERSIAN_PROMPT_IDS: [&str; 2] = ["8866634540642535514", "6926500736784410073"];
 
 /// The browser's name at the start of the Persian payment prompt ([`PERSIAN_PROMPT`]), and whether it was
-/// changed. The translation ([`PERSIAN_PROMPT_ID`]) must be there once and start with one of the two texts: a
-/// file where it starts with Thoron's is right already and is left as it is; a file where it is gone, starts
-/// with other words or is there twice is not the file this edit was written for, and stops the run.
+/// changed. The translation (under one of [`PERSIAN_PROMPT_IDS`]) must be there once and start with one of the
+/// two texts: a file where it starts with Thoron's is right already and is left as it is; a file where it is
+/// gone, starts with other words or is there twice is not the file this edit was written for, and stops the run.
 pub fn edit_persian_prompt(text: &str) -> Result<(String, usize), IdentityError> {
     let (old, new) = PERSIAN_PROMPT;
-    let at = format!("<translation id=\"{PERSIAN_PROMPT_ID}\"");
-    let (from, to) = (format!("{at}{old}"), format!("{at}{new}"));
-    let (was, is) = (text.matches(&from).count(), text.matches(&to).count());
+    let mut edited = text.to_string();
+    let (mut was, mut is) = (0, 0);
+    for id in PERSIAN_PROMPT_IDS {
+        let at = format!("<translation id=\"{id}\"");
+        let (from, to) = (format!("{at}{old}"), format!("{at}{new}"));
+        was += text.matches(&from).count();
+        is += text.matches(&to).count();
+        edited = edited.replace(&from, &to);
+    }
     if was + is != 1 {
         return Err(IdentityError(format!(
-            "{PERSIAN_PATH}: translation {PERSIAN_PROMPT_ID} starts with {} or with {} in {} places, expected one",
+            "{PERSIAN_PATH}: translation {} starts with {} or with {} in {} places, expected one",
+            PERSIAN_PROMPT_IDS.join(" or "),
             thoron_common::python::repr(&old[1..]),
             thoron_common::python::repr(&new[1..]),
             was + is
         )));
     }
-    Ok((text.replace(&from, &to), was))
+    Ok((edited, was))
 }
 
 /// `git -C <src> grep <args>`: its exit code and its output as Python's text mode reads it.

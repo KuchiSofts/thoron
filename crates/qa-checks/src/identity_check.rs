@@ -150,19 +150,19 @@ const KEEP: [&[&str]; 6] = [
 ];
 /// What the importer calls the browser a profile is brought from, and the folder that browser keeps its data in
 /// (the importer's list of known browsers, beside Chrome, Edge and the others): another product's name, which
-/// stays. It counts only as a whole text among a program's own strings: the same word in a page, a menu, a
-/// translation or a file's properties is still seen. What this cannot tell apart is another place of the
-/// program's code that holds exactly this word.
+/// stays. It counts only as a whole text among the own strings of the files the importer is built into
+/// ([`IMPORTER_FILES`]): the same word in another program (the launcher, the installer, `chrome_elf.dll`), a
+/// page, a menu, a translation or a file's properties is still seen. What this cannot tell apart is another
+/// place of the browser's own code that holds exactly this word.
 pub const IMPORTED_FROM: [&str; 2] = ["Thorium", "Thorium\\User Data"];
 
-/// Whether a found text is one of [`IMPORTED_FROM`] among the own strings of a program file (`.exe`, `.dll`, or
-/// a Linux program, which has no suffix).
+/// The files the importer is built into: the browser's library on Windows, the browser's program on Linux.
+pub const IMPORTER_FILES: [&str; 2] = ["chrome.dll", "thoron"];
+
+/// Whether a found text is one of [`IMPORTED_FROM`] among the own strings of one of [`IMPORTER_FILES`].
 pub fn imported_from(item: &Found) -> bool {
     let name = item.file.rsplit('/').next().unwrap_or("");
-    let suffix = name.rfind('.').map_or(String::new(), |dot| name[dot..].to_lowercase());
-    item.place == "text"
-        && (suffix.is_empty() || PROGRAM_SUFFIXES.contains(&suffix.as_str()))
-        && IMPORTED_FROM.contains(&py::strip(&item.text))
+    item.place == "text" && IMPORTER_FILES.contains(&name) && IMPORTED_FROM.contains(&py::strip(&item.text))
 }
 
 /// Names no page shows. A match counts when it covers the found name.

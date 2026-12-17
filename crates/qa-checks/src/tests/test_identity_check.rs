@@ -311,6 +311,15 @@ fn test_the_browser_a_profile_is_imported_from_keeps_its_name_only_in_a_program_
     )));
     assert!(!ic::imported_from(&item("thoron.exe", "string 7", "Thorium")));
     assert!(!ic::imported_from(&item("locales/en-US.pak", "text", "Thorium")));
+    // nor is it the importer's in a program the importer is not built into
+    for file in [
+        "thoron.exe",
+        "160.0.8195.1901/chrome_elf.dll",
+        "160.0.8195.1901/Installer/setup.exe",
+        "thoron_update",
+    ] {
+        assert!(!ic::imported_from(&item(file, "text", "Thorium")), "{file}");
+    }
     // and only the whole text: a sentence with the name in it is judged as before
     assert!(!ic::imported_from(&item(
         "160.0.8195.1901/chrome.dll",
@@ -552,6 +561,34 @@ fn expect(pairs: &[(&str, &str, &'static str)]) -> BTreeMap<(String, String), &'
         .iter()
         .map(|(file, text, class)| ((file.to_string(), text.to_string()), *class))
         .collect()
+}
+
+#[test]
+fn test_the_importer_s_names_are_kept_in_the_browser_s_library_and_seen_in_every_other_program() {
+    let b = Build::new("importer");
+    let program = || {
+        let version = make_version(&[("ProductName", "Thoron"), ("CompanyName", "KuchiSofts")]);
+        [
+            make_pe(&[(id(16), id(1), version)]),
+            b"\0Thorium\0Thorium\\User Data\0".to_vec(),
+        ]
+        .concat()
+    };
+    fs::write(b.build.join("1.2.3.4").join("chrome.dll"), program()).unwrap();
+    fs::write(b.build.join("1.2.3.4").join("chrome_elf.dll"), program()).unwrap();
+    fs::write(b.build.join("thoron.exe"), program()).unwrap();
+    let result = ic::scan(Some(&b.build), None, None, None, None).unwrap();
+    assert_eq!(
+        classes(&result),
+        expect(&[
+            ("chrome.dll", "Thorium", "kept"),
+            ("chrome.dll", "Thorium\\User Data", "kept"),
+            ("chrome_elf.dll", "Thorium", "seen"),
+            ("chrome_elf.dll", "Thorium\\User Data", "unsorted"),
+            ("thoron.exe", "Thorium", "seen"),
+            ("thoron.exe", "Thorium\\User Data", "unsorted"),
+        ])
+    );
 }
 
 #[test]

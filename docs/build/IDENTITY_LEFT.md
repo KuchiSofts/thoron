@@ -68,8 +68,9 @@ Kept, and meant to stay:
 - the names of upstream's patches and files in the source, and every licence header;
 - the importer's list of browsers a profile can be brought from: it names Thorium beside Chrome, Edge and the
   others, with the folder that browser keeps its data in (`Thorium\User Data`). That is the other product's name,
-  not Thoron's. The build check keeps these two texts only as whole texts among a program's own strings; the
-  same word in a page, a menu or a file's properties is reported.
+  not Thoron's. The build check keeps these two texts only as whole texts among the own strings of the files
+  the importer is built into (`chrome.dll` on Windows, the `thoron` program on Linux); the same word in
+  another program, a page, a menu or a file's properties is reported.
 
 No longer kept (the owner, 2026-12-17, ROADMAP B.8): the flags of upstream's interface design and icon set.
 They read "Enable Experimental Thoron 2024 (Th24) UI" and "Disable Thoron Custom Icons", and so do the

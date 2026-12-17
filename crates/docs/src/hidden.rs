@@ -10,21 +10,106 @@ use std::path::{Component, Path, PathBuf};
 
 use thoron_common::paths::display;
 
-use crate::check::{hidden_in_text, hidden_kind};
+use crate::check::{hidden_here, hidden_kind};
 
-/// The path as a message shows it: with `/` on Windows, and with every invisible or control character as `<U+XXXX>`.
+/// git reads this many bytes to tell text from binary: a NUL byte among them makes the file binary.
+const BINARY_PROBE: usize = 8000;
+
+/// The path as a message shows it: with `/` on Windows, invisible or control characters as `<U+XXXX>`, and
+/// stopped after 200 shown characters.
 fn show_path(path: &str) -> String {
+    let total = path.chars().count();
     let mut shown = String::new();
+    let mut shown_len = 0usize;
+    let mut used = 0usize;
     for c in path.chars() {
+        if shown_len >= 200 {
+            break;
+        }
         if hidden_kind(c).is_some() || c.is_control() {
-            shown.push_str(&format!("<U+{:04X}>", c as u32));
+            let piece = format!("<U+{:04X}>", c as u32);
+            shown_len += piece.len();
+            shown.push_str(&piece);
         } else if cfg!(windows) && c == '\\' {
             shown.push('/');
+            shown_len += 1;
         } else {
             shown.push(c);
+            shown_len += 1;
         }
+        used += 1;
+    }
+    if used < total {
+        shown.push_str(&format!(" ... ({} more characters)", total - used));
     }
     shown
+}
+
+/// The one line for the invisible or control characters of a file name, or `None` when it has none.
+fn name_problem(shown: &str, path: &str) -> Option<String> {
+    let mut listed = Vec::new();
+    let mut more = 0usize;
+    for c in path.chars() {
+        let kind = match hidden_kind(c) {
+            Some(kind) => Some(kind),
+            None if c.is_control() => Some("a control character"),
+            None => None,
+        };
+        let Some(kind) = kind else {
+            continue;
+        };
+        if listed.len() < 20 {
+            listed.push(format!("U+{:04X} ({kind})", c as u32));
+        } else {
+            more += 1;
+        }
+    }
+    if listed.is_empty() {
+        return None;
+    }
+    let mut line = format!(
+        "{shown}: invisible or control characters in the file name: {}",
+        listed.join(", ")
+    );
+    if more != 0 {
+        line.push_str(&format!(", and {more} more"));
+    }
+    Some(line)
+}
+
+/// The first `at_most` invisible or control characters of a text, with their lines, and how many more.
+fn content_problems(shown: &str, text: &str, at_most: usize) -> (Vec<String>, usize) {
+    let mut problems = Vec::new();
+    let mut more = 0usize;
+    let mut line = 1;
+    let mut before = '\0';
+    for (i, c) in text.char_indices() {
+        let hidden = hidden_here(i, c, before);
+        before = c;
+        if c == '\n' {
+            line += 1;
+            continue;
+        }
+        let control = c.is_control() && c != '\t' && !(c == '\r' && text[i + c.len_utf8()..].starts_with('\n'));
+        if hidden.is_none() && !control {
+            continue;
+        }
+        // Past the cap a character is only counted: a file of nothing but such characters costs no more.
+        if problems.len() >= at_most {
+            more += 1;
+        } else if let Some(kind) = hidden {
+            problems.push(format!(
+                "{shown}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",
+                c as u32
+            ));
+        } else {
+            problems.push(format!(
+                "{shown}:{line}: control character U+{:04X}: a reader does not see it",
+                c as u32
+            ));
+        }
+    }
+    (problems, more)
 }
 
 /// Whether a listed path could name something outside the root.
@@ -48,34 +133,37 @@ enum Found {
 
 /// Whether a path part is a plain name on this system, not a special or alternate name.
 fn plain(part: &OsStr) -> bool {
-    let path = Path::new(part);
-    let mut components = path.components();
-    if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() {
+    let mut components = Path::new(part).components();
+    let one_name = matches!(components.next(), Some(Component::Normal(_))) && components.next().is_none();
+    one_name && plain_here(part)
+}
+
+/// The names Windows reads as another file than the one named.
+#[cfg(windows)]
+fn plain_here(part: &OsStr) -> bool {
+    let Some(text) = part.to_str() else {
+        return false;
+    };
+    if text.contains(':') || text.ends_with('.') || text.ends_with(' ') {
         return false;
     }
-    #[cfg(windows)]
+    let stem = text.split('.').next().unwrap_or_default().trim_end_matches(' ');
+    if ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
+        .iter()
+        .any(|name| stem.eq_ignore_ascii_case(name))
     {
-        let Some(text) = part.to_str() else {
-            return false;
-        };
-        if text.contains(':') || text.ends_with('.') || text.ends_with(' ') {
-            return false;
-        }
-        let stem = text.split('.').next().unwrap_or_default();
-        if ["CON", "PRN", "AUX", "NUL"]
-            .iter()
-            .any(|name| stem.eq_ignore_ascii_case(name))
-        {
-            return false;
-        }
-        let bytes = stem.as_bytes();
-        let com_or_lpt = stem
-            .get(..3)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT"));
-        if com_or_lpt && bytes.len() == 4 && matches!(bytes[3], b'1'..=b'9') {
-            return false;
-        }
+        return false;
     }
+    let mut chars = stem.chars();
+    let prefix: String = chars.by_ref().take(3).map(|c| c.to_ascii_lowercase()).collect();
+    let device = (prefix == "com" || prefix == "lpt")
+        && matches!(chars.next(), Some('0'..='9' | '\u{00b9}' | '\u{00b2}' | '\u{00b3}'))
+        && chars.next().is_none();
+    !device
+}
+
+#[cfg(not(windows))]
+fn plain_here(_part: &OsStr) -> bool {
     true
 }
 
@@ -146,11 +234,12 @@ fn paths_from(list: &Path) -> io::Result<Vec<Vec<u8>>> {
 }
 
 /// Check each path of the list under `root`; print the problems and the count, and return the exit status.
-pub fn run(root: &Path, list: &Path, allow_binary: bool, must_exist: bool, out: &mut dyn Write) -> io::Result<u8> {
+pub fn run(root: &Path, list: &Path, allow_binary: bool, allow_missing: bool, out: &mut dyn Write) -> io::Result<u8> {
     let mut problems = Vec::new();
     let mut skipped = Vec::new();
     let mut read = 0usize;
     let mut not_text = 0usize;
+    let mut not_read = 0usize;
     let is_folder = fs::metadata(root).is_ok_and(|metadata| metadata.is_dir());
     if !is_folder {
         return Err(io::Error::new(
@@ -175,27 +264,24 @@ pub fn run(root: &Path, list: &Path, allow_binary: bool, must_exist: bool, out: 
             problems.push(format!("{shown}: not a path inside the repository"));
             continue;
         }
-        for c in path.chars() {
-            if let Some(kind) = hidden_kind(c) {
-                problems.push(format!(
-                    "{shown}: invisible character U+{:04X} ({kind}) in the file name",
-                    c as u32
-                ));
-            } else if c.is_control() {
-                problems.push(format!(
-                    "{shown}: control character U+{:04X} in the file name",
-                    c as u32
-                ));
-            }
+        if let Some(problem) = name_problem(&shown, &path) {
+            problems.push(problem);
         }
         let full = match find(root, &path) {
             Ok(Found::Gone) => {
-                if must_exist {
+                if allow_missing {
+                    not_read += 1;
+                    skipped.push(format!("not read: {shown}: no such file"));
+                } else {
                     problems.push(format!("{shown}: no such file"));
                 }
                 continue;
             }
-            Ok(Found::Folder) => continue,
+            Ok(Found::Folder) => {
+                not_read += 1;
+                skipped.push(format!("not read: {shown}: a folder"));
+                continue;
+            }
             Ok(Found::Link) => {
                 problems.push(format!(
                     "{shown}: a link, or a link on the way to it: it is not followed"
@@ -224,37 +310,44 @@ pub fn run(root: &Path, list: &Path, allow_binary: bool, must_exist: bool, out: 
             }
         };
         read += 1;
-        let text = match std::str::from_utf8(&data) {
-            Ok(text) => text,
+        let binary = data[..data.len().min(BINARY_PROBE)].contains(&0);
+        if binary {
+            not_text += 1;
+            if allow_binary {
+                skipped.push(format!("not text: {shown}"));
+            } else {
+                problems.push(format!(
+                    "{shown}: a binary file (a NUL byte in its first 8000 bytes): \
+                     it cannot be read for invisible characters"
+                ));
+            }
+            continue;
+        }
+        match std::str::from_utf8(&data) {
+            Ok(text) => {
+                let (found, more) = content_problems(&shown, text, 20);
+                problems.extend(found);
+                if more != 0 {
+                    problems.push(format!(
+                        "{shown}: {more} more invisible or control characters, not listed"
+                    ));
+                }
+            }
             Err(e) => {
                 not_text += 1;
                 let line = 1 + data[..e.valid_up_to()].iter().filter(|&&b| b == b'\n').count();
-                if data.contains(&0) {
-                    if allow_binary {
-                        skipped.push(format!("not text: {shown}"));
-                    } else {
-                        problems.push(format!(
-                            "{shown}:{line}: not UTF-8 text: it cannot be read for invisible characters"
-                        ));
-                    }
-                    continue;
-                }
                 problems.push(format!(
                     "{shown}:{line}: not UTF-8 text: it cannot be read for invisible characters"
                 ));
                 let lossy = String::from_utf8_lossy(&data);
-                let (found, more) = hidden_in_text(&shown, lossy.as_ref(), 20);
+                let (found, more) = content_problems(&shown, lossy.as_ref(), 20);
                 problems.extend(found);
                 if more != 0 {
-                    problems.push(format!("{shown}: {more} more invisible characters, not listed"));
+                    problems.push(format!(
+                        "{shown}: {more} more invisible or control characters, not listed"
+                    ));
                 }
-                continue;
             }
-        };
-        let (found, more) = hidden_in_text(&shown, text, 20);
-        problems.extend(found);
-        if more != 0 {
-            problems.push(format!("{shown}: {more} more invisible characters, not listed"));
         }
     }
     for problem in &problems {
@@ -265,7 +358,7 @@ pub fn run(root: &Path, list: &Path, allow_binary: bool, must_exist: bool, out: 
     }
     writeln!(
         out,
-        "hidden: {read} file(s) read, {not_text} not text, {} problem(s)",
+        "hidden: {read} file(s) read, {not_text} not text, {not_read} not read, {} problem(s)",
         problems.len()
     )?;
     Ok(u8::from(!problems.is_empty()))

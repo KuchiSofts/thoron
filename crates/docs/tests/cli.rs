@@ -64,14 +64,14 @@ fn hidden_checks_a_list_and_fails_on_a_problem() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         stdout(&output).lines().last(),
-        Some("hidden: 1 file(s) read, 0 not text, 0 problem(s)")
+        Some("hidden: 1 file(s) read, 0 not text, 0 not read, 0 problem(s)")
     );
     fs::write(&list, "ok.txt\nbad.txt\n").unwrap();
     let output = run(&["hidden", &format!("--root={root}"), &format!("--files-from={list_arg}")]);
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         stdout(&output).lines().last(),
-        Some("hidden: 2 file(s) read, 0 not text, 1 problem(s)")
+        Some("hidden: 2 file(s) read, 0 not text, 0 not read, 1 problem(s)")
     );
 }
 
@@ -92,20 +92,24 @@ fn hidden_requires_files_from_and_reports_a_list_error() {
 }
 
 #[test]
-fn hidden_must_exist_reports_a_missing_path() {
+fn hidden_allow_missing_reports_a_missing_path() {
     let tmp = TempDir::new("thoron-docs-cli-").unwrap();
     let root = tmp.path().to_string_lossy().into_owned();
     let list = tmp.path().join("files.list");
     let list_arg = list.to_string_lossy().into_owned();
     fs::write(&list, "gone.txt\n").unwrap();
-    let output = run(&["hidden", "--root", &root, "--files-from", &list_arg, "--must-exist"]);
+    let output = run(&["hidden", "--root", &root, "--files-from", &list_arg]);
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         stdout(&output),
-        "problem: gone.txt: no such file\nhidden: 0 file(s) read, 0 not text, 1 problem(s)\n"
+        "problem: gone.txt: no such file\nhidden: 0 file(s) read, 0 not text, 0 not read, 1 problem(s)\n"
     );
-    let output = run(&["hidden", "--root", &root, "--files-from", &list_arg]);
+    let output = run(&["hidden", "--root", &root, "--files-from", &list_arg, "--allow-missing"]);
     assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        stdout(&output),
+        "not read: gone.txt: no such file\nhidden: 0 file(s) read, 0 not text, 1 not read, 0 problem(s)\n"
+    );
 }
 
 #[test]

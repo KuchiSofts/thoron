@@ -812,8 +812,26 @@ pub(crate) fn hidden_kind(c: char) -> Option<&'static str> {
         '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}' => Some("a variation selector"),
         '\u{e0000}'..='\u{e00ff}' | '\u{e01f0}'..='\u{e0fff}' => Some("a tag character"),
         '\u{2028}' | '\u{2029}' => Some("a line separator"),
+        '\u{fff9}'..='\u{fffb}' => Some("an interlinear annotation control"),
+        '\u{13430}'..='\u{1343f}' => Some("a hieroglyph format control"),
         _ => None,
     }
+}
+
+/// Whether `c` is a sign that a picture selector (U+FE0F) may follow: the symbol blocks emoji come from.
+fn takes_picture_selector(c: char) -> bool {
+    matches!(
+        c,
+        '\u{203c}' | '\u{2049}' | '\u{2100}'..='\u{2bff}' | '\u{3030}' | '\u{303d}' | '\u{3297}' | '\u{3299}'
+            | '\u{1f000}'..='\u{1faff}'
+    )
+}
+
+/// What the invisible character `c` is, or `None` when it draws something or is allowed where it stands:
+/// a byte order mark at the very start (`i` is 0), a picture selector after a sign that takes one.
+pub(crate) fn hidden_here(i: usize, c: char, before: char) -> Option<&'static str> {
+    let allowed = (i == 0 && c == '\u{feff}') || (c == '\u{fe0f}' && takes_picture_selector(before));
+    hidden_kind(c).filter(|_| !allowed)
 }
 
 /// The first `at_most` invisible characters in one text, with their lines, as `shown` names the file, and how
@@ -824,12 +842,11 @@ pub(crate) fn hidden_in_text(shown: &str, text: &str, at_most: usize) -> (Vec<St
     let mut line = 1;
     let mut before = '\0';
     for (i, c) in text.char_indices() {
-        let allowed =
-            (i == 0 && c == '\u{feff}') || (c == '\u{fe0f}' && before >= '\u{2000}' && hidden_kind(before).is_none());
+        let found = hidden_here(i, c, before);
         before = c;
         if c == '\n' {
             line += 1;
-        } else if let Some(kind) = hidden_kind(c).filter(|_| !allowed) {
+        } else if let Some(kind) = found {
             if problems.len() < at_most {
                 problems.push(format!(
                     "{shown}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",

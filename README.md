@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 81% complete
 
-`████████████████░░░░` **217 of 267** tasks done · 22 in progress · updated 2026-12-17
+`████████████████░░░░` **217 of 267** tasks done · 23 in progress · updated 2026-12-17
 
 #### Phases
 
@@ -522,7 +522,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **S.20** Exploit mitigations checked on every shipped program: Control Flow Guard, hardware shadow stacks (CET), ASLR with high entropy and DEP, the V8 sandbox, and strict site isolation; `thoron-release` refuses a build in which one is missing
 - ✅ **S.21** HTTPS by default: HTTPS-First mode on, so a page asked for over http is tried over https first and the person is asked before an unencrypted page loads
 - 🔄 **S.22** Thoron's own parsers fuzzed on a schedule: the update manifest, the delta package, the key statements and the adblock filter reader run under their fuzzers (libFuzzer, already in the tree) for an hour each week, with any crash turned into a test
-- ⬜ **S.24** A pull request cannot hide text from its reader: every file a pull request changes, of any type, is checked for invisible characters by the main branch's own copy of the check, so a pull request cannot change the check that judges it
+- 🔄 **S.24** A pull request cannot hide text from its reader: every file a pull request changes, of any type, is checked for invisible characters by the main branch's own copy of the check, so a pull request cannot change the check that judges it
 - 🔄 **S.23** Chromium's own Rust parts turned on: where Chromium ships a memory-safe Rust replacement of a C++ part that reads untrusted data (images, fonts, other parsers), Thoron uses it once it is stable
 
 </details>

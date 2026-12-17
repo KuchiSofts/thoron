@@ -68,6 +68,9 @@ A file that is not UTF-8 and holds no NUL byte is always a problem.
 For the files a change touches, make the list with `git diff --name-only -z --diff-filter=d`:
 without -z git quotes an unusual name and the path is not found, and --diff-filter=d leaves out the
 files the change deletes. Nothing in a listed file is run, and no link is followed.
+The files are read as they are on disk, so the folder must hold what the change holds, byte for
+byte: check it out with `* !working-tree-encoding !filter !ident !eol -text` in
+`.git/info/attributes`, or a change's own .gitattributes decides which bytes are written.
     thoron-docs hidden --files-from FILE [--root REPO] [--allow-binary] [--allow-missing]
 Exit status: 0, or 1 when a file has a problem.";
 
@@ -133,7 +136,7 @@ fn parser(command: &str) -> Option<Parser> {
                     .required()
                     .help("file listing the paths to check, one per line or separated by NUL"),
                 Opt::flag("--allow-binary")
-                    .help("a file that holds a NUL byte is binary: named and counted, not a problem"),
+                    .help("a file with a NUL byte in its first 8000 bytes is binary: named and counted, not a problem"),
                 Opt::flag("--allow-missing")
                     .help("a listed path that is not there is named and counted, not a problem"),
             ],

@@ -15,6 +15,7 @@ Explanations live in the design docs under `docs/design/`.
 
 ### Security
 
+- **Pull requests:** a workflow, `pr-text.yml`, reads every file a pull request changes, of any type, for invisible and control characters, with `thoron-docs hidden` (ROADMAP S.24). It runs as the main branch has it, so a pull request cannot change the check that judges it; its token can only read, and nothing of the pull request is built or run. A pull request's own `.gitattributes` does not decide which bytes are checked: a change that asks git to write its files in another encoding passed the check on Linux without the workflow's attributes line and is caught with it. The command's help says the same for anyone who runs it by hand.
 - **Release:** every file 0.1.10 ships was searched for the build PC's user name, computer name and personal folders: none is in any of them. The seven tools of the tools file do carry the folder of the Rust package cache they were built from (a drive letter and two folder names, nothing personal), as the tools of 0.1.9 do; ROADMAP P2.31 takes it out and makes the release tool refuse a shipped file that holds a local path.
 
 ## [0.1.10] - 2026-12-17

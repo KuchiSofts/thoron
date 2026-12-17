@@ -1,0 +1,50 @@
+Thoron: Chromium's Rust readers of JPEG images, site icons (ICO) and Brotli responses are on by default.
+
+Chromium 160 ships memory-safe Rust replacements of these readers of untrusted data and lists a field trial of
+each on every platform; Thoron uses no field trials, so it turns them on itself (ROADMAP S.23,
+docs/security/RUST_PARTS.md). RustyJpegFeature also moves the browser's own JPEG encoding and decoding to Rust,
+and RustBrotliInNet the decompression of TLS certificates. Each is turned off again with
+--disable-features=RustyJpegFeature,RustyIcoFeature,RustBrotliInNet.
+
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clause
+
+diff --git a/net/base/features.cc b/net/base/features.cc
+index 5677a770cbcf8737eaa2b50587005c55db6b12c1..8bfa8088cf2b8fcd3f82aa28d0b2d6c11a8a65f6 100644
+--- a/net/base/features.cc
++++ b/net/base/features.cc
+@@ -1248,7 +1248,7 @@ BASE_FEATURE_PARAM(bool,
+ BASE_FEATURE(kClearBrokenAlternativeServicesOnDefaultNetworkChange,
+              base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+-BASE_FEATURE(kRustBrotliInNet, base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_FEATURE(kRustBrotliInNet, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE(kRestrictProxyPorts, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+diff --git a/skia/rusty_jpeg_feature.cc b/skia/rusty_jpeg_feature.cc
+index 220802af21d96627f676d5f7d03a51e13833ca2c..8e7d5ac9a3912f7fc210e007c0881872c205da53 100644
+--- a/skia/rusty_jpeg_feature.cc
++++ b/skia/rusty_jpeg_feature.cc
+@@ -6,6 +6,6 @@
+ 
+ namespace skia {
+ 
+-BASE_FEATURE(kRustyJpegFeature, base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_FEATURE(kRustyJpegFeature, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ }  // namespace skia
+diff --git a/third_party/blink/common/features.cc b/third_party/blink/common/features.cc
+index 7f99f72036b31daa0a909c798a70a66f54e02b3a..bbb4c379a983ccd73728eba8d77f6ea274abd0bd 100644
+--- a/third_party/blink/common/features.cc
++++ b/third_party/blink/common/features.cc
+@@ -1877,7 +1877,7 @@ BASE_FEATURE_PARAM(bool,
+                    "disable_resource_load",
+                    true);
+ 
+-BASE_FEATURE(kRustyIcoFeature, base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_FEATURE(kRustyIcoFeature, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE(kUnrestrictSpellingAndGrammarForTesting,
+              base::FEATURE_DISABLED_BY_DEFAULT);

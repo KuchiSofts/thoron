@@ -130,6 +130,67 @@ pub fn latest_thoron(tags: &[String]) -> Option<String> {
     best.map(|(v, _)| v.to_string())
 }
 
+/// The Thoron versions that are released: the release tags among `tags`, lowest first, each once.
+pub fn released(tags: &[String]) -> Vec<String> {
+    let mut found: Vec<([u32; 3], &str)> = tags
+        .iter()
+        .filter_map(|t| release_tag(t))
+        .filter_map(|version| thoron_key(version).ok().map(|key| (key, version)))
+        .collect();
+    found.sort();
+    found.dedup_by_key(|(key, _)| *key);
+    found.into_iter().map(|(_, version)| version.to_string()).collect()
+}
+
+/// Why the tree whose Thoron version is `current` may not be raised (None when it may): the version and the build
+/// number rise once for each release, right after the release before is published (the owner's rule of
+/// 2026-12-17). A tree whose version is no release tag yet was raised already, and everything finished until that
+/// release ships under it. A tree without a Thoron version was not raised at all. Nothing here lowers a version:
+/// a raise that was withdrawn is undone by hand, in chrome/VERSION.
+pub fn raise_problem(current: Option<&str>, tags: &[String]) -> Option<String> {
+    let current = current.map(py::strip).filter(|c| !c.is_empty())?;
+    let key = thoron_key(current).ok();
+    let is_released = key.is_some()
+        && tags
+            .iter()
+            .filter_map(|t| release_tag(t))
+            .any(|version| thoron_key(version).ok() == key);
+    if is_released {
+        return None;
+    }
+    Some(format!(
+        "Thoron {current} is not released yet (the repository has no tag v{current}; fetch the tags first): the \
+         version and the build number rise once for each release, right after the release before is published, and \
+         this tree was raised already. Everything finished until then ships as Thoron {current}. A raise that was \
+         withdrawn is undone by hand, in chrome/VERSION"
+    ))
+}
+
+/// Why `to` is not the version a tree is raised to (None when it is): the one right after the newest release among
+/// `tags`, as `next_thoron` gives it (the next PATCH, or the next MINOR with PATCH 0; with no release yet, the
+/// first version). A tree whose chrome/VERSION a new Chromium replaced takes the same one again.
+pub fn next_problem(to: &str, tags: &[String]) -> Option<String> {
+    let latest = latest_thoron(tags);
+    let next = match next_thoron(latest.as_deref()) {
+        Ok(next) => next,
+        Err(e) => return Some(e.0),
+    };
+    if next.iter().any(|n| n == to) {
+        return None;
+    }
+    Some(match latest {
+        Some(latest) => format!(
+            "Thoron {to} does not follow the newest release {latest}: a tree is raised to {} (the repository's tags \
+             are the releases; fetch them first)",
+            next.join(" or ")
+        ),
+        None => format!(
+            "Thoron {to} is not the first version: with no release yet a tree takes {}",
+            next.join(" or ")
+        ),
+    })
+}
+
 /// The versions that may follow the release `previous`, the usual one first: the next PATCH, or the next MINOR
 /// with PATCH 0. With no release yet, only the first one.
 pub fn next_thoron(previous: Option<&str>) -> Result<Vec<String>, VersionError> {
@@ -143,10 +204,11 @@ pub fn next_thoron(previous: Option<&str>) -> Result<Vec<String>, VersionError> 
     ])
 }
 
-/// Problems with releasing Thoron `new` after the last release `previous` (empty when it may be released). Every
-/// finished stage raises the version (the owner's rule of 2026-12-11), so a release may skip numbers: it must be
-/// higher than the last release, or with none at least the first version, and written as plain numbers (its tag is
-/// `v<new>`).
+/// Problems with releasing Thoron `new` after the last release `previous` (empty when it may be released). It must
+/// be higher than the last release, or with none at least the first version, and written as plain numbers (its tag
+/// is `v<new>`). It may skip numbers: from 2026-12-11 to 2026-12-17 every finished stage raised the version, and
+/// the next MINOR skips the PATCH numbers left. Since then a tree is raised once for each release
+/// (`raise_problem`).
 pub fn check_next_thoron(new: &str, previous: Option<&str>) -> Vec<String> {
     let key = match thoron_key(new) {
         Ok(key) => key,
@@ -306,26 +368,68 @@ pub fn rebuild_version_file(text: &str, rebuild: i64) -> Result<String, VersionE
     Ok(lines.join(nl) + nl)
 }
 
+/// Raise a converted chrome/VERSION for the next release, in one step: Thoron's own version and the build's
+/// rebuild number. A tree that has a Thoron version is of the Chromium the release before was built on, so its
+/// rebuild number must rise: a version raised over the same build number could not be released, and could not
+/// be raised again either. Only a tree without a Thoron version (a new Chromium, fresh from `set`, which raised
+/// the build number already) keeps the rebuild number it has. Nothing is changed when either is refused.
+pub fn raised_version_file(text: &str, version: &str, rebuild: i64) -> Result<String, VersionError> {
+    let held = values(text);
+    let current = value(&held, "THORON_REBUILD").and_then(thoron_common::python::int64);
+    let fresh = value(&held, "THORON_VERSION").is_none();
+    let moved = if fresh && current == Some(rebuild) {
+        text.to_string()
+    } else {
+        rebuild_version_file(text, rebuild)?
+    };
+    thoron_version_file(&moved, version)
+}
+
+/// What `rebuild` says: the build number no longer rises on its own.
+const REBUILD_ALONE: &str = "`rebuild` raises nothing on its own any more: the build number rises with Thoron's \
+                             version, once for each release, in one step: thoron-release version thoron --src \
+                             <chromium src> --to <x.y.z> --rebuild <n> --repo <repository>";
+
 const COMMANDS: &[(&str, &str)] = &[
     ("set", "convert chrome/VERSION of a Chromium tree to the Thoron version"),
-    ("rebuild", "move a converted chrome/VERSION on to a later rebuild"),
+    (
+        "rebuild",
+        "refused: the build number rises with Thoron's version (thoron --rebuild)",
+    ),
     (
         "thoron",
-        "set Thoron's own version (three numbers) in a converted chrome/VERSION",
+        "raise Thoron's own version and the build's rebuild number, once for each release",
     ),
     ("next", "print the Thoron version the next release gets"),
     ("check", "a new release must be higher than the previous one"),
 ];
 
+/// The repository whose tags are the releases: `next` reads the newest one, and `thoron` raises a tree only when
+/// its version is one of them.
+fn repo_option() -> Opt {
+    Opt::value("--repo")
+        .required()
+        .help("the repository whose tags are the releases")
+}
+
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let prog = "thoron-release version";
     let opts = |cmd: &str| match cmd {
         "set" => vec![Opt::value("--src").required(), Opt::value("--rebuild").required().int()],
-        "rebuild" => vec![Opt::value("--src").required(), Opt::value("--to").required().int()],
-        "thoron" => vec![Opt::value("--src").required(), Opt::value("--to").required()],
-        "next" => vec![Opt::value("--repo")
-            .required()
-            .help("the repository whose tags are the releases")],
+        // every older command line of it gets the one answer
+        "rebuild" => vec![Opt::value("--src"), Opt::value("--to"), Opt::value("--repo")],
+        "thoron" => vec![
+            Opt::value("--src").required(),
+            Opt::value("--to")
+                .required()
+                .help("the version right after the newest release (thoron-release version next)"),
+            Opt::value("--rebuild").required().int().help(
+                "the build's rebuild number, 0-99: higher than the tree's for a release on the same Chromium; the \
+                 one `set` gave it for a tree without a Thoron version (a new Chromium)",
+            ),
+            repo_option(),
+        ],
+        "next" => vec![repo_option()],
         _ => vec![
             Opt::value("--new"),
             Opt::value("--previous"),
@@ -362,7 +466,10 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             Err(e) => fail(err, &e.0),
         };
     }
-    if matches!(cmd.as_str(), "set" | "rebuild" | "thoron") {
+    if cmd == "rebuild" {
+        return fail(err, REBUILD_ALONE);
+    }
+    if matches!(cmd.as_str(), "set" | "thoron") {
         let path = PathBuf::from(a.get("--src").unwrap_or_default())
             .join("chrome")
             .join("VERSION");
@@ -377,10 +484,24 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 return 1;
             }
         };
+        let to = a.get("--to").unwrap_or_default();
+        if cmd == "thoron" {
+            // one version for each release: a tree that was raised and not released is not raised again, and a
+            // raise goes to the version right after the newest release
+            let repo = PathBuf::from(a.get("--repo").unwrap_or_default());
+            let tags = match release_tags(&repo) {
+                Ok(tags) => tags,
+                Err(text) => return fail(err, &text),
+            };
+            let refused =
+                raise_problem(value(&values(&text), "THORON_VERSION"), &tags).or_else(|| next_problem(to, &tags));
+            if let Some(problem) = refused {
+                return fail(err, &problem);
+            }
+        }
         let made = match cmd.as_str() {
             "set" => set_version_file(&text, a.int("--rebuild").unwrap_or(0)),
-            "rebuild" => rebuild_version_file(&text, a.int("--to").unwrap_or(0)),
-            _ => thoron_version_file(&text, a.get("--to").unwrap_or_default()),
+            _ => raised_version_file(&text, to, a.int("--rebuild").unwrap_or(0)),
         };
         let new = match made {
             Ok(new) => new,

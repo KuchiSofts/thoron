@@ -31,6 +31,10 @@ Status: decided 2026-11-12. This note records what the owner asked for and how i
   `[Unreleased]` in the changelog.
 - One source of truth: the release script writes both versions into the build and into the update
   manifest, and refuses a Thoron version that is not higher than the newest release tag (it may skip numbers, since 2026-12-13) or a build version that is not higher.
+- One version for each release (since 2026-12-17): the version and the build number rise once, right after a
+  release is published, and everything finished until the next release ships under that version.
+  `thoron-release version thoron --to <version> --rebuild <n>` raises both in one step, to the version right
+  after the newest release tag, and refuses a tree whose version is not a release tag yet.
 
 ## 3. What a release holds (Windows x64)
 

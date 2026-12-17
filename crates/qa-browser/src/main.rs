@@ -239,7 +239,7 @@ fn soak_main(argv: &[String]) -> ExitCode {
             .help("scratch folder for the throwaway profile"),
         Opt::new("--duration", Kind::Text)
             .typed("seconds", seconds)
-            .help("how long to churn: 8h, 30m, 600s"),
+            .help("how long to churn: 8h, 90m, 5400s (long enough for 20 settled samples, see --interval)"),
         Opt::new("--interval", Kind::Text)
             .typed("seconds", seconds)
             .help("time between settled samples"),
@@ -262,6 +262,10 @@ fn soak_main(argv: &[String]) -> ExitCode {
     let tabs = a.int("--tabs").unwrap_or(6);
     if tabs < 1 || threshold <= 0.0 {
         return refuse("soak", &opts, "--tabs and --threshold must be positive");
+    }
+    // a run that cannot be judged is refused here, before a folder is made or a browser started
+    if let Some(why) = soak::too_short(lengths[0], lengths[1]) {
+        return refuse("soak", &opts, &why);
     }
     let options = soak::Options {
         browser: path(&a, "--browser"),

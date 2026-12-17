@@ -50,7 +50,8 @@ fill, code is compiled). A trend line is fitted to them as the median of the slo
        stays flat (a step up, or growth that stopped) is a cache that filled, not a leak.
 
 It also fails when the browser exits or writes a crash dump, when pages did not finish loading (no churn, no
-test), and when there are fewer than 20 settled samples. The shorter the run, the less it can see: over minutes
+test), and when there are fewer than 20 settled samples; a run too short to take them is refused before it
+starts (an hour takes them with --interval 2m, not with the default). The shorter the run, the less it can see: over minutes
 only a gross leak rises above the noise, and the limit in MB per hour is what decides over hours.
 
     thoron-qa-browser soak --browser <out>\thoron.exe --work <scratch dir> [--duration 8h] [--interval 5m]
@@ -68,6 +69,25 @@ pub const NOISE_TIMES: f64 = 3.0;
 pub const NOISE_FLOOR_MB: f64 = 5.0;
 /// Fewer settled samples than this cannot be judged.
 pub const MIN_SETTLED: usize = 20;
+
+/// The most settled samples a run of this length can take, in seconds: one before the first round, and one for
+/// each `interval` that starts before the run's end (the last of them is taken by the round that crosses the
+/// end, or as the closing sample, never both). An hour with one each 5 minutes takes 13, the 8 hours take 97.
+pub fn settled_at_most(duration: f64, interval: f64) -> usize {
+    ((duration / interval).ceil() as usize).saturating_add(1)
+}
+
+/// Why a run of this length cannot be judged whatever happens in it, so that it is refused before it starts
+/// and not after it has run: it is too short for [`MIN_SETTLED`] settled samples.
+pub fn too_short(duration: f64, interval: f64) -> Option<String> {
+    let most = settled_at_most(duration, interval);
+    (most < MIN_SETTLED).then(|| {
+        format!(
+            "--duration and --interval allow {most} settled sample(s) at most, {MIN_SETTLED} are needed: run longer, \
+             or with a shorter --interval (a run of 1 h takes them with --interval 2m)"
+        )
+    })
+}
 /// At least this share of the opened pages must have finished their work.
 pub const LOADED_SHARE: f64 = 0.95;
 pub const IMAGE_SIDE: u32 = 400;
@@ -425,85 +445,8 @@ pub fn problems(result: &SoakResult) -> Vec<String> {
     out
 }
 
-/// The build version of a browser folder (Chrome-bin): the one folder beside the program named like
-/// 158.0.8127.3010; empty when there is not exactly one.
-pub fn build_of(browser: &Path) -> String {
-    static VERSION: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    let version = regex(&VERSION, r"^\d+\.\d+\.\d+\.\d+$");
-    let parent = match browser.parent() {
-        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
-        _ => PathBuf::from("."),
-    };
-    let mut found = Vec::new();
-    if parent.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(&parent) {
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if entry.path().is_dir() && version.is_match(&name) {
-                    found.push(name);
-                }
-            }
-        }
-    }
-    if found.len() == 1 {
-        return found.remove(0);
-    }
-    // a build's out folder has no version folder: on Windows the program names its own build in its file version
-    if found.is_empty() {
-        file_version(browser)
-    } else {
-        String::new()
-    }
-}
-
-/// The file version of a Windows program (158.0.8127.3010); empty elsewhere or when it has none.
-#[cfg(windows)]
-pub fn file_version(program: &Path) -> String {
-    use std::ffi::c_void;
-    use std::os::windows::ffi::OsStrExt;
-    #[link(name = "version")]
-    extern "system" {
-        fn GetFileVersionInfoSizeW(name: *const u16, handle: *mut u32) -> u32;
-        fn GetFileVersionInfoW(name: *const u16, handle: u32, size: u32, data: *mut c_void) -> i32;
-        fn VerQueryValueW(block: *const c_void, sub: *const u16, buffer: *mut *mut c_void, length: *mut u32) -> i32;
-    }
-    if !program.is_file() {
-        return String::new();
-    }
-    let name: Vec<u16> = program.as_os_str().encode_wide().chain([0]).collect();
-    // SAFETY: a NUL-terminated name; the handle argument may be null.
-    let size = unsafe { GetFileVersionInfoSizeW(name.as_ptr(), std::ptr::null_mut()) };
-    if size == 0 {
-        return String::new();
-    }
-    // u64s: the block holds the structures VerQueryValueW points into, which need that alignment
-    let mut data = vec![0u64; (size as usize).div_ceil(8)];
-    // SAFETY: `data` holds at least `size` bytes and lives through the call.
-    if unsafe { GetFileVersionInfoW(name.as_ptr(), 0, size, data.as_mut_ptr().cast()) } == 0 {
-        return String::new();
-    }
-    let root: Vec<u16> = "\\".encode_utf16().chain([0]).collect();
-    let mut fixed: *mut c_void = std::ptr::null_mut();
-    let mut length: u32 = 0;
-    // SAFETY: `data` is the block read above and lives on; the call points `fixed` into it.
-    let found = unsafe { VerQueryValueW(data.as_ptr().cast(), root.as_ptr(), &mut fixed, &mut length) };
-    if found == 0 || length < 52 || fixed.is_null() {
-        return String::new();
-    }
-    // VS_FIXEDFILEINFO: signature, struct version, file version MS, LS
-    // SAFETY: `fixed` points to at least 52 bytes inside `data`, aligned for u32.
-    let (ms, ls) = unsafe {
-        let words = fixed.cast::<u32>();
-        (words.add(2).read(), words.add(3).read())
-    };
-    format!("{}.{}.{}.{}", ms >> 16, ms & 0xFFFF, ls >> 16, ls & 0xFFFF)
-}
-
-/// The file version of a Windows program: empty on this system.
-#[cfg(not(windows))]
-pub fn file_version(_program: &Path) -> String {
-    String::new()
-}
+// The build of a browser folder or program: the benchmark names it too, so it is the harness's.
+pub use thoron_qa::bench::{build_of, file_version};
 
 /// The short report of a run.
 pub fn report(result: &SoakResult) -> String {

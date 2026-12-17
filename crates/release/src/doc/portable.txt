@@ -25,7 +25,9 @@ the arguments any more. What it still does not do, and what a portable copy leav
 thoron-qa-portable portable-check, is in docs/release/PORTABLE.md.
 
 A package is refused, and nothing is written, when the build's folder fails `thoron-release package-audit`, holds anything
-that looks like a profile or the leftovers of a used browser, holds a link or already holds an updater; when
+that looks like a profile or the leftovers of a used browser, holds a link or already holds an updater, or holds
+the manifest of another version (`<four numbers>.manifest`, which an out folder used for one release after the
+other keeps: delete them and chrome.7z from the out folder and build mini_installer again); when
 the launcher or the updater is not a Windows program for x64 (the launcher a window program); and when the
 variant is not one of those the launcher knows. A package is never overwritten. The .zip is reproducible:
 the same files give the same bytes (sorted names, one fixed time, no host details), with the same Python and

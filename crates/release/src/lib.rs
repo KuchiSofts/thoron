@@ -14,6 +14,7 @@
 //! - `authenticode`: Windows signatures (with signtool), and their check
 //! - `apt-repo`: the signed flat APT repository (with gpg)
 //! - `release`: the release itself: its checks, its folder, its signatures and its draft on GitHub
+//! - `follow-up`: what a published release still owes (its long measurements), and their evidence
 //!
 //! The archives are written and read as Python's zipfile and tarfile write and read them, deflate as zlib does, so
 //! the same files give the same bytes: zip and deflate by this crate, tar and xz by thoron-common.
@@ -58,6 +59,10 @@ pub const TOOLS: &[(&str, &str)] = &[
         "release",
         "the release: its checks, its folder, its signatures and its draft",
     ),
+    (
+        "follow-up",
+        "what a published release still owes: its long measurements",
+    ),
 ];
 
 /// Runs one tool with its arguments (`argv` without the program's name), as its Python tool's `main` did.
@@ -87,6 +92,7 @@ pub fn main(argv: &[String], out: &mut dyn std::io::Write, err: &mut dyn std::io
         "authenticode" => authenticode::main(rest, out, err),
         "apt-repo" => apt_repo::main(rest, out, err),
         "release" => release::main(rest, out, err),
+        "follow-up" => release::follow_up::main(rest, out, err),
         "-h" | "--help" => {
             let _ = write!(out, "{usage}");
             0

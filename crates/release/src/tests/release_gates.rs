@@ -16,7 +16,7 @@ use super::pe_check::make_pe;
 use super::portable::program;
 use super::portable_linux::{deb_with, the_deb};
 use super::release::*;
-use super::support::{put, Temp};
+use super::support::{put, set_written, Temp};
 use crate::changelog;
 use crate::release::{self as rel, Error, Hooks};
 use crate::zip::{self, ZipInfo};
@@ -751,10 +751,11 @@ mod version_gate_tests {
             .borrow_mut()
             .extend(argv!["adblock-resources", "v158.0.8127.3000", "vNext"]); // no releases
         f.passes(&[]);
-        f.set_version(BUILD, Some("0.2.0")); // the next minor version
-        f.passes(&[]);
-        for skipped in ["0.1.3", "0.1.5", "0.2.1", "1.0.0"] {
-            f.set_version(BUILD, Some(skipped)); // numbers skipped since v0.1.1
+        // the next minor version, and numbers skipped since v0.1.1: each in a repository of its own, for a
+        // release that was prepared leaves a record of what it owes, which the next one is held against
+        for next in ["0.2.0", "0.1.3", "0.1.5", "0.2.1", "1.0.0"] {
+            let f = ReleaseFixture::new();
+            f.set_version(BUILD, Some(next));
             f.passes(&[]);
         }
     }
@@ -1313,7 +1314,11 @@ mod portable_step_tests {
             (
                 "another build",
                 vec![("thoron.exe", b"program".to_vec()), (next.as_str(), b"dll".to_vec())],
-                format!("portable package: the browser folder holds version {NEXT_BUILD}, and the build is {BUILD}"),
+                format!(
+                    "portable package: {NEXT_BUILD}/ is the folder of another version (this build is {BUILD}): delete \
+                     the *.manifest of other versions from the out folder, delete chrome.7z there, and build \
+                     mini_installer again"
+                ),
             ),
         ] {
             f.browser(&files, None);
@@ -1407,6 +1412,344 @@ mod portable_step_tests {
 }
 
 /// L.3: the contributors are made again, and CREDITS.md and NOTICE must be current; nothing is rewritten.
+/// A release holds the files of its own build and of no other: an out folder used for one release after the
+/// other keeps each build's `<version>.manifest`, and the installer's file list takes every one of them.
+mod other_versions_tests {
+    use super::*;
+
+    const REMEDY: &str = "delete the *.manifest of other versions from the out folder, delete chrome.7z there, and \
+                          build mini_installer again";
+
+    fn folder(more: &[&'static str]) -> Vec<(&'static str, Vec<u8>)> {
+        let mut files = vec![
+            ("thoron.exe", b"program".to_vec()),
+            ("158.0.8127.3000/chrome.dll", b"dll".to_vec()),
+        ];
+        files.extend(more.iter().map(|name| (*name, b"<assembly/>".to_vec())));
+        files
+    }
+
+    #[test]
+    fn test_a_browser_folder_with_the_manifest_of_another_version_is_refused_by_name() {
+        let f = ReleaseFixture::new();
+        f.browser(
+            &folder(&[
+                "158.0.8127.3000/158.0.8127.2900.manifest",
+                "158.0.8127.3000/158.0.8127.3000.manifest",
+                "158.0.8127.3000/158.0.8127.3001.manifest",
+            ]),
+            None,
+        );
+        let (code, out, err) = f.prepare(&[]);
+        assert_eq!(code, 1, "{out}{err}");
+        for other in ["158.0.8127.2900", "158.0.8127.3001"] {
+            let line = format!(
+                "release: portable package: 158.0.8127.3000/{other}.manifest is the manifest of another version \
+                 ({other}; this build is 158.0.8127.3000): {REMEDY}\n"
+            );
+            assert!(err.contains(&line), "{line} in {err}");
+        }
+        assert_eq!(out, "release: 2 problem(s); nothing was packaged\n");
+        f.assert_nothing_packaged(None);
+        // the build's own manifest is no leftover
+        f.browser(&folder(&["158.0.8127.3000/158.0.8127.3000.manifest"]), None);
+        f.passes(&[]);
+    }
+
+    #[test]
+    fn test_a_browser_folder_with_a_second_version_folder_is_refused_by_name() {
+        let f = ReleaseFixture::new();
+        f.browser(&folder(&["158.0.8127.2900/chrome.dll"]), None);
+        let (code, out, err) = f.prepare(&[]);
+        assert_eq!(code, 1, "{out}{err}");
+        for line in [
+            "release: portable package: one version folder is expected beside thoron.exe, found ['158.0.8127.2900', \
+             '158.0.8127.3000']\n"
+                .to_string(),
+            format!(
+                "release: portable package: 158.0.8127.2900/ is the folder of another version (this build is \
+                 158.0.8127.3000): {REMEDY}\n"
+            ),
+        ] {
+            assert!(err.contains(&line), "{line} in {err}");
+        }
+        f.assert_nothing_packaged(None);
+    }
+
+    #[test]
+    fn test_an_installer_whose_archive_holds_another_version_is_refused_by_name() {
+        let f = ReleaseFixture::new();
+        let listed = |more: &[&str]| -> Vec<String> { GOOD_LIST.iter().chain(more).map(|s| s.to_string()).collect() };
+        // the installer of a build whose out folder held the manifests of the builds before and after it
+        let reused = listed(&[
+            "Chrome-bin/158.0.8127.3000/158.0.8127.2900.manifest",
+            "Chrome-bin/158.0.8127.3000/158.0.8127.3000.manifest",
+            "Chrome-bin/158.0.8127.3000/158.0.8127.3001.manifest",
+        ]);
+        let (code, out, err) = f.prepare_with(&[], Prep::default(), |hooks| {
+            hooks.list_archive = Box::new(move |_: &Path, _: &str| Ok(reused.clone()));
+        });
+        assert_eq!(code, 1, "{out}{err}");
+        for other in ["158.0.8127.2900", "158.0.8127.3001"] {
+            let line = format!(
+                "release: package: Chrome-bin/158.0.8127.3000/{other}.manifest is the manifest of another version \
+                 ({other}; this build is 158.0.8127.3000): {REMEDY}\n"
+            );
+            assert!(err.contains(&line), "{line} in {err}");
+        }
+        assert_eq!(out, "release: 2 problem(s); nothing was packaged\n");
+        f.assert_nothing_packaged(None);
+        // an archive that was not made again since the version was raised
+        let old = vec![
+            "Chrome-bin/thoron.exe".to_string(),
+            "Chrome-bin/158.0.8127.2900/chrome.dll".to_string(),
+        ];
+        let (code, out, err) = f.prepare_with(&[], Prep::default(), |hooks| {
+            hooks.list_archive = Box::new(move |_: &Path, _: &str| Ok(old.clone()));
+        });
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains(&format!(
+                "release: package: Chrome-bin/158.0.8127.2900/ is the folder of another version (this build is \
+                 158.0.8127.3000): {REMEDY}\n"
+            )),
+            "{err}"
+        );
+        f.assert_nothing_packaged(None);
+        // with the build's own manifest only, it is packaged
+        let clean = listed(&["Chrome-bin/158.0.8127.3000/158.0.8127.3000.manifest"]);
+        let (code, out, err) = f.prepare_with(&[], Prep::default(), |hooks| {
+            hooks.list_archive = Box::new(move |_: &Path, _: &str| Ok(clean.clone()));
+        });
+        assert_eq!(code, 0, "{out}{err}");
+    }
+}
+
+/// One build number serves a release, so a build that is made again after a fix keeps its number: what is held
+/// against the build is its time. A check of times and nothing more.
+mod build_time_tests {
+    use super::*;
+
+    /// A file with that time, in seconds from now.
+    fn file(folder: &Path, name: &str, seconds: i64) -> PathBuf {
+        let path = folder.join(name);
+        fs::write(&path, b"x").unwrap();
+        set_written(&path, seconds);
+        path
+    }
+
+    /// The fixture's programs, each made that many seconds from now.
+    fn built(f: &ReleaseFixture, times: &[(&str, i64)]) {
+        for (name, seconds) in times {
+            set_written(&f.out.join(name), *seconds);
+        }
+    }
+
+    #[test]
+    fn test_evidence_is_held_against_the_newest_program_of_the_build() {
+        let tmp = Temp::new("build-times");
+        let programs = vec![
+            file(tmp.path(), "chrome.dll", -900),
+            file(tmp.path(), "thoron_update.exe", -300),
+            file(tmp.path(), "mini_installer.exe", -600),
+            tmp.join("ThoronSetup.exe"), // not built
+        ];
+        let before = file(tmp.path(), "soak.txt", -360);
+        let after = file(tmp.path(), "network.json", -10);
+        // taken in the same instant as the build ended: not before it
+        let same = file(tmp.path(), "sandbox.txt", 0);
+        fs::File::options()
+            .write(true)
+            .open(&same)
+            .unwrap()
+            .set_modified(fs::metadata(&programs[1]).unwrap().modified().unwrap())
+            .unwrap();
+        let missing = tmp.join("update-check.txt");
+        assert_eq!(
+            rel::evidence_age_problems(
+                &programs,
+                &[
+                    ("--soak", Some(&before)),
+                    ("--sandbox-evidence", Some(&same)),
+                    ("--network-report", Some(&after)),
+                    ("--bench", None),
+                    ("--update-check", Some(&missing)), // its own gate says that it is not there
+                ]
+            ),
+            [
+                "--soak soak.txt was taken before this build was made (thoron_update.exe is newer): run it again on \
+              this build"
+            ]
+        );
+        // a build none of whose programs is there has no time to hold anything against
+        assert_eq!(
+            rel::evidence_age_problems(&[tmp.join("ThoronSetup.exe")], &[("--soak", Some(&after))]),
+            [
+                "the time this build was made cannot be read (none of its programs is in the out folder), so its \
+              evidence cannot be placed after it"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_evidence_taken_before_the_build_was_made_again_is_refused_by_name() {
+        let f = ReleaseFixture::new();
+        f.repo_file(
+            "docs/perf/report.md",
+            "# Thoron 0.1.2 against Thoron 0.1.1 (ROADMAP Q.9), 2026-12-17\n\n- Faster.\n",
+        );
+        let report = argv!["--perf-report", "docs/perf/report.md"];
+        // every program the build ships counts, each from the out folder's root: the browser, the installer, the
+        // launcher, the updater and the setup program
+        fs::write(f.out.join("chrome.dll"), b"dll").unwrap();
+        let programs = [
+            "chrome.dll",
+            "mini_installer.exe",
+            "thoron_launcher.exe",
+            "thoron_update.exe",
+        ];
+        for newest in programs {
+            // the build was made again after its evidence was taken: one program is newer than every report
+            built(
+                &f,
+                &programs.map(|name| (name, if name == newest { 3600 } else { -600 })),
+            );
+            let (code, out, err) = f.prepare(&report);
+            assert_eq!(code, 1, "{newest}: {out}{err}");
+            for evidence in [
+                "--sandbox-evidence sandbox.txt",
+                "--network-report network.json",
+                "--update-check update-check.txt",
+                "--installed-update-check installed-update-check.txt",
+                "--soak soak.txt",
+                "--bench bench.json",
+                "--perf-report report.md",
+            ] {
+                let line = format!(
+                    "release: evidence: {evidence} was taken before this build was made ({newest} is newer): run it \
+                     again on this build\n"
+                );
+                assert!(err.contains(&line), "{line} in {err}");
+            }
+            assert_eq!(out, "release: 7 problem(s); nothing was packaged\n", "{newest}");
+            f.assert_nothing_packaged(None);
+        }
+        // the setup program too, when the release has one
+        built(&f, &programs.map(|name| (name, -600)));
+        let setup = f.out.join(rel::SETUP);
+        fs::write(&setup, b"setup").unwrap();
+        set_written(&setup, 3600);
+        let (code, _, err) = f.prepare(&report);
+        assert_eq!(code, 1);
+        assert!(
+            err.contains(
+                "release: evidence: --soak soak.txt was taken before this build was made (ThoronSetup.exe is newer): \
+                 run it again on this build\n"
+            ),
+            "{err}"
+        );
+        // a release without it does not count it
+        f.passes(&argv!["--without-setup"]);
+        fs::remove_file(&setup).unwrap();
+        // the times of the staged browser folder and of the installer's archive are fixed by the build, for a
+        // build that can be made again byte for byte: they say nothing, in either direction
+        set_written(&f.out.join("chrome.7z"), 3600);
+        set_written(&f.out.join(rel::CHROME_BIN).join("thoron.exe"), 3600);
+        set_written(&f.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll"), 3600);
+        // evidence taken after the newest program passes
+        f.passes(&report);
+    }
+
+    #[test]
+    fn test_one_report_of_the_build_before_is_refused_alone() {
+        let f = ReleaseFixture::new();
+        built(
+            &f,
+            &[
+                ("mini_installer.exe", -300),
+                ("thoron_launcher.exe", -500),
+                ("thoron_update.exe", -400),
+            ],
+        );
+        let old = file(&f.root(), "soak-of-the-first-build.txt", -360);
+        fs::write(&old, SOAK_REPORT).unwrap();
+        set_written(&old, -360);
+        let (code, out, err) = f.prepare_with(
+            &argv!["--soak", old],
+            Prep {
+                without: vec!["--soak"],
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains(
+                "release: evidence: --soak soak-of-the-first-build.txt was taken before this build was made \
+                 (mini_installer.exe is newer): run it again on this build\n"
+            ),
+            "{err}"
+        );
+        assert_eq!(out, "release: 1 problem(s); nothing was packaged\n");
+        f.assert_nothing_packaged(None);
+    }
+
+    #[test]
+    fn test_a_launcher_or_an_updater_built_before_the_version_was_raised_is_refused() {
+        let tmp = Temp::new("build-times");
+        fs::create_dir_all(tmp.join("src/chrome")).unwrap();
+        let src = tmp.join("src");
+        file(&src.join("chrome"), "VERSION", -600);
+        let (stale, fresh) = (
+            file(tmp.path(), "thoron_launcher.exe", -660),
+            file(tmp.path(), "thoron_update.exe", -540),
+        );
+        assert_eq!(
+            rel::stale_program_problems(&src, &[&stale, &fresh, &tmp.join("missing.exe")]),
+            [
+                "thoron_launcher.exe was built before the version was raised (chrome/VERSION is newer): delete the built one \
+              from the out dir, then build thoron_launcher and thoron_update_cli (a build that finds nothing \
+              changed leaves the old file), and take the reports again (each must be newer than both programs)"
+            ]
+        );
+        // through prepare: the fixture's version was raised an hour before its programs were built
+        let f = ReleaseFixture::new();
+        for name in ["thoron_launcher.exe", "thoron_update.exe"] {
+            built(&f, &[(name, -7200)]);
+            f.refused(
+                &format!(
+                    "programs: {name} was built before the version was raised (chrome/VERSION is newer): delete the built one \
+                     from the out dir, then build thoron_launcher and thoron_update_cli (a build that finds \
+                     nothing changed leaves the old file), and take the reports again (each must be newer than \
+                     both programs)"
+                ),
+                &[],
+            );
+            built(&f, &[(name, -60)]);
+        }
+        // the ones that are named are the ones that are packaged
+        let elsewhere = f.root().join("signed");
+        fs::create_dir(&elsewhere).unwrap();
+        for name in ["thoron_launcher.exe", "thoron_update.exe"] {
+            fs::copy(f.out.join(name), elsewhere.join(name)).unwrap();
+        }
+        built(&f, &[("thoron_launcher.exe", -7200), ("thoron_update.exe", -7200)]);
+        let named = argv![
+            "--launcher",
+            elsewhere.join("thoron_launcher.exe"),
+            "--updater",
+            elsewhere.join("thoron_update.exe")
+        ];
+        f.passes(&named);
+        // and a named copy that was made after the evidence (a signed copy) is not the time of the build: only
+        // the out folder's own programs are
+        for name in ["thoron_launcher.exe", "thoron_update.exe"] {
+            set_written(&elsewhere.join(name), 3600);
+        }
+        f.passes(&named);
+    }
+}
+
 mod credits_tests {
     use super::*;
 

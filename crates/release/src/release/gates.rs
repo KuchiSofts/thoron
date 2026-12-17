@@ -98,6 +98,7 @@ pub fn preflight_with(
             problems.extend(
                 package_audit::audit(&names, platform)
                     .into_iter()
+                    .chain(package_audit::other_versions(&names, &version))
                     .map(|p| format!("package: {p}")),
             );
         }
@@ -318,14 +319,10 @@ pub fn portable_problems(
     let found = (|| -> Result<Vec<String>, portable::PortableError> {
         let names = portable::files(chrome_bin)?;
         let mut found = portable::source_problems(&names, false);
-        if found.is_empty() {
-            let built = portable::browser_version(&names)?;
-            if built != version {
-                found.push(format!(
-                    "the browser folder holds version {built}, and the build is {version}"
-                ));
-            }
-        }
+        // said whatever else is wrong with the folder: the files of another version than the build's, each by
+        // name and with what is done about it (a second version folder, the one folder when it is another
+        // build's, a manifest that an out folder kept)
+        found.extend(package_audit::other_versions(&names, version));
         Ok(found)
     })();
     match found {
@@ -615,6 +612,136 @@ pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&s
     // a traceback in Python
 }
 
+/// The benchmark gate of one build (ROADMAP Q.3): `performance_problems`, and the result must be of this build.
+/// `thoron-qa bench` writes the build it measured into `version`, read from the browser's own folder or from its
+/// program's file version. A result of another build, or one that names none (its `browser` is a label a person
+/// gives, not a build), is not evidence of this one.
+pub fn benchmark_problems(repo: &Path, bench: &Path, thoron: Option<&str>, build: &str) -> Result<Vec<String>, Error> {
+    let mut out = performance_problems(repo, Some(bench), thoron)?;
+    // a result that cannot be read is said above
+    let results = crate::py::read_text(bench, false)
+        .ok()
+        .and_then(|text| pyjson::loads(&text).ok())
+        .filter(Value::is_map);
+    if let Some(results) = results {
+        let named = results
+            .get("version")
+            .and_then(Value::as_str)
+            .map(py::strip)
+            .filter(|v| !v.is_empty());
+        match named {
+            Some(found) if found == build => {}
+            Some(found) => out.push(format!("the benchmark is of build {found}, not {build}")),
+            None => out.push(format!(
+                "the benchmark names no build (its \"version\" is empty): measure build {build} with this release's \
+                 thoron-qa bench, which writes the build it measured"
+            )),
+        }
+    }
+    Ok(out)
+}
+
+/// The file an evidence option names: as given, or inside the repository when it is no file as given.
+pub fn evidence_file(repo: &Path, path: &Path) -> PathBuf {
+    if path.is_absolute() || path.is_file() {
+        path.to_path_buf()
+    } else {
+        repo.join(path)
+    }
+}
+
+/// Why a before-and-after speed report is not this release's (ROADMAP Q.9). `thoron-qa-browser update-perf` begins
+/// its report with `# <after> against <before> (ROADMAP Q.9), <date>`: the report must begin so, and `<after>` must
+/// name the release's Thoron version (`--after-label "Thoron 0.1.10"`). A report that cannot be read is
+/// `read_perf_report`'s to say.
+pub fn perf_report_problems(repo: &Path, path: &Path, thoron: &str) -> Vec<String> {
+    static TITLE: OnceLock<Regex> = OnceLock::new();
+    let file = evidence_file(repo, path);
+    let Ok(text) = crate::py::read_text(&file, true) else {
+        return Vec::new();
+    };
+    let first = py::splitlines(&text)
+        .into_iter()
+        .map(py::strip)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    let name = name_of(&file);
+    match search(&TITLE, r"^# (.+?) against .+$", first) {
+        None => vec![format!(
+            "{name} does not begin as thoron-qa-browser update-perf begins a report (# <after> against <before> \
+             ...), so the release it measures is not known"
+        )],
+        Some(found) if !names_version(&found[1], thoron) => vec![format!(
+            "{name} measures {}, not Thoron {thoron}: its title must name the release (thoron-qa-browser update-perf \
+             --after-label \"Thoron {thoron}\")",
+            py::repr(&found[1])
+        )],
+        Some(_) => Vec::new(),
+    }
+}
+
+// --- the times of the build and of its evidence (a check of times, not of the binary) ---------------------------
+
+fn written(path: &Path) -> Option<std::time::SystemTime> {
+    fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// Why evidence is not of this build by its time. One build number serves a release, so a build that is made again
+/// after a fix keeps its number, and a report that names the number may be of the build before. Each evidence file
+/// must not be older than the newest of the build's shipped programs in the out folder (`programs`; never a file of
+/// the installer's archive or of the staged browser folder: those carry a fixed time, for a reproducible build).
+/// A file that is not there is its own gate's to say. This holds times against each other and nothing more: a
+/// report that was copied or saved again passes it.
+pub fn evidence_age_problems(programs: &[PathBuf], evidence: &[(&str, Option<&Path>)]) -> Vec<String> {
+    let newest = programs
+        .iter()
+        .filter_map(|program| written(program).map(|at| (at, program)))
+        .max_by_key(|(at, _)| *at);
+    let Some((built, program)) = newest else {
+        return vec![
+            "the time this build was made cannot be read (none of its programs is in the out folder), so its \
+             evidence cannot be placed after it"
+                .into(),
+        ];
+    };
+    evidence
+        .iter()
+        .filter_map(|(option, path)| {
+            let path = (*path)?;
+            let taken = written(path)?;
+            (taken < built).then(|| {
+                format!(
+                    "{option} {} was taken before this build was made ({} is newer): run it again on this build",
+                    name_of(path),
+                    name_of(program)
+                )
+            })
+        })
+        .collect()
+}
+
+/// Why programs of the portable package are not this version's by their time: the launcher or the updater was
+/// built before chrome/VERSION last changed. They are build targets of their own, nothing builds them again when
+/// the browser is built, and they hold no version, so a build after a raise finds nothing to do and leaves the old
+/// file: at every raise they are deleted and built, and their time says they are of this tree.
+pub fn stale_program_problems(src: &Path, programs: &[&Path]) -> Vec<String> {
+    let Some(raised) = written(&src.join("chrome").join("VERSION")) else {
+        return Vec::new();
+    };
+    programs
+        .iter()
+        .filter(|program| written(program).is_some_and(|built| built < raised))
+        .map(|program| {
+            format!(
+                "{} was built before the version was raised (chrome/VERSION is newer): delete the built one from the out dir, \
+                 then build thoron_launcher and thoron_update_cli (a build that finds nothing changed leaves the old \
+                 file), and take the reports again (each must be newer than both programs)",
+                name_of(program)
+            )
+        })
+        .collect()
+}
+
 fn search<'t>(pattern: &'static OnceLock<Regex>, text: &str, haystack: &'t str) -> Option<regex::Captures<'t>> {
     pattern
         .get_or_init(|| Regex::new(text).expect("a valid pattern"))
@@ -643,16 +770,28 @@ fn report_text_os(path: &Path) -> Result<Result<String, &'static str>, Error> {
     }
 }
 
-/// Why the release's soak test forbids it: there is none, it is of another build, shorter than 8 hours, or it did
-/// not pass (`thoron-qa-browser soak`: memory growing by more than its limit, a crash, an exit).
+/// Why the full soak test of a build is not one (ROADMAP Q.4): there is none, it is of another build, shorter than
+/// 8 hours, or it did not pass (`thoron-qa-browser soak`: memory growing by more than its limit, a crash, an exit).
+/// A release owes it after it is published (`follow_up`), and the next release waits for it.
 pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, Error> {
+    soak_problems_of(soak, version, SOAK_HOURS)
+}
+
+/// Why the release's soak test forbids publishing it: the same checks as the full soak's, for a run of at least
+/// `SHORT_SOAK_HOURS`. No option leaves it out.
+pub fn short_soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, Error> {
+    soak_problems_of(soak, version, SHORT_SOAK_HOURS)
+}
+
+/// The soak gate for a run of at least `least` hours.
+fn soak_problems_of(soak: Option<&Path>, version: &str, least: f64) -> Result<Vec<String>, Error> {
     static HOURS: OnceLock<Regex> = OnceLock::new();
     static BUILD: OnceLock<Regex> = OnceLock::new();
     static PASSED: OnceLock<Regex> = OnceLock::new();
     let Some(soak) = soak else {
         return Ok(vec![format!(
             "no soak test of this build: run thoron-qa-browser soak on it for {} h and give --soak",
-            hours_text()
+            hours_text(least)
         )]);
     };
     let text = match report_text_os(soak)? {
@@ -662,15 +801,16 @@ pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, 
     let mut out = Vec::new();
     let hours = search(&HOURS, r"(?m)^Soak: (\d+(?:\.\d+)?) h,", &text);
     let ran = hours.as_ref().map(|c| c[1].to_string());
+    // the report gives its hours to two places: a run may end 0.01 h (36 seconds) short of its length, no more
     let long_enough = ran
         .as_deref()
         .and_then(thoron_common::python::float)
-        .is_some_and(|h| h >= SOAK_HOURS - 0.05);
+        .is_some_and(|h| (h * 100.0).round() >= (least * 100.0).round() - 1.0);
     if !long_enough {
         out.push(format!(
             "the soak test ran {} h, not {}",
             ran.as_deref().unwrap_or("an unknown time"),
-            hours_text()
+            hours_text(least)
         ));
     }
     let build = search(&BUILD, r"(?m)^Build: (\S+)", &text).map(|c| c[1].to_string());
@@ -686,9 +826,9 @@ pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, 
     Ok(out)
 }
 
-/// `f"{SOAK_HOURS:g}"`.
-fn hours_text() -> String {
-    let text = format!("{SOAK_HOURS}");
+/// `f"{hours:g}"` of a whole or a plain number of hours: `8`, `1`, `0.5`.
+pub fn hours_text(hours: f64) -> String {
+    let text = format!("{hours}");
     text.strip_suffix(".0").map(String::from).unwrap_or(text)
 }
 

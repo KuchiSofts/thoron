@@ -8,8 +8,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              SHA256SUMS with minisign when a key is given.
              It also stops, with nothing packaged, when:
                - Thoron's own version is not higher than the newest release tag of --repo (v0.1.1;
-                 with no tag yet it is at least 0.1.1; fetch the tags first). It may skip numbers,
-                 because every finished stage raises it (P2.24);
+                 with no tag yet it is at least 0.1.1; fetch the tags first). It may skip numbers
+                 (P2.24); a tree is raised once for each release (thoron-release version);
                - BUILDINFO does not name the source tag, the commit under it, a tree with nothing
                  uncommitted and the Chromium tag, or the build tree has no whole text of the GPL (L.2);
                - the build's browser folder (--chrome-bin, default Chrome-bin in the out dir), its
@@ -22,7 +22,45 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                  be the one in CREDITS.md, every origin of the patch licence inventory must be credited
                  there and every licence of it named in NOTICE. Nothing is rewritten (L.3);
                - CHANGELOG.md of --repo is not in its short form or lists no change for the release (D.10);
-               - the wiki pages in docs/wiki fail the docs linter or do not name the version (D.9).
+               - the wiki pages in docs/wiki fail the docs linter or do not name the version (D.9);
+               - there is no soak report of this build (--soak, thoron-qa-browser soak), or the run did
+                 not pass or was shorter than 1 h (Q.4). No option leaves the soak out;
+               - a benchmark is given (--bench) and it is not of this build (thoron-qa bench writes the
+                 build it measured into the result's "version"; a result without it is refused), or a
+                 measure regressed against docs/perf/baseline.json without an explanation in
+                 docs/perf/EXPLAINED.md (Q.3);
+               - a speed report is given (--perf-report) and its title does not name the Thoron version
+                 that is released. thoron-qa-browser update-perf begins a report with
+                 "# <after label> against <before label>", so run it with --after-label "Thoron <version>";
+               - an evidence file (--sandbox-evidence, --network-report, --update-check,
+                 --installed-update-check, --soak, --bench, --perf-report) is older than the newest program
+                 the build ships, in the out dir: chrome.dll, the installer, thoron_launcher.exe,
+                 thoron_update.exe and ThoronSetup.exe. One build number serves a release, so a build that
+                 is made again after a fix keeps its number, and a report of the build before names it too.
+                 This holds times against each other and nothing more;
+               - the launcher or the updater is older than chrome/VERSION of --src: nothing builds them
+                 again with the browser, and a build that finds nothing changed leaves the old file, so
+                 after the version is raised delete both, then build thoron_launcher and thoron_update_cli,
+                 before any report is taken: every report must be newer than both;
+               - the browser folder or the installer's chrome.7z holds files of another version: a second
+                 version folder, or a <four numbers>.manifest that is not the build's. An out dir that is
+                 used for one release after the other keeps each build's manifest, and the installer takes
+                 every one of them: delete the *.manifest of other versions from the out dir, delete
+                 chrome.7z there, and build mini_installer again;
+               - the newest release, or a release below this one that has a record in docs/perf/follow-up
+                 of --repo, still owes one of its long measurements, has a failed one without a note, or
+                 has a record that cannot be read (thoron-release follow-up check). The records count
+                 whatever the tags say: fetch the tags, and delete by hand the record of a build that was
+                 never published.
+             A release goes out before its long measurements: the full soak (8 h) and the benchmark of
+             each variant, and the before-and-after speed report (--perf-report, Q.9), may follow it.
+             prepare writes what the release owes into docs/perf/follow-up/<Thoron version>.json of --repo,
+             for a person to commit with the release's docs: an item whose evidence was given is passed at
+             once, with the SHA-256 of its file, the others are owed, and the variants of a release go into
+             one file. A record of another build of the version starts again only while it holds no result;
+             one that has a passed or failed item is refused, and is deleted by hand when that build was
+             never published. thoron-release follow-up takes the evidence afterwards, and the next release
+             waits for it.
              The release folder then also holds the portable .zip and the licence bundle
              (thoron-<version>-licenses.zip: LICENSE.md, NOTICE, CREDITS.md, the patch licence inventory
              and the GPL text of the build tree), both listed in SHA256SUMS.
@@ -76,7 +114,9 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              commit the build record names. A person reviews and publishes it (design: releases stay
              drafts). The wiki is never published from here: publish prints the commands that do it.
              SHA256SUMS.minisig must hold with docs/release/keys/minisign.pub of --repo (the current
-             folder unless given).
+             folder unless given). From Thoron 0.1.10 on, docs/perf/follow-up/<version>.json of --repo
+             must be the record of the folder's build and name each of its variants: a release is not
+             published without the record of what it owes afterwards.
 Checking the minisign signatures in combine and publish is stricter than the Python release script on purpose
 (the owner's decision, security first): the Python script only looked for the file, so a file and its line in
 SHA256SUMS could be swapped between prepare and combine or publish.
@@ -93,7 +133,7 @@ signature, and a manifest is signed again, with new dates, while its release is 
         [--tools <the folder of the tools' programs>] [--without-setup]
         [--contributors <saved list>]
         [--minisign-key <key file>] [--security security.json] [--highlights highlights.md]
-        [--perf-report docs/perf/<report>.md]
+        --soak <soak report of 1 h or more> [--bench <bench.json>] [--perf-report docs/perf/<report>.md]
         [--manifest-key <key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron
          (--previous-manifest <last update.json> | --first-manifest --min-updater-version <build version>)
          [--critical] [--channel stable] [--manifest-days 30]]

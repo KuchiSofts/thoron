@@ -281,6 +281,35 @@ fn test_a_character_nobody_sees_is_flagged() {
             "docs/note.md:4: invisible character U+E0067 (a tag character): a reader does not see it",
         ]
     );
+    // what else draws nothing: a filler, a run of variation selectors, a line separator
+    let more = t.root().join("docs").join("more.md");
+    fs::write(
+        &more,
+        "a\u{3164}b\nA\u{fe01}\u{e0101}\nfirst\u{2028}second\nA\u{fe0f}\n",
+    )
+    .unwrap();
+    assert_eq!(
+        check_hidden_chars(t.root(), std::slice::from_ref(&more)).unwrap(),
+        [
+            "docs/more.md:1: invisible character U+3164 (an invisible filler): a reader does not see it",
+            "docs/more.md:2: invisible character U+FE01 (a variation selector): a reader does not see it",
+            "docs/more.md:2: invisible character U+E0101 (a variation selector): a reader does not see it",
+            "docs/more.md:3: invisible character U+2028 (a line separator): a reader does not see it",
+            "docs/more.md:4: invisible character U+FE0F (a variation selector): a reader does not see it",
+        ]
+    );
+    // the selector that asks for the picture form of a sign is seen as that sign
+    fs::write(&more, "done \u{2705}\u{fe0f} and warned \u{26a0}\u{fe0f}\n").unwrap();
+    assert_eq!(
+        check_hidden_chars(t.root(), std::slice::from_ref(&more)).unwrap(),
+        Vec::<String>::new()
+    );
+    // a file that is not UTF-8 cannot be read for them
+    fs::write(&more, b"# Title\nfine\nbroken \xff\xfe here\n").unwrap();
+    assert_eq!(
+        check_hidden_chars(t.root(), &[more]).unwrap(),
+        ["docs/more.md:3: not UTF-8 text: it cannot be read for invisible characters"]
+    );
     // a byte order mark at the start is an encoding mark; anywhere else it is a zero-width character
     let marked = t.root().join("docs").join("marked.md");
     fs::write(
@@ -382,6 +411,34 @@ fn test_main_scans_scripts_and_every_doc_folder_of_ours() {
         t.write(rel, "root is X:\\work here\n"); // privacy-check: allow
         assert_eq!(main(t.root(), true).0, 1, "{rel}");
     }
+}
+
+#[test]
+fn test_main_refuses_a_character_nobody_sees_in_every_file_of_ours_and_in_a_patch() {
+    for rel in [
+        "SUPPORT.md",
+        ".github/pull_request_template.md",
+        ".github/DISCUSSION_TEMPLATE/ideas.yml",
+        ".github/workflows/checks.yml",
+        "docs/security/NET.md",
+        "crates/x/src/lib.rs",
+        "source/overlay/other/ks-x.patch",
+    ] {
+        let t = Temp::new();
+        t.write("README.md", "# ok\n");
+        t.write(rel, "pass\u{200b}word\n");
+        assert_eq!(main(t.root(), false).0, 1, "{rel}");
+        t.write(rel, "password\n");
+        assert_eq!(main(t.root(), false).0, 0, "{rel}");
+    }
+    // a long dash in a patch is other people's text and stays
+    let t = Temp::new();
+    t.write("README.md", "# ok\n");
+    t.write("source/overlay/other/ks-x.patch", "+// a range 1\u{2013}2\n");
+    assert_eq!(main(t.root(), false).0, 0);
+    // and in a file of ours it is refused, also under .github
+    t.write(".github/ISSUE_TEMPLATE/config.yml", "about: a range 1\u{2013}2\n");
+    assert_eq!(main(t.root(), false).0, 1);
 }
 
 #[test]

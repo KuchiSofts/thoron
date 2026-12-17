@@ -84,6 +84,9 @@ pub fn link_globs() -> Vec<&'static str> {
     OWNED_DOC_GLOBS.iter().chain(&LINK_EXTRA).copied().collect()
 }
 
+/// The patches of the browser source: other people's text too, so only what nobody sees is refused in them.
+const HIDDEN_EXTRA: [&str; 1] = ["source/**/*.patch"];
+
 /// The files we author, checked for long dashes, damage, characters nobody sees and private data.
 pub fn owned_private_globs() -> Vec<&'static str> {
     OWNED_DOC_GLOBS.iter().chain(&OWNED_PRIVATE_EXTRA).copied().collect()
@@ -787,34 +790,61 @@ pub fn check_control_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<Str
     Ok(problems)
 }
 
-/// What a character that draws nothing is, or `None` for one a reader sees.
+/// What a character that draws nothing is, or `None` for one a reader sees. The set is Unicode's
+/// Default_Ignorable_Code_Point list and the two separators that break a line without a line break.
 fn hidden_kind(c: char) -> Option<&'static str> {
     match c {
-        '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}' | '\u{061c}' => {
+        '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{206f}' | '\u{200e}' | '\u{200f}' | '\u{061c}' => {
             Some("a text direction control")
         }
-        '\u{200b}'..='\u{200d}' | '\u{2060}'..='\u{2064}' | '\u{feff}' | '\u{00ad}' | '\u{180e}' => {
-            Some("a zero-width character")
-        }
-        '\u{e0000}'..='\u{e007f}' => Some("a tag character"),
+        '\u{200b}'..='\u{200d}'
+        | '\u{2060}'..='\u{2065}'
+        | '\u{feff}'
+        | '\u{00ad}'
+        | '\u{034f}'
+        | '\u{17b4}'
+        | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}'
+        | '\u{fff0}'..='\u{fff8}'
+        | '\u{1bca0}'..='\u{1bca3}'
+        | '\u{1d173}'..='\u{1d17a}' => Some("a zero-width character"),
+        '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' => Some("an invisible filler"),
+        '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}' => Some("a variation selector"),
+        '\u{e0000}'..='\u{e00ff}' | '\u{e01f0}'..='\u{e0fff}' => Some("a tag character"),
+        '\u{2028}' | '\u{2029}' => Some("a line separator"),
         _ => None,
     }
 }
 
 /// A character that draws nothing lets a file say one thing to a person and another to a program: text direction
 /// controls reorder what is shown, zero-width characters split or join words unseen, and tag characters carry a
-/// whole message no editor shows. None of them has a use in our files. A byte order mark at the very start of a
-/// file is only an encoding mark and is left alone.
+/// whole message no editor shows, and a run of variation selectors or fillers carries data the same way. None of
+/// them has a use in our files. Two are left alone: a byte order mark at the very start of a file, which is only
+/// an encoding mark, and the selector that asks for the picture form of the sign right before it (U+FE0F after a
+/// symbol). A file that is not UTF-8 cannot be read for them, so it is a problem of its own.
 pub fn check_hidden_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<String>> {
     let mut problems = Vec::new();
     for path in files {
         let data = fs::read(path)?;
-        let text = String::from_utf8_lossy(&data);
+        let text = match std::str::from_utf8(&data) {
+            Ok(text) => text,
+            Err(e) => {
+                let line = 1 + data[..e.valid_up_to()].iter().filter(|&&b| b == b'\n').count();
+                problems.push(format!(
+                    "{}:{line}: not UTF-8 text: it cannot be read for invisible characters",
+                    rel(root, path)
+                ));
+                continue;
+            }
+        };
         let mut line = 1;
+        let mut before = '\0';
         for (i, c) in text.char_indices() {
+            let allowed = (i == 0 && c == '\u{feff}') || (c == '\u{fe0f}' && before >= '\u{2000}');
+            before = c;
             if c == '\n' {
                 line += 1;
-            } else if let Some(kind) = hidden_kind(c).filter(|_| !(i == 0 && c == '\u{feff}')) {
+            } else if let Some(kind) = hidden_kind(c).filter(|_| !allowed) {
                 problems.push(format!(
                     "{}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",
                     rel(root, path),
@@ -876,6 +906,7 @@ pub fn run(root: &Path, private: bool, private_list: &Path, out: &mut dyn Write)
     problems.extend(check_dashes(root, &owned)?);
     problems.extend(check_control_chars(root, &owned)?);
     problems.extend(check_hidden_chars(root, &owned)?);
+    problems.extend(check_hidden_chars(root, &glob_files(root, &HIDDEN_EXTRA))?);
     if root.join("ROADMAP.md").is_file() {
         let readme = read_text(&root.join("README.md"))?;
         // as in Python, a ROADMAP.md that is not UTF-8 counts as missing markers (its error is a ValueError)

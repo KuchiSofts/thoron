@@ -792,7 +792,7 @@ pub fn check_control_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<Str
 
 /// What a character that draws nothing is, or `None` for one a reader sees. The set is Unicode's
 /// Default_Ignorable_Code_Point list and the two separators that break a line without a line break.
-fn hidden_kind(c: char) -> Option<&'static str> {
+pub(crate) fn hidden_kind(c: char) -> Option<&'static str> {
     match c {
         '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{206f}' | '\u{200e}' | '\u{200f}' | '\u{061c}' => {
             Some("a text direction control")
@@ -812,8 +812,52 @@ fn hidden_kind(c: char) -> Option<&'static str> {
         '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}' => Some("a variation selector"),
         '\u{e0000}'..='\u{e00ff}' | '\u{e01f0}'..='\u{e0fff}' => Some("a tag character"),
         '\u{2028}' | '\u{2029}' => Some("a line separator"),
+        '\u{fff9}'..='\u{fffb}' => Some("an interlinear annotation control"),
+        '\u{13430}'..='\u{1343f}' => Some("a hieroglyph format control"),
         _ => None,
     }
+}
+
+/// Whether `c` is a sign that a picture selector (U+FE0F) may follow: the symbol blocks emoji come from.
+fn takes_picture_selector(c: char) -> bool {
+    matches!(
+        c,
+        '\u{203c}' | '\u{2049}' | '\u{2100}'..='\u{2bff}' | '\u{3030}' | '\u{303d}' | '\u{3297}' | '\u{3299}'
+            | '\u{1f000}'..='\u{1faff}'
+    )
+}
+
+/// What the invisible character `c` is, or `None` when it draws something or is allowed where it stands:
+/// a byte order mark at the very start (`i` is 0), a picture selector after a sign that takes one.
+pub(crate) fn hidden_here(i: usize, c: char, before: char) -> Option<&'static str> {
+    let allowed = (i == 0 && c == '\u{feff}') || (c == '\u{fe0f}' && takes_picture_selector(before));
+    hidden_kind(c).filter(|_| !allowed)
+}
+
+/// The first `at_most` invisible characters in one text, with their lines, as `shown` names the file, and how
+/// many more there were.
+pub(crate) fn hidden_in_text(shown: &str, text: &str, at_most: usize) -> (Vec<String>, usize) {
+    let mut problems = Vec::new();
+    let mut more = 0usize;
+    let mut line = 1;
+    let mut before = '\0';
+    for (i, c) in text.char_indices() {
+        let found = hidden_here(i, c, before);
+        before = c;
+        if c == '\n' {
+            line += 1;
+        } else if let Some(kind) = found {
+            if problems.len() < at_most {
+                problems.push(format!(
+                    "{shown}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",
+                    c as u32
+                ));
+            } else {
+                more += 1;
+            }
+        }
+    }
+    (problems, more)
 }
 
 /// A character that draws nothing lets a file say one thing to a person and another to a program: text direction
@@ -826,29 +870,16 @@ pub fn check_hidden_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<Stri
     let mut problems = Vec::new();
     for path in files {
         let data = fs::read(path)?;
-        let text = match std::str::from_utf8(&data) {
-            Ok(text) => text,
+        let shown = rel(root, path);
+        match std::str::from_utf8(&data) {
+            Ok(text) => {
+                let (found, _) = hidden_in_text(&shown, text, usize::MAX);
+                problems.extend(found);
+            }
             Err(e) => {
                 let line = 1 + data[..e.valid_up_to()].iter().filter(|&&b| b == b'\n').count();
                 problems.push(format!(
-                    "{}:{line}: not UTF-8 text: it cannot be read for invisible characters",
-                    rel(root, path)
-                ));
-                continue;
-            }
-        };
-        let mut line = 1;
-        let mut before = '\0';
-        for (i, c) in text.char_indices() {
-            let allowed = (i == 0 && c == '\u{feff}') || (c == '\u{fe0f}' && before >= '\u{2000}');
-            before = c;
-            if c == '\n' {
-                line += 1;
-            } else if let Some(kind) = hidden_kind(c).filter(|_| !allowed) {
-                problems.push(format!(
-                    "{}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",
-                    rel(root, path),
-                    c as u32
+                    "{shown}:{line}: not UTF-8 text: it cannot be read for invisible characters"
                 ));
             }
         }

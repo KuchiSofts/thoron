@@ -1,0 +1,151 @@
+# Daily look at the signed files that copies of Thoron read (ROADMAP P3.34). The live update.json must be
+# there, must verify with the public half of the release key, and must not run out within 10 days; the same
+# holds for the APT index (InRelease) once a release holds one. The job holds no key: it reads public files
+# and opens an issue. Actions are pinned to a full commit.
+name: Signed files watch
+
+on:
+  schedule:
+    - cron: '20 6 * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Check made-up files that run out in 5 days, signed with test keys, and open a test issue
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: signed-files-watch
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    name: The signed files verify and are not about to run out
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the manifest tool
+        run: cargo build --locked --quiet -p thoron-update-manifest
+
+      - name: Get the files
+        env:
+          TEST: ${{ inputs.test }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          files="$RUNNER_TEMP/files"
+          mkdir -p "$files"
+          cd "$files"
+          tool="$GITHUB_WORKSPACE/target/debug/thoron-update-manifest"
+          if [ "$TEST" = "true" ]; then
+            # A made-up manifest, valid for 5 days, signed with the test key of the Ed25519 standard
+            # (RFC 8032, test 1): the key is public and no copy of Thoron trusts it.
+            printf '%s\n' 'nWGxne/9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A=' > test.key
+            printf '%s\n' '11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=' > public.key
+            "$tool" example --out base.json
+            "$tool" renew base.json --out update.json --valid-days 5
+            "$tool" sign update.json --key test.key --public-key "$(cat public.key)" --first
+            # A made-up APT index that runs out in 5 days, signed with a key made for this run.
+            export GNUPGHOME="$RUNNER_TEMP/gnupg"
+            mkdir -m 700 -p "$GNUPGHOME"
+            gpg --batch --quiet --passphrase '' --quick-generate-key 'Signed files watch test' ed25519 sign 1d
+            gpg --batch --quiet --export > archive.gpg
+            printf 'Origin: test\nDate: %s\nValid-Until: %s\n' "$(date -u -R)" "$(date -u -R -d '+5 days')" > Release
+            gpg --batch --quiet --clearsign --output InRelease Release
+            rm -f Release
+          else
+            sed -n 's/.*"update_manifest": *"\([^"]*\)".*/\1/p' "$GITHUB_WORKSPACE/docs/release/keys/PUBLIC-KEYS.json" > public.key
+            latest="https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
+            curl -fsSL --retry 3 "$latest/update.json" -o update.json || rm -f update.json
+            curl -fsSL --retry 3 "$latest/update.json.sig" -o update.json.sig || rm -f update.json.sig
+            # The APT index lives in the release with the tag `apt` (docs/release/APT.md), once there is one.
+            apt="https://github.com/$GITHUB_REPOSITORY/releases"
+            if [ "$(curl -sL -o /dev/null -w '%{http_code}' "$apt/tag/apt")" = "200" ]; then
+              touch apt-release-exists
+              curl -fsSL --retry 3 "$apt/download/apt/InRelease" -o InRelease || rm -f InRelease
+              gpg --batch --quiet --dearmor < "$GITHUB_WORKSPACE/docs/release/keys/thoron-archive-key.asc" > archive.gpg
+            fi
+          fi
+
+      - name: Check them
+        id: check
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP/files"
+          tool="$GITHUB_WORKSPACE/target/debug/thoron-update-manifest"
+          problems="$RUNNER_TEMP/problems.md"
+          : > "$problems"
+          # What a tool said, as one short line that cannot format the issue.
+          said() { tail -n 1 | tr -d '`<>[]()' | cut -c1-300; }
+          key=$(cat public.key)
+          # 10 days, and the day a copy's clock may be ahead (CLOCK_SKEW_SECONDS).
+          soon=$(date -u -d '+11 days' +%Y-%m-%dT%H:%M:%SZ)
+          if [ ! -s update.json ] || [ ! -s update.json.sig ]; then
+            echo '- `update.json` or `update.json.sig` is missing from the latest release.' >> "$problems"
+          elif ! out=$("$tool" verify update.json --public-key "$key" --signature update.json.sig 2>&1); then
+            echo "- \`update.json\` does not verify today. The tool said: $(printf '%s\n' "$out" | said)" >> "$problems"
+          elif ! out=$("$tool" verify update.json --public-key "$key" --signature update.json.sig --now "$soon" 2>&1); then
+            echo "- \`update.json\` runs out in under 10 days. The tool said: $(printf '%s\n' "$out" | said)" >> "$problems"
+            echo '  Renew it: `thoron-update-manifest renew`, then `sign` (docs/update/MANIFEST.md, section 10).' >> "$problems"
+          else
+            printf '%s\n' "$out" | tail -n 1
+          fi
+          if [ -s InRelease ]; then
+            if ! gpgv --quiet --keyring ./archive.gpg --output Release.checked InRelease 2> gpgv.txt; then
+              echo "- The APT index \`InRelease\` does not verify with the archive key. gpgv said: $(said < gpgv.txt)" >> "$problems"
+            else
+              # Only what the signature covers is read.
+              until=$(sed -n 's/^Valid-Until: //p' Release.checked | head -n 1)
+              if [ -z "$until" ] || ! end=$(date -u -d "$until" +%s 2>/dev/null); then
+                echo '- The APT index `InRelease` has no `Valid-Until` that can be read.' >> "$problems"
+              elif [ "$end" -lt "$(date -u -d '+10 days' +%s)" ]; then
+                echo "- The APT index \`InRelease\` runs out in under 10 days ($(printf '%s\n' "$until" | said))." >> "$problems"
+                echo '  Sign it again: `thoron-release apt-repo resign` (docs/release/APT.md).' >> "$problems"
+              else
+                echo "InRelease: the signature holds, good until $until"
+              fi
+            fi
+          elif [ -e apt-release-exists ]; then
+            echo '- `InRelease` is missing from the release `apt`.' >> "$problems"
+          else
+            echo "no APT index in a release yet: nothing to check"
+          fi
+          if [ -s "$problems" ]; then
+            cat "$problems"
+            echo "problem=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "problem=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open an issue when a signed file needs a person
+        if: steps.check.outputs.problem == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST: ${{ inputs.test }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="A signed update file needs renewing"
+          intro="The daily watch of the signed files found this:"
+          if [ "$TEST" = "true" ]; then
+            title="Test of the signed files watch"
+            intro="This is a test run with made-up files and test keys. Nothing is wrong with the real files. It can be closed."
+          fi
+          { echo "$intro"; echo; cat "$RUNNER_TEMP/problems.md"; echo; echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"; } > "$RUNNER_TEMP/issue.md"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json title --jq '.[].title' | grep -Fxc "$title" || true)
+          if [ "$open" -gt 0 ]; then
+            echo "An open issue already says so: $title"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label updates --body-file "$RUNNER_TEMP/issue.md"
+          fi
+          # The run is red as long as a file needs a person.
+          exit 1

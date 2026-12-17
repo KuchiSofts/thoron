@@ -47,7 +47,9 @@ one in the repository are the same file.
 - `InRelease` must be signed by the key in `Signed-By`, and apt trusts that key for this repository only.
 - The index must have the hashes `InRelease` names, and each package the hashes the index names.
 - `Valid-Until` is 30 days after signing by default (at most 90). Without it, someone could keep serving an old,
-  validly signed index and hold back a security update for good.
+  validly signed index and hold back a security update for good. The workflow `signed-files-watch.yml`
+  reads `InRelease` of the release `apt` every day, once there is one, and opens an issue when it is
+  missing, does not verify with the archive key, or runs out in under 10 days.
 
 `thoron-qa-linux linux-apt-repo-check` checks all of this with apt itself on a clean Ubuntu, with a throwaway key
 and a local server that redirects the way GitHub does: the update, an install of `thoron-browser-sse4`, an

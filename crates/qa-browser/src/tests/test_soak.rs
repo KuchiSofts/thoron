@@ -777,20 +777,29 @@ fn test_what_else_fails_a_run() {
 #[test]
 fn test_a_run_too_short_for_its_samples_is_refused_before_it_starts() {
     let (hour, minute) = (3600.0, 60.0);
-    // an hour with a sample each 5 minutes took 13 samples and failed at its end
-    assert_eq!(soak::settled_at_most(hour, 5.0 * minute), 14);
+    // an hour with a sample each 5 minutes took 13 samples and failed at its end; the 8 hours took 97
+    assert_eq!(soak::settled_at_most(hour, 5.0 * minute), 13);
+    assert_eq!(soak::settled_at_most(8.0 * hour, 5.0 * minute), 97);
     let why = soak::too_short(hour, 5.0 * minute).unwrap();
     assert!(
-        why.starts_with("--duration and --interval allow 14 settled sample(s) at most, 20 are needed"),
+        why.starts_with("--duration and --interval allow 13 settled sample(s) at most, 20 are needed"),
         "{why}"
     );
     assert!(why.ends_with("(a run of 1 h takes them with --interval 2m)"), "{why}");
     // the same hour with a sample each 2 minutes, and the full run with the default
+    assert_eq!(soak::settled_at_most(hour, 2.0 * minute), 31);
     assert_eq!(soak::too_short(hour, 2.0 * minute), None);
     assert_eq!(soak::too_short(8.0 * hour, 5.0 * minute), None);
-    // the limit: 18 intervals give the 20 samples, 17 do not
-    assert_eq!(soak::too_short(18.0 * minute, minute), None);
-    assert!(soak::too_short(18.0 * minute - 1.0, minute).is_some());
+    // the limit: the sample before the first round and 19 more. 18 whole intervals give 19 samples (the round
+    // that crosses the end takes the last one, and no closing sample follows it), one second more gives 20
+    assert_eq!(soak::settled_at_most(18.0 * minute, minute), 19);
+    assert!(soak::too_short(18.0 * minute, minute).is_some());
+    assert_eq!(soak::too_short(18.0 * minute + 1.0, minute), None);
+    assert_eq!(soak::too_short(19.0 * minute, minute), None);
+    // an interval longer than the run: the sample before and the one after
+    assert_eq!(soak::settled_at_most(minute, hour), 2);
+    // numbers no run has do not wrap around into a low count
+    assert_eq!(soak::too_short(f64::MAX, 1e-18), None);
 }
 
 #[test]

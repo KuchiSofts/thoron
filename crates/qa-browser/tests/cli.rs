@@ -129,6 +129,30 @@ fn the_soak_test_reads_lengths_of_time_and_wants_positive_limits() {
 }
 
 #[test]
+fn the_soak_test_refuses_a_run_too_short_for_its_samples_before_it_makes_anything() {
+    let work = std::env::temp_dir().join(format!("thoron-soak-refused-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    // an hour with the default of a sample each 5 minutes: 13 samples, 20 are needed
+    let out = run(&[
+        "soak",
+        "--browser",
+        "b",
+        "--work",
+        work.to_str().unwrap(),
+        "--duration",
+        "1h",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    let said = text(&out.stderr);
+    assert!(said.starts_with("usage: thoron-qa-browser soak [-h] --browser BROWSER --work WORK"));
+    assert!(said.ends_with(
+        "thoron-qa-browser soak: error: --duration and --interval allow 13 settled sample(s) at most, 20 are needed: \
+         run longer, or with a shorter --interval (a run of 1 h takes them with --interval 2m)\n"
+    ));
+    assert!(!work.exists(), "nothing was made");
+}
+
+#[test]
 fn the_codec_check_without_clips_starts_nothing() {
     let tmp = Temp::new("codec");
     let media = tmp.0.join("media");

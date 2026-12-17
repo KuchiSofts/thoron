@@ -70,10 +70,11 @@ pub const NOISE_FLOOR_MB: f64 = 5.0;
 /// Fewer settled samples than this cannot be judged.
 pub const MIN_SETTLED: usize = 20;
 
-/// The most settled samples a run of this length can take, in seconds: one before the first round, one each
-/// `interval`, and one at the end.
+/// The most settled samples a run of this length can take, in seconds: one before the first round, and one for
+/// each `interval` that starts before the run's end (the last of them is taken by the round that crosses the
+/// end, or as the closing sample, never both). An hour with one each 5 minutes takes 13, the 8 hours take 97.
 pub fn settled_at_most(duration: f64, interval: f64) -> usize {
-    (duration / interval).floor() as usize + 2
+    ((duration / interval).ceil() as usize).saturating_add(1)
 }
 
 /// Why a run of this length cannot be judged whatever happens in it, so that it is refused before it starts
@@ -1344,9 +1345,6 @@ pub struct Options {
 
 /// `main()` once the command line is read: the run, its report printed and written; the exit code.
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    if let Some(why) = too_short(a.duration, a.interval) {
-        return util::complain(err, &soak_error(why));
-    }
     if let Err(e) = std::fs::create_dir_all(&a.work) {
         return util::complain(err, &e.into());
     }

@@ -77,6 +77,34 @@ fn test_only_an_encrypted_cookie_counts() {
 }
 
 #[test]
+fn test_the_cookie_saved_after_a_lock_has_its_own_name() {
+    let server = check::CookieServer::new().unwrap();
+    assert_ne!(server.value, server.after);
+    let reply = http::fetch("GET", &server.url("/set-after"), None, &[], 10.0).unwrap();
+    assert!(reply
+        .header("Set-Cookie")
+        .unwrap()
+        .contains(&format!("thoronafter={}", server.after)));
+    let reply = http::fetch("GET", &server.url("/set"), None, &[], 10.0).unwrap();
+    assert!(!reply.header("Set-Cookie").unwrap().contains("thoronafter"));
+    server.close();
+}
+
+#[test]
+fn test_a_cookie_under_the_lock_s_key_counts_only_with_its_tag() {
+    if !thoron_common::sqlite::available() {
+        return; // no SQLite of the system to make the databases with
+    }
+    let tmp = Temp::new("cookie-t10");
+    let sealed = [b"t10".as_slice(), &[2u8; 40]].concat();
+    make_cookies(tmp.path(), &[("", sealed.as_slice())]);
+    assert!(check::cookie_encrypted_as(tmp.path(), "thoronportable", "secretvalue", b"t10").unwrap());
+    assert!(!check::cookie_encrypted_as(tmp.path(), "thoronportable", "secretvalue", b"v10").unwrap());
+    assert!(!check::cookie_encrypted(tmp.path(), "secretvalue").unwrap());
+    assert!(!check::cookie_encrypted_as(tmp.path(), "thoronafter", "secretvalue", b"t10").unwrap());
+}
+
+#[test]
 fn test_the_texts_typed_into_the_page_are_the_python_check_s() {
     let p = "\"violet harbour lantern seven\"";
     assert_eq!(
@@ -133,4 +161,17 @@ fn test_the_texts_typed_into_the_page_are_the_python_check_s() {
     );
     assert_eq!(dig(json!({})), Ok(None));
     assert_eq!(check::token_hex(12).len(), 24);
+}
+
+#[test]
+fn test_the_pre_lock_file_s_state_is_read_only_from_one() {
+    let tmp = Temp::new("pre-lock");
+    assert_eq!(check::pre_lock_state(tmp.path()), None);
+    let file = tmp.path().join(check::PRE_LOCK_FILE);
+    fs::write(&file, "Thoron pre-lock keys 1\npending\nc2VhbGVk\n").unwrap();
+    assert_eq!(check::pre_lock_state(tmp.path()).as_deref(), Some("pending"));
+    fs::write(&file, "Thoron pre-lock keys 1\nmoved\nc2VhbGVk\n").unwrap();
+    assert_eq!(check::pre_lock_state(tmp.path()).as_deref(), Some("moved"));
+    fs::write(&file, "something else\nmoved\n").unwrap();
+    assert_eq!(check::pre_lock_state(tmp.path()), None);
 }

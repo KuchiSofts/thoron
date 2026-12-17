@@ -20,6 +20,8 @@ pub const PAGE_URL: &str = "chrome://thoron-portable/";
 pub const PASSPHRASE: &str = "violet harbour lantern seven";
 pub const NEW_PASSPHRASE: &str = "quiet orchard copper ninety";
 pub const KEY_FILE: &str = "Thoron Portable Key";
+/// The pre-lock file beside it: the keys from before the lock, sealed with the lock's key (threat model, residual 10).
+pub const PRE_LOCK_FILE: &str = "Thoron Portable Key.prelock";
 
 // the unlock window's controls (unlock_dialog_win.cc)
 pub const EDIT: i32 = 102;
@@ -27,6 +29,8 @@ pub const REMEMBER: i32 = 103;
 pub const STATUS: i32 = 104;
 pub const SWITCH: i32 = 105;
 pub const IDOK: i32 = 1;
+/// The text of a Windows message box (its static control's id).
+pub const MESSAGE_TEXT: i32 = 0xFFFF;
 pub const IDCANCEL: i32 = 2;
 pub const IDYES: i32 = 6;
 pub const IDNO: i32 = 7;
@@ -112,16 +116,20 @@ pub fn token_hex(n: usize) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// A local page that sets a cookie (/set) and shows the cookies it gets (/get).
+/// A local page that sets a cookie (/set), another one (/set-after: `thoronafter`, for what is saved after a lock)
+/// and shows the cookies it gets (/get).
 pub struct CookieServer {
     pub value: String,
+    pub after: String,
     server: Server,
 }
 
 impl CookieServer {
     pub fn new() -> Result<CookieServer> {
         let value = token_hex(12);
+        let after = token_hex(12);
         let cookie = value.clone();
+        let cookie_after = after.clone();
         let server = Server::start(move |request, reply| {
             if request.method != "GET" {
                 let message = format!("Unsupported method ({})", thoron_common::python::repr(&request.method));
@@ -140,13 +148,19 @@ impl CookieServer {
                     &format!("thoronportable={cookie}; Max-Age=864000; Path=/"),
                 );
             }
+            if request.path == "/set-after" {
+                reply.send_header(
+                    "Set-Cookie",
+                    &format!("thoronafter={cookie_after}; Max-Age=864000; Path=/"),
+                );
+            }
             reply.send_header("Content-Type", "text/plain");
             reply.send_header("Content-Length", &body.len().to_string());
             if reply.end_headers().is_ok() {
                 let _ = reply.write(&body);
             }
         })?;
-        Ok(CookieServer { value, server })
+        Ok(CookieServer { value, after, server })
     }
 
     pub fn url(&self, path: &str) -> String {
@@ -317,13 +331,19 @@ pub fn dig<'a>(state: &'a Value, a: &str, b: &str) -> Result<Option<&'a Value>> 
 
 /// The cookie is in the profile's database, encrypted (v10), and its value is not there as it is.
 pub fn cookie_encrypted(user_data: &Path, value: &str) -> Result<bool> {
+    cookie_encrypted_as(user_data, "thoronportable", value, b"v10")
+}
+
+/// The cookie `name` is in the profile's database, encrypted under `tag` ("v10": Chromium's key from Local State;
+/// "t10": a lock's own key), and its value is not there as it is.
+pub fn cookie_encrypted_as(user_data: &Path, name: &str, value: &str, tag: &[u8]) -> Result<bool> {
     use thoron_common::sqlite::{immutable_rows as rows, Value as Cell};
     let db = user_data.join("Default").join("Network").join("Cookies");
     let copy = db.with_file_name("Cookies.check");
     fs::copy(&db, &copy)?;
     let found = rows(
         &copy,
-        "SELECT value, encrypted_value FROM cookies WHERE name = 'thoronportable'",
+        &format!("SELECT value, encrypted_value FROM cookies WHERE name = '{name}'"),
     );
     let _ = fs::remove_file(&copy);
     let rows = found.ok_or_else(|| Error::Os("the cookie database could not be read".into()))?;
@@ -344,7 +364,7 @@ pub fn cookie_encrypted(user_data: &Path, value: &str) -> Result<bool> {
         && rows.iter().all(|row| {
             let enc = row.get(1).map(bytes).unwrap_or_default();
             row.first().is_some_and(plain_empty)
-                && enc.starts_with(b"v10")
+                && enc.starts_with(tag)
                 && !enc.windows(needle.len().max(1)).any(|w| w == needle)
         }))
 }
@@ -428,6 +448,15 @@ impl Check<'_> {
         let body = s.body(&self.cookies.url("/get"))?;
         py::in_of(&format!("thoronportable={}", self.cookies.value), &body)
     }
+
+    /// Whether the page gets both cookies: the one of /set and the one of /set-after.
+    fn cookies_seen(&self, s: &mut Session) -> Result<(bool, bool)> {
+        let body = s.body(&self.cookies.url("/get"))?;
+        Ok((
+            py::in_of(&format!("thoronportable={}", self.cookies.value), &body)?,
+            py::in_of(&format!("thoronafter={}", self.cookies.after), &body)?,
+        ))
+    }
 }
 
 /// Statements on lines of their own, each after the first indented as it was in the Python check's source.
@@ -475,9 +504,14 @@ pub fn change_script() -> String {
 }
 
 pub fn remove_script() -> String {
+    remove_script_with(NEW_PASSPHRASE)
+}
+
+/// The page's removal of the lock with `passphrase`.
+pub fn remove_script_with(passphrase: &str) -> String {
     lines(
         &[
-            format!("document.getElementById('check-pass').value = {};", js(NEW_PASSPHRASE)),
+            format!("document.getElementById('check-pass').value = {};", js(passphrase)),
             "document.getElementById('remove').click();".into(),
         ],
         25,
@@ -757,6 +791,13 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     if !is_false(locked_flag(&state)?) {
         found.push("remove: the copy is still marked as locked".into());
     }
+    if c.user_data.join(PRE_LOCK_FILE).exists() {
+        found.push("remove: the pre-lock file is still there".into());
+    }
+    // the lock had a key from before it: that one is Local State's key again, the lock's own only reads
+    if !dig(&state, "thoron_portable", "former_lock_key")?.is_some_and(py::truthy) {
+        found.push("remove: Local State does not keep the lock's key for reading".into());
+    }
     let mut proc = c.start()?;
     if c.asks(&proc, 30.0)? {
         found.push("remove: the copy still asks for a passphrase".into());
@@ -771,6 +812,16 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
         *session = None;
     }
     c.report("remove", found, &py::str(&removed));
+
+    // relock-remove: locked again (its pre-lock file seals the first lock's key, which the cookie is under) and
+    // removed with no start between; the pre-lock file stays "pending", and the next start moves what its keys open
+    // to the removed lock's key: the cookie opens and nothing is under a key the copy no longer has
+    let found = relock_remove(c, session)?;
+    c.report(
+        "relock-remove",
+        found,
+        "a lock removed before its first start lost no value",
+    );
 
     // missing
     *session = Some(Session::new(c.start()?, &c.user_data)?);
@@ -832,7 +883,387 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
         found.push("edited: Local State does not mark the copy as locked in one place".into());
     }
     c.report("edited", found, "an edited Local State did not skip the question");
+
+    // new-key (threat model, residual 10): the lock gets a key of its own and the next start encrypts the copy's
+    // values again with it
+    let found = new_key(c, session)?;
+    c.report(
+        "new-key",
+        found,
+        "a Local State from before the lock opens nothing saved after it, nor what was turned",
+    );
     Ok(())
+}
+
+/// The owner's case: lock, start, remove (the steps before), lock again, remove with no start between, start.
+fn relock_remove(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> {
+    let mut found = Vec::new();
+    if !cookie_encrypted_as(&c.user_data, "thoronportable", &c.cookies.value, b"t10")? {
+        found.push("relock-remove: the cookie is not under the first lock's key before the step".into());
+    }
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    lock_on_page(s)?;
+    s.go(PAGE_URL, 3.0)?;
+    s.page(&remove_script_with(PASSPHRASE))?;
+    let removed = s.wait_text("message", "removed", 90.0)?;
+    s.close()?;
+    *session = None;
+    if !py::in_of("removed", &removed)? {
+        found.push(format!("relock-remove: the page said {}", py::repr(&removed)));
+    }
+    if c.user_data.join(KEY_FILE).exists() {
+        found.push("relock-remove: the key file is still there".into());
+    }
+    if pre_lock_state(&c.user_data).as_deref() != Some("pending") {
+        found.push("relock-remove: the pre-lock file of a lock removed before its first start is not kept".into());
+    }
+    match start_and_read(c, session)? {
+        None => found.push("relock-remove: the start asked for a passphrase".into()),
+        Some((before, _)) => {
+            if !before {
+                found.push("relock-remove: the cookie of the first lock is lost".into());
+            }
+        }
+    }
+    if c.user_data.join(PRE_LOCK_FILE).exists() {
+        found.push("relock-remove: the start left the pre-lock file".into());
+    }
+    if dig(&local_state(&c.user_data)?, "thoron_portable", "new_key_problem")?.is_some_and(py::truthy) {
+        found.push("relock-remove: the start reports a database it could not do".into());
+    }
+    // a second start: everything still opens
+    match start_and_read(c, session)? {
+        None => found.push("relock-remove: the second start asked for a passphrase".into()),
+        Some((before, _)) => {
+            if !before {
+                found.push("relock-remove: the cookie is lost at the second start".into());
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// legacy-lock: a copy locked by Thoron 0.1.9 (`legacy`, its thoron.exe), whose key file has no pre-lock flag and
+/// which has no pre-lock file, and whose oldest cookie row is under a key long gone (as a copy used unlocked on
+/// another PC before its lock keeps): this build opens it with the passphrase and starts, asks nothing about a lost
+/// pre-lock file, sets nothing aside, and the copy's cookie opens. (Chromium itself then drops the dead row's site
+/// group, as 0.1.9 did: that row is on a site of its own.)
+fn legacy_lock(c: &mut Check, session: &mut Option<Session>, legacy: &Path, browser: &Path, work: &Path) -> Result<()> {
+    let (legacy_exe, legacy_data) = make_layout(legacy, work)?;
+    let root = legacy_data.parent().unwrap_or(&legacy_data).to_path_buf();
+    let exe = std::mem::replace(&mut c.exe, legacy_exe);
+    let user_data = std::mem::replace(&mut c.user_data, legacy_data);
+    let ran = legacy_steps(c, session, &root, browser, legacy);
+    close_quietly(session.take());
+    c.exe = exe;
+    c.user_data = user_data;
+    unlink_junction(&root.join("App").join("v"));
+    files::rmtree(&root);
+    let found = ran?;
+    c.report(
+        "legacy-lock",
+        found,
+        "a 0.1.9 lock with a dead key's oldest row starts as before",
+    );
+    Ok(())
+}
+
+fn legacy_steps(
+    c: &mut Check,
+    session: &mut Option<Session>,
+    root: &Path,
+    browser: &Path,
+    legacy: &Path,
+) -> Result<Vec<String>> {
+    use thoron_common::sqlite::{Connection, Value as Cell};
+    let mut found = Vec::new();
+    // locked by 0.1.9
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    s.body(&c.cookies.url("/set"))?;
+    lock_on_page(s)?;
+    s.close()?;
+    *session = None;
+    let key_file = fs::read(c.user_data.join(KEY_FILE))?;
+    if key_file.get(8) != Some(&1) {
+        found.push("legacy-lock: 0.1.9 did not write a format 1 key file".into());
+    }
+    if c.user_data.join(PRE_LOCK_FILE).exists() {
+        found.push("legacy-lock: 0.1.9 wrote a pre-lock file".into());
+    }
+    // the oldest row under a key long gone
+    let db = c.user_data.join("Default").join("Network").join("Cookies");
+    let mut dead = b"v10".to_vec();
+    dead.extend(token_hex(30).into_bytes());
+    {
+        let conn = Connection::open(&db, false).map_err(|e| Error::Os(thoron_common::sqlite::error_text(e)))?;
+        let sql = |e| Error::Os(thoron_common::sqlite::error_text(e));
+        conn.execute("CREATE TEMP TABLE dead AS SELECT * FROM cookies WHERE name = 'thoronportable'")
+            .map_err(sql)?;
+        conn.run(
+            // another site: Chromium drops the whole site group of a cookie it cannot decrypt, as 0.1.9 did
+            "UPDATE dead SET name = 'thorondead', host_key = 'dead.invalid', encrypted_value = ?",
+            &[Cell::from(dead.clone())],
+        )
+        .map_err(sql)?;
+        conn.execute("INSERT INTO cookies SELECT * FROM dead").map_err(sql)?;
+        conn.execute("UPDATE cookies SET rowid = -1 WHERE name = 'thorondead'")
+            .map_err(sql)?;
+    }
+    // this build
+    let v = root.join("App").join("v");
+    unlink_junction(&v);
+    junction(&v, browser.parent().unwrap_or(browser))?;
+    let legacy = legacy.parent().unwrap_or(legacy);
+    let mut proc = c.start()?;
+    c.unlock(&proc, PASSPHRASE, false, false, "")?;
+    let end = crate::util::now() + 60.0;
+    let mut asked = false;
+    while crate::util::now() < end {
+        if let Some(h) = c.win.dialogs(proc.pid()).into_iter().find(|h| c.win.has(*h, IDYES)) {
+            asked = true;
+            c.win.press(h, IDNO);
+            break;
+        }
+        if c.user_data.join("DevToolsActivePort").exists() {
+            break;
+        }
+        py::sleep(0.2);
+    }
+    if asked {
+        found.push("legacy-lock: the start asked about a lost pre-lock file".into());
+        let _ = proc.wait_timeout(60.0);
+        return Ok(found);
+    }
+    if !c.user_data.join("DevToolsActivePort").exists() {
+        proc.kill();
+        found.push("legacy-lock: the browser did not start".into());
+        return Ok(found);
+    }
+    *session = Some(Session::new(proc, &c.user_data)?);
+    if !c.cookie_seen(session.as_mut().expect("just made"))? {
+        found.push("legacy-lock: the cookie does not open".into());
+    }
+    session.as_mut().expect("still open").close()?;
+    *session = None;
+    if leftover_aside(&c.user_data) {
+        found.push("legacy-lock: a database was set aside".into());
+    }
+    // this build marked the key file (format 2, "t10 in use", no pre-lock flag), so 0.1.9 refuses the copy as a
+    // later Thoron's instead of dropping what this build saved under the copy's tag
+    let key_file = fs::read(c.user_data.join(KEY_FILE))?;
+    if key_file.get(8) != Some(&2) || key_file.get(9) != Some(&2) {
+        found.push(format!(
+            "legacy-lock: the key file is not marked as opened by this build ({:?})",
+            key_file.get(8..10)
+        ));
+    }
+    unlink_junction(&v);
+    junction(&v, legacy)?;
+    let mut proc = c.start()?;
+    let end = crate::util::now() + 60.0;
+    let mut said = String::new();
+    let mut seen = "nothing";
+    while crate::util::now() < end {
+        // a message box: no edit field; its OK button is IDOK or, alone, IDCANCEL
+        if let Some(h) = c.win.dialogs(proc.pid()).into_iter().find(|h| !c.win.has(*h, EDIT)) {
+            seen = "a message";
+            said = c.win.text(h, MESSAGE_TEXT);
+            for button in [IDOK, IDCANCEL] {
+                if c.win.has(h, button) {
+                    c.win.press(h, button);
+                }
+            }
+            break;
+        }
+        if c.user_data.join("DevToolsActivePort").exists() {
+            seen = "the browser started";
+            break;
+        }
+        py::sleep(0.2);
+    }
+    if !said.contains("newer Thoron") {
+        found.push(format!(
+            "legacy-lock: 0.1.9 did not refuse the copy ({seen}, said {})",
+            repr(&said)
+        ));
+        proc.kill();
+    } else {
+        let _ = proc.wait_timeout(60.0);
+    }
+    Ok(found)
+}
+
+/// Whether anything under `folder` was set aside (".thoron-without-key").
+fn leftover_aside(folder: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            leftover_aside(&path)
+        } else {
+            path.to_string_lossy().contains(".thoron-without-key")
+        }
+    })
+}
+
+/// The state line of the pre-lock file ("pending" or "moved"); None when there is no such file.
+pub fn pre_lock_state(user_data: &Path) -> Option<String> {
+    let text = fs::read_to_string(user_data.join(PRE_LOCK_FILE)).ok()?;
+    let mut lines = text.lines();
+    if lines.next()? != "Thoron pre-lock keys 1" {
+        return None;
+    }
+    lines.next().map(str::to_string)
+}
+
+/// A start that must not ask for a passphrase, and which of the two cookies the page then gets; None when it asked.
+fn start_and_read(c: &mut Check, session: &mut Option<Session>) -> Result<Option<(bool, bool)>> {
+    let mut proc = c.start()?;
+    if c.asks(&proc, 30.0)? {
+        proc.kill();
+        return Ok(None);
+    }
+    *session = Some(Session::new(proc, &c.user_data)?);
+    let seen = c.cookies_seen(session.as_mut().expect("just made"))?;
+    session.as_mut().expect("still open").close()?;
+    *session = None;
+    Ok(Some(seen))
+}
+
+/// The names of the files under `folder` (all levels) a re-encryption copy left (".thoron-before-lock").
+fn leftover_copies(folder: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let Ok(entries) = fs::read_dir(folder) else {
+        return found;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(leftover_copies(&path));
+        } else if path.to_string_lossy().contains(".thoron-before-lock") {
+            found.push(path.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        }
+    }
+    found
+}
+
+/// The copy (not locked) gets a cookie; its Local State and cookie database are kept as an old backup would keep
+/// them; it is locked; the next start opens it with the passphrase, which encrypts its values again with the lock's
+/// own key, and a second cookie is saved. Then the attack: the key file gone and the old Local State put back (this
+/// Windows account opens its key). Neither cookie may open. With the old cookie database put back too, the cookie of
+/// before the lock opens (that backup holds it, as the threat model says) and the one saved after it does not: the
+/// check of the attack is shown to read with the old key at all.
+fn new_key(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> {
+    let key_file = c.user_data.join(KEY_FILE);
+    let local_state_file = c.user_data.join("Local State");
+    let cookie_db = c.user_data.join("Default").join("Network").join("Cookies");
+    let root = c.user_data.parent().unwrap_or(&c.user_data).to_path_buf();
+    let mut found = Vec::new();
+
+    // before the lock
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    s.body(&c.cookies.url("/set"))?;
+    let seen = c.cookie_seen(s)?;
+    s.close()?;
+    *session = None;
+    if !seen {
+        found.push("new-key: the cookie was not set before the lock".into());
+    }
+    if !dig(&local_state(&c.user_data)?, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
+        found.push("new-key: Local State held no key before the lock".into());
+    }
+    let old_local_state = fs::read(&local_state_file)?;
+    let old_cookies = fs::read(&cookie_db)?;
+
+    // the lock
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    lock_on_page(session.as_mut().expect("just made"))?;
+    session.as_mut().expect("still open").close()?;
+    *session = None;
+    let state = local_state(&c.user_data)?;
+    if dig(&state, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
+        found.push("new-key: Local State still holds the key from before the lock".into());
+    }
+    if pre_lock_state(&c.user_data).as_deref() != Some("pending") {
+        found.push("new-key: the key from before the lock is not kept sealed in the pre-lock file".into());
+    }
+
+    // the first start after the lock: every value under the new key, then a cookie saved after the lock
+    let proc = c.start()?;
+    c.unlock(&proc, PASSPHRASE, false, false, "")?;
+    *session = Some(Session::new(proc, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    let before_readable = c.cookie_seen(s)?;
+    s.body(&c.cookies.url("/set-after"))?;
+    let (_, after_readable) = c.cookies_seen(s)?;
+    s.close()?;
+    *session = None;
+    if !before_readable {
+        found.push("new-key: the cookie from before the lock is not readable after it".into());
+    }
+    if !after_readable {
+        found.push("new-key: the cookie saved after the lock was not set".into());
+    }
+    let state = local_state(&c.user_data)?;
+    if pre_lock_state(&c.user_data).as_deref() != Some("moved") {
+        found.push("new-key: the pre-lock file does not say the values were moved".into());
+    }
+    if dig(&state, "thoron_portable", "new_key_problem")?.is_some_and(py::truthy) {
+        found.push("new-key: the start reports a database it could not do".into());
+    }
+    if dig(&state, "os_crypt", "encrypted_key")?.is_some_and(py::truthy) {
+        found.push("new-key: Local State holds a key again".into());
+    }
+    if !cookie_encrypted_as(&c.user_data, "thoronportable", &c.cookies.value, b"t10")? {
+        found.push("new-key: the cookie from before the lock is not under the lock's key (t10)".into());
+    }
+    if !cookie_encrypted_as(&c.user_data, "thoronafter", &c.cookies.after, b"t10")? {
+        found.push("new-key: the cookie saved after the lock is not under the lock's key (t10)".into());
+    }
+    let copies = leftover_copies(&c.user_data);
+    if !copies.is_empty() {
+        found.push(format!("new-key: copies of the old databases are left: {copies:?}"));
+    }
+
+    // the attack: the key file gone, the Local State from before the lock put back
+    fs::rename(&key_file, root.join("key file set aside"))?;
+    fs::write(&local_state_file, &old_local_state)?;
+    match start_and_read(c, session)? {
+        None => found.push("new-key: the start with the old Local State asked for a passphrase".into()),
+        Some((before, after)) => {
+            if before {
+                found.push("new-key: the old Local State opens the cookie from before the lock".into());
+            }
+            if after {
+                found.push("new-key: the old Local State opens the cookie saved after the lock".into());
+            }
+        }
+    }
+    // the control: with the old cookie database as well, the old key reads what that backup holds
+    for suffix in ["", "-journal", "-wal", "-shm"] {
+        let _ = fs::remove_file(cookie_db.with_file_name(format!("Cookies{suffix}")));
+    }
+    fs::write(&cookie_db, &old_cookies)?;
+    fs::write(&local_state_file, &old_local_state)?;
+    match start_and_read(c, session)? {
+        None => found.push("new-key: the start with the old backup asked for a passphrase".into()),
+        Some((before, after)) => {
+            if !before {
+                found.push(
+                    "new-key: control: the old backup did not open its own cookie, so the attack read nothing".into(),
+                );
+            }
+            if after {
+                found.push("new-key: the old backup opens the cookie saved after the lock".into());
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// Starts the copy, which must ask about its missing key file; Yes starts it without (so the next step finds a copy
@@ -853,7 +1284,7 @@ fn start_must_ask(c: &mut Check, step: &str) -> Result<Vec<String>> {
     Ok(found)
 }
 
-pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
+pub fn run(browser: &Path, work: &Path, legacy: Option<&Path>, out: &mut dyn Write) -> Result<Vec<String>> {
     if !cfg!(windows) {
         return Ok(vec!["this check runs on Windows only".into()]);
     }
@@ -875,7 +1306,10 @@ pub fn run(browser: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<Strin
         problems: Vec::new(),
     };
     let mut session = None;
-    let ran = steps(&mut c, &mut session);
+    let mut ran = steps(&mut c, &mut session);
+    if let (Ok(()), Some(legacy)) = (&ran, legacy) {
+        ran = legacy_lock(&mut c, &mut session, legacy, browser, work);
+    }
     let mut problems = std::mem::take(&mut c.problems);
     if let Err(e) = ran {
         if matches!(e, Error::Index(_) | Error::Bench(_)) {
@@ -901,6 +1335,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--work", Kind::Text)
             .required()
             .help("scratch folder for the test copy"),
+        Opt::new("--legacy-browser", Kind::Text)
+            .help("thoron.exe of Thoron 0.1.9, for the legacy-lock step (skipped without it)"),
     ];
     let a = match crate::parse(PROG, crate::texts::PORTABLE_PASSPHRASE_CHECK, &opts, argv, out, err) {
         Ok(a) => a,
@@ -911,7 +1347,13 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         return crate::crashed(&e.into(), err);
     }
     let browser = crate::resolve(a.get("--browser").unwrap_or_default());
-    let problems = match run(&browser, &crate::resolve(&work.to_string_lossy()), out) {
+    let legacy = a.get("--legacy-browser").map(crate::resolve);
+    let problems = match run(
+        &browser,
+        &crate::resolve(&work.to_string_lossy()),
+        legacy.as_deref(),
+        out,
+    ) {
         Ok(problems) => problems,
         Err(e) => return crate::crashed(&e, err),
     };

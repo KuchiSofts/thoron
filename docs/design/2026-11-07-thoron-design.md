@@ -437,6 +437,76 @@ The installer, and later Settings, shows **"Import from…"** with:
   `os_crypt.encrypted_key`, protected by Windows) and keeps it locked in the file `Thoron Portable Key` in the
   User Data folder instead; Local State's copy is then removed. Values stay in Chromium's `v10` format, so
   nothing is encrypted again, and removing the lock puts the key back into Local State.
+  **Changed 2026-12-16 (threat model, residual 10; Thoron 0.1.10):** the lock gives the copy a new random
+  key, as on Linux (7.8.2), because an old Local State and the Windows account still opened the moved key.
+  **Changed again 2026-12-17 (an independent review of that change):** the key Local State held is kept
+  only sealed with the new key (AES-256-GCM bound to its purpose) in the pre-lock file `Thoron Portable
+  Key.prelock` beside the key file, which the lock writes whole, flushed and read back on the key file's
+  own sequence before it writes the key file (a Local State write gives no such guarantee: its reply comes
+  also when the write failed). The first start after the lock, before os_crypt, moves every value the old
+  key opens to the new key under the tag `t10` with the engine of 7.8.2 (a checked copy of each database,
+  one transaction with each value read back, the copy put back on a failure, the next start tries again):
+  the password, cookie and Web Data databases, `Extension Cookies`, and the encrypted values of
+  Preferences (Thoron Mail's passwords and backup passphrase, Chromium's password hashes), Preferences
+  written whole as a new file renamed over it. The pre-lock file then says "moved" and is not looked at
+  again. The old key is not dropped: Chromium keeps other values under it that Thoron does not rewrite
+  (table below), so at every start of the locked copy the DPAPI key provider gives it for `v10` only to
+  read, and the lock's key provider (`t10`) encrypts; where Chromium writes such a value again it is
+  under the lock's key. Removing the lock puts the old key back into Local State as Chromium's key and
+  keeps the lock's key there (`thoron_portable.former_lock_key`, DPAPI) only to read `t10`, so every
+  value opens after a removal whatever was moved; Local State is checked on the drive before the key file
+  goes. The lock can be removed at any time; a database a start could not do is named on the page
+  (`thoron_portable.new_key_problem`). Locking again seals both keys a removed lock left.
+
+  **Second review, 2026-12-17:** a lock removed before its first start moved the values keeps the pre-lock
+  file (Local State gets only the first key back, and the values may be under any of them); the next start
+  of the unlocked copy moves what each sealed key opens to the removed lock's key, which reads `t10`, and
+  removes the file. A lock set again before that start seals the kept file's keys as well. The state line
+  ("pending", "moved") is bound to the seal as associated data; a "moved" line over a "pending" seal is
+  pending. A locked copy without a pre-lock file its key opens (missing, another lock's, damaged) whose
+  databases hold a value the key does not open (the first value of each column under `v10` or `t10`) asks
+  before anything else: quit, or start with those databases set aside, never deleted (Linux: the launcher's
+  message, and `--thoron-portable-start-without-key`). Carrying on would lose them: Chromium 160 deletes the
+  whole site group of a cookie it cannot decrypt from the database. Only one key per tag fits the Encryptor,
+  so after a later lock's first start a removed lock's key no longer reads what Chromium keeps outside the
+  moved stores.
+
+  **Third review, 2026-12-17:** the check for a lost pre-lock file runs only for a lock whose key file says it
+  wrote one: key file format 2 has a flags byte (`kPreLockFlag`) under the file's MAC, written by Thoron 0.1.10
+  on when the lock seals keys; a file without flags is still format 1, byte for byte. A lock made by 0.1.9 has
+  no pre-lock file and may hold rows of a key long gone (a copy used unlocked on another PC, where Chromium made
+  a new key, before the lock), so it is never checked that way. Starting without a lost file keeps a whole
+  checked copy of each database aside and takes out only the rows no key opens. A lock writes its pre-lock
+  file as `Thoron Portable Key.prelock.new` and renames it over `Thoron Portable Key.prelock` only once its
+  key file is written and checked, so a lock that fails or ends never replaces the one a lock removed before
+  its first start kept; the lock's start renames one it left, an unlocked start removes one a failed lock
+  left. Setting databases aside never writes over an earlier copy and leaves a database that does not open
+  where it is.
+
+  **Fourth review, 2026-12-17:** key file format 2 has a second flag, `kNewKeyInUseFlag`: a Windows start of
+  this Thoron sets it (written again with the key file's own crash-safe write and read back) before anything
+  is saved under `t10`, and every lock of this Thoron sets it; 0.1.9 then refuses the copy as a newer Thoron's
+  instead of dropping `t10` cookies it cannot read. It does not turn the lost-file check on (only
+  `kPreLockFlag` does); the parser takes exactly the known bits. A copy whose lock 0.1.10 removed has no key
+  file to carry it: the user guide says not to go back to 0.1.9. Taking out rows no key opens runs with
+  `PRAGMA foreign_keys = ON`, as LoginDatabase does, so a login's notes and insecure-credential rows go with
+  it; a failed delete wipes the copy it made.
+
+  Where Chromium (M160) keeps values with os_crypt in a portable copy, and what a lock does with them:
+
+  | Values | Where | At the first start after a lock |
+  |---|---|---|
+  | Passwords, password notes | `Login Data`, `Login Data For Account` | moved |
+  | Cookies | `Network/Cookies` (`Cookies`), `Extension Cookies` | moved |
+  | Cards, IBANs, CVCs, sign-in tokens, Autofill AI values | `Web Data`, `Account Web Data` | moved |
+  | Thoron Mail passwords, backup passphrase and mark | Preferences `thoron_mail.*` | moved |
+  | Password hashes (reuse warnings) | Preferences `profile.password_hash_data_list` | moved |
+  | Search engine URL hashes, sign-in token copies | `Web Data` `keywords`, token service | kept readable; Chromium writes them again (`should_reencrypt`) |
+  | Sync's keys (Nigori, bootstrap tokens), trusted vault, passkey enclave state | `Sync Data`, Preferences `sync.*`, `trusted_vault*.pb`, `passkey_enclave_state` | kept readable with the old key; under it until Chromium writes them again |
+  | Tracked preferences' encrypted hashes, device and enterprise tokens, GCM, and where their features are on: encrypted sessions, bookmarks, page content, the keys of encrypted databases | Preferences `protection.*`, Local State, `GCM Store`, others | kept readable with the old key; under it until Chromium writes them again |
+
+  App-Bound encryption (`v20`) never applies to a portable copy: it needs a system install and the default
+  User Data folder (`app_bound_encryption_win.cc`), and a portable copy has neither.
 - The key file (format 1, `components/thoron_portable_key/key_file.h`) holds one passphrase lock
   (Argon2id, RFC 9106, with its own cost and salt; at least 64 MiB, 3 passes, 4 lanes, at most 1 GiB, 32
   passes, 16 lanes; setup measures this PC and asks for up to 256 MiB), at most one recovery-key lock
@@ -504,7 +574,8 @@ The installer, and later Settings, shows **"Import from…"** with:
   - the work is looked for at every start of a locked copy, and a database with nothing to turn is not touched;
   - after a removal the copy's key stays in Local State only to read what other stores still hold under it
     (Chromium encrypts sync, bookmarks, sessions and more with the same key), through Thoron's provider with
-    `UseForEncryption` false; a later lock takes that key again (threat model E6, residual 9);
+    `UseForEncryption` false; since 2026-12-17 a later lock makes a new key, seals that one with it in the
+    pre-lock file and moves its values at the first start (threat model E6, residual 9);
   - a lock's values with no key file, while Local State says unlocked, stop the start like a missing key file,
     and a start without the key file sets those databases aside (`<name>.thoron-without-key`), never deletes
     them;

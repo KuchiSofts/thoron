@@ -6,7 +6,7 @@ Thoron for Windows comes in two forms:
 - Portable: one folder that you unpack and start. Nothing is installed, and your profile stays inside the
   folder. It has its own page, [Portable](Portable).
 
-Thoron 0.1.9 for Windows 11 x64 is out. The quickest way in: [download `ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe), run it,
+Thoron 0.1.10 for Windows 11 x64 is out. The quickest way in: [download `ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe), run it,
 and it installs the fastest build for your processor. Every other file is in the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
 Linux has its own page, [Install on Linux](Install-on-Linux).
 

@@ -6,9 +6,9 @@ On Windows and on Linux; Linux works a little differently (section 5).
 
 **Status:** built and tested on test copies, and on a second PC (a copy locked on one PC opened on a clean
 Windows with its passphrase, its sign-ins and settings intact), and on Linux end to end on a clean Ubuntu with
-GNOME's keyring (lock, unlock, recovery key, remember, change, removal); it is not in a release yet, and its own
-security review by someone other than its author is still to come. Until a release has it, follow
-section 4.
+GNOME's keyring (lock, unlock, recovery key, remember, change, removal). It is in the Windows releases since
+0.1.5. Its own security review by someone other than its author is still to come, so read section 4 for
+what it covers before you rely on it.
 
 ## 1. Without a passphrase
 

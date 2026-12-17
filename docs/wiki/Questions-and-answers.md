@@ -23,7 +23,7 @@ Thoron is the gas that thorium naturally turns into: a browser born from Thorium
 
 ### Is there a release I can download?
 
-Yes. Thoron 0.1.9 for Windows 11 x64 is in the
+Yes. Thoron 0.1.10 for Windows 11 x64 is in the
 [latest release](https://github.com/KuchiSofts/thoron/releases/latest), with `ThoronSetup.exe`, the installers
 and the portable packages. Linux and ARM64 follow; what is left is in the
 [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md).
@@ -132,7 +132,8 @@ Import copies and never moves, so the other browser keeps working.
 ### Why do my passwords not work on another PC?
 
 A portable copy's passwords and sign-ins are locked to the Windows account that saved them. The passphrase lock
-lets them open on any PC; it is built and tested, but not in a release yet ([Portable](Portable#the-passphrase-lock)).
+lets them open on any PC; it is in the Windows releases, and its independent security review is still to
+come ([Portable](Portable#the-passphrase-lock)).
 
 ## Help
 

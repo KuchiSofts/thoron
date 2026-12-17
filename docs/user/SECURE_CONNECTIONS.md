@@ -1,6 +1,6 @@
 # Secure connections (HTTPS)
 
-From Thoron 0.1.7 (ROADMAP S.21; built and checked, not in a release yet), Thoron uses secure connections by default.
+From Thoron 0.1.9, the first release with it (ROADMAP S.21), Thoron uses secure connections by default.
 
 ## 1. What changes
 

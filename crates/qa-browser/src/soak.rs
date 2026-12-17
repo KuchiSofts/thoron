@@ -50,7 +50,8 @@ fill, code is compiled). A trend line is fitted to them as the median of the slo
        stays flat (a step up, or growth that stopped) is a cache that filled, not a leak.
 
 It also fails when the browser exits or writes a crash dump, when pages did not finish loading (no churn, no
-test), and when there are fewer than 20 settled samples. The shorter the run, the less it can see: over minutes
+test), and when there are fewer than 20 settled samples; a run too short to take them is refused before it
+starts (an hour takes them with --interval 2m, not with the default). The shorter the run, the less it can see: over minutes
 only a gross leak rises above the noise, and the limit in MB per hour is what decides over hours.
 
     thoron-qa-browser soak --browser <out>\thoron.exe --work <scratch dir> [--duration 8h] [--interval 5m]
@@ -68,6 +69,24 @@ pub const NOISE_TIMES: f64 = 3.0;
 pub const NOISE_FLOOR_MB: f64 = 5.0;
 /// Fewer settled samples than this cannot be judged.
 pub const MIN_SETTLED: usize = 20;
+
+/// The most settled samples a run of this length can take, in seconds: one before the first round, one each
+/// `interval`, and one at the end.
+pub fn settled_at_most(duration: f64, interval: f64) -> usize {
+    (duration / interval).floor() as usize + 2
+}
+
+/// Why a run of this length cannot be judged whatever happens in it, so that it is refused before it starts
+/// and not after it has run: it is too short for [`MIN_SETTLED`] settled samples.
+pub fn too_short(duration: f64, interval: f64) -> Option<String> {
+    let most = settled_at_most(duration, interval);
+    (most < MIN_SETTLED).then(|| {
+        format!(
+            "--duration and --interval allow {most} settled sample(s) at most, {MIN_SETTLED} are needed: run longer, \
+             or with a shorter --interval (a run of 1 h takes them with --interval 2m)"
+        )
+    })
+}
 /// At least this share of the opened pages must have finished their work.
 pub const LOADED_SHARE: f64 = 0.95;
 pub const IMAGE_SIDE: u32 = 400;
@@ -1325,6 +1344,9 @@ pub struct Options {
 
 /// `main()` once the command line is read: the run, its report printed and written; the exit code.
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if let Some(why) = too_short(a.duration, a.interval) {
+        return util::complain(err, &soak_error(why));
+    }
     if let Err(e) = std::fs::create_dir_all(&a.work) {
         return util::complain(err, &e.into());
     }

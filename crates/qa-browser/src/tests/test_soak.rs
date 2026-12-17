@@ -775,6 +775,25 @@ fn test_what_else_fails_a_run() {
 }
 
 #[test]
+fn test_a_run_too_short_for_its_samples_is_refused_before_it_starts() {
+    let (hour, minute) = (3600.0, 60.0);
+    // an hour with a sample each 5 minutes took 13 samples and failed at its end
+    assert_eq!(soak::settled_at_most(hour, 5.0 * minute), 14);
+    let why = soak::too_short(hour, 5.0 * minute).unwrap();
+    assert!(
+        why.starts_with("--duration and --interval allow 14 settled sample(s) at most, 20 are needed"),
+        "{why}"
+    );
+    assert!(why.ends_with("(a run of 1 h takes them with --interval 2m)"), "{why}");
+    // the same hour with a sample each 2 minutes, and the full run with the default
+    assert_eq!(soak::too_short(hour, 2.0 * minute), None);
+    assert_eq!(soak::too_short(8.0 * hour, 5.0 * minute), None);
+    // the limit: 18 intervals give the 20 samples, 17 do not
+    assert_eq!(soak::too_short(18.0 * minute, minute), None);
+    assert!(soak::too_short(18.0 * minute - 1.0, minute).is_some());
+}
+
+#[test]
 fn test_garbage_collection_that_could_not_be_forced() {
     let why = "garbage collection could not be forced: timed out";
     let now_and_then = SoakResult {

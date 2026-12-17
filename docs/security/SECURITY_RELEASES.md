@@ -213,7 +213,8 @@ Commands are run from the repository root in the build window of
     folder cannot become the portable package, when `CREDITS.md` or `NOTICE` are not current, when
     `CHANGELOG.md` is not in its short form or lists no change for the release, and when the wiki pages
     fail the linter or do not name the version. It asks for a soak of this build of at least 1 hour
-    (`--soak`; no option leaves it out), and it stops while the release before, or any release below this
+    (`--soak`; no option leaves it out; run it as `thoron-qa-browser soak --duration 1h --interval 2m`, since
+    a run is judged on 20 settled samples and the default of one each 5 minutes gives an hour too few), and it stops while the release before, or any release below this
     one that has a record in `docs/perf/follow-up/`, still owes one of its long measurements (section 4.3).
     It also refuses evidence that is older than the build, a launcher or an updater that is older than the
     version, and an installer or a browser folder with files of another version (the notes below).
@@ -479,7 +480,7 @@ and the cause becomes a roadmap task.
 [ ] thoron-qa-portable profile-rehearsal on a copy of a real profile: everything kept
 [ ] thoron-release follow-up check --repo .: the release before owes nothing
 [ ] Every report given to prepare was taken after the build was last made (a build made again: run them again)
-[ ] thoron-qa-browser soak on this build, 1 h or more: SOAK: PASSED, given to prepare --soak
+[ ] thoron-qa-browser soak on this build, 1 h or more (--duration 1h --interval 2m): SOAK: PASSED, given to prepare --soak
 [ ] thoron-qa bench (offline) compared with the last release, given to prepare --bench, or owed afterwards
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
 [ ] thoron-release release prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first

@@ -283,6 +283,45 @@ const CASES: [(&str, &[&str]); 6] = [
 ];
 
 #[test]
+fn test_the_browser_a_profile_is_imported_from_keeps_its_name_only_in_a_program_s_own_strings() {
+    let item = |file: &str, place: &str, text: &str| ic::Found {
+        file: file.into(),
+        place: place.into(),
+        text: text.into(),
+        class: "",
+    };
+    // the importer's two texts, as a Windows library and a Linux program hold them
+    assert!(ic::imported_from(&item(
+        "160.0.8195.1901/chrome.dll",
+        "text",
+        "Thorium"
+    )));
+    assert!(ic::imported_from(&item(
+        "160.0.8195.1901/chrome.dll",
+        "text",
+        "Thorium\\User Data"
+    )));
+    assert!(ic::imported_from(&item("thoron", "text", " Thorium ")));
+    // the same word where a person reads the product's name is not the importer's
+    assert!(!ic::imported_from(&item("resources.pak", "entry 12", "Thorium")));
+    assert!(!ic::imported_from(&item(
+        "thoron.exe",
+        "properties: ProductName",
+        "Thorium"
+    )));
+    assert!(!ic::imported_from(&item("thoron.exe", "string 7", "Thorium")));
+    assert!(!ic::imported_from(&item("locales/en-US.pak", "text", "Thorium")));
+    // and only the whole text: a sentence with the name in it is judged as before
+    assert!(!ic::imported_from(&item(
+        "160.0.8195.1901/chrome.dll",
+        "text",
+        "Open Thorium"
+    )));
+    assert_eq!(ic::classify("Thorium"), "seen");
+    assert_eq!(ic::classify("Thorium\\User Data"), "unsorted");
+}
+
+#[test]
 fn test_each_kind_of_text() {
     for (expected, texts) in CASES {
         for text in texts {

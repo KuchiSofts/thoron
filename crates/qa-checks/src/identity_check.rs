@@ -18,7 +18,7 @@
 //! seen      the product name where a person reads it: to fix
 //! unsorted  a kind of text this check does not know: look at it, then fix it or add it to a list below
 //! identity  names an installed copy is found by (registry keys): kept until a migration exists
-//! kept      credits and licence texts
+//! kept      credits and licence texts, and the name of the browser a profile is imported from
 //! chromeos  texts about ChromeOS ("ThoriumOS") that only a ChromeOS build shows; the few a Windows or Linux
 //!           build shows say ChromeOS, and one of those under upstream's name again is "seen"
 //! internal  names in code and files that no page shows (switches, resource and file names)
@@ -64,7 +64,7 @@ Every "Thorium" found is sorted:
     seen      the product name where a person reads it: to fix
     unsorted  a kind of text this check does not know: look at it, then fix it or add it to a list below
     identity  names an installed copy is found by (registry keys): kept until a migration exists
-    kept      credits and licence texts
+    kept      credits and licence texts, and the name of the browser a profile is imported from
     chromeos  texts about ChromeOS ("ThoriumOS") that only a ChromeOS build shows; the few a Windows or Linux
               build shows say ChromeOS, and one of those under upstream's name again is "seen"
     internal  names in code and files that no page shows (switches, resource and file names)
@@ -148,6 +148,23 @@ const KEEP: [&[&str]; 6] = [
         "THE SOFTWARE IS PROVIDED",
     ], // licences
 ];
+/// What the importer calls the browser a profile is brought from, and the folder that browser keeps its data in
+/// (the importer's list of known browsers, beside Chrome, Edge and the others): another product's name, which
+/// stays. It counts only as a whole text among a program's own strings: the same word in a page, a menu, a
+/// translation or a file's properties is still seen. What this cannot tell apart is another place of the
+/// program's code that holds exactly this word.
+pub const IMPORTED_FROM: [&str; 2] = ["Thorium", "Thorium\\User Data"];
+
+/// Whether a found text is one of [`IMPORTED_FROM`] among the own strings of a program file (`.exe`, `.dll`, or
+/// a Linux program, which has no suffix).
+pub fn imported_from(item: &Found) -> bool {
+    let name = item.file.rsplit('/').next().unwrap_or("");
+    let suffix = name.rfind('.').map_or(String::new(), |dot| name[dot..].to_lowercase());
+    item.place == "text"
+        && (suffix.is_empty() || PROGRAM_SUFFIXES.contains(&suffix.as_str()))
+        && IMPORTED_FROM.contains(&py::strip(&item.text))
+}
+
 /// Names no page shows. A match counts when it covers the found name.
 static INTERNAL: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     [
@@ -778,6 +795,8 @@ pub fn scan(
         // a file's properties describe the product itself: credits there never name Thorium, so any hit is shown
         item.class = if item.place.starts_with("properties:") {
             "seen"
+        } else if imported_from(item) {
+            "kept"
         } else {
             classify(&item.text)
         };

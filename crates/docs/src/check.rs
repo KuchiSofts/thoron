@@ -816,24 +816,31 @@ pub(crate) fn hidden_kind(c: char) -> Option<&'static str> {
     }
 }
 
-/// The invisible characters in one text, with their lines, as `shown` names the file.
-pub(crate) fn hidden_in_text(shown: &str, text: &str) -> Vec<String> {
+/// The first `at_most` invisible characters in one text, with their lines, as `shown` names the file, and how
+/// many more there were.
+pub(crate) fn hidden_in_text(shown: &str, text: &str, at_most: usize) -> (Vec<String>, usize) {
     let mut problems = Vec::new();
+    let mut more = 0usize;
     let mut line = 1;
     let mut before = '\0';
     for (i, c) in text.char_indices() {
-        let allowed = (i == 0 && c == '\u{feff}') || (c == '\u{fe0f}' && before >= '\u{2000}');
+        let allowed =
+            (i == 0 && c == '\u{feff}') || (c == '\u{fe0f}' && before >= '\u{2000}' && hidden_kind(before).is_none());
         before = c;
         if c == '\n' {
             line += 1;
         } else if let Some(kind) = hidden_kind(c).filter(|_| !allowed) {
-            problems.push(format!(
-                "{shown}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",
-                c as u32
-            ));
+            if problems.len() < at_most {
+                problems.push(format!(
+                    "{shown}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",
+                    c as u32
+                ));
+            } else {
+                more += 1;
+            }
         }
     }
-    problems
+    (problems, more)
 }
 
 /// A character that draws nothing lets a file say one thing to a person and another to a program: text direction
@@ -848,7 +855,10 @@ pub fn check_hidden_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<Stri
         let data = fs::read(path)?;
         let shown = rel(root, path);
         match std::str::from_utf8(&data) {
-            Ok(text) => problems.extend(hidden_in_text(&shown, text)),
+            Ok(text) => {
+                let (found, _) = hidden_in_text(&shown, text, usize::MAX);
+                problems.extend(found);
+            }
             Err(e) => {
                 let line = 1 + data[..e.valid_up_to()].iter().filter(|&&b| b == b'\n').count();
                 problems.push(format!(

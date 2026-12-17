@@ -27,8 +27,8 @@ fn invisible_characters_in_rust_and_extensionless_files_report_their_lines() {
     assert_eq!(code, 1);
     assert_eq!(
         out,
-        "lib.rs:2: invisible character U+200B (a zero-width character): a reader does not see it\n\
-         NOTES:2: invisible character U+200B (a zero-width character): a reader does not see it\n\
+        "problem: lib.rs:2: invisible character U+200B (a zero-width character): a reader does not see it\n\
+         problem: NOTES:2: invisible character U+200B (a zero-width character): a reader does not see it\n\
          hidden: 2 file(s) read, 0 not text, 2 problem(s)\n"
     );
 }
@@ -76,11 +76,11 @@ fn paths_outside_the_repository_are_refused_and_never_read() {
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         [
-            "../outside.txt: not a path inside the repository",
-            "/etc/passwd: not a path inside the repository",
-            "C:/x.txt: not a path inside the repository",
-            "C:/x.txt: not a path inside the repository",
-            "a/../../b: not a path inside the repository",
+            "problem: ../outside.txt: not a path inside the repository",
+            "problem: /etc/passwd: not a path inside the repository",
+            "problem: C:/x.txt: not a path inside the repository",
+            "problem: C:/x.txt: not a path inside the repository",
+            "problem: a/../../b: not a path inside the repository",
             "hidden: 0 file(s) read, 0 not text, 5 problem(s)",
         ]
     );
@@ -95,8 +95,9 @@ fn an_invisible_character_in_a_name_is_shown_and_the_content_is_still_read() {
     assert_eq!(code, 1);
     assert_eq!(
         out,
-        "bad<U+200B>name.txt: invisible character U+200B (a zero-width character) in the file name\n\
-         bad<U+200B>name.txt:2: invisible character U+200B (a zero-width character): a reader does not see it\n\
+        "problem: bad<U+200B>name.txt: invisible character U+200B (a zero-width character) in the file name\n\
+         problem: bad<U+200B>name.txt:2: invisible character U+200B \
+         (a zero-width character): a reader does not see it\n\
          hidden: 1 file(s) read, 0 not text, 2 problem(s)\n"
     );
 }
@@ -118,7 +119,7 @@ fn a_missing_path_is_a_problem_with_must_exist_but_a_folder_is_still_skipped() {
     assert_eq!(code, 1);
     assert_eq!(
         out,
-        "gone.txt: no such file\nhidden: 0 file(s) read, 0 not text, 1 problem(s)\n"
+        "problem: gone.txt: no such file\nhidden: 0 file(s) read, 0 not text, 1 problem(s)\n"
     );
     let (code, out) = hidden_run(&t, b"gone.txt\n", false, false);
     assert_eq!(code, 0);
@@ -129,19 +130,50 @@ fn a_missing_path_is_a_problem_with_must_exist_but_a_folder_is_still_skipped() {
 }
 
 #[test]
-fn a_file_that_is_not_utf8_is_a_problem_unless_binary_files_are_allowed() {
+fn a_file_that_is_not_utf8_is_a_problem_unless_it_is_a_binary_with_a_nul_byte() {
     let t = Temp::new();
     fs::write(t.root().join("bad.bin"), b"ok\n\xff\xfe\n").unwrap();
+    let expected = "problem: bad.bin:2: not UTF-8 text: it cannot be read for invisible characters\n\
+                    hidden: 1 file(s) read, 1 not text, 1 problem(s)\n";
     let (code, out) = hidden_run(&t, b"bad.bin\n", false, false);
     assert_eq!(code, 1);
+    assert_eq!(out, expected);
+    let (code, out) = hidden_run(&t, b"bad.bin\n", true, false);
+    assert_eq!(code, 1);
+    assert_eq!(out, expected);
+}
+
+#[test]
+fn a_bad_byte_file_is_still_checked_for_invisible_characters_with_allow_binary() {
+    let t = Temp::new();
+    fs::write(t.root().join("bad.c"), b"int a; // \xff \xe2\x80\xae hidden\n").unwrap();
+    let (code, out) = hidden_run(&t, b"bad.c\n", true, false);
+    assert_eq!(code, 1);
+    assert!(out.contains("not UTF-8 text"), "{out:?}");
+    assert!(out.contains("invisible character U+202E"), "{out:?}");
+    assert!(
+        out.ends_with("hidden: 1 file(s) read, 1 not text, 2 problem(s)\n"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_binary_with_a_nul_byte_is_named_when_allowed_and_a_problem_when_not() {
+    let t = Temp::new();
+    fs::write(t.root().join("blob.bin"), b"\xff\0\xe2\x80\xae\n").unwrap();
+    let (code, out) = hidden_run(&t, b"blob.bin\n", true, false);
+    assert_eq!(code, 0);
     assert_eq!(
         out,
-        "bad.bin:2: not UTF-8 text: it cannot be read for invisible characters\n\
-         hidden: 1 file(s) read, 1 not text, 1 problem(s)\n"
+        "not text: blob.bin\nhidden: 1 file(s) read, 1 not text, 0 problem(s)\n"
     );
-    let (code, out) = hidden_run(&t, b"bad.bin\n", true, false);
-    assert_eq!(code, 0);
-    assert_eq!(out, "hidden: 1 file(s) read, 1 not text, 0 problem(s)\n");
+    let (code, out) = hidden_run(&t, b"blob.bin\n", false, false);
+    assert_eq!(code, 1);
+    assert!(out.contains("not UTF-8 text"), "{out:?}");
+    assert!(
+        out.ends_with("hidden: 1 file(s) read, 1 not text, 1 problem(s)\n"),
+        "{out:?}"
+    );
 }
 
 #[cfg(unix)]
@@ -155,7 +187,7 @@ fn a_symbolic_link_is_refused_and_not_followed() {
     assert_eq!(code, 1);
     assert_eq!(
         out,
-        "link.txt: a link, or a link on the way to it: it is not followed\n\
+        "problem: link.txt: a link, or a link on the way to it: it is not followed\n\
          hidden: 0 file(s) read, 0 not text, 1 problem(s)\n"
     );
 }
@@ -187,6 +219,78 @@ fn a_link_in_the_middle_of_a_path_is_refused_and_not_followed() {
     assert!(!text.contains("invisible character"), "{text}");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_backslash_is_an_ordinary_character_in_a_shown_path_on_unix() {
+    let t = Temp::new();
+    t.write("a\\b.txt", "pass\u{200b}word\n");
+    let (code, out) = hidden_run(&t, b"a\\b.txt\n", false, false);
+    assert_eq!(code, 1);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines[0],
+        "problem: a\\b.txt:1: invisible character U+200B (a zero-width character): a reader does not see it"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn special_windows_path_parts_are_not_plain() {
+    let t = Temp::new();
+    t.write("bad.txt", "pass\u{200b}word\n");
+    fs::create_dir(t.root().join("sub")).unwrap();
+    for entry in [
+        "sub/C:secret.txt",
+        "bad.txt.",
+        "bad.txt ",
+        "bad.txt::$DATA",
+        "NUL",
+        "sub/con.txt",
+    ] {
+        let (code, out) = hidden_run(&t, format!("{entry}\n").as_bytes(), false, false);
+        assert_eq!(code, 1, "{entry}: {out}");
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 2, "{entry}: {out}");
+        assert!(
+            lines[0].ends_with("not a plain path inside the repository"),
+            "{entry}: {out}"
+        );
+        assert_eq!(lines[1], "hidden: 0 file(s) read, 0 not text, 1 problem(s)", "{entry}");
+        assert!(!out.contains("invisible character"), "{entry}: {out}");
+    }
+}
+
+#[test]
+fn a_dot_component_is_not_a_plain_path() {
+    let t = Temp::new();
+    t.write("bad.txt", "pass\u{200b}word\n");
+    let (code, out) = hidden_run(&t, b"./bad.txt\n", false, false);
+    assert_eq!(code, 1);
+    assert_eq!(
+        out,
+        "problem: ./bad.txt: not a plain path inside the repository\n\
+         hidden: 0 file(s) read, 0 not text, 1 problem(s)\n"
+    );
+}
+
+#[test]
+fn a_root_that_is_not_a_folder_is_an_error() {
+    let t = Temp::new();
+    let missing = t.root().join("missing");
+    let list = t.root().join("list.txt");
+    fs::write(&list, "a.txt\n").unwrap();
+    let mut out = Vec::new();
+    let error = hidden::run(&missing, &list, false, false, &mut out).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert!(error.to_string().ends_with(": not a folder"), "{error}");
+    let file = t.root().join("file.txt");
+    fs::write(&file, "x").unwrap();
+    let mut out = Vec::new();
+    let error = hidden::run(&file, &list, false, false, &mut out).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert!(out.is_empty());
+}
+
 #[cfg(windows)]
 #[test]
 fn a_path_that_cannot_be_read_is_a_problem_and_the_next_path_is_still_checked() {
@@ -196,8 +300,43 @@ fn a_path_that_cannot_be_read_is_a_problem_and_the_next_path_is_still_checked() 
     assert_eq!(code, 1);
     let lines: Vec<&str> = out.lines().collect();
     assert_eq!(lines.len(), 2, "{out}");
-    assert!(lines[0].starts_with("bad|name.txt: cannot be read"), "{out}");
+    assert!(lines[0].starts_with("problem: bad|name.txt: cannot be read"), "{out}");
     assert_eq!(lines[1], "hidden: 1 file(s) read, 0 not text, 1 problem(s)");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_junction_in_the_middle_of_a_path_is_refused_and_not_followed() {
+    use std::process::Command;
+    let parent = Temp::new();
+    let root = parent.root().join("root");
+    let outside = parent.root().join("outside");
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("secret.txt"), "pass\u{200b}word\n").unwrap();
+    let link = root.join("inside");
+    let status = Command::new("cmd")
+        .arg("/C")
+        .arg("mklink")
+        .arg("/J")
+        .arg(&link)
+        .arg(&outside)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let list = parent.root().join("list.txt");
+    fs::write(&list, "inside/secret.txt\n").unwrap();
+    let mut out = Vec::new();
+    let code = hidden::run(&root, &list, false, false, &mut out).unwrap();
+    assert_eq!(code, 1);
+    let text = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert!(
+        lines[0].ends_with("a link, or a link on the way to it: it is not followed"),
+        "{text}"
+    );
+    assert_eq!(lines[1], "hidden: 0 file(s) read, 0 not text, 1 problem(s)");
 }
 
 #[test]
@@ -205,6 +344,27 @@ fn a_byte_order_mark_at_the_start_and_a_picture_selector_are_left_alone() {
     let t = Temp::new();
     t.write("marked.txt", "\u{feff}# Title\nsign \u{2705}\u{fe0f}\n");
     let (code, out) = hidden_run(&t, b"marked.txt\n", false, false);
+    assert_eq!(code, 0);
+    assert_eq!(out, "hidden: 1 file(s) read, 0 not text, 0 problem(s)\n");
+}
+
+#[test]
+fn a_run_of_picture_selectors_is_not_allowed() {
+    let t = Temp::new();
+    t.write("run.txt", "\u{5b57}\u{fe0f}\u{fe0f}\u{fe0f}\n");
+    let (code, out) = hidden_run(&t, b"run.txt\n", false, false);
+    assert_eq!(code, 1);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains("invisible character U+FE0F"))
+            .count(),
+        2,
+        "{out}"
+    );
+    t.write("heart.txt", "\u{2764}\u{fe0f}\n");
+    let (code, out) = hidden_run(&t, b"heart.txt\n", false, false);
     assert_eq!(code, 0);
     assert_eq!(out, "hidden: 1 file(s) read, 0 not text, 0 problem(s)\n");
 }
@@ -230,12 +390,54 @@ fn control_characters_in_names_are_shown_and_escaped() {
 }
 
 #[test]
-fn a_list_that_is_not_utf8_is_an_error() {
+fn a_problem_line_never_starts_with_runner_syntax() {
     let t = Temp::new();
+    let name = "::error::x\u{200b}";
+    let (code, out) = hidden_run(&t, format!("{name}\n").as_bytes(), false, false);
+    assert_eq!(code, 1);
+    assert!(out.contains("problem: ::error::x<U+200B>:"), "{out:?}");
+    assert!(!out.lines().any(|line| line.starts_with("::")), "{out:?}");
+}
+
+#[test]
+fn a_file_name_that_is_not_utf8_is_a_problem_and_the_next_entry_is_read() {
+    let t = Temp::new();
+    t.write("ok.txt", "fine\n");
     let list = t.root().join("bad.list");
-    fs::write(&list, b"a.txt\n\xff\n").unwrap();
+    fs::write(&list, b"\xff\0ok.txt").unwrap();
     let mut out = Vec::new();
-    let error = hidden::run(t.root(), &list, false, false, &mut out).unwrap_err();
-    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-    assert!(out.is_empty());
+    let code = hidden::run(t.root(), &list, false, false, &mut out).unwrap();
+    assert_eq!(code, 1);
+    let text = String::from_utf8(out).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert_eq!(
+        lines[0],
+        "problem: \u{fffd}: a file name that is not UTF-8: it is not read"
+    );
+    assert_eq!(lines[1], "hidden: 1 file(s) read, 0 not text, 1 problem(s)");
+}
+
+#[test]
+fn many_invisible_characters_are_capped_and_counted() {
+    let t = Temp::new();
+    let content = "x\u{200b}\n".repeat(25);
+    t.write("many.txt", &content);
+    let (code, out) = hidden_run(&t, b"many.txt\n", false, false);
+    assert_eq!(code, 1);
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 22, "{out}");
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.contains("invisible character U+200B"))
+            .count(),
+        20,
+        "{out}"
+    );
+    assert!(
+        lines[20].ends_with(": 5 more invisible characters, not listed"),
+        "{out}"
+    );
+    assert_eq!(lines[21], "hidden: 1 file(s) read, 0 not text, 21 problem(s)");
 }

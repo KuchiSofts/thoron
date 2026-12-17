@@ -63,6 +63,7 @@ Check the files named in a list for invisible characters in their content and in
 The list file holds one path per line, or paths separated by NUL bytes when it holds a NUL byte.
 Paths are relative to the repository root. A path outside the repository or a symbolic link is a
 problem; a path that is gone is skipped, or is a problem with --must-exist; a folder is skipped.
+A file that is not UTF-8 and holds no NUL byte is always a problem.
 For the files a change touches, make the list with `git diff --name-only -z`: without -z git quotes
 an unusual name and the path is not found. Nothing in a listed file is run, and no link is followed.
     thoron-docs hidden --files-from FILE [--root REPO] [--allow-binary] [--must-exist]
@@ -129,7 +130,8 @@ fn parser(command: &str) -> Option<Parser> {
                 Opt::value("--files-from")
                     .required()
                     .help("file listing the paths to check, one per line or separated by NUL"),
-                Opt::flag("--allow-binary").help("count a file that is not UTF-8 as not text, not a problem"),
+                Opt::flag("--allow-binary")
+                    .help("a file that holds a NUL byte is binary: named and counted, not a problem"),
                 Opt::flag("--must-exist").help("a listed path that is not there is a problem"),
             ],
         ),

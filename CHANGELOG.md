@@ -6,6 +6,10 @@ Explanations live in the design docs under `docs/design/`.
 
 ## [Unreleased]
 
+### Added
+
+- **Checks:** a new command, `thoron-docs hidden --files-from <list>`, reads any list of files, of any type, for the characters nobody sees, in what the files hold and in their names. It is the reading part of ROADMAP S.24 (a pull request cannot hide text from its reader). It is made for files a stranger sent: it follows no link, not even one in the middle of a path, reads nothing outside the repository, shows a control character of a file name as `<U+000A>` so a name cannot forge a line of the report, and goes on after a file it cannot read, which it counts as a problem. On Windows it refuses a name that opens another file than the one named: a drive-relative name, an alternate stream, a device name, a name that ends with a dot or a space. Each problem line starts with `problem:`, at most 20 characters of one file are listed and the rest counted. `--must-exist` makes a listed file that is not there a problem. `--allow-binary` lets a file with a NUL byte pass as binary, named in the report and counted; a file that is not UTF-8 and has no NUL byte is always a problem, and what can be read of it is still searched. The workflow that runs it on every pull request with the main branch's own copy is the part of S.24 still open
+
 ## [0.1.10] - 2026-12-17
 
 ### Added
@@ -34,7 +38,6 @@ Explanations live in the design docs under `docs/design/`.
 - **QA:** the portable launcher and update checks accept a scratch folder written with forward slashes; they compared it with the backslashes the browser shows and failed a good update.
 
 ### Security
-- **Checks:** a new command, `thoron-docs hidden --files-from <list>`, reads any list of files, of any type, for the characters nobody sees, in what the files hold and in their names. It is the reading part of ROADMAP S.24 (a pull request cannot hide text from its reader). It is made for files a stranger sent: it follows no link, not even one in the middle of a path, reads nothing outside the repository, shows a control character of a file name as `<U+000A>` so a name cannot forge a line of the report, and goes on after a file it cannot read, which it counts as a problem. `--must-exist` makes a listed file that is not there a problem, and `--allow-binary` counts a file that is not text without failing. The workflow that runs it on every pull request with the main branch's own copy is the part of S.24 still open
 
 - **Checks:** a character nobody sees (a text direction control, a zero-width character, an invisible filler, a variation selector, a tag character) in a file we author or in a patch of the browser source now fails `thoron-docs check`, on every pull request too: such a character lets a file show one thing to a person and say another to a program. A file that is not UTF-8 fails too, because it cannot be read for them. The check also reads `SUPPORT.md` and the files under `.github`, which it skipped until now.
 - **Release tools:** the sandbox check of a running Thoron also proves full site isolation and the V8 sandbox, and a Windows release whose evidence does not show both passing is refused (older evidence too). Site isolation: a test page and its frame of another site must use two different processes, as Windows' memory counts show, and `chrome://process-internals` must say "Site Per Process"; a browser started with `--disable-site-isolation-trials` must be caught. The V8 sandbox: every renderer must hold V8's 1376 GiB address space reservation. Thoron 0.1.9's build passes. What each protects against: `docs/security/MITIGATIONS.md` (ROADMAP S.20).

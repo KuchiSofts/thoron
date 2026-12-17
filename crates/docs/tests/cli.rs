@@ -82,14 +82,13 @@ fn hidden_requires_files_from_and_reports_a_list_error() {
     let output = run(&["hidden", "--root", &root]);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("--files-from"));
-    let list = tmp.path().join("bad.list");
-    let list_arg = list.to_string_lossy().into_owned();
-    fs::write(&list, b"ok.txt\n\xff\n").unwrap();
-    let output = run(&["hidden", "--root", &root, "--files-from", &list_arg]);
+    let missing = tmp.path().join("missing.list");
+    let missing_arg = missing.to_string_lossy().into_owned();
+    let output = run(&["hidden", "--root", &root, "--files-from", &missing_arg]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
-    assert!(stderr.contains("not UTF-8 text"), "{stderr}");
+    assert!(stderr.contains("missing.list"), "{stderr}");
 }
 
 #[test]
@@ -103,7 +102,7 @@ fn hidden_must_exist_reports_a_missing_path() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         stdout(&output),
-        "gone.txt: no such file\nhidden: 0 file(s) read, 0 not text, 1 problem(s)\n"
+        "problem: gone.txt: no such file\nhidden: 0 file(s) read, 0 not text, 1 problem(s)\n"
     );
     let output = run(&["hidden", "--root", &root, "--files-from", &list_arg]);
     assert_eq!(output.status.code(), Some(0));

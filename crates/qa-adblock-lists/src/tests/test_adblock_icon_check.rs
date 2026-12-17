@@ -74,12 +74,37 @@ fn test_where_the_shield_is() {
     assert!(ic::place_problems("toolbar", true, true)[0].contains("still has a"));
     assert!(ic::place_problems("address", false, false)[0].contains("has no"));
     assert_eq!(ic::place_problems("both", false, false).len(), 2);
-    // the last place set is the default, both
-    assert_eq!(ic::PLACES[ic::PLACES.len() - 1], "both");
+    // the first place set is not the default, so the step changes something; the last shows both shields
+    assert_eq!(ic::PLACES, ["address", "toolbar", "both"]);
     assert!(ic::set_place("toolbar").contains("'toolbar'"));
 }
 
-/// The buttons of a test browser's window as seen with the defaults (P5.73).
+#[test]
+fn test_by_default_the_shield_is_in_the_toolbar_alone() {
+    // the row below is a window with both shields; a new user data folder shows it without the address bar's
+    let default: Vec<Value> = row()
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| *i != 1)
+        .map(|(_, b)| b)
+        .collect();
+    assert!(ic::default_problems(1, &default).is_empty());
+    assert_eq!(
+        ic::default_problems(2, &row()),
+        ["place: by default the shield is not in the toolbar alone (2 found: the address bar has one, the toolbar one)"]
+    );
+    // one shield, but the address bar's
+    let address: Vec<Value> = row()
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| *i != 4)
+        .map(|(_, b)| b)
+        .collect();
+    assert!(ic::default_problems(1, &address)[0].ends_with("(1 found: the address bar has one, the toolbar none)"));
+    assert!(ic::default_problems(0, &[])[0].ends_with("(0 found: the address bar has none, the toolbar none)"));
+}
+
+/// The buttons of a test browser's window with a shield in the address bar and in the toolbar (P5.73).
 fn row() -> Vec<Value> {
     vec![
         json!({"name": "Not secure", "x": -3838, "y": -3949, "w": 91, "h": 24}),

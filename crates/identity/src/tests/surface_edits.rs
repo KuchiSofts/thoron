@@ -21,6 +21,7 @@ const LICENSES: &str = "tools/licenses/licenses.py";
 const CREDITS: &str = "components/webui/about/resources/about_credits_reciprocal.tmpl";
 const BROWSER_LOG: &str = "chrome/common/logging_chrome.cc";
 const INSTALLER_LOG: &str = "chrome/installer/util/logging_installer.cc";
+const POLICY: &str = "components/policy/tools/template_writers/writer_configuration.py";
 
 fn edited(rel: &str) -> String {
     edit_surface(rel, fixture(&SURFACE_FIXTURES, rel)).unwrap()
@@ -114,6 +115,21 @@ mod page_tests {
         let values = edited(LICENSES);
         assert!(values.contains("'thorium_project': 'Thoron',"));
         assert!(values.contains("'thorium_link': 'https://github.com/KuchiSofts/thoron',"));
+    }
+}
+
+mod policy_template_tests {
+    use super::*;
+
+    #[test]
+    fn test_the_product_and_its_group_are_thoron() {
+        let out = edited(POLICY);
+        assert!(out.contains("        'app_name': 'Thoron',\n"));
+        assert!(out.contains("        'frame_name': 'Thoron Frame',\n"));
+        assert!(out.contains("                    'chromium': 'Thoron',\n"));
+        assert!(out.contains("                    'chromium_recommended': 'Thoron - {doc_recommended}',\n"));
+        // the rest of the file is as it was
+        assert_eq!(out.replace("Thoron", "Thorium"), fixture(&SURFACE_FIXTURES, POLICY));
     }
 }
 

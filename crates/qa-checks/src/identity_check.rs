@@ -18,9 +18,9 @@
 //! seen      the product name where a person reads it: to fix
 //! unsorted  a kind of text this check does not know: look at it, then fix it or add it to a list below
 //! identity  names an installed copy is found by (registry keys): kept until a migration exists
-//! kept      credits, licence texts and the names of upstream's own work
-//! chromeos  texts about ChromeOS ("ThoriumOS"): packed with every language, shown on Windows or Linux at
-//!           most in the permission list of an extension made for ChromeOS
+//! kept      credits and licence texts
+//! chromeos  texts about ChromeOS ("ThoriumOS") that only a ChromeOS build shows; the few a Windows or Linux
+//!           build shows say ChromeOS, and one of those under upstream's name again is "seen"
 //! internal  names in code and files that no page shows (switches, resource and file names)
 //! ```
 //!
@@ -64,9 +64,9 @@ Every "Thorium" found is sorted:
     seen      the product name where a person reads it: to fix
     unsorted  a kind of text this check does not know: look at it, then fix it or add it to a list below
     identity  names an installed copy is found by (registry keys): kept until a migration exists
-    kept      credits, licence texts and the names of upstream's own work
-    chromeos  texts about ChromeOS ("ThoriumOS"): packed with every language, shown on Windows or Linux at
-              most in the permission list of an extension made for ChromeOS
+    kept      credits and licence texts
+    chromeos  texts about ChromeOS ("ThoriumOS") that only a ChromeOS build shows; the few a Windows or Linux
+              build shows say ChromeOS, and one of those under upstream's name again is "seen"
     internal  names in code and files that no page shows (switches, resource and file names)
 What only a running browser decides (a default, a switch) is not in the files: this check does not see it.
 
@@ -107,15 +107,40 @@ static IDENTITY: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)software\\(?:m[iıİ]crosoft\\w[iıİ]ndows\\currentvers[iıİ]on\\un[iıİ]nstall\\)?thor[iıİ]um(?:\\nat[iıİ]vemessag[iıİ]nghosts|[^W]|$)",
     )
 });
-/// Credits, licences and the names of upstream's own work.
-const KEEP: [&[&str]; 8] = [
+/// What upstream's string step calls ChromeOS.
+const UPSTREAM_OS: &str = "ThoriumOS";
+/// The texts about ChromeOS that a Windows or Linux build shows: the name of a helper process in the task manager,
+/// the permission texts of extensions made for ChromeOS, a line of the page info, and the start of the Persian
+/// sign-in prompt before payment settings change (after its right-to-left mark), which named upstream's ChromeOS
+/// build where the browser is meant. The identity step makes them say ChromeOS, and Thoron in the prompt
+/// (`OS_MESSAGES` and `PERSIAN_PROMPT` of thoron-identity). `{}` is the system's name: with upstream's, the text
+/// is seen.
+pub const DESKTOP_OS_TEXTS: [&str; 10] = [
+    "{} System Image Writer",
+    "Add remote apps to the {} launcher",
+    "Run {} diagnostic tests",
+    "Subscribe to {} system events",
+    "Manage {} audio settings",
+    "Read {} device information and data",
+    "Read {} device and component serial numbers",
+    "Read {} network information",
+    "synced across your {} devices",
+    "\u{200f}{} device ",
+];
+static DESKTOP_OS: LazyLock<Vec<String>> = LazyLock::new(|| {
+    DESKTOP_OS_TEXTS
+        .iter()
+        .map(|text| text.replace("{}", UPSTREAM_OS))
+        .collect()
+});
+/// Credits and licences. The names of upstream's interface design and icon set were kept here until the flags
+/// that carry them were given the browser's name (2026-12-17): a text with one of them is seen now.
+const KEEP: [&[&str]; 6] = [
     &["Alex313031"],                                             // a line that names the upstream author
     &["based on Thorium", "Thorium by ", "the Thorium project"], // Thoron's own "based on" lines
     &["Thorium source code is available"],                       // the credits page: upstream's source
     &["<span class=\"title\">Thorium</span>"],                   // the credits page: upstream's entry
     &["Thorium Authors"],                                        // the page that lists upstream's authors
-    &["Thorium 2024", "Th24"],                                   // upstream's interface design, by its name
-    &["Thorium Custom Icons", "Thorium's custom icons"],         // upstream's icon set, by its name
     &[
         "Neither the name of",
         "Redistribution and use",
@@ -193,7 +218,7 @@ pub fn classify(text: &str) -> &'static str {
     let covers = |m: &regex::Match, p: &Regex| p.find_iter(text).any(|i| i.start() <= m.start() && m.end() <= i.end());
     for m in NAME.find_iter(text) {
         let near = window(text, m.start(), m.end(), WINDOW);
-        let found = if SEEN_ANYWAY.iter().any(|p| near.contains(p)) {
+        let found = if SEEN_ANYWAY.iter().any(|p| near.contains(p)) || DESKTOP_OS.iter().any(|p| near.contains(p)) {
             "seen"
         } else if covers(&m, &IDENTITY) {
             "identity"

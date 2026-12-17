@@ -232,6 +232,9 @@ const CASES: [(&str, &[&str]); 6] = [
             "https://thorium.rocks/welcome/",
             "href=\"https://github.com/Alex313031/thorium\">$i18n{company}</a>",
             "ThoriumOS could not save Thorium data",
+            "Enable Experimental Thorium 2024 (Th24) UI",
+            "Disable Thorium Custom Icons",
+            "instead of Thorium's custom icons throughout the browser UI.",
         ],
     ),
     ("unsorted", &["https://thorium.rocks/optimizations", "Thorium/Thorium"]),
@@ -249,9 +252,6 @@ const CASES: [(&str, &[&str]); 6] = [
             "Thoron is an independent browser by KuchiSofts, based on Thorium by Alex313031 and Chromium by The \
              Chromium Authors. It is not affiliated with or endorsed by the Thorium project or Google.",
             "<title>Thorium Authors</title>",
-            "Enable Experimental Thorium 2024 (Th24) UI",
-            "Disable Thorium Custom Icons",
-            "instead of Thorium's custom icons throughout the browser UI.",
             "<span class=\"title\">Thorium</span>",
             "here</a>. Thorium source code is available <a href=\"x\">here</a>",
             "https://github.com/Alex313031/Thorium",
@@ -289,6 +289,19 @@ fn test_each_kind_of_text() {
             assert_eq!(ic::classify(text), expected, "{text}");
         }
     }
+}
+
+#[test]
+fn test_the_chromeos_texts_of_a_windows_or_linux_build_are_seen_under_upstream_s_name() {
+    for text in ic::DESKTOP_OS_TEXTS {
+        // as a resource pack holds them: with no gap after the text before
+        let packed = |os: &str| format!("Read your browsing history{}", text.replace("{}", os));
+        assert_eq!(ic::classify(&packed("ThoriumOS")), "seen", "{text}");
+        // ChromeOS, as Thoron has them, holds no name at all
+        assert_eq!(ic::classify(&packed("ChromeOS")), "internal", "{text}");
+    }
+    // every other text about ChromeOS is of its own kind, one about a device too
+    assert_eq!(ic::classify("Your ThoriumOS device will restart"), "chromeos");
 }
 
 #[test]

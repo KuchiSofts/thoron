@@ -131,19 +131,14 @@ fn thorium_named_entry(text: &str) -> Option<(usize, usize)> {
     }
 }
 
-/// `Thorium(?! 2024| Custom Icons|'s custom icons|[A-Z0-9_])`: the name, except where it names upstream's own
-/// designs (its 2024 interface, its icon set) or is part of an identifier.
+/// `Thorium(?![A-Z0-9_])`: the name, except as part of an identifier.
 fn thorium_in_flag_text(text: &str) -> Option<(usize, usize)> {
     text.match_indices("Thorium")
         .find(|&(at, _)| {
-            let rest = &text[at + 7..];
-            !(rest.starts_with(" 2024")
-                || rest.starts_with(" Custom Icons")
-                || rest.starts_with("'s custom icons")
-                || rest
-                    .chars()
-                    .next()
-                    .is_some_and(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+            !text[at + 7..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
         })
         .map(|(at, _)| (at, at + 7))
 }
@@ -697,9 +692,13 @@ pub static OVERLAY_EDITS: LazyLock<Specs> = LazyLock::new(|| {
                         "\"When moving a Thoron user profile",
                         1,
                     ),
+                    // the 2024 interface and the icon set are upstream's designs; in Thoron's flags they carry the
+                    // browser's name like every other text (owner, 2026-12-17)
+                    r("Thorium 2024", "Thoron 2024", 2),
+                    r("\"Disable Thorium Custom Icons\"", "\"Disable Thoron Custom Icons\"", 1),
+                    r("\"Thorium's custom icons", "\"Thoron's custom icons", 1),
                 ],
-                // what may stay names upstream's own designs (its 2024 interface, its icon set); a new text that
-                // names Thorium stops the run, so it is looked at
+                // a text that still names Thorium stops the run, so it is looked at (a name in code is no text)
                 forbid: vec![plain(r"Thorium Portable"), Pattern::Find(thorium_in_flag_text)],
                 ..Spec::default()
             },
@@ -852,6 +851,22 @@ pub static SURFACE_EDITS: LazyLock<Specs> = LazyLock::new(|| {
                     "<a href=\"{{thorium_link}}\">here</a>. Chromium source code",
                     "<a href=\"{{thorium_link}}\">here</a>. Thorium source code is available \
                      <a href=\"https://github.com/Alex313031/thorium\">here</a>. Chromium source code",
+                    1,
+                ),
+            ]),
+        ),
+        // the policy templates (what an administrator reads in Windows' policy editor and in the list of policies):
+        // the product's name and the name of its group. The registry key, the namespace and the paths in the same
+        // file are names settings are found by: not renamed here (docs/build/IDENTITY_LEFT.md)
+        (
+            "components/policy/tools/template_writers/writer_configuration.py".into(),
+            rep(vec![
+                r("'app_name': 'Thorium',", "'app_name': 'Thoron',", 1),
+                r("'frame_name': 'Thorium Frame',", "'frame_name': 'Thoron Frame',", 1),
+                r("'chromium': 'Thorium',", "'chromium': 'Thoron',", 1),
+                r(
+                    "'chromium_recommended': 'Thorium - {doc_recommended}',",
+                    "'chromium_recommended': 'Thoron - {doc_recommended}',",
                     1,
                 ),
             ]),

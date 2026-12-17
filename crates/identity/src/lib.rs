@@ -9,6 +9,8 @@
 //!   - the product name in the UI strings and their translations (only the name: URLs, paths,
 //!     identifiers and lowercase `thorium` stay untouched), and where a person reads it outside the string
 //!     files: the installer's dialogs, internal pages, the first start, the address bar (ROADMAP B.3);
+//!   - ChromeOS by Chromium's own name in the nine messages about it that a Windows or Linux build packs, and
+//!     the browser's name in one Persian translation ([`OS_MESSAGES`], [`PERSIAN_PROMPT`]; ROADMAP B.8);
 //!   - `chromium_install_modes.h`: install and profile folder name (`%LOCALAPPDATA%\Thoron`), app GUID,
 //!     app ID, ProgIDs, URL scheme, Active Setup GUID, COM class IDs (notifications, elevation,
 //!     tracing), the sandbox AppContainer SID prefix, and the list of old IDs the installer cleans up;
@@ -750,6 +752,157 @@ pub fn edit_disclaimer(text: &str) -> Result<String, IdentityError> {
     Ok(new)
 }
 
+pub const GENERATED_PATH: &str = "chrome/app/generated_resources.grd";
+pub const PAGE_INFO_PATH: &str = "components/page_info_strings.grdp";
+
+/// A message that names ChromeOS and is packed into a Windows or Linux build: (its file, its name, whether the
+/// file holds it twice, its text before the system's name, its text after it).
+pub type OsMessage = (&'static str, &'static str, bool, &'static str, &'static str);
+
+/// Upstream's string step names ChromeOS after upstream's own ChromeOS build ("ThoriumOS") in every message.
+/// Thoron has no ChromeOS build, and these nine messages are packed into a Windows or Linux build: the name of a
+/// helper process in the task manager, the permission texts of extensions made for ChromeOS and a line of the page
+/// info. They say ChromeOS again. That is Chromium's own text, so its translations are still in the translation
+/// files under its ID, and no translation has to move. A message the file holds twice has a half for ChromeOS Flex
+/// (`<if expr="reven">`), which no Windows or Linux build packs: that half stays as it is, like every message of
+/// ChromeOS alone, and the half edited is the other one (`<if expr="not reven">`).
+pub const OS_MESSAGES: [OsMessage; 9] = [
+    (
+        GENERATED_PATH,
+        "IDS_UTILITY_PROCESS_IMAGE_WRITER_NAME",
+        true,
+        "",
+        " System Image Writer",
+    ),
+    (
+        GENERATED_PATH,
+        "IDS_EXTENSION_PROMPT_WARNING_ENTERPRISE_REMOTE_APPS",
+        false,
+        "Add remote apps to the ",
+        " launcher",
+    ),
+    (
+        GENERATED_PATH,
+        "IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_DIAGNOSTICS",
+        true,
+        "Run ",
+        " diagnostic tests",
+    ),
+    (
+        GENERATED_PATH,
+        "IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_EVENTS",
+        true,
+        "Subscribe to ",
+        " system events",
+    ),
+    (
+        GENERATED_PATH,
+        "IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_MANAGEMENT_AUDIO",
+        true,
+        "Manage ",
+        " audio settings",
+    ),
+    (
+        GENERATED_PATH,
+        "IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_TELEMETRY",
+        true,
+        "Read ",
+        " device information and data",
+    ),
+    (
+        GENERATED_PATH,
+        "IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_TELEMETRY_SERIAL_NUMBER",
+        true,
+        "Read ",
+        " device and component serial numbers",
+    ),
+    (
+        GENERATED_PATH,
+        "IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_TELEMETRY_NETWORK_INFORMATION",
+        true,
+        "Read ",
+        " network information",
+    ),
+    (
+        PAGE_INFO_PATH,
+        "IDS_PAGE_INFO_COOKIE_SYNC_DESCRIPTION",
+        false,
+        "Cookies for this site are synced across your ",
+        " devices. To manage what you sync, go to ",
+    ),
+];
+
+/// Each message's text with the system's name as upstream's step or this one left it, in three groups: up to the
+/// name, the name, the text after it. The half for Windows and Linux of a message the file holds twice is the one
+/// with `<if expr="not reven">` before it and no `</if>` in between.
+static OS_MESSAGE_EDITS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    OS_MESSAGES
+        .iter()
+        .map(|(_, name, twice, before, after)| {
+            let half = if *twice {
+                r#"<if expr="not reven">(?:[^<]|<[^/]|</[^i])*?"#
+            } else {
+                ""
+            };
+            pytext::py_re(&format!(
+                r#"({half}<message name="{name}"[^>]*>\s*{})(ThoriumOS|ChromeOS)({})"#,
+                regex::escape(before),
+                regex::escape(after)
+            ))
+        })
+        .collect()
+});
+
+/// ChromeOS by its own name in the messages of one string file that a Windows or Linux build packs
+/// ([`OS_MESSAGES`]), and how many were changed. A message that is not found exactly once stops the run.
+pub fn edit_os_messages(rel: &str, text: &str) -> Result<(String, usize), IdentityError> {
+    let mut missing = Vec::new();
+    let mut text = text.to_string();
+    let changed = std::cell::Cell::new(0);
+    for ((file, name, ..), pattern) in OS_MESSAGES.iter().zip(OS_MESSAGE_EDITS.iter()) {
+        if *file != rel {
+            continue;
+        }
+        let (new, n) = subn(pattern, &text, None, &|m| {
+            changed.set(changed.get() + usize::from(&m[2] != "ChromeOS"));
+            format!("{}ChromeOS{}", &m[1], &m[3])
+        });
+        text = new;
+        if n != 1 {
+            missing.push(format!("{name} ({n} matches)"));
+        }
+    }
+    if !missing.is_empty() {
+        return Err(IdentityError(format!(
+            "{rel}: messages not found exactly once: {}",
+            missing.join(", ")
+        )));
+    }
+    Ok((text, changed.get()))
+}
+
+pub const PERSIAN_PATH: &str = "components/strings/components_chromium_strings_fa.xtb";
+/// How the Persian translation of "Thoron is trying to modify settings for filling payment methods." (Windows'
+/// sign-in prompt before the payment settings change) starts after upstream's string step, and how it starts in
+/// Thoron: the English message names the browser, and so does every other translation of it. The first character
+/// is the translation's right-to-left mark.
+pub const PERSIAN_PROMPT: (&str, &str) = (">\u{200f}ThoriumOS device ", ">\u{200f}Thoron ");
+
+/// The browser's name at the start of the Persian payment prompt ([`PERSIAN_PROMPT`]), and whether it was
+/// changed. A file where it is not there is left as it is (the translation is right already); more than one
+/// translation that starts so is not the file this edit was written for, and stops the run.
+pub fn edit_persian_prompt(text: &str) -> Result<(String, usize), IdentityError> {
+    let (old, new) = PERSIAN_PROMPT;
+    let n = text.matches(old).count();
+    if n > 1 {
+        return Err(IdentityError(format!(
+            "{PERSIAN_PATH}: {n} translations start with {}, expected one",
+            thoron_common::python::repr(&old[1..])
+        )));
+    }
+    Ok((text.replace(old, new), n))
+}
+
 /// `git -C <src> grep <args>`: its exit code and its output as Python's text mode reads it.
 fn git_grep(src: &Path, args: &[&str]) -> Result<(Option<i32>, String, String), Failure> {
     let output = Command::new("git")
@@ -957,9 +1110,23 @@ pub fn apply(src: &Path, repo: &Path, opts: &Options) -> Result<Summary, Failure
                 Err(e) => problems.push(e.0),
             }
         }
+        // the texts that name upstream's ChromeOS build where a person reads them on Windows or Linux
+        let other = if rel == PERSIAN_PATH {
+            Some(edit_persian_prompt(&new))
+        } else if OS_MESSAGES.iter().any(|(file, ..)| file == rel) {
+            Some(edit_os_messages(rel, &new))
+        } else {
+            None
+        };
+        let mut others = 0;
+        match other {
+            Some(Ok((edited, changed))) => (new, others) = (edited, changed),
+            Some(Err(e)) => problems.push(e.0),
+            None => {}
+        }
         if new != text {
             planned.set(path, new.into_bytes());
-            replacements += n;
+            replacements += n + others;
             string_changes += 1;
         }
     }

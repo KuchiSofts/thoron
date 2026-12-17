@@ -65,10 +65,11 @@ Kept, and meant to stay:
   based on Thorium and Chromium and is made available as source code here. Thorium source code is
   available here", each with its own link;
 - `chrome://authors`, titled "Thorium Authors": upstream's list of authors;
-- the flags "Enable Experimental Thorium 2024 (Th24) UI" and "Disable Thorium Custom Icons" and the
-  texts that name "Thorium 2024" or "Thorium's custom icons": upstream's interface design and icon set,
-  by their names;
 - the names of upstream's patches and files in the source, and every licence header.
+
+No longer kept (the owner, 2026-12-17, ROADMAP B.8): the flags of upstream's interface design and icon set.
+They read "Enable Experimental Thoron 2024 (Th24) UI" and "Disable Thoron Custom Icons", and so do the
+texts under them. Their internal names stay (section 3), so a saved choice is kept.
 
 ## 3. Names no page shows
 
@@ -80,9 +81,19 @@ Kept, and meant to stay:
 - the address alias `thorium://`: a typed `thorium://flags` still opens the page. Internal pages are
   shown as `chrome://` again, as in Chromium; the flag "Use thorium:// for internal URLs" turns upstream's
   display back on;
-- texts about ChromeOS ("ThoriumOS", "ThoriumVox", upstream's name for its ChromeOS build): packed with
-  every language. Thoron has no ChromeOS build; on Windows or Linux they show at most in the permission
-  list of an extension made for ChromeOS. There is no "ThoronOS" to rename them to.
+- texts about ChromeOS that only a ChromeOS build shows ("ThoriumOS", "ThoriumVox", upstream's name for
+  its ChromeOS build): packed with every language. Thoron has no ChromeOS build, and there is no
+  "ThoronOS" to rename them to.
+
+Nine texts about ChromeOS can show on Windows or Linux: the name of a helper process in the task manager
+("ChromeOS System Image Writer"), seven permission texts of extensions made for ChromeOS, and a line of
+the page info about synced cookies. Since 2026-12-17 (ROADMAP B.8) the identity step gives them
+Chromium's own word, ChromeOS, so they use Chromium's translations again. Seven of them are in the string
+file a second time, for ChromeOS Flex: that half is not built here and stays as upstream has it. In
+Persian, the Windows sign-in prompt before payment settings change named upstream's ChromeOS build where
+the browser is meant: it starts with Thoron. The policy templates name the product, its frame and its
+group in the Windows policy editor Thoron; the registry key, the namespace and the Linux folder they name
+are not renamed: that is a migration, as in section 1.
 
 ## 4. Open choices
 
@@ -104,5 +115,6 @@ target\release\thoron-identity-check.exe --build <Chrome-bin> --installer <mini 
 output folder. Without them the setup program inside the installer and the pages packed with brotli are
 not read, and the report says so. The check sorts every "Thorium" it finds into `seen` (to fix),
 `unsorted` (to look at), `identity` (section 1), `kept` (section 2), `chromeos` and `internal`
-(section 3), and passes when the first two are empty. It reads files only: what a default or a switch
-decides in the running browser, like the address alias, it cannot see.
+(section 3), and passes when the first two are empty. A flag text with upstream's name, and one of the
+nine texts about ChromeOS or the Persian prompt under upstream's name, is `seen`. It reads files only:
+what a default or a switch decides in the running browser, like the address alias, it cannot see.

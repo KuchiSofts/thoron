@@ -28,14 +28,14 @@ pub const SWITCH_HOST: &str = "switch-backup.test";
 pub const SWITCHES: [&str; 2] = ["-fonts", "popups"];
 pub const LIST_OFF: &str = "easyprivacy";
 pub const TURNED_ON: [&str; 2] = ["block-csp-reports", "default-fonts"];
-/// The settings that are on unless changed (P5.46: auto-update, the context menu, the menu's grid).
-pub const DEFAULT_ON: [&str; 7] = [
+/// The settings that are on unless changed (P5.46: auto-update, the context menu, the menu's grid). Of the two
+/// that say where the shield is, only the toolbar's: the address bar's is off unless chosen (P5.87).
+pub const DEFAULT_ON: [&str; 6] = [
     "badge",
     "auto-update",
     "context-menu",
     "advanced",
     "toolbar-shield",
-    "address-shield",
     "cname-uncloak",
 ];
 /// P5.73: the settings with a few named values, and what each is unless chosen (P5.71: the toolbar shield).

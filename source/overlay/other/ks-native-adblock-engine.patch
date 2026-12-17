@@ -6122,9 +6122,9 @@ index 0000000000000000000000000000000000000000..4e8cf50f728c20a703051d8af768af78
 +    {"no-tooltips", false},
 +    // the switch for every site (P5.70): off for good when false
 +    {"blocking", true},
-+    // where the shield is: in the toolbar (P5.71), in the address bar (P5.72)
++    // where the shield is: the toolbar (P5.71); the address bar on request
 +    {"toolbar-shield", true},
-+    {"address-shield", true},
++    {"address-shield", false},
 +};
 +// The settings with a few named values (Choice), the first the default.
 +struct ChoiceValues {
@@ -21418,7 +21418,7 @@ index 0000000000000000000000000000000000000000..0e7fcc89a76e0c7e70d90c21fc236957
 +// Where the shield is (P5.72): two settings, never both off; and where in the toolbar and in the address bar it
 +// sits (P5.73), shown in a preview of the toolbar.
 +function showPlace(settings) {
-+  const address = settings['address-shield'] !== false || settings['toolbar-shield'] === false;
++  const address = settings['address-shield'] === true || settings['toolbar-shield'] === false;
 +  const toolbar = settings['toolbar-shield'] !== false;
 +  $('shield-place').value = address && toolbar ? 'both' : toolbar ? 'toolbar' : 'address';
 +  $('toolbar-position').value = settings['toolbar-position'] || 'extensions';
@@ -21902,7 +21902,7 @@ index 0000000000000000000000000000000000000000..0e7fcc89a76e0c7e70d90c21fc236957
 +                          'default-3p-script': false, 'default-3p-frame': false, 'auto-update': true,
 +                          'context-menu': true, advanced: true, 'media-kb': 50, colorblind: false,
 +                          theme: 'auto', accent: '', 'no-tooltips': false, 'toolbar-shield': true,
-+                          'address-shield': true, 'toolbar-position': 'extensions',
++                          'address-shield': false, 'toolbar-position': 'extensions',
 +                          'address-position': 'icons'};
 +// a setting as the backup keeps it: a number for the one that is a number, else on or off
 +const asSetting = (name, value) => (typeof SETTING_DEFAULTS[name] === 'number' ? Number(value) :

@@ -323,15 +323,16 @@ pub const I18N_READ: &str = r#"(() => {
 pub const ICON_DOC: &str = r#"Thoron adblock, its shield in the address bar and in the toolbar, checked end to end and offline (ROADMAP
 P5.52, P5.71, P5.72). Windows only.
 
-The address bar holds the blocker's own shield on every web page, with the count of what it blocked there; a
-click on it opens the blocker's menu (chrome://adblock-menu.top-chrome) from the shield, as uBlock Origin's
-icon does, and a click on it again closes it. The address bar is part of the window, which a headless browser
-does not draw, so this check runs the browser with a window, placed off the screen: it finds the shield with
+The toolbar holds the blocker's own shield, with the count of what it blocked on the page; chrome://adblock
+puts it in the address bar instead, or in both. A click on it opens the blocker's menu
+(chrome://adblock-menu.top-chrome) from the shield, as uBlock Origin's icon does, and a click on it again
+closes it. The toolbar and the address bar are part of the window, which a headless browser does not draw, so
+this check runs the browser with a window, placed off the screen: it finds the shield with
 Windows UI Automation and clicks it with the mouse messages a click sends to the window (the real mouse is
 not moved). A local server serves a test page with an image from an ad host EasyList blocks (host-resolver
 rules; every other name fails, so nothing leaves the PC). Steps:
 
-    icon    the shield is in the address bar as soon as the page is shown, before anything is blocked
+    icon    the shield is there as soon as the page is shown, before anything is blocked
     count   it says how much was blocked once the ad image is stopped
     menu    a click on it opens the blocker's menu
     again   six clicks in a row: a click on the shield while the menu is closed opens it, every time, and the
@@ -340,8 +341,9 @@ rules; every other name fails, so nothing leaves the PC). Steps:
             it had closed (the page kept for a new opening). A menu closes when it loses the focus, which a
             window off the screen may make it do by itself; a click that closes an open menu is no failure.
             How long each opening took is shown; one that takes more than a second fails.
-    place   chrome://adblock says where the shield is: in the toolbar only (the address bar has none, and a
-            click on the toolbar's opens the menu), in the address bar only, and in both again.
+    place   a new user data folder has one shield, the toolbar's (P5.87). chrome://adblock says where it is:
+            in the address bar only (the toolbar has none, and a click on the address bar's opens the menu),
+            in the toolbar only (the same, the other way round), and in both.
     size    each shield is drawn on the line of the icons next to it (1 px) and in the middle of its place
             sideways, and as tall as those icons (2 px): measured on a picture of the window (P5.73)
     position chrome://adblock sets where in the toolbar (right after the address bar, next to the menu, after the

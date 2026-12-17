@@ -743,8 +743,81 @@ mod page_load_tests {
         assert_eq!(code, 0, "{out}{err}");
         assert_eq!(
             page_load_state(&f),
-            "page-load passed: median cold largest contentful paint 525 ms over 2 page(s), 500 ms in \
-             docs/perf/page-load-baseline.json"
+            "page-load passed: median cold largest contentful paint 525 ms over 2 page(s), 500 ms for build \
+             158.0.8127.2900 (docs/perf/page-load-baseline.json)"
+        );
+        // the run that passed is what the release after is compared with: the tool keeps it, nobody copies it
+        assert!(
+            out.contains("docs/perf/page-load-baseline.json is now this run: the release after is compared with it"),
+            "{out}"
+        );
+        assert_eq!(read(&f.repo.join(BASELINE)), at_limit);
+        // and it is not taken a second time: it would be compared with itself
+        let (code, _, err) = record_second(&f, &pages("100.0", "100.0"));
+        assert_eq!(code, 1);
+        assert!(
+            err.contains(
+                "docs/perf/page-load-baseline.json is a run of build 158.0.8127.3000 itself: it has to be the run \
+                 of Thoron 0.1.10, build 158.0.8127.2900"
+            ),
+            "{err}"
+        );
+        assert_eq!(read(&f.repo.join(BASELINE)), at_limit);
+    }
+
+    #[test]
+    fn test_a_run_that_is_refused_leaves_the_kept_run_alone() {
+        let f = owing_page_loads();
+        let kept = read(&f.repo.join(BASELINE));
+        refused_with(&f, &pages("450.0", "650.0"), "10.0 % slower");
+        assert_eq!(read(&f.repo.join(BASELINE)), kept);
+        // a failed item keeps nothing either
+        let (code, out, err) = follow_up(
+            &f,
+            &argv![
+                "record",
+                "--repo",
+                f.repo,
+                "--version",
+                SECOND,
+                "--failed",
+                "page-load",
+                "--note",
+                "the lists are read too early; fixed in 0.1.12"
+            ],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(read(&f.repo.join(BASELINE)), kept);
+    }
+
+    #[test]
+    fn test_the_run_a_release_is_compared_with_is_of_the_newest_release_whose_page_loads_stand() {
+        let f = owing_page_loads();
+        // 0.1.10 did not owe its page loads: its run is the one kept by hand
+        assert_eq!(
+            fu::page_load_before(&f.repo, SECOND),
+            Some((FIRST.to_string(), "158.0.8127.2900".to_string()))
+        );
+        // nothing before the first record
+        assert_eq!(fu::page_load_before(&f.repo, FIRST), None);
+        assert_eq!(fu::page_load_before(&f.repo, "not a version"), None);
+        // while 0.1.11 owes them, and when they failed, the release after it is still held to 0.1.10's run
+        let third = "0.1.12";
+        assert_eq!(fu::page_load_before(&f.repo, third).unwrap().0, FIRST);
+        let mut second = fu::read(&f.repo, SECOND).unwrap().unwrap();
+        second.set(
+            fu::kind("page-load").unwrap(),
+            None,
+            State::Failed("fixed in 0.1.12".into()),
+        );
+        fu::write(&f.repo, &second).unwrap();
+        assert_eq!(fu::page_load_before(&f.repo, third).unwrap().0, FIRST);
+        // once they passed, 0.1.11's run is the measure
+        second.set(fu::kind("page-load").unwrap(), None, passed_with('d'));
+        fu::write(&f.repo, &second).unwrap();
+        assert_eq!(
+            fu::page_load_before(&f.repo, third),
+            Some((SECOND.to_string(), "158.0.8127.3000".to_string()))
         );
     }
 
@@ -765,7 +838,10 @@ mod page_load_tests {
         // an explanation of another measure or of another version does not count
         f.repo_file(
             "docs/perf/EXPLAINED.md",
-            &format!("# Explained\n\n- {SECOND} startup_ms: accepted.\n- 9.9.9 page_load_cold_lcp: accepted.\n"),
+            &format!(
+                "# Explained\n\n- {SECOND} startup_ms: the profile is read earlier; accepted.\n\
+                 - 9.9.9 page_load_cold_lcp: the lists are read before the first request; accepted.\n"
+            ),
         );
         refused_with(&f, &slower, "page_load_cold_lcp is not explained");
         f.repo_file(
@@ -785,10 +861,25 @@ mod page_load_tests {
             &RUN.replace("158.0.8127.3000", "158.0.8127.2900"),
             "the page-load run is of build 158.0.8127.2900, not 158.0.8127.3000",
         );
+        // a run of several browsers is read by its first one: another browser first is another build
+        refused_with(
+            &f,
+            &RUN.replace(
+                "\"browsers\": {",
+                "\"browsers\": {\"Chrome\": {\"version\": \"158.0.8127.30\", \"sites\": {}}, ",
+            ),
+            "the page-load run is of build 158.0.8127.30, not 158.0.8127.3000 (the first browser of the run",
+        );
         refused_with(
             &f,
             &RUN.replace("\"version\": \"158.0.8127.3000\", ", ""),
             "the page-load run names no build",
+        );
+        // fewer loads of each page than the kept run made give a rougher median
+        refused_with(
+            &f,
+            &RUN.replace("\"runs\": 10", "\"runs\": 3"),
+            "the release's run loaded each page 3 time(s) and the baseline 10: run it with --runs 10 or more",
         );
         // a faster run of the live network says nothing: it is refused, not passed
         refused_with(
@@ -827,6 +918,37 @@ mod page_load_tests {
             &f,
             RUN,
             "docs/perf/page-load-baseline.json could not be read (JSONDecodeError)",
+        );
+        // the release's own run kept as the baseline before it was recorded: it would pass against itself
+        f.repo_file(BASELINE, RUN);
+        refused_with(
+            &f,
+            RUN,
+            "docs/perf/page-load-baseline.json is a run of build 158.0.8127.3000 itself: it has to be the run of \
+             Thoron 0.1.10, build 158.0.8127.2900",
+        );
+        // a run that was left behind, of a build that is not the release before
+        f.repo_file(BASELINE, &RUN.replace("158.0.8127.3000", "158.0.8127.2800"));
+        refused_with(
+            &f,
+            RUN,
+            "docs/perf/page-load-baseline.json is a run of build 158.0.8127.2800: it has to be the run of Thoron \
+             0.1.10, build 158.0.8127.2900, the newest release before this one whose page loads did not fail",
+        );
+        // and a kept run that names no build is the run of no release
+        f.repo_file(BASELINE, &RUN.replace("\"version\": \"158.0.8127.3000\", ", ""));
+        refused_with(
+            &f,
+            RUN,
+            "docs/perf/page-load-baseline.json names no build (its first browser has no \"version\"): it has to \
+             be the run of Thoron 0.1.10, build 158.0.8127.2900",
+        );
+        // without a record of a release before, there is nothing a kept run could be of
+        fs::remove_file(record_file(&f, FIRST)).unwrap();
+        refused_with(
+            &f,
+            RUN,
+            "no release before Thoron 0.1.11 has a follow-up record whose page loads stand",
         );
     }
 

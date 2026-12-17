@@ -164,8 +164,9 @@ pub fn compare(new: &Value, previous: &Value, label: Option<&str>, limit_pct: f6
         .collect()
 }
 
-/// Why the two runs cannot be compared: one was not replayed from a recording, or the release's run did not
-/// measure a page the baseline measured (the median of fewer pages is the median of other pages).
+/// Why the two runs cannot be compared: one was not replayed from a recording, the release's run loaded each page
+/// fewer times than the baseline did (a median of fewer loads is a rougher number), or it did not measure a page
+/// the baseline measured (the median of fewer pages is the median of other pages).
 pub fn unlike(baseline: &Value, results: &Value) -> Vec<String> {
     let mut out = Vec::new();
     for (what, run) in [("the baseline", baseline), ("the release's run", results)] {
@@ -174,6 +175,15 @@ pub fn unlike(baseline: &Value, results: &Value) -> Vec<String> {
                 "{what} was not replayed from a recording: run thoron-qa-browser page-load run with --archive"
             ));
         }
+    }
+    let loads = |run: &Value| run.get("runs").and_then(number).unwrap_or(0.0);
+    if loads(results) < loads(baseline) {
+        out.push(format!(
+            "the release's run loaded each page {} time(s) and the baseline {}: run it with --runs {} or more",
+            loads(results),
+            loads(baseline),
+            loads(baseline)
+        ));
     }
     let lost = lost_pages(results, baseline, None);
     if !lost.is_empty() {
@@ -193,13 +203,18 @@ pub fn build(results: &Value) -> Option<&str> {
         .filter(|v| !v.is_empty())
 }
 
-/// The one line a record keeps of a run that passed: the two medians, over the pages both runs measured.
+/// The one line a record keeps of a run that passed: the two medians, over the pages both runs measured, and the
+/// build the kept run is of.
 pub fn summary(baseline: &Value, results: &Value) -> String {
+    let kept = match build(baseline) {
+        Some(build) => format!("build {build} ({BASELINE})"),
+        None => BASELINE.to_string(),
+    };
     match medians(results, baseline, None) {
-        Some((now, before, pages)) => format!(
-            "median cold largest contentful paint {now:.0} ms over {pages} page(s), {before:.0} ms in {BASELINE}"
-        ),
-        None => format!("compared with {BASELINE}"),
+        Some((now, before, pages)) => {
+            format!("median cold largest contentful paint {now:.0} ms over {pages} page(s), {before:.0} ms for {kept}")
+        }
+        None => format!("compared with {kept}"),
     }
 }
 

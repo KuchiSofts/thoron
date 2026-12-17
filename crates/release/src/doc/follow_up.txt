@@ -10,7 +10,7 @@ find is fixed in the next update:
                  for the release
     page-load    the page loads of the build, replayed from the recording and compared with the run of
                  the release before, docs/perf/page-load-baseline.json (thoron-qa-browser page-load run
-                 --json), once for the release, from 0.1.11 on
+                 --json, the release's own browser first), once for the release, from 0.1.11 on
 Nothing is left out, it is only moved. Each release has a record in the repository,
 docs/perf/follow-up/<Thoron version>.json, with one entry for each item: owed, passed (with a short
 summary of its evidence and the SHA-256 of the evidence file) or failed (with a note that says what is done
@@ -34,11 +34,16 @@ that was checked; the file is not kept, and the hash is not checked again.
             A benchmark made on Linux names no build yet and is refused (ROADMAP Q.16): its item is
             closed with --failed and a note until it does.
             The page-load run must name the release's build (its first browser's "version", which the
-            tool reads from the browser), be replayed from the recording, and have measured every page
-            the run of the release before measured; its median largest contentful paint of cold loads,
-            over those pages, must not be more than 5 % slower (or docs/perf/EXPLAINED.md explains
-            page_load_cold_lcp for the version). Once it is recorded, the run takes the place of
-            docs/perf/page-load-baseline.json, for the release after.
+            tool reads from the browser), be replayed from the recording, have loaded each page at least
+            as many times as the kept run did, and have measured every page the kept run measured; its
+            median largest contentful paint of cold loads, over those pages, must not be more than 5 %
+            slower (or docs/perf/EXPLAINED.md explains page_load_cold_lcp for the version). The kept run,
+            docs/perf/page-load-baseline.json, must be of the build of the newest release before this
+            one whose page loads stand: passed, or not owed (0.1.10, whose run is kept by hand). A kept
+            run of another build, of this release itself or of none is refused. When the run passes,
+            record puts it in the kept run's place itself, for the release after: commit both files. A
+            run that is refused, or an item set failed, leaves the kept run as it was, so the release
+            after a failed one is still held to the last run that passed.
             --failed <item> --note <text> sets an item failed instead; the note is needed and says what is
             done about it (the fix, and the release it ships in).
             record does not see the out dir, so it cannot hold a report's time against the build's as

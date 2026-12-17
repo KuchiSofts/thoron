@@ -6,7 +6,7 @@
 
 use super::Temp;
 use crate::page_load as pl;
-use thoron_common::pyjson::{self, json, Map, Value};
+use thoron_common::pyjson::{self, Map, Value};
 
 fn headers(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect()
@@ -113,7 +113,8 @@ fn test_a_load_of_a_hidden_page_is_not_counted() {
     assert!(pl::READ.contains("hidden"));
 }
 
-fn run_with(label: &str, cold_lcps: &[f64]) -> Value {
+/// The pages of one browser, each with one cold load of the given largest contentful paint.
+fn sites_with(cold_lcps: &[f64]) -> Map {
     let mut sites = Map::new();
     for (i, lcp) in cold_lcps.iter().enumerate() {
         let loads = [pl::Load {
@@ -126,13 +127,72 @@ fn run_with(label: &str, cold_lcps: &[f64]) -> Value {
         site.insert("cold".into(), Value::Map(pl::medians(&loads)));
         sites.insert(format!("https://{i}.example/").as_str().into(), Value::Map(site));
     }
-    let mut b = Map::new();
-    b.insert("summary".into(), Value::Map(pl::summary(&sites)));
-    b.insert("missing_responses".into(), json!(0));
-    b.insert("sites".into(), Value::Map(sites));
+    sites
+}
+
+/// A replayed run of one browser, put together as `run` does it.
+fn run_with(label: &str, cold_lcps: &[f64]) -> Value {
     let mut browsers = Map::new();
-    browsers.insert(label.into(), Value::Map(b));
-    json!({"mode": "replay", "runs": 1, "pages": cold_lcps.len(), "browsers": Value::Map(browsers)})
+    let entry = pl::browser_entry("160.0.8195.1901", sites_with(cold_lcps), 0);
+    browsers.insert(label.into(), Value::Map(entry));
+    pl::results_of(true, 1, cold_lcps.len(), browsers)
+}
+
+/// What a file written by `run --json` gives when it is read again.
+fn written_and_read(results: &Value) -> Value {
+    pyjson::loads(&format!("{}\n", thoron_qa::py::dumps_indent(results, 1))).unwrap()
+}
+
+#[test]
+fn test_a_run_names_the_build_it_measured_and_a_release_reads_it() {
+    use thoron_release::page_load_gate as gate;
+    let run = written_and_read(&run_with("Thoron 0.1.11", &[400.0, 600.0]));
+    assert_eq!(gate::build(&run), Some("160.0.8195.1901"));
+    assert_eq!(run.get("mode").and_then(Value::as_str), Some("replay"));
+    // the file the tool writes is one the release's follow-up takes: compared with itself, nothing is said
+    assert!(gate::problems(&run, &run, "0.1.11", "").is_empty());
+    assert_eq!(
+        gate::summary(&run, &run),
+        "median cold largest contentful paint 500 ms over 2 page(s), 500 ms for build 160.0.8195.1901 \
+         (docs/perf/page-load-baseline.json)"
+    );
+    // a run of the live network is said, in the result and by the gate
+    let mut browsers = Map::new();
+    browsers.insert(
+        "Thoron".into(),
+        Value::Map(pl::browser_entry("160.0.8195.1901", sites_with(&[400.0]), 0)),
+    );
+    let online = written_and_read(&pl::results_of(false, 1, 1, browsers));
+    assert_eq!(online.get("mode").and_then(Value::as_str), Some("online"));
+    assert_eq!(gate::unlike(&online, &online).len(), 2);
+    // a browser whose build could not be read names none
+    let mut browsers = Map::new();
+    browsers.insert(
+        "Thoron".into(),
+        Value::Map(pl::browser_entry("", sites_with(&[400.0]), 0)),
+    );
+    assert_eq!(gate::build(&pl::results_of(true, 1, 1, browsers)), None);
+}
+
+#[test]
+fn test_the_first_browser_of_a_run_is_the_one_a_release_reads() {
+    use thoron_release::page_load_gate as gate;
+    // the order the browsers were given in is kept, whatever their names: the release's browser goes first
+    let mut browsers = Map::new();
+    for (label, build, lcp) in [
+        ("Thoron 0.1.11", "160.0.8195.4500", 400.0),
+        ("Chrome", "160.0.8195.45", 300.0),
+        ("Another", "159.0.8154.3405", 900.0),
+    ] {
+        browsers.insert(
+            label.into(),
+            Value::Map(pl::browser_entry(build, sites_with(&[lcp]), 0)),
+        );
+    }
+    let run = written_and_read(&pl::results_of(true, 10, 1, browsers));
+    assert_eq!(gate::build(&run), Some("160.0.8195.4500"));
+    assert_eq!(gate::cold_lcp(&run, None), Some(400.0));
+    assert_eq!(gate::cold_lcp(&run, Some("Chrome")), Some(300.0));
 }
 
 #[test]

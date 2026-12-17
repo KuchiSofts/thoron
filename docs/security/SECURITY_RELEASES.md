@@ -390,8 +390,7 @@ held every release back. Nothing is left out, it is only moved, and the release 
 | `soak`: the full soak, for each variant (ROADMAP **Q.4**) | `thoron-qa-browser soak` on the release's build, 8 hours | `SOAK: PASSED`, of the release's build, at least 8 hours |
 | `bench`: the benchmark, for each variant (ROADMAP **Q.3**) | `thoron-qa bench --series 3` on the release's build | The result names the release's build (`version`); no measure regressed against `docs/perf/baseline.json`, or `docs/perf/EXPLAINED.md` explains it for the version |
 | `perf-report`: the before-and-after speed report, once for the release (ROADMAP **Q.9**) | `thoron-qa-browser update-perf run --after-label "Thoron <version>"` | A `.md` report in `docs/perf/` whose title names the release, committed with its charts |
-
-| `page-load`: the page loads, once for the release, from 0.1.11 on (ROADMAP **Q.11**) | `thoron-qa-browser page-load run --archive <recording> --json` on the release's build | The run names the release's build, is replayed from the recording and measured every page of the run of the release before (`docs/perf/page-load-baseline.json`); its median largest contentful paint of cold loads is not more than 5 % slower, or `docs/perf/EXPLAINED.md` explains `page_load_cold_lcp` for the version |
+| `page-load`: the page loads, once for the release, from 0.1.11 on (ROADMAP **Q.11**) | `thoron-qa-browser page-load run --archive <recording> --json` on the release's build, the release's own browser first | The run names the release's build, is replayed from the recording, loaded each page at least as often as the kept run (`docs/perf/page-load-baseline.json`) and measured every page of it; the kept run is of the newest release before whose page loads stand; the median largest contentful paint of cold loads is not more than 5 % slower, or `docs/perf/EXPLAINED.md` explains `page_load_cold_lcp` for the version |
 
 - `prepare` writes the release's record, `docs/perf/follow-up/<Thoron version>.json`, with one entry for each
   item: `owed`, `passed` (with a short summary of the evidence and the SHA-256 of the evidence file) or
@@ -419,9 +418,12 @@ held every release back. Nothing is left out, it is only moved, and the release 
   thoron-release follow-up record --repo . --version <Thoron version> --page-load <result>
   ```
 
-- Once a release's page-load run is recorded, it is copied over `docs/perf/page-load-baseline.json` and
-  committed with the record: the release after is compared with it. Never before: a run would be compared
-  with itself.
+- A page-load run that passes is put in the place of `docs/perf/page-load-baseline.json` by
+  `follow-up record` itself: commit it with the record, the release after is compared with it. Nobody copies
+  it by hand, and the tool refuses a kept run that is of this release itself, of a build that is no release
+  before it, or of no build. A run that is refused, or an item set failed, leaves the kept run as it was, so
+  the release after a failed one is still held to the last run that passed. The first kept run is the one of
+  0.1.10, which did not owe the item: it is measured with the same tool and committed by hand.
 
 - A measurement that fails is recorded as failed, with one line that says what is done about it, and the
   fix goes into the next update:

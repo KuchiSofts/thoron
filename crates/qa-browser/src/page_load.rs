@@ -42,8 +42,9 @@ in a real window, for every page of a fixed list, in each browser given.
     compare   the release gate's rule for two runs of one's own: exit 1 when the new run's median largest
               contentful paint of cold loads is more than --limit percent slower than the previous run's, both
               taken over the pages the previous run measured, or when the new run did not measure one of them. A
-              release is held to it by thoron-release release prepare --page-load <run.json>, against the run of
-              the release before in docs/perf/page-load-baseline-<platform>.json
+              release is held to it after it is out, by thoron-release follow-up record --page-load <run.json>,
+              against the run of the release before in docs/perf/page-load-baseline.json. That run is read by
+              its first browser, so give the release's own browser first
 
 The answers are given through the browser's DevTools (the Fetch domain of the browser itself, so every frame
 and worker is covered); they never pass through the HTTP cache, so a repeat visit in a replayed run measures
@@ -838,6 +839,28 @@ pub fn summary(sites: &Map) -> Map {
     out
 }
 
+/// One browser of a run, as the result keeps it: the build that was measured, the summary of its pages, the
+/// requests the recording lacked, and every page.
+pub fn browser_entry(build: &str, sites: Map, missing: usize) -> Map {
+    let mut b = Map::new();
+    b.insert("version".into(), json!(build));
+    b.insert("summary".into(), Value::Map(summary(&sites)));
+    b.insert("missing_responses".into(), json!(missing));
+    b.insert("sites".into(), Value::Map(sites));
+    b
+}
+
+/// The result of a run: how it was made, and its browsers in the order they were given. The first one is the
+/// browser a release's follow-up reads, so the release's own browser goes first.
+pub fn results_of(replayed: bool, runs: usize, pages: usize, browsers: Map) -> Value {
+    let mut results = Map::new();
+    results.insert("mode".into(), json!(if replayed { "replay" } else { "online" }));
+    results.insert("runs".into(), json!(runs));
+    results.insert("pages".into(), json!(pages));
+    results.insert("browsers".into(), Value::Map(browsers));
+    Value::Map(results)
+}
+
 /// `run`: every page --runs times, cold and then again, in each browser.
 pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let archive = match &a.archive {
@@ -916,24 +939,13 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             Ok(sites) => sites,
             Err(e) => return util::complain(err, &e),
         };
-        let mut b = Map::new();
         // the build that was measured, read from the browser itself (as thoron-qa bench does): the follow-up of a
         // release takes a run only for the build it names
-        b.insert("version".into(), json!(thoron_qa::bench::build_of(program)));
-        b.insert("summary".into(), Value::Map(summary(&sites)));
-        b.insert("missing_responses".into(), json!(missing.load(Ordering::SeqCst)));
-        b.insert("sites".into(), Value::Map(sites));
-        browsers.insert(label.as_str().into(), Value::Map(b));
+        let build = thoron_qa::bench::build_of(program);
+        let entry = browser_entry(&build, sites, missing.load(Ordering::SeqCst));
+        browsers.insert(label.as_str().into(), Value::Map(entry));
     }
-    let mut results = Map::new();
-    results.insert(
-        "mode".into(),
-        json!(if a.archive.is_some() { "replay" } else { "online" }),
-    );
-    results.insert("runs".into(), json!(a.runs));
-    results.insert("pages".into(), json!(a.sites.len()));
-    results.insert("browsers".into(), Value::Map(browsers));
-    let results = Value::Map(results);
+    let results = results_of(a.archive.is_some(), a.runs, a.sites.len(), browsers);
     if let Some(path) = &a.json {
         if let Err(e) = files::write_text(path, &format!("{}\n", py::dumps_indent(&results, 1))) {
             return util::complain(err, &e.into());

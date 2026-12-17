@@ -194,6 +194,21 @@ fn a_symbolic_link_is_refused_and_not_followed() {
 
 #[cfg(unix)]
 #[test]
+fn a_file_that_is_not_a_regular_file_is_not_read() {
+    use std::os::unix::net::UnixListener;
+    let t = Temp::new();
+    let _socket = UnixListener::bind(t.root().join("door")).unwrap();
+    let (code, out) = hidden_run(&t, b"door\n", false, false);
+    assert_eq!(code, 1);
+    assert_eq!(
+        out,
+        "problem: door: not a regular file: it is not read\n\
+         hidden: 0 file(s) read, 0 not text, 1 problem(s)\n"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn a_link_in_the_middle_of_a_path_is_refused_and_not_followed() {
     use std::os::unix::fs::symlink;
     let parent = Temp::new();

@@ -40,11 +40,10 @@ problems.
 
 ## How releases will be protected
 
-There is no Thoron release yet. **In place today:** the upstream audit, binary policy, and automated Chrome
-Releases watch. **From the first release (0.1.5):** traceable builds, signed checksums, signed self-updates,
-built-in ad and phishing/malware blocking, and the portable passphrase lock (with per-update profile snapshots
-on the portable updater's command line; automatic snapshots before major browser updates come later under
-ROADMAP P3.20).
+Every release since the first (0.1.5) has traceable builds, signed checksums, signed self-updates, built-in ad
+and phishing/malware blocking, and the portable passphrase lock (with per-update profile snapshots on the
+portable updater's command line; automatic snapshots before major browser updates come later under ROADMAP
+P3.20). The upstream audit, the binary policy and the automated Chrome Releases watch run on every change.
 
 - Every release is built from a tagged commit, with build details in `BUILDINFO.json`.
 - `SHA256SUMS` and the update manifest are signed (Ed25519). The updater verifies the signature before
@@ -72,6 +71,11 @@ ROADMAP P3.20).
 - Every Windows program of a release is checked for ASLR, DEP, Control Flow Guard and hardware shadow stacks
   before it can ship; what each one stops and what 0.1.5 has is in
   [`docs/security/MITIGATIONS.md`](docs/security/MITIGATIONS.md) (ROADMAP **S.20**).
+- Thoron's own parsers (the update manifest, its key statements and delta list, the adblock engine, the
+  portable key files and the open tabs list) run under libFuzzer with AddressSanitizer every week, an hour
+  each, and every crash becomes a test once fixed. How it runs is in
+  [`docs/security/FUZZING.md`](docs/security/FUZZING.md); the last report is
+  [`docs/security/fuzzing/LATEST.md`](docs/security/fuzzing/LATEST.md) (ROADMAP **S.22**).
 
 ## Security history inherited from Thorium
 

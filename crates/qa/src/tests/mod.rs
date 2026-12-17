@@ -14,6 +14,7 @@ mod adblock;
 mod bench;
 mod cdp;
 mod files;
+mod fuzz_run;
 mod http;
 mod linux_package_check;
 mod mail;

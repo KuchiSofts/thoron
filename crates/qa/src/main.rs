@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
-use thoron_qa::{bench, cdp, linux_package_check, sandbox_install_check, texts, wsl_test_vm};
+use thoron_qa::{bench, cdp, fuzz_run, linux_package_check, sandbox_install_check, texts, wsl_test_vm};
 
 const USAGE: &str = "\
 usage: thoron-qa <command> [arguments]
@@ -18,6 +18,7 @@ usage: thoron-qa <command> [arguments]
 The QA tools Thoron's checks share, 1:1 with the Python ones:
     cdp                    a WebUI page's text and picture through DevTools
     bench                  the offline benchmark harness
+    fuzz-run               the weekly fuzzing run of Thoron's own parsers
     sandbox-install-check  the installer on a clean Windows, in Windows Sandbox
     wsl-test-vm            the Ubuntu test machines in WSL: list, restore, run
     linux-package-check    the Linux package on clean Ubuntu machines
@@ -266,6 +267,34 @@ fn linux_package_main(argv: &[String]) -> ExitCode {
     ))
 }
 
+fn fuzz_run_main(argv: &[String]) -> ExitCode {
+    let opts = [
+        Opt::new("--build", Kind::Text)
+            .required()
+            .help("the out dir of the fuzzing build (is_asan and use_libfuzzer)"),
+        Opt::new("--work", Kind::Text)
+            .required()
+            .help("the corpora, findings and logs; kept from one run to the next"),
+        Opt::new("--fuzzer", Kind::List).help("a fuzzer to run (repeat for more); default: all of Thoron's"),
+        Opt::new("--seconds", Kind::Int).help("how long each fuzzer runs (default 3600)"),
+        Opt::new("--md", Kind::Text).required(),
+        Opt::new("--json", Kind::Text),
+    ];
+    let a = match read("thoron-qa fuzz-run", fuzz_run::DOC, &opts, argv, None) {
+        Ok(a) => a,
+        Err(code) => return code,
+    };
+    let options = fuzz_run::Options {
+        build: path(&a, "--build"),
+        work: path(&a, "--work"),
+        fuzzers: a.list("--fuzzer"),
+        seconds: a.int("--seconds").unwrap_or(3600).max(1) as u64,
+        md: path(&a, "--md"),
+        json: a.get("--json").map(PathBuf::from),
+    };
+    ExitCode::from(fuzz_run::main(&options, &mut io::stdout(), &mut io::stderr()))
+}
+
 fn main() -> ExitCode {
     // children get only the standard handles named for them, as from Python's subprocess
     thoron_common::python::keep_std_handles_from_children();
@@ -281,6 +310,7 @@ fn main() -> ExitCode {
     match command.replace('_', "-").as_str() {
         "cdp" => cdp_main(rest),
         "bench" => bench_main(rest),
+        "fuzz-run" => fuzz_run_main(rest),
         "sandbox-install-check" => sandbox_install_main(rest),
         "wsl-test-vm" => wsl_test_vm_main(rest),
         "linux-package-check" => linux_package_main(rest),

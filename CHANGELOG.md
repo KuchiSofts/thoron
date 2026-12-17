@@ -10,10 +10,12 @@ Explanations live in the design docs under `docs/design/`.
 
 - **Adblock:** the first signed update of Thoron adblock's resources (scriptlets and stand-in files) is published at the release tagged `adblock-resources`; a copy takes it in only when its signature holds and its serial is higher than the one it has.
 - **Release:** Thoron 0.1.9 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.19, signed with the release keys; the wiki names it.
+- **Security:** Thoron's own parsers are fuzzed every week: `thoron-qa fuzz-run` runs the eight fuzzers of a fuzzing build (libFuzzer and AddressSanitizer) for an hour each and writes the report; the first report is [`docs/security/fuzzing/LATEST.md`](docs/security/fuzzing/LATEST.md), and how it runs is in [`docs/security/FUZZING.md`](docs/security/FUZZING.md). The keyring blob of a Linux copy and the pre-lock file have fuzzers of their own, and an ASan build on Windows links without folding globals, which stopped every program it built (ROADMAP S.22).
 - **Security:** [`docs/security/RUST_PARTS.md`](docs/security/RUST_PARTS.md) lists the parts of Chromium 160 that read untrusted data and have a Rust replacement, whether each is on, and what Thoron does with it; `thoron-qa bench --browser-arg` measures one build with a switch on and off (ROADMAP S.23).
 
 ### Fixed
 
+- **Licences:** the patch of the `chrome://version` design names its origin and licence, so the patch licence list has no unknown patch again.
 - **QA:** the Sandbox check of an installed copy's update names the variant of the installer it is given in its test manifest; an SSE4 copy rightly found no update for its kind of computer in a manifest that named only AVX2.
 - **QA:** the portable launcher and update checks accept a scratch folder written with forward slashes; they compared it with the backslashes the browser shows and failed a good update.
 

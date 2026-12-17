@@ -5,6 +5,10 @@ the same version string as before. The facts follow in four groups (browser, sys
 in light and dark from the system, with the system font and no new images or scripts from outside.
 Every element the page's script fills in keeps its id; the copied text is unchanged.
 
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clause
+
 diff --git a/components/webui/version/resources/about_version.css b/components/webui/version/resources/about_version.css
 index 40ec7cec6a5f68736d56faa9fe6ebadc4b0227a7..254d3bc896f35414124a335608b320f151864852 100644
 --- a/components/webui/version/resources/about_version.css

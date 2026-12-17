@@ -6,6 +6,16 @@ Explanations live in the design docs under `docs/design/`.
 
 ## [Unreleased]
 
+### Added
+
+- **Release:** Thoron 0.1.10 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.19, signed with the release keys; the wiki names it. It is the first release published before its long measurements: [`docs/perf/follow-up/0.1.10.json`](docs/perf/follow-up/0.1.10.json) lists what it owes (the 8 hour soak and the benchmark of each variant, and the speed report against 0.1.9), and the next release waits for them.
+- **Updates:** real updates from the published 0.1.9 to the published 0.1.10, checked on a clean Windows in the hour after publishing: an installed 0.1.9 and a portable copy of 0.1.9 (the AVX2 packages), each started and left alone, found 0.1.10 on their own schedule (the first look, 10 minutes after the start), checked and installed it while they ran, and ran 0.1.10 after one relaunch, with the profile the same on every item the check compares.
+- **Portable passphrase:** the end-to-end check of the lock passed on the released 0.1.10 build (AVX2), with its step for a copy locked by the published 0.1.9: the copy opens as before, and 0.1.9 then refuses it as a newer Thoron's.
+
+### Security
+
+- **Release:** every file 0.1.10 ships was searched for the build PC's user name, computer name and personal folders: none is in any of them. The seven tools of the tools file do carry the folder of the Rust package cache they were built from (a drive letter and two folder names, nothing personal), as the tools of 0.1.9 do; ROADMAP P2.31 takes it out and makes the release tool refuse a shipped file that holds a local path.
+
 ## [0.1.10] - 2026-12-17
 
 ### Added

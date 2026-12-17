@@ -249,7 +249,7 @@ thoron-build release-args compose --platform win `
 thoron-build release-args check --platform win --args "$outDir\args.gn"
 gn gen $outDir
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
-autoninja -j 12 -C $outDir chrome mini_installer
+autoninja -j 12 -C $outDir chrome mini_installer thoron_launcher thoron_update_cli
 ```
 
 - Priority: the build inherits the window's below-normal priority, so the PC stays usable.
@@ -260,11 +260,11 @@ autoninja -j 12 -C $outDir chrome mini_installer
 - Time: about 2 hours 35 minutes on the reference machine, with a 12 GB output folder
   ([`BUILD_BUDGET.md`](BUILD_BUDGET.md)).
 - A reused output folder: after the version is raised, delete the `<build version>.manifest` files of older
-  versions, `chrome.7z`, `thoron_launcher.exe` and `thoron_update.exe` from it before building, and name
-  `thoron_launcher` and `thoron_update_cli` in the build (they hold no version, so a build that finds nothing
-  changed would leave the old files, and `prepare` refuses a launcher or an updater older than `chrome/VERSION`). The installer's file list takes every `*.*.*.*.manifest` it finds, and
-  `thoron-release release prepare` refuses an installer or a browser folder with the manifest of another
-  version, and a launcher or an updater that is older than `chrome/VERSION`.
+  versions, `chrome.7z`, `thoron_launcher.exe` and `thoron_update.exe` from it before building. The launcher
+  and the updater hold no version, so a build that finds nothing changed would leave the old files. The
+  installer's file list takes every `*.*.*.*.manifest` it finds, and `thoron-release release prepare` refuses
+  an installer or a browser folder with the manifest of another version, and a launcher or an updater that is
+  older than `chrome/VERSION`.
 
 The outputs are `thoron.exe`, `chrome.dll` and the installer `thoron_AVX2_mini_installer.exe`.
 The installer installs no upstream-named file: the upstream updater's `thor_ver` marker, the upstream

@@ -155,10 +155,11 @@ Commands are run from the repository root in the build window of
 
    The tools never lower a version. A raise that was withdrawn has one way back: `chrome/VERSION` is edited
    by hand (`PATCH`, `THORON_REBUILD` and `THORON_VERSION` together), and the tree is then released as it is.
-   After the version changes, delete `thoron_launcher.exe` and `thoron_update.exe` from the out dir and build
-   `thoron_launcher` and `thoron_update_cli`: nothing builds them with the browser, they hold no version (a
-   build that finds nothing changed leaves the old file), and `prepare` refuses a launcher or an updater that
-   is older than `chrome/VERSION`. In an out
+   After the version changes, and before any evidence is taken, delete `thoron_launcher.exe` and
+   `thoron_update.exe` from the out dir and build `thoron_launcher` and `thoron_update_cli`: nothing builds
+   them with the browser, they hold no version (a build that finds nothing changed leaves the old file), and
+   `prepare` refuses a launcher or an updater that is older than `chrome/VERSION`, and every report that is
+   older than either. In an out
    dir that was used for the release before, delete the `<build version>.manifest` files of other versions
    and `chrome.7z` before the build ([`WINDOWS.md`](../build/WINDOWS.md), section 8).
 
@@ -193,7 +194,7 @@ Commands are run from the repository root in the build window of
         --source "<upstream> <commit> <args file>" --out <out dir>\args.gn
     thoron-build release-args check --platform win --args <out dir>\args.gn
     gn gen <out dir>
-    autoninja -j 12 -C <out dir> chrome mini_installer
+    autoninja -j 12 -C <out dir> chrome mini_installer thoron_launcher thoron_update_cli
     ```
 
 11. Write the build record: `thoron-build pipeline buildinfo ...` (`WINDOWS.md`, section 9).

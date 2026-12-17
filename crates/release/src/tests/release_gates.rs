@@ -1707,9 +1707,9 @@ mod build_time_tests {
         assert_eq!(
             rel::stale_program_problems(&src, &[&stale, &fresh, &tmp.join("missing.exe")]),
             [
-                "thoron_launcher.exe was built before the version was raised (chrome/VERSION is newer): delete it, \
-              then build thoron_launcher and thoron_update_cli (a build that finds nothing changed leaves the old \
-              file)"
+                "thoron_launcher.exe was built before the version was raised (chrome/VERSION is newer): delete it \
+              from the out dir, then build thoron_launcher and thoron_update_cli (a build that finds nothing \
+              changed leaves the old file), and take the reports again (each must be newer than both programs)"
             ]
         );
         // through prepare: the fixture's version was raised an hour before its programs were built
@@ -1718,9 +1718,10 @@ mod build_time_tests {
             built(&f, &[(name, -7200)]);
             f.refused(
                 &format!(
-                    "programs: {name} was built before the version was raised (chrome/VERSION is newer): delete it, \
-                     then build thoron_launcher and thoron_update_cli (a build that finds nothing changed leaves \
-                     the old file)"
+                    "programs: {name} was built before the version was raised (chrome/VERSION is newer): delete it \
+                     from the out dir, then build thoron_launcher and thoron_update_cli (a build that finds \
+                     nothing changed leaves the old file), and take the reports again (each must be newer than \
+                     both programs)"
                 ),
                 &[],
             );

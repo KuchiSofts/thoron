@@ -733,8 +733,9 @@ pub fn stale_program_problems(src: &Path, programs: &[&Path]) -> Vec<String> {
         .filter(|program| written(program).is_some_and(|built| built < raised))
         .map(|program| {
             format!(
-                "{} was built before the version was raised (chrome/VERSION is newer): delete it, then build \
-                 thoron_launcher and thoron_update_cli (a build that finds nothing changed leaves the old file)",
+                "{} was built before the version was raised (chrome/VERSION is newer): delete it from the out dir, then \
+                 build thoron_launcher and thoron_update_cli (a build that finds nothing changed leaves the old \
+                 file), and take the reports again (each must be newer than both programs)",
                 name_of(program)
             )
         })

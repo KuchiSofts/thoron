@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 81% complete
 
-`████████████████░░░░` **217 of 267** tasks done · 23 in progress · updated 2026-12-17
+`████████████████░░░░` **218 of 268** tasks done · 24 in progress · updated 2026-12-17
 
 #### Phases
 
@@ -233,9 +233,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
-| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 90% | 28 / 31 |
+| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 88% | 28 / 32 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████░░░░░░░░` 59% | 22 / 37 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████░░░░░░░░` 62% | 23 / 37 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 90% | 79 / 88 |
 
@@ -255,9 +255,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - 🔄 **P1.9** Thoron build docs written from scratch and followed end-to-end
 - 🔄 **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
+- 🔄 **P2.32** Chromium 160.0.8195.45 for the security release 0.1.11 (issue #160, Class C, 14 days from 2026-12-15)
 - 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
 - 🔄 **P3.12** Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start
-- 🔄 **P3.23** Updates from inside the browser, Linux
 
 #### Up next
 
@@ -301,7 +301,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P2 · First release</b> · 28 / 31</summary>
+<summary>🔄 <b>P2 · First release</b> · 28 / 32</summary>
 
 - ✅ **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
 - ✅ **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
@@ -334,6 +334,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
 - ✅ **P2.30** Chromium 160 for the security release 0.1.9 (issue #133, Class B, 14 days from 2026-12-09)
 - ⬜ **P2.31** No local path in a shipped file: the seven Rust tools of the tools file carry the folder of the package cache they were built from, in the messages of the libraries they use (found 2026-12-17 by searching every file of 0.1.10; no user name, computer name or personal folder is in any shipped file, and the browser's own programs carry no such path)
+- 🔄 **P2.32** Chromium 160.0.8195.45 for the security release 0.1.11 (issue #160, Class C, 14 days from 2026-12-15)
 
 </details>
 <details>
@@ -347,7 +348,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 22 / 37</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 23 / 37</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -382,7 +383,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ⬜ **P3.31** No fetch without a time limit: the three small files of a look get a fixed limit and the package a watchdog for no progress, so a server that accepts the connection and never answers cannot hold the updater. Today the update client sets no limit, and a look that hangs keeps every later look waiting behind it
 - ⬜ **P3.32** A look that fails is not silent: the browser keeps the time of the last look that verified a manifest, shows it on the About page, gives a notice after 14 days without one, and writes what each look and each install did into an `update.log` beside the update files (the Setup program too), with no address, path or personal data in it. Today the scheduled look drops its result, the update code writes no log line, and Chromium's own outdated-build check is off
 - ⬜ **P3.33** A release is announced where it is not installed by itself: a copy installed for all users, a copy on a metered connection, a `.deb` copy and the mode "tell me" learn of a new release from a badge on the menu and a line on the About page, and a `critical` release stands out. For that the mode "tell me" looks on the browser's schedule and only tells; today it never looks on its own
-- 🔄 **P3.34** The signed files never run out unnoticed: a daily workflow that holds no key reads the live `update.json` (its signature and `expires`) and, once it exists, the APT `InRelease` (`Valid-Until`), and opens an issue when one is missing, does not verify, or runs out in under 10 days. Today a manifest is valid for 30 days and renewing it is a step a person has to remember
+- ✅ **P3.34** The signed files never run out unnoticed: a daily workflow that holds no key reads the live `update.json` (its signature and `expires`) and, once it exists, the APT `InRelease` (`Valid-Until`), and opens an issue when one is missing, does not verify, or runs out in under 10 days. Today a manifest is valid for 30 days and renewing it is a step a person has to remember
 - ⬜ **P3.35** `ThoronSetup.exe` as strict as the browser's updater: the installer it downloads stays open from the check to the launch, in a new folder with a random name instead of the fixed `ThoronSetup` folder of the temporary files; the manifest's serial is compared with the last one seen (Setup keeps none today); the download goes to disk in pieces instead of being held in memory; and when the installer answers that this version or a newer one is already there (it happens only when Setup is run by hand), Setup says so in a plain sentence instead of "is installed"
 - ⬜ **P3.36** One download and one swap at a time: a lock file in the update folder is held from the start of a download to the end of the swap, so two running browsers of one copy, `thoron_update.exe` and the launcher cannot work on the same files at once. Today nothing stops two browsers of one copy from downloading the same package (only the browser downloads, and the part file is named after the package's hash, so both write one file) or a swap from starting during a download. The installer is not part of this: it already runs one at a time, and the daily task downloads to a folder of its own
 - ⬜ **P3.37** The browser's reader of the manifest and the release tool's signer cannot drift apart: `thoron-update-manifest vectors` writes the test vectors the browser's unit tests read, and CI fails when the committed vectors differ from the tool's. Today the script that made them needs the Python tools the Rust port replaced, so they cannot be made again
@@ -522,7 +523,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **S.20** Exploit mitigations checked on every shipped program: Control Flow Guard, hardware shadow stacks (CET), ASLR with high entropy and DEP, the V8 sandbox, and strict site isolation; `thoron-release` refuses a build in which one is missing
 - ✅ **S.21** HTTPS by default: HTTPS-First mode on, so a page asked for over http is tried over https first and the person is asked before an unencrypted page loads
 - 🔄 **S.22** Thoron's own parsers fuzzed on a schedule: the update manifest, the delta package, the key statements and the adblock filter reader run under their fuzzers (libFuzzer, already in the tree) for an hour each week, with any crash turned into a test
-- ⬜ **S.24** A pull request cannot hide text from its reader: every file a pull request changes, of any type, is checked for invisible characters by the main branch's own copy of the check, so a pull request cannot change the check that judges it
+- 🔄 **S.24** A pull request cannot hide text from its reader: every file a pull request changes, of any type, is checked for invisible characters by the main branch's own copy of the check, so a pull request cannot change the check that judges it
 - 🔄 **S.23** Chromium's own Rust parts turned on: where Chromium ships a memory-safe Rust replacement of a C++ part that reads untrusted data (images, fonts, other parsers), Thoron uses it once it is stable
 
 </details>

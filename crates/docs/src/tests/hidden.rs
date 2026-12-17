@@ -170,18 +170,18 @@ fn a_bad_byte_file_is_still_checked_for_invisible_characters_with_allow_binary()
 #[test]
 fn a_binary_with_a_nul_byte_is_named_when_allowed_and_a_problem_when_not() {
     let t = Temp::new();
-    fs::write(t.root().join("blob.bin"), b"\xff\0\xe2\x80\xae\n").unwrap();
-    let (code, out) = hidden_run(&t, b"blob.bin\n", true, false);
+    fs::write(t.root().join("blob.png"), b"\xff\0\xe2\x80\xae\n").unwrap();
+    let (code, out) = hidden_run(&t, b"blob.png\n", true, false);
     assert_eq!(code, 0);
     assert_eq!(
         out,
-        "not text: blob.bin\nhidden: 1 file(s) read, 1 not text, 0 not read, 0 problem(s)\n"
+        "not text: blob.png\nhidden: 1 file(s) read, 1 not text, 0 not read, 0 problem(s)\n"
     );
-    let (code, out) = hidden_run(&t, b"blob.bin\n", false, false);
+    let (code, out) = hidden_run(&t, b"blob.png\n", false, false);
     assert_eq!(code, 1);
     assert_eq!(
         out,
-        "problem: blob.bin: a binary file (a NUL byte in its first 8000 bytes): \
+        "problem: blob.png: a binary file (a NUL byte in its first 8000 bytes): \
          it cannot be read for invisible characters\n\
          hidden: 1 file(s) read, 1 not text, 0 not read, 1 problem(s)\n"
     );
@@ -215,12 +215,51 @@ fn utf16_without_a_byte_order_mark_is_binary() {
         out.contains("a binary file (a NUL byte in its first 8000 bytes)"),
         "{out:?}"
     );
+    // a text file is never let through as binary: one NUL byte would hide all of it
     let (code, out) = hidden_run(&t, b"utf16.txt\n", true, false);
-    assert_eq!(code, 0);
-    assert_eq!(
-        out,
-        "not text: utf16.txt\nhidden: 1 file(s) read, 1 not text, 0 not read, 0 problem(s)\n"
-    );
+    assert_eq!(code, 1);
+    assert!(out.contains("problem: utf16.txt: a binary file"), "{out:?}");
+}
+
+#[test]
+fn a_nul_byte_lets_through_only_the_binary_kinds_with_allow_binary() {
+    let t = Temp::new();
+    for name in ["notes.md", "run.ps1", "Makefile", ".png", "x.png.txt"] {
+        fs::write(t.root().join(name), b"a\0\xe2\x80\xae").unwrap();
+        let (code, out) = hidden_run(&t, format!("{name}\n").as_bytes(), true, false);
+        assert_eq!(code, 1, "{name}: {out:?}");
+    }
+    for name in ["logo.PNG", "font.woff2", "pack.zip"] {
+        fs::write(t.root().join(name), b"a\0").unwrap();
+        let (code, out) = hidden_run(&t, format!("{name}\n").as_bytes(), true, false);
+        assert_eq!(code, 0, "{name}: {out:?}");
+    }
+}
+
+#[test]
+fn utf16_with_a_byte_order_mark_is_read_as_text() {
+    let t = Temp::new();
+    for (name, bom, little) in [("le.ps1", [0xffu8, 0xfe], true), ("be.reg", [0xfe, 0xff], false)] {
+        let mut data = bom.to_vec();
+        data.extend("pass\u{202e}word\n".encode_utf16().flat_map(|u| {
+            if little {
+                u.to_le_bytes()
+            } else {
+                u.to_be_bytes()
+            }
+        }));
+        fs::write(t.root().join(name), data).unwrap();
+        let (code, out) = hidden_run(&t, format!("{name}\n").as_bytes(), true, false);
+        assert_eq!(code, 1, "{out:?}");
+        assert!(out.contains("invisible character U+202E"), "{out:?}");
+    }
+    let clean: Vec<u8> = [0xffu8, 0xfe]
+        .into_iter()
+        .chain("ok\n".encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    fs::write(t.root().join("ok.ps1"), clean).unwrap();
+    let (code, out) = hidden_run(&t, b"ok.ps1\n", false, false);
+    assert_eq!(code, 0, "{out:?}");
 }
 
 #[test]

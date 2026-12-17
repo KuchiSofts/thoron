@@ -1,0 +1,62 @@
+# Reads every file a pull request changes, of any type, for invisible and control characters (ROADMAP S.24).
+# It runs as the main branch has it (pull_request_target), with the main branch's own tool, so a pull request
+# cannot change the check that judges it. The pull request's files are data: they are written to a folder of
+# their own and only read, nothing of them is built or run. The token can only read, no secret is used, and
+# actions are pinned to a full commit.
+name: Pull request text
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-text-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  hidden:
+    name: No invisible characters in the changed files
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # With pull_request_target this is the base branch, never the pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the main branch's check
+        run: cargo build --locked --quiet -p thoron-docs
+      - name: Fetch the pull request's files, as data
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/pr"
+          git init -q "$work"
+          cd "$work"
+          # The pull request's own .gitattributes must not decide which bytes are written here: no other
+          # encoding, no filter, no keyword expansion and no change of line endings. A link is written as
+          # the text it points to, so it is read like any file and never followed.
+          printf '%s\n' '* !working-tree-encoding !filter !ident !eol -text' > .git/info/attributes
+          git config core.symlinks false
+          git config core.autocrlf false
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY"
+          git fetch -q --no-tags --filter=blob:none origin "$BASE" "$HEAD"
+          git -c advice.detachedHead=false checkout -q --detach "$HEAD"
+          merge_base=$(git merge-base "$BASE" "$HEAD")
+          git diff --name-only -z --no-renames --diff-filter=d "$merge_base" "$HEAD" > "$RUNNER_TEMP/changed.list"
+          # A submodule is a pointer to another repository, whose files this check never sees: refused.
+          if git diff --raw --no-renames --diff-filter=d "$merge_base" "$HEAD" | awk '$2 == "160000"' | grep -q .; then
+            echo "::error::the pull request adds or moves a submodule: its files cannot be checked"
+            exit 1
+          fi
+          echo "$(tr -cd '\0' < "$RUNNER_TEMP/changed.list" | wc -c) changed file(s) to read"
+      # A picture, font, archive or media file (by its extension) with a NUL byte is named in the log, not
+      # refused: GitHub shows it to the reviewer as binary. Text saved as UTF-16 with a byte order mark is
+      # decoded and read. Any other file with a NUL byte is refused, so one byte cannot hide a text file.
+      - name: No invisible or control characters
+        run: target/debug/thoron-docs hidden --files-from "$RUNNER_TEMP/changed.list" --root "$RUNNER_TEMP/pr" --allow-binary

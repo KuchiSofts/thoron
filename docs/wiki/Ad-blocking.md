@@ -8,7 +8,7 @@ Thoron has two ad blockers:
 Most of this page is about Thoron adblock. It reads the same filter lists as uBlock Origin and has uBlock
 Origin's tools: the element picker and zapper, the logger, My filters, My rules and the per-site switches.
 
-![Thoron adblock's shield in the address bar: its menu opens, blocking is turned off for a demo news page and then on again](https://github.com/KuchiSofts/thoron/raw/main/docs/media/thoron-adblock.gif)
+![Thoron adblock's shield (the recording was made when it also sat in the address bar): its menu opens, blocking is turned off for a demo news page and then on again](https://github.com/KuchiSofts/thoron/raw/main/docs/media/thoron-adblock.gif)
 
 ## How it works
 

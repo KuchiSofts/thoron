@@ -887,20 +887,28 @@ pub const PERSIAN_PATH: &str = "components/strings/components_chromium_strings_f
 /// Thoron: the English message names the browser, and so does every other translation of it. The first character
 /// is the translation's right-to-left mark.
 pub const PERSIAN_PROMPT: (&str, &str) = (">\u{200f}ThoriumOS device ", ">\u{200f}Thoron ");
+/// The id of that translation: the edit is tied to it, so the same words at the start of another translation
+/// are not taken for it, and a file where this translation starts with neither text stops the run.
+pub const PERSIAN_PROMPT_ID: &str = "6926500736784410073";
 
 /// The browser's name at the start of the Persian payment prompt ([`PERSIAN_PROMPT`]), and whether it was
-/// changed. A file where it is not there is left as it is (the translation is right already); more than one
-/// translation that starts so is not the file this edit was written for, and stops the run.
+/// changed. The translation ([`PERSIAN_PROMPT_ID`]) must be there once and start with one of the two texts: a
+/// file where it starts with Thoron's is right already and is left as it is; a file where it is gone, starts
+/// with other words or is there twice is not the file this edit was written for, and stops the run.
 pub fn edit_persian_prompt(text: &str) -> Result<(String, usize), IdentityError> {
     let (old, new) = PERSIAN_PROMPT;
-    let n = text.matches(old).count();
-    if n > 1 {
+    let at = format!("<translation id=\"{PERSIAN_PROMPT_ID}\"");
+    let (from, to) = (format!("{at}{old}"), format!("{at}{new}"));
+    let (was, is) = (text.matches(&from).count(), text.matches(&to).count());
+    if was + is != 1 {
         return Err(IdentityError(format!(
-            "{PERSIAN_PATH}: {n} translations start with {}, expected one",
-            thoron_common::python::repr(&old[1..])
+            "{PERSIAN_PATH}: translation {PERSIAN_PROMPT_ID} starts with {} or with {} in {} places, expected one",
+            thoron_common::python::repr(&old[1..]),
+            thoron_common::python::repr(&new[1..]),
+            was + is
         )));
     }
-    Ok((text.replace(old, new), n))
+    Ok((text.replace(&from, &to), was))
 }
 
 /// `git -C <src> grep <args>`: its exit code and its output as Python's text mode reads it.

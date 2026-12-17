@@ -483,6 +483,15 @@ The installer, and later Settings, shows **"Import from…"** with:
   left. Setting databases aside never writes over an earlier copy and leaves a database that does not open
   where it is.
 
+  **Fourth review, 2026-12-17:** key file format 2 has a second flag, `kNewKeyInUseFlag`: a Windows start of
+  this Thoron sets it (written again with the key file's own crash-safe write and read back) before anything
+  is saved under `t10`, and every lock of this Thoron sets it; 0.1.9 then refuses the copy as a newer Thoron's
+  instead of dropping `t10` cookies it cannot read. It does not turn the lost-file check on (only
+  `kPreLockFlag` does); the parser takes exactly the known bits. A copy whose lock 0.1.10 removed has no key
+  file to carry it: the user guide says not to go back to 0.1.9. Taking out rows no key opens runs with
+  `PRAGMA foreign_keys = ON`, as LoginDatabase does, so a login's notes and insecure-credential rows go with
+  it; a failed delete wipes the copy it made.
+
   Where Chromium (M160) keeps values with os_crypt in a portable copy, and what a lock does with them:
 
   | Values | Where | At the first start after a lock |

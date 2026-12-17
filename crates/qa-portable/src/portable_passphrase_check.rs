@@ -29,6 +29,8 @@ pub const REMEMBER: i32 = 103;
 pub const STATUS: i32 = 104;
 pub const SWITCH: i32 = 105;
 pub const IDOK: i32 = 1;
+/// The text of a Windows message box (its static control's id).
+pub const MESSAGE_TEXT: i32 = 0xFFFF;
 pub const IDCANCEL: i32 = 2;
 pub const IDYES: i32 = 6;
 pub const IDNO: i32 = 7;
@@ -952,7 +954,7 @@ fn legacy_lock(c: &mut Check, session: &mut Option<Session>, legacy: &Path, brow
     let root = legacy_data.parent().unwrap_or(&legacy_data).to_path_buf();
     let exe = std::mem::replace(&mut c.exe, legacy_exe);
     let user_data = std::mem::replace(&mut c.user_data, legacy_data);
-    let ran = legacy_steps(c, session, &root, browser);
+    let ran = legacy_steps(c, session, &root, browser, legacy);
     close_quietly(session.take());
     c.exe = exe;
     c.user_data = user_data;
@@ -967,7 +969,13 @@ fn legacy_lock(c: &mut Check, session: &mut Option<Session>, legacy: &Path, brow
     Ok(())
 }
 
-fn legacy_steps(c: &mut Check, session: &mut Option<Session>, root: &Path, browser: &Path) -> Result<Vec<String>> {
+fn legacy_steps(
+    c: &mut Check,
+    session: &mut Option<Session>,
+    root: &Path,
+    browser: &Path,
+    legacy: &Path,
+) -> Result<Vec<String>> {
     use thoron_common::sqlite::{Connection, Value as Cell};
     let mut found = Vec::new();
     // locked by 0.1.9
@@ -1007,6 +1015,7 @@ fn legacy_steps(c: &mut Check, session: &mut Option<Session>, root: &Path, brows
     let v = root.join("App").join("v");
     unlink_junction(&v);
     junction(&v, browser.parent().unwrap_or(browser))?;
+    let legacy = legacy.parent().unwrap_or(legacy);
     let mut proc = c.start()?;
     c.unlock(&proc, PASSPHRASE, false, false, "")?;
     let end = crate::util::now() + 60.0;
@@ -1040,6 +1049,48 @@ fn legacy_steps(c: &mut Check, session: &mut Option<Session>, root: &Path, brows
     *session = None;
     if leftover_aside(&c.user_data) {
         found.push("legacy-lock: a database was set aside".into());
+    }
+    // this build marked the key file (format 2, "t10 in use", no pre-lock flag), so 0.1.9 refuses the copy as a
+    // later Thoron's instead of dropping what this build saved under the copy's tag
+    let key_file = fs::read(c.user_data.join(KEY_FILE))?;
+    if key_file.get(8) != Some(&2) || key_file.get(9) != Some(&2) {
+        found.push(format!(
+            "legacy-lock: the key file is not marked as opened by this build ({:?})",
+            key_file.get(8..10)
+        ));
+    }
+    unlink_junction(&v);
+    junction(&v, legacy)?;
+    let mut proc = c.start()?;
+    let end = crate::util::now() + 60.0;
+    let mut said = String::new();
+    let mut seen = "nothing";
+    while crate::util::now() < end {
+        // a message box: no edit field; its OK button is IDOK or, alone, IDCANCEL
+        if let Some(h) = c.win.dialogs(proc.pid()).into_iter().find(|h| !c.win.has(*h, EDIT)) {
+            seen = "a message";
+            said = c.win.text(h, MESSAGE_TEXT);
+            for button in [IDOK, IDCANCEL] {
+                if c.win.has(h, button) {
+                    c.win.press(h, button);
+                }
+            }
+            break;
+        }
+        if c.user_data.join("DevToolsActivePort").exists() {
+            seen = "the browser started";
+            break;
+        }
+        py::sleep(0.2);
+    }
+    if !said.contains("newer Thoron") {
+        found.push(format!(
+            "legacy-lock: 0.1.9 did not refuse the copy ({seen}, said {})",
+            repr(&said)
+        ));
+        proc.kill();
+    } else {
+        let _ = proc.wait_timeout(60.0);
     }
     Ok(found)
 }

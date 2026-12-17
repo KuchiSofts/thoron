@@ -33,7 +33,8 @@ messages (no screen capture). Steps:
     legacy-lock  only with --legacy-browser (Thoron 0.1.9's thoron.exe): a copy locked by 0.1.9 (format 1 key
                file, no pre-lock file) whose oldest cookie row is under a key long gone opens with this build: no
                question about a lost pre-lock file, nothing set aside, the cookie opens (the dead row is on a
-               site of its own, which Chromium drops as 0.1.9 did)
+               site of its own, which Chromium drops as 0.1.9 did); then the key file is format 2 with the "t10 in use"
+               flag, and 0.1.9 refuses the copy as a newer Thoron's
 
     thoron-qa-portable portable-passphrase-check --browser <out>\thoron.exe --work <scratch dir>
                                                  [--legacy-browser <0.1.9>\thoron.exe]

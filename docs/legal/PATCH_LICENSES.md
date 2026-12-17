@@ -6,7 +6,7 @@ the upstream `docs/PATCHES.md`, matched against the project licences in `CREDITS
 **UNKNOWN** need research and rows marked **NOT STATED** need the author's permission (or a rewrite)
 before the first release (ROADMAP **L.1**).
 
-Summary: BSD-3-Clause: 152, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT AND BSD-3-Clause: 1 (total 159)
+Summary: BSD-3-Clause: 153, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT AND BSD-3-Clause: 1 (total 160)
 
 | Patch | Origin | Licence | Evidence |
 |---|---|---|---|
@@ -90,6 +90,7 @@ Summary: BSD-3-Clause: 152, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `ks-native-adblock-hook.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-gpc.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-remove-easter-egg-pages.patch` | Thoron | BSD-3-Clause | patch header |
+| `ks-rust-readers-on.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-security-flag-warnings.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-tab-loading-icon.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-thoron-version.patch` | Thoron | BSD-3-Clause | patch header |

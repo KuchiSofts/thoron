@@ -1,10 +1,12 @@
-title: ""
-labels: []
 body:
   - type: markdown
     attributes:
       value: |
         Thank you for taking the time. Before you write, look at the [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md) and search the ideas that are already here: adding your case to one of them helps it more than a second post.
+
+        - A security problem does not belong here. Report it privately: https://github.com/KuchiSofts/thoron/security/advisories/new
+        - Attach no crash dump, log or file from your profile. They can hold passwords, cookies and history.
+        - Write nothing personal here: no names, account names, e-mail addresses or PC names.
   - type: textarea
     id: problem
     attributes:

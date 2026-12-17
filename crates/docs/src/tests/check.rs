@@ -261,6 +261,42 @@ fn test_a_backslash_turned_into_a_control_character_is_flagged() {
 }
 
 #[test]
+fn test_a_character_nobody_sees_is_flagged() {
+    let t = Temp::new();
+    let doc = t.root().join("docs").join("note.md");
+    fs::create_dir_all(doc.parent().unwrap()).unwrap();
+    // a reordered word, a word split unseen, and a message in tag characters
+    fs::write(
+        &doc,
+        "# Note\r\nthe file is \u{202e}txt.exe\r\npass\u{200b}word\nplain\u{e0049}\u{e0067}\n",
+    )
+    .unwrap();
+    let problems = check_hidden_chars(t.root(), std::slice::from_ref(&doc)).unwrap();
+    assert_eq!(
+        problems,
+        [
+            "docs/note.md:2: invisible character U+202E (a text direction control): a reader does not see it",
+            "docs/note.md:3: invisible character U+200B (a zero-width character): a reader does not see it",
+            "docs/note.md:4: invisible character U+E0049 (a tag character): a reader does not see it",
+            "docs/note.md:4: invisible character U+E0067 (a tag character): a reader does not see it",
+        ]
+    );
+    // a byte order mark at the start is an encoding mark; anywhere else it is a zero-width character
+    let marked = t.root().join("docs").join("marked.md");
+    fs::write(
+        &marked,
+        "\u{feff}# Title\nan accent \u{e9} and a sign \u{2705} are seen\n",
+    )
+    .unwrap();
+    assert_eq!(
+        check_hidden_chars(t.root(), std::slice::from_ref(&marked)).unwrap(),
+        Vec::<String>::new()
+    );
+    fs::write(&marked, "# Title\nmid\u{feff}dle\n").unwrap();
+    assert_eq!(check_hidden_chars(t.root(), &[marked]).unwrap().len(), 1);
+}
+
+#[test]
 fn test_main_requires_readme_at_root() {
     let t = Temp::new();
     assert_eq!(main(t.root(), false).0, 2);

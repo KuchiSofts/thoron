@@ -41,13 +41,15 @@ const LEGEND_SYMBOLS: [&str; 4] = ["\u{2b1c}", "\u{1f504}", "\u{2705}", "\u{26d4
 
 /// Files we author. Upstream docs are reference material: they legitimately contain upstream maintainers' public
 /// paths and e-mails and some pre-existing broken links (tracked in ROADMAP D.3).
-pub const OWNED_DOC_GLOBS: [&str; 12] = [
+pub const OWNED_DOC_GLOBS: [&str; 14] = [
     "README.md",
     "ROADMAP.md",
     "CHANGELOG.md",
     "CREDITS.md",
     "SECURITY.md",
     "CONTRIBUTING.md",
+    "SUPPORT.md",
+    ".github/**/*.md",
     "docs/design/**/*.md",
     "docs/legal/**/*.md",
     "docs/build/**/*.md",
@@ -55,9 +57,10 @@ pub const OWNED_DOC_GLOBS: [&str; 12] = [
     "tools/**/*.md",
     "branding/**/*.md",
 ];
-const OWNED_PRIVATE_EXTRA: [&str; 12] = [
+const OWNED_PRIVATE_EXTRA: [&str; 13] = [
     "NOTICE",
     ".gitignore",
+    ".github/**/*.yml",
     "Cargo.toml",
     ".cargo/*.toml",
     "crates/**/*.rs",
@@ -81,7 +84,7 @@ pub fn link_globs() -> Vec<&'static str> {
     OWNED_DOC_GLOBS.iter().chain(&LINK_EXTRA).copied().collect()
 }
 
-/// The files we author, checked for long dashes, damage and private data.
+/// The files we author, checked for long dashes, damage, characters nobody sees and private data.
 pub fn owned_private_globs() -> Vec<&'static str> {
     OWNED_DOC_GLOBS.iter().chain(&OWNED_PRIVATE_EXTRA).copied().collect()
 }
@@ -784,6 +787,45 @@ pub fn check_control_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<Str
     Ok(problems)
 }
 
+/// What a character that draws nothing is, or `None` for one a reader sees.
+fn hidden_kind(c: char) -> Option<&'static str> {
+    match c {
+        '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}' | '\u{061c}' => {
+            Some("a text direction control")
+        }
+        '\u{200b}'..='\u{200d}' | '\u{2060}'..='\u{2064}' | '\u{feff}' | '\u{00ad}' | '\u{180e}' => {
+            Some("a zero-width character")
+        }
+        '\u{e0000}'..='\u{e007f}' => Some("a tag character"),
+        _ => None,
+    }
+}
+
+/// A character that draws nothing lets a file say one thing to a person and another to a program: text direction
+/// controls reorder what is shown, zero-width characters split or join words unseen, and tag characters carry a
+/// whole message no editor shows. None of them has a use in our files. A byte order mark at the very start of a
+/// file is only an encoding mark and is left alone.
+pub fn check_hidden_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<String>> {
+    let mut problems = Vec::new();
+    for path in files {
+        let data = fs::read(path)?;
+        let text = String::from_utf8_lossy(&data);
+        let mut line = 1;
+        for (i, c) in text.char_indices() {
+            if c == '\n' {
+                line += 1;
+            } else if let Some(kind) = hidden_kind(c).filter(|_| !(i == 0 && c == '\u{feff}')) {
+                problems.push(format!(
+                    "{}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",
+                    rel(root, path),
+                    c as u32
+                ));
+            }
+        }
+    }
+    Ok(problems)
+}
+
 /// The files below `root` that the patterns name, each once, in Python's order.
 pub fn glob_files(root: &Path, patterns: &[&str]) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = Vec::new();
@@ -833,6 +875,7 @@ pub fn run(root: &Path, private: bool, private_list: &Path, out: &mut dyn Write)
     let owned = glob_files(root, &owned_private_globs());
     problems.extend(check_dashes(root, &owned)?);
     problems.extend(check_control_chars(root, &owned)?);
+    problems.extend(check_hidden_chars(root, &owned)?);
     if root.join("ROADMAP.md").is_file() {
         let readme = read_text(&root.join("README.md"))?;
         // as in Python, a ROADMAP.md that is not UTF-8 counts as missing markers (its error is a ValueError)

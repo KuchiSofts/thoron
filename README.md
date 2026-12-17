@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 81% complete
 
-`████████████████░░░░` **218 of 268** tasks done · 24 in progress · updated 2026-12-17
+`████████████████░░░░` **218 of 269** tasks done · 24 in progress · updated 2026-12-17
 
 #### Phases
 
@@ -237,7 +237,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████░░░░░░░░` 62% | 23 / 37 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
-| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 90% | 79 / 88 |
+| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 89% | 79 / 89 |
 
 #### Tracks
 
@@ -406,7 +406,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P5 · Quality</b> · 79 / 88</summary>
+<summary>🔄 <b>P5 · Quality</b> · 79 / 89</summary>
 
 - ✅ **P5.1** uBlock Origin's settings into Thoron adblock: "Restore from file" takes uBlock Origin's own backup file, keeping its own filters, lists, trusted sites, rules, switches and changed settings; uBlock Origin itself is never changed; never forced
 - ✅ **P5.2** Ad-blocking phase 2 decision: keep Manifest V2 alive, or build a native engine (as Brave does with `adblock-rust`, MPL-2.0)
@@ -494,6 +494,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P5.84** A window Thoron opens when it is started again while it runs did not show its page to UI Automation in Windows Sandbox (the page loaded; the first window's did), when the Chrome passwords guide was the Rust program; with the Python one it did. Screen readers rely on the same tree
 - ✅ **P5.87** Thoron adblock's shield is in the toolbar by default and no longer in the address bar as well (the owner's ask: the shield outside the address bar by default, blocking on by default)
 - ⬜ **P5.88** A pop-up window and an app window show no shield of Thoron adblock: they have no toolbar, and since P5.87 the address bar's shield is off unless chosen. Blocking works there; the count and the menu (for example "off for this site" from a sign-in pop-up) are missing
+- ⬜ **P5.89** The old name is gone from what a person sees: the flag of the internal address alias (its title and description in chrome://flags) and the tab search's address of internal pages still show the inherited upstream scheme name instead of `thoron://`, and the policy templates name the Chromium OS and WebView products with the inherited word. They say `thoron://`, with the inherited alias still opening internal pages so that a saved link keeps working, and the products' own names
 - 🔄 **P5.77** Thoron M-Notifier for Outlook/Hotmail, Yahoo and Proton Mail, with the person's own sign-in where the service allows it
 - ✅ **P5.30** Native ad blocking, a page in Settings that a person can work with: one switch for the blocker; the filter lists with a checkbox each; add a list by its address and remove it again; "My filters", the person's own rules in the syntax of the lists; the sites where blocking is off
 

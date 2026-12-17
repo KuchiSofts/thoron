@@ -721,8 +721,9 @@ pub fn evidence_age_problems(programs: &[PathBuf], evidence: &[(&str, Option<&Pa
 }
 
 /// Why programs of the portable package are not this version's by their time: the launcher or the updater was
-/// built before chrome/VERSION last changed. They are build targets of their own, and nothing builds them again
-/// when the browser is built.
+/// built before chrome/VERSION last changed. They are build targets of their own, nothing builds them again when
+/// the browser is built, and they hold no version, so a build after a raise finds nothing to do and leaves the old
+/// file: at every raise they are deleted and built, and their time says they are of this tree.
 pub fn stale_program_problems(src: &Path, programs: &[&Path]) -> Vec<String> {
     let Some(raised) = written(&src.join("chrome").join("VERSION")) else {
         return Vec::new();
@@ -732,8 +733,8 @@ pub fn stale_program_problems(src: &Path, programs: &[&Path]) -> Vec<String> {
         .filter(|program| written(program).is_some_and(|built| built < raised))
         .map(|program| {
             format!(
-                "{} was built before the version was raised (chrome/VERSION is newer): build thoron_launcher and \
-                 thoron_update_cli again",
+                "{} was built before the version was raised (chrome/VERSION is newer): delete it, then build \
+                 thoron_launcher and thoron_update_cli (a build that finds nothing changed leaves the old file)",
                 name_of(program)
             )
         })

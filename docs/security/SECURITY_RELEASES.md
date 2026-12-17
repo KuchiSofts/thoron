@@ -155,8 +155,10 @@ Commands are run from the repository root in the build window of
 
    The tools never lower a version. A raise that was withdrawn has one way back: `chrome/VERSION` is edited
    by hand (`PATCH`, `THORON_REBUILD` and `THORON_VERSION` together), and the tree is then released as it is.
-   After the version changes, build `thoron_launcher` and `thoron_update_cli` again: nothing builds them with
-   the browser, and `prepare` refuses a launcher or an updater that is older than `chrome/VERSION`. In an out
+   After the version changes, delete `thoron_launcher.exe` and `thoron_update.exe` from the out dir and build
+   `thoron_launcher` and `thoron_update_cli`: nothing builds them with the browser, they hold no version (a
+   build that finds nothing changed leaves the old file), and `prepare` refuses a launcher or an updater that
+   is older than `chrome/VERSION`. In an out
    dir that was used for the release before, delete the `<build version>.manifest` files of other versions
    and `chrome.7z` before the build ([`WINDOWS.md`](../build/WINDOWS.md), section 8).
 
@@ -270,7 +272,9 @@ Commands are run from the repository root in the build window of
       program the build ships, in the out dir: `chrome.dll`, the installer, `thoron_launcher.exe`,
       `thoron_update.exe` and `ThoronSetup.exe`. `prepare` names each older file ("taken before this build
       was made: run it again"). This is a check of times and nothing more: a report that was copied or
-      saved again passes it. The full answer, each report carrying the hash of the binary it ran, is a
+      saved again passes it. Nor is a report tied to its variant: the variants of a release share one build
+      number, so a report of one variant would pass the other's `prepare` when it is new enough. Give each
+      variant its own reports. The full answer, each report carrying the hash of the binary it ran, is a
       task of its own (ROADMAP **Q.16**). The files inside the installer's archive and in the staged
       browser folder carry a fixed time, for a build that can be made again byte for byte, so their times
       are never used.
@@ -468,7 +472,7 @@ and the cause becomes a roadmap task.
 [ ] pipeline apply: 0 rejects; thoron-identity and rust-crates run
 [ ] thoron-release version set: build version and Thoron version set
 [ ] A reused out dir: no <build version>.manifest of another version, chrome.7z deleted before the build;
-    thoron_launcher and thoron_update_cli built after the version was raised
+    thoron_launcher.exe and thoron_update.exe deleted, then built, after the version was raised
 [ ] source/ exported and verified; CHANGELOG has its Security line; the checks workflow passed
 [ ] release-args check passed; build finished; BUILDINFO written
 [ ] smoke: SMOKE: PASSED

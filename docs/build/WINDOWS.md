@@ -260,8 +260,9 @@ autoninja -j 12 -C $outDir chrome mini_installer
 - Time: about 2 hours 35 minutes on the reference machine, with a 12 GB output folder
   ([`BUILD_BUDGET.md`](BUILD_BUDGET.md)).
 - A reused output folder: after the version is raised, delete the `<build version>.manifest` files of older
-  versions and `chrome.7z` from it before building, and build `thoron_launcher` and `thoron_update_cli`
-  again. The installer's file list takes every `*.*.*.*.manifest` it finds, and
+  versions, `chrome.7z`, `thoron_launcher.exe` and `thoron_update.exe` from it before building, and name
+  `thoron_launcher` and `thoron_update_cli` in the build (they hold no version, so a build that finds nothing
+  changed would leave the old files, and `prepare` refuses a launcher or an updater older than `chrome/VERSION`). The installer's file list takes every `*.*.*.*.manifest` it finds, and
   `thoron-release release prepare` refuses an installer or a browser folder with the manifest of another
   version, and a launcher or an updater that is older than `chrome/VERSION`.
 

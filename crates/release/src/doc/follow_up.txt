@@ -28,6 +28,8 @@ that was checked; the file is not kept, and the hash is not checked again.
             --after-label "Thoron <version>" ("# Thoron <version> against ..."). No file is the evidence
             of two items: each variant has a soak and a benchmark of its own. When one of them is
             refused, nothing is recorded. --variant names the variant a soak or a benchmark is of.
+            A benchmark made on Linux names no build yet and is refused (ROADMAP Q.16): its item is
+            closed with --failed and a note until it does.
             --failed <item> --note <text> sets an item failed instead; the note is needed and says what is
             done about it (the fix, and the release it ships in).
             record does not see the out dir, so it cannot hold a report's time against the build's as

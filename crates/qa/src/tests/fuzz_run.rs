@@ -143,8 +143,16 @@ fn test_seeds_are_unpacked_by_file_name_only() {
         .unwrap();
     w.writestr(ZipInfo::new("../../escape", [2026, 12, 17, 0, 0, 0]).unwrap(), b"two")
         .unwrap();
+    let day = [2026, 12, 17, 0, 0, 0];
+    w.writestr(ZipInfo::new("C:drive", day).unwrap(), b"x").unwrap();
+    w.writestr(ZipInfo::new("d/C:drive", day).unwrap(), b"x").unwrap();
+    w.writestr(ZipInfo::new("other/a", day).unwrap(), b"again").unwrap();
+    w.writestr(ZipInfo::new("big", day).unwrap(), &vec![7u8; (1 << 20) + 1])
+        .unwrap();
     w.close().unwrap();
     assert_eq!(unpack_seeds(&zip, &corpus), Ok(2));
+    assert!(!corpus.join("big").exists());
+    assert_eq!(std::fs::read_dir(&corpus).unwrap().count(), 2);
     assert_eq!(std::fs::read(corpus.join("a")).unwrap(), b"one");
     assert_eq!(std::fs::read(corpus.join("escape")).unwrap(), b"two");
     assert!(!dir.join("escape").exists() && !dir.parent().unwrap().join("escape").exists());

@@ -187,29 +187,35 @@ pub fn arguments(
 }
 
 /// Unpacks the seed corpus `zip` into the folder `corpus`: each entry under its own file name only (no
-/// folders, so nothing lands outside `corpus`), at most SEED_ENTRIES of at most SEED_BYTES. The number written.
+/// folders, so nothing lands outside `corpus`), at most SEED_ENTRIES, each of at most SEED_BYTES (a larger one is skipped), each name once. The number written.
 pub fn unpack_seeds(zip: &Path, corpus: &Path) -> Result<usize, String> {
     use thoron_common::zip::Reader;
     let file = fs::File::open(zip).map_err(|e| format!("{}: {e}", zip.display()))?;
     let mut reader = Reader::new(file).map_err(|e| format!("{}: {e:?}", zip.display()))?;
     let infos: Vec<_> = reader.infos.iter().filter(|i| !i.is_dir()).cloned().collect();
     let mut written = 0;
+    let mut seen = std::collections::HashSet::new();
     for info in infos.iter().take(SEED_ENTRIES) {
-        let Some(name) = info
-            .filename
-            .rsplit(['/', '\\'])
-            .next()
-            .filter(|n| !n.is_empty() && *n != "..")
-        else {
+        let Some(name) = info.filename.rsplit(['/', '\\']).next().filter(|n| is_plain_name(n)) else {
             continue;
         };
+        // A seed too large is skipped whole, never cut (a cut one is another input); a name met again is kept once.
+        if info.file_size > SEED_BYTES as u64 || !seen.insert(name.to_string()) {
+            continue;
+        }
         let data = reader
-            .read(info, Some(SEED_BYTES))
+            .read(info, None)
             .map_err(|e| format!("{}: {}: {e:?}", zip.display(), info.filename))?;
         fs::write(corpus.join(name), data).map_err(|e| format!("{}: {e}", corpus.display()))?;
         written += 1;
     }
     Ok(written)
+}
+
+/// A name that stays inside the folder it is joined to: one plain part, no drive ("C:x") and no "." or "..".
+fn is_plain_name(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    matches!(parts.next(), Some(std::path::Component::Normal(_))) && parts.next().is_none() && !name.contains(':')
 }
 
 /// Runs `command` with its output in `log`, for at most `limit`; false when it had to be stopped.

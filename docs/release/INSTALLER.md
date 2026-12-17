@@ -142,6 +142,16 @@ Found on the way: the Sandbox takes this PC's display language, so the check sta
 come, so the browser was driven by a small Python script inside the Sandbox with real time limits (now
 `thoron-qa-sandbox-inside`, a program of its own: the Sandbox runs no Python).
 
+**A real update on the browser's own schedule** (P3.20; 2026-12-17). In the Sandbox with the network on, Thoron
+0.1.5 was installed by its own installer, started once to make its profile and closed; a file was put into the
+profile and the profile's snapshot taken. Then it was started again and left alone: nothing was clicked and the
+About page was not opened. 10 minutes and 11 seconds after that start its installer was running, and 20 seconds
+later the folder 160.0.8195.1900 and `new_thoron.exe` lay beside the running 0.1.5, which went on as it was.
+Closed by its window and started once, the browser was 0.1.9: `new_thoron.exe` was gone, only the new version's
+folder was left, the file in the profile was still there and `thoron-profile-check` found the profile 1:1 on
+every item it checks. Pass. The profile was a new one (one window, one tab, one extension; no bookmarks,
+passwords or cookies), so this run shows the schedule and the relaunch, not what a full profile keeps.
+
 **Installed by ThoronSetup, one release after the other** (`thoron-qa-sandbox sandbox-thoron-setup-check`, P3.19;
 2026-11-27). In the Sandbox, without a network, the same `thoron_setup_for_tests.exe` (built from the
 159.0.8154.34 tree; it reads a release from a folder and trusts only the published test key) was given the
@@ -157,6 +167,16 @@ only ever asks github.com. In the Sandbox it could not be pointed at a stand-in:
 at all without a network adapter, the hosts file was not used with one, and Windows' HTTP client read no
 per-user proxy even five minutes after it was set (Windows' own traffic did go through it). Its own run,
 with Thoron's key, comes with the first published release.
+
+**The shipped Setup, one release over the other** (P3.19; 2026-12-17). In the Sandbox with the network on, Thoron
+0.1.5 was installed by its own installer (159.0.8154.3405). Then the `ThoronSetup.exe` that 0.1.5 shipped, the
+file of the published release and matching its `SHA256SUMS`, was started as a person starts it. It found 0.1.9
+on GitHub, downloaded its AVX2 installer, checked it against the signed manifest and ran it. The installer
+asked; Install and then OK were pressed by their IDs. 25 seconds after Setup's start only the folder
+160.0.8195.1900 was left, `thoron.exe` was 0.1.9, Setup ended with 0 and its download folder was empty. Pass.
+
+Setup waits for the installer, and the installer waits for its answer: in two runs where nothing pressed Install,
+Setup stood at "Installing Thoron 0.1.9..." until it was stopped after 15 minutes, and 0.1.5 was left as it was.
 
 **Which `ThoronSetup` a multi-variant release carries (ROADMAP P2.29, decided 2026-12-13).** Each build
 compiles `ThoronSetup.exe` with its own compiler profile (`AVX2`, `SSE4.2`, or `ARM64`), and Authenticode

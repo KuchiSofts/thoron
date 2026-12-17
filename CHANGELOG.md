@@ -8,6 +8,7 @@ Explanations live in the design docs under `docs/design/`.
 
 ### Added
 
+- **Updates:** two real updates from 0.1.5 to 0.1.9, checked on a clean Windows: the `ThoronSetup.exe` that 0.1.5 shipped installed 0.1.9 over it, and an installed 0.1.5 that was left alone updated itself on its own schedule, with one relaunch and its profile kept (P3.19 and P3.20 are done; [`docs/release/INSTALLER.md`](docs/release/INSTALLER.md)).
 - **Adblock:** the first signed update of Thoron adblock's resources (scriptlets and stand-in files) is published at the release tagged `adblock-resources`; a copy takes it in only when its signature holds and its serial is higher than the one it has.
 - **Release:** Thoron 0.1.9 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.19, signed with the release keys; the wiki names it.
 - **Security:** Thoron's own parsers are fuzzed every week: `thoron-qa fuzz-run` runs the eight fuzzers of a fuzzing build (libFuzzer and AddressSanitizer) for an hour each and writes the report; the first report is [`docs/security/fuzzing/LATEST.md`](docs/security/fuzzing/LATEST.md), and how it runs is in [`docs/security/FUZZING.md`](docs/security/FUZZING.md). The keyring blob of a Linux copy and the pre-lock file have fuzzers of their own, and an ASan build on Windows links without folding globals, which stopped every program it built (ROADMAP S.22).

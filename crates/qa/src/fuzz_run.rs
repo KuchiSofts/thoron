@@ -7,7 +7,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// The command's help.
 pub const DOC: &str = r#"The weekly fuzzing run of Thoron's own parsers (ROADMAP S.22).
@@ -17,7 +17,11 @@ for --seconds (default 3600, an hour) on a corpus of its own in --work, which gr
 AddressSanitizer stops a fuzzer at the first memory error and libFuzzer writes the input that caused it
 (crash-*, leak-*, timeout-* or oom-*) into --work\findings\<fuzzer>; each such file becomes a test once the bug
 is fixed. The report (--md, and --json) gives per fuzzer the inputs run, the code reached (cov) and the corpus
-size, and lists every finding.
+size, and lists every finding. A fuzzer's dictionary (<build>\<fuzzer>.dict) is passed to it, and its seed
+corpus (<build>\<fuzzer>_seed_corpus.zip) is unpacked to --work\seeds\<fuzzer> and given as a second corpus that is
+only read, as the build declares them. A
+fuzzer still running 5 minutes after its time is stopped and reported as hung. Leaks are found only where
+LeakSanitizer exists (Linux); on Windows the report says they were not checked.
 
     thoron-qa fuzz-run --build <out dir of the fuzzing build> --work C:\thoron-build\fuzz
         [--fuzzer thoron_update_manifest_fuzzer ...] [--seconds 3600] --md <report.md> [--json <report.json>]
@@ -40,6 +44,13 @@ pub const FUZZERS: [&str; 8] = [
 /// AddressSanitizer's options for a run, unless ASAN_OPTIONS is set already: a finding stops the fuzzer at once,
 /// and an abort counts as one, so its report is written to the log.
 pub const ASAN_OPTIONS: &str = "halt_on_error=1:handle_abort=1";
+
+/// How long after its time a fuzzer may still take to end (its last report, the symbolizer) before it is stopped.
+pub const GRACE: Duration = Duration::from_secs(300);
+
+/// The most a seed corpus may unpack to: entries, and bytes of one entry.
+const SEED_ENTRIES: usize = 10_000;
+const SEED_BYTES: usize = 1 << 20;
 
 /// The kinds of input libFuzzer keeps when a run goes wrong.
 pub const FINDING_PREFIXES: [&str; 4] = ["crash-", "leak-", "timeout-", "oom-"];
@@ -78,6 +89,10 @@ pub fn parse_stats(log: &str) -> (Option<u64>, Option<u64>) {
         if let Some(rest) = line.strip_prefix("stat::number_of_executed_units:") {
             final_execs = rest.trim().parse().ok();
         } else if let Some(rest) = line.strip_prefix('#') {
+            // A status line ("#1234\tNEW    cov: 50 ..."), never a frame of a sanitizer's stack ("#3 0x7ff... in f").
+            if !rest.contains("cov:") && !is_event(rest) {
+                continue;
+            }
             let mut words = rest.split_whitespace();
             if let Some(n) = words.next().and_then(|n| n.parse().ok()) {
                 execs = Some(n);
@@ -91,6 +106,26 @@ pub fn parse_stats(log: &str) -> (Option<u64>, Option<u64>) {
         }
     }
     (final_execs.or(execs), coverage)
+}
+
+fn is_event(rest: &str) -> bool {
+    const EVENTS: [&str; 6] = ["INITED", "NEW", "REDUCE", "pulse", "DONE", "RELOAD"];
+    rest.split_whitespace().nth(1).is_some_and(|w| EVENTS.contains(&w))
+}
+
+/// The inputs libFuzzer says it wrote ("Test unit written to <path>"), by file name, sorted and once each; a
+/// finding counts even when an earlier week left a file of the same name (the same input failing again).
+pub fn written_units(log: &str) -> Vec<String> {
+    let mut out: Vec<String> = log
+        .lines()
+        .filter_map(|l| l.split_once("Test unit written to ").map(|(_, p)| p.trim()))
+        .filter_map(|p| p.rsplit(['/', '\\']).next())
+        .filter(|n| FINDING_PREFIXES.iter().any(|f| n.starts_with(f)))
+        .map(str::to_string)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// The names of the files in `dir` that are findings, sorted.
@@ -123,18 +158,80 @@ pub fn program(build: &Path, name: &str) -> PathBuf {
     }
 }
 
-/// libFuzzer's arguments for one run.
-pub fn arguments(corpus: &Path, findings: &Path, seconds: u64) -> Vec<String> {
+/// libFuzzer's arguments for one run; `dict` is the fuzzer's dictionary, when the build has one.
+pub fn arguments(
+    corpus: &Path,
+    seeds: Option<&Path>,
+    findings: &Path,
+    seconds: u64,
+    dict: Option<&Path>,
+) -> Vec<String> {
     let mut prefix = findings.to_string_lossy().into_owned();
     prefix.push(std::path::MAIN_SEPARATOR);
-    vec![
-        corpus.to_string_lossy().into_owned(),
+    // libFuzzer writes new inputs only into the first corpus folder; the seeds stay as unpacked.
+    let mut args = vec![corpus.to_string_lossy().into_owned()];
+    if let Some(seeds) = seeds {
+        args.push(seeds.to_string_lossy().into_owned());
+    }
+    args.extend([
         format!("-max_total_time={seconds}"),
         format!("-artifact_prefix={prefix}"),
         "-print_final_stats=1".into(),
         "-timeout=25".into(),
         "-rss_limit_mb=2560".into(),
-    ]
+    ]);
+    if let Some(dict) = dict {
+        args.push(format!("-dict={}", dict.to_string_lossy()));
+    }
+    args
+}
+
+/// Unpacks the seed corpus `zip` into the folder `corpus`: each entry under its own file name only (no
+/// folders, so nothing lands outside `corpus`), at most SEED_ENTRIES of at most SEED_BYTES. The number written.
+pub fn unpack_seeds(zip: &Path, corpus: &Path) -> Result<usize, String> {
+    use thoron_common::zip::Reader;
+    let file = fs::File::open(zip).map_err(|e| format!("{}: {e}", zip.display()))?;
+    let mut reader = Reader::new(file).map_err(|e| format!("{}: {e:?}", zip.display()))?;
+    let infos: Vec<_> = reader.infos.iter().filter(|i| !i.is_dir()).cloned().collect();
+    let mut written = 0;
+    for info in infos.iter().take(SEED_ENTRIES) {
+        let Some(name) = info
+            .filename
+            .rsplit(['/', '\\'])
+            .next()
+            .filter(|n| !n.is_empty() && *n != "..")
+        else {
+            continue;
+        };
+        let data = reader
+            .read(info, Some(SEED_BYTES))
+            .map_err(|e| format!("{}: {}: {e:?}", zip.display(), info.filename))?;
+        fs::write(corpus.join(name), data).map_err(|e| format!("{}: {e}", corpus.display()))?;
+        written += 1;
+    }
+    Ok(written)
+}
+
+/// Runs `command` with its output in `log`, for at most `limit`; false when it had to be stopped.
+fn run_bounded(command: &mut Command, log: &Path, limit: Duration) -> std::io::Result<(bool, Option<i32>)> {
+    let out = fs::File::create(log)?;
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(out.try_clone()?)
+        .stderr(out)
+        .spawn()?;
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok((true, status.code()));
+        }
+        if started.elapsed() > limit {
+            let _ = child.kill();
+            let status = child.wait()?;
+            return Ok((false, status.code()));
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
 }
 
 fn run_one(o: &Options, name: &str) -> Outcome {
@@ -157,38 +254,64 @@ fn run_one(o: &Options, name: &str) -> Outcome {
         }
     }
     let before: Vec<String> = findings_in(file_names(&findings));
+    let seed_zip = o.build.join(format!("{name}_seed_corpus.zip"));
+    let seeds = o.work.join("seeds").join(name);
+    if seed_zip.is_file() {
+        // Unpacked afresh each run, so the seeds are always those of the build being run.
+        let _ = fs::remove_dir_all(&seeds);
+        if let Err(e) = fs::create_dir_all(&seeds)
+            .map_err(|e| format!("{}: {e}", seeds.display()))
+            .and_then(|()| unpack_seeds(&seed_zip, &seeds))
+        {
+            outcome.problem = Some(format!("its seed corpus: {e}"));
+            return outcome;
+        }
+    }
+    let dict = o.build.join(format!("{name}.dict"));
+    let log_path = logs.join(format!("{name}.log"));
     let started = Instant::now();
     let mut command = Command::new(&exe);
     if std::env::var_os("ASAN_OPTIONS").is_none() {
         command.env("ASAN_OPTIONS", ASAN_OPTIONS);
     }
-    let result = command
-        .args(arguments(&corpus, &findings, o.seconds))
-        .stdin(Stdio::null())
-        .output();
+    command.args(arguments(
+        &corpus,
+        seed_zip.is_file().then_some(seeds.as_path()),
+        &findings,
+        o.seconds,
+        dict.is_file().then_some(dict.as_path()),
+    ));
+    let limit = Duration::from_secs(o.seconds) + GRACE;
+    let result = run_bounded(&mut command, &log_path, limit);
     outcome.seconds = started.elapsed().as_secs_f64();
-    let output = match result {
-        Ok(output) => output,
+    let (ended, exit) = match result {
+        Ok(r) => r,
         Err(e) => {
             outcome.problem = Some(format!("{} could not run: {e}", exe.display()));
             return outcome;
         }
     };
-    let log = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let _ = fs::write(logs.join(format!("{name}.log")), &log);
+    let log = fs::read(&log_path)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
     outcome.ran = true;
-    outcome.exit = output.status.code();
+    outcome.exit = exit;
     (outcome.execs, outcome.coverage) = parse_stats(&log);
     outcome.corpus = file_names(&corpus).len();
-    outcome.findings = findings_in(file_names(&findings))
-        .into_iter()
-        .filter(|f| !before.contains(f))
-        .collect();
-    if outcome.findings.is_empty() && outcome.exit != Some(0) {
+    let mut found = written_units(&log);
+    for f in findings_in(file_names(&findings)) {
+        if !before.contains(&f) && !found.contains(&f) {
+            found.push(f);
+        }
+    }
+    found.sort();
+    outcome.findings = found;
+    if !ended {
+        outcome.problem = Some(format!(
+            "it hung: still running {} s after its time, stopped (see logs\\{name}.log)",
+            GRACE.as_secs()
+        ));
+    } else if outcome.findings.is_empty() && outcome.exit != Some(0) {
         outcome.problem = Some(format!(
             "it stopped with exit status {:?} and left no input (see logs\\{name}.log)",
             outcome.exit
@@ -233,7 +356,12 @@ pub fn report(outcomes: &[Outcome], seconds: u64, date: &str) -> String {
         .flat_map(|o| o.findings.iter().map(move |f| format!("- `{}`: `{f}`", o.name)))
         .collect();
     if all.is_empty() && outcomes.iter().all(|o| o.problem.is_none()) {
-        s.push_str("\nNo finding: every fuzzer ran its time without a memory error, a leak, a hang or running out of memory.\n");
+        s.push_str(if cfg!(windows) {
+            "\nNo finding: every fuzzer ran its time without a memory error, a hang or running out of memory. \
+             Leaks are not checked on Windows (it has no LeakSanitizer).\n"
+        } else {
+            "\nNo finding: every fuzzer ran its time without a memory error, a leak, a hang or running out of memory.\n"
+        });
     } else if !all.is_empty() {
         s.push_str("\nFindings (each is fixed and becomes a test):\n\n");
         s.push_str(&all.join("\n"));

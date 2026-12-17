@@ -55,10 +55,16 @@ thoron-qa fuzz-run --build out\thoron-fuzz --work C:\thoron-build\fuzz --md repo
 
 Each fuzzer runs for an hour on a corpus of its own in `--work`, which is kept, so each week starts where the last
 one stopped. libFuzzer keeps every input that made a fuzzer fail (`crash-*`, `leak-*`, `timeout-*`, `oom-*`) in
-`--work\findings\<fuzzer>`; the report lists them. Exit status 0 means no finding.
+`--work\findings\<fuzzer>`; the report lists them, read from libFuzzer's own log, so an input that fails again in a
+later week counts again. Exit status 0 means no finding.
+
+A fuzzer gets its dictionary (`<fuzzer>.dict` in the build folder) and its seed corpus (`<fuzzer>_seed_corpus.zip`,
+unpacked to `--work\seeds\<fuzzer>` and only read) when the build declares them. A fuzzer still running five
+minutes after its time is stopped and reported as hung, and the run goes on with the next. Leaks are found only
+where LeakSanitizer exists (Linux); a Windows report says they were not checked.
 
 Every week the run is repeated on the newest source, by a scheduled task on the build PC: a small script
-rebuilds the eight fuzzers in `out\thoron-fuzz` and then runs `fuzz-run`, at a low priority, for about eight
+rebuilds the eight fuzzers in `out\thoron-fuzz`, stops when that fails, and then runs `fuzz-run`, at a low priority, for about eight
 hours. On Windows, for example:
 
 ```

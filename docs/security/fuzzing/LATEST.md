@@ -13,4 +13,6 @@ Thoron's own parsers under libFuzzer with AddressSanitizer, 60 s each (ROADMAP S
 | `thoron_portable_key_prelock_fuzzer` | 61 | 3317520 | 62 | 33 | 0 |
 | `thoron_open_tabs_fuzzer` | 61 | 775759 | 931 | 486 | 0 |
 
-No finding: every fuzzer ran its time without a memory error, a leak, a hang or running out of memory.
+No finding: every fuzzer ran its time without a memory error, a hang or running out of memory. Leaks are not checked on Windows (it has no LeakSanitizer).
+
+This first run was a check of the build, 60 s each, before the runner passed the dictionaries and the seed corpus; the weekly run gives each fuzzer an hour.

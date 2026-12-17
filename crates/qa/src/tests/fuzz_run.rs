@@ -3,7 +3,10 @@
 
 //! `thoron-qa fuzz-run`: reading libFuzzer's output, finding its kept inputs, the report and the exit status.
 
-use crate::fuzz_run::{findings_in, parse_stats, report, report_json, status, Outcome, FUZZERS};
+use crate::fuzz_run::{
+    arguments, findings_in, parse_stats, report, report_json, status, unpack_seeds, written_units, Outcome, FUZZERS,
+};
+use std::path::Path;
 
 const LOG: &str = "INFO: Seed: 1234\n\
 #2\tINITED cov: 210 ft: 230 corp: 1/1b exec/s: 0 rss: 60Mb\n\
@@ -96,4 +99,54 @@ fn test_json_report_names_every_fuzzer_and_its_findings() {
     assert!(text.contains("\"fuzzer\": \"thoron_adblock_engine_fuzzer\""));
     assert!(text.contains("\"leak-2\""));
     assert!(text.contains("\"seconds_each\": 60"));
+}
+
+#[test]
+fn test_parse_stats_never_reads_a_stack_frame_as_a_count() {
+    let log = "#2\tINITED cov: 40 ft: 41 corp: 1/1b exec/s: 0\n#900\tNEW    cov: 44 ft: 50\n==1==ERROR: AddressSanitizer\n    #0 0x7ff6 in f\n    #12 0x7ff7 in main\n";
+    assert_eq!(parse_stats(log), (Some(900), Some(44)));
+}
+
+#[test]
+fn test_a_finding_is_read_from_the_log_even_when_its_file_was_there_before() {
+    let log = "==7==ERROR: AddressSanitizer: heap-buffer-overflow\nartifact_prefix='C:\\w\\findings\\f\\'; Test unit written to C:\\w\\findings\\f\\crash-0a1b\nBase64: AA==\nTest unit written to /w/f/slow-unit-9\n";
+    assert_eq!(written_units(log), vec!["crash-0a1b".to_string()]);
+}
+
+#[test]
+fn test_the_dictionary_and_the_seeds_are_passed_only_when_there_are_some() {
+    let base = arguments(Path::new("c"), None, Path::new("f"), 60, None);
+    assert_eq!(base[0], "c");
+    assert!(!base.iter().any(|a| a.starts_with("-dict=")));
+    let with = arguments(
+        Path::new("c"),
+        Some(Path::new("s")),
+        Path::new("f"),
+        60,
+        Some(Path::new("b/m.dict")),
+    );
+    assert_eq!(&with[..2], &["c".to_string(), "s".to_string()]);
+    assert_eq!(with.last().map(String::as_str), Some("-dict=b/m.dict"));
+    assert_eq!(&with[2..with.len() - 1], &base[1..]);
+}
+
+#[test]
+fn test_seeds_are_unpacked_by_file_name_only() {
+    use thoron_common::zip::{Writer, ZipInfo};
+    let dir = std::env::temp_dir().join(format!("thoron-fuzz-seeds-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let corpus = dir.join("corpus");
+    std::fs::create_dir_all(&corpus).unwrap();
+    let zip = dir.join("s_seed_corpus.zip");
+    let mut w = Writer::create(&zip, false).unwrap();
+    w.writestr(ZipInfo::new("a", [2026, 12, 17, 0, 0, 0]).unwrap(), b"one")
+        .unwrap();
+    w.writestr(ZipInfo::new("../../escape", [2026, 12, 17, 0, 0, 0]).unwrap(), b"two")
+        .unwrap();
+    w.close().unwrap();
+    assert_eq!(unpack_seeds(&zip, &corpus), Ok(2));
+    assert_eq!(std::fs::read(corpus.join("a")).unwrap(), b"one");
+    assert_eq!(std::fs::read(corpus.join("escape")).unwrap(), b"two");
+    assert!(!dir.join("escape").exists() && !dir.parent().unwrap().join("escape").exists());
+    let _ = std::fs::remove_dir_all(&dir);
 }

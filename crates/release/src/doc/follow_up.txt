@@ -1,4 +1,4 @@
-What a release owes after it is published (ROADMAP Q.3, Q.4, Q.9).
+What a release owes after it is published (ROADMAP Q.3, Q.4, Q.9, Q.11).
 
 A release goes out before its long measurements. Before it is published it needs everything
 `thoron-release release prepare` checks, with a short soak of the build (1 h). These follow it, and what they
@@ -8,6 +8,9 @@ find is fixed in the next update:
                  --series 3), for each variant
     perf-report  the before-and-after speed report in docs/perf/ (thoron-qa-browser update-perf), once
                  for the release
+    page-load    the page loads of the build, replayed from the recording and compared with the run of
+                 the release before, docs/perf/page-load-baseline.json (thoron-qa-browser page-load run
+                 --json), once for the release, from 0.1.11 on
 Nothing is left out, it is only moved. Each release has a record in the repository,
 docs/perf/follow-up/<Thoron version>.json, with one entry for each item: owed, passed (with a short
 summary of its evidence and the SHA-256 of the evidence file) or failed (with a note that says what is done
@@ -30,6 +33,12 @@ that was checked; the file is not kept, and the hash is not checked again.
             refused, nothing is recorded. --variant names the variant a soak or a benchmark is of.
             A benchmark made on Linux names no build yet and is refused (ROADMAP Q.16): its item is
             closed with --failed and a note until it does.
+            The page-load run must name the release's build (its first browser's "version", which the
+            tool reads from the browser), be replayed from the recording, and have measured every page
+            the run of the release before measured; its median largest contentful paint of cold loads,
+            over those pages, must not be more than 5 % slower (or docs/perf/EXPLAINED.md explains
+            page_load_cold_lcp for the version). Once it is recorded, the run takes the place of
+            docs/perf/page-load-baseline.json, for the release after.
             --failed <item> --note <text> sets an item failed instead; the note is needed and says what is
             done about it (the fix, and the release it ships in).
             record does not see the out dir, so it cannot hold a report's time against the build's as
@@ -48,5 +57,6 @@ nothing.
     thoron-release follow-up record --repo . --version 0.1.10 --variant win-x64-avx2 --soak <report>
     thoron-release follow-up record --repo . --version 0.1.10 --variant win-x64-avx2 --bench <json>
     thoron-release follow-up record --repo . --version 0.1.10 --perf-report docs/perf/<report>.md
+    thoron-release follow-up record --repo . --version 0.1.11 --page-load <json>
     thoron-release follow-up record --repo . --version 0.1.10 --variant win-x64-sse4 --failed soak
         --note "memory grows 14 MB an hour with many tabs; fixed in 0.1.11"

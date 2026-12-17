@@ -108,6 +108,16 @@ pub const KINDS: &[Kind] = &[
                release, as thoron-qa-browser update-perf --after-label \"Thoron <version>\" writes it",
         check: report_evidence,
     },
+    Kind {
+        name: "page-load",
+        what: "the page loads",
+        per_variant: false,
+        since: PAGE_LOAD_SINCE,
+        option: "--page-load",
+        help: "thoron-qa-browser page-load run --json's result for the release's build, replayed from the \
+               recording; it is compared with docs/perf/page-load-baseline.json (ROADMAP Q.11)",
+        check: page_load_run_evidence,
+    },
 ];
 
 impl Kind {
@@ -196,6 +206,10 @@ fn report_evidence(release: &Release, report: &Path) -> Result<Checked, Error> {
     } else {
         Err(problems)
     })
+}
+
+fn page_load_run_evidence(release: &Release, run: &Path) -> Result<Checked, Error> {
+    page_load_evidence(release.repo, run, release.thoron, release.build)
 }
 
 /// An item's evidence, checked by its gate and then hashed: the state the record keeps, or why it is refused.
@@ -842,7 +856,7 @@ fn record_parser() -> Parser {
     opts.extend([
         Opt::value("--failed")
             .metavar("ITEM")
-            .help("the item that failed (soak, bench, perf-report); with --note"),
+            .help("the item that failed (soak, bench, perf-report, page-load); with --note"),
         Opt::value("--note").help("one line that says what is done about the failed item"),
     ]);
     Parser::new(format!("{PROG} record"), "", opts)
@@ -937,6 +951,18 @@ fn record_command(a: &Namespace, out: &mut dyn Write, err: &mut dyn Write) -> Re
         }
         Err(why) => return refuse(format!("{name} {why}")),
     };
+    // evidence of something this release does not owe is said, not passed over
+    if let Some(early) = KINDS
+        .iter()
+        .find(|k| a.get(k.option).is_some() && !kinds.iter().any(|owed| owed.name == k.name))
+    {
+        return refuse(format!(
+            "Thoron {thoron} does not owe {}: the releases from {} on do ({})",
+            early.what(),
+            early.since,
+            early.option
+        ));
+    }
     let given: Vec<(&'static Kind, PathBuf)> = kinds
         .iter()
         .filter_map(|kind| a.get(kind.option).map(|path| (*kind, path_arg(path))))

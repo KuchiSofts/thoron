@@ -641,6 +641,55 @@ pub fn benchmark_problems(repo: &Path, bench: &Path, thoron: Option<&str>, build
     Ok(out)
 }
 
+/// The page-load gate of one build (ROADMAP Q.11), which follows a release: why its run is refused, or the line
+/// its record keeps. The run (`thoron-qa-browser page-load run --json`) must name this build, be replayed from the
+/// recording, have measured every page of the run of the release before (`docs/perf/page-load-baseline.json`), and
+/// its pages must not load more than 5 % slower, unless docs/perf/EXPLAINED.md explains that for this version.
+pub fn page_load_evidence(
+    repo: &Path,
+    run: &Path,
+    thoron: &str,
+    build: &str,
+) -> Result<Result<String, Vec<String>>, Error> {
+    use crate::{page_load_gate, perf_gate};
+    let load = |path: &Path| -> Result<Value, &'static str> {
+        let text = crate::py::read_text(path, false).map_err(|e| match e {
+            crate::py::ReadError::Os(text) => class_of(&text),
+            crate::py::ReadError::Decode(_) => "UnicodeDecodeError",
+        })?;
+        pyjson::loads(&text).map_err(|_| "JSONDecodeError")
+    };
+    let kept = page_load_gate::BASELINE;
+    let baseline = match load(&repo.join(kept)) {
+        Ok(baseline) => baseline,
+        Err("FileNotFoundError") => {
+            return Ok(Err(vec![format!(
+                "{kept} is not there: the run of the release before, which this one is compared with"
+            )]))
+        }
+        Err(class) => return Ok(Err(vec![format!("{kept} could not be read ({class})")])),
+    };
+    let results = match load(run) {
+        Ok(results) => results,
+        Err(class) => return Ok(Err(vec![format!("the page-load run could not be read ({class})")])),
+    };
+    let mut problems = match page_load_gate::build(&results) {
+        Some(found) if found == build => Vec::new(),
+        Some(found) => vec![format!("the page-load run is of build {found}, not {build}")],
+        None => vec![format!(
+            "the page-load run names no build (its first browser has no \"version\"): measure build {build} with this \
+             release's thoron-qa-browser page-load run, which writes the build it measured"
+        )],
+    };
+    let explained = repo_text(&repo.join(perf_gate::EXPLAINED))?.unwrap_or_default();
+    problems.extend(page_load_gate::problems(&baseline, &results, thoron, &explained));
+    Ok(if problems.is_empty() {
+        Ok(page_load_gate::summary(&baseline, &results))
+    } else {
+        Err(problems)
+    })
+}
+
 /// The file an evidence option names: as given, or inside the repository when it is no file as given.
 pub fn evidence_file(repo: &Path, path: &Path) -> PathBuf {
     if path.is_absolute() || path.is_file() {

@@ -1,0 +1,223 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The page-load gate of a release (ROADMAP Q.11): a release whose pages load more than 5 % slower than those of
+//! the release before it owes an explanation, and the release after it waits for that. The page loads follow a
+//! release, as its other long measurements do: `thoron-release follow-up record --page-load` asks this gate, and
+//! `thoron-qa-browser page-load compare` is its command line for two runs of one's own.
+//!
+//! A release's run (`thoron-qa-browser page-load run --json`, every page answered from the recording) is compared
+//! with the run of the release before it, kept in `docs/perf/page-load-baseline.json`: the median largest
+//! contentful paint of cold loads, of the first browser of each run (Thoron goes first), over the pages the
+//! baseline measured: the same pages on both sides. A page that reported no such paint is not measured, and never
+//! counts as a page that took 0 ms. The two runs must be alike, or their numbers say nothing about the browser:
+//! both replayed from a recording (a live network decides part of an online run), and the release's run must have
+//! measured every page the baseline measured. A slower release is explained by a line of
+//! `docs/perf/EXPLAINED.md` that names the Thoron version and `page_load_cold_lcp`:
+//!
+//! ```text
+//! - 0.1.12 page_load_cold_lcp: the new blocking lists are read before the first request; 9 % slower, accepted.
+//! ```
+
+use std::collections::BTreeMap;
+
+use thoron_common::pyjson::Value;
+use thoron_common::python;
+
+use crate::perf_gate;
+
+/// The run of the release before, in the repository.
+pub const BASELINE: &str = "docs/perf/page-load-baseline.json";
+/// The name of the measure in `docs/perf/EXPLAINED.md`.
+pub const MEASURE: &str = "page_load_cold_lcp";
+/// How much slower, in percent, the median largest contentful paint of cold loads may be.
+pub const LIMIT_PCT: f64 = 5.0;
+
+/// A number of a JSON value.
+pub fn number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Int(text) => text.parse().ok(),
+        Value::Float(f) => Some(*f),
+        _ => None,
+    }
+}
+
+/// A browser of a run: the named one, else the first.
+fn browser<'v>(results: &'v Value, label: Option<&str>) -> Option<&'v Value> {
+    let browsers = results.get("browsers")?.as_map()?;
+    let (_, b) = match label {
+        Some(label) => browsers.iter().find(|(l, _)| l.to_string_lossy() == label)?,
+        None => browsers.first()?,
+    };
+    Some(b)
+}
+
+/// The cold largest contentful paint of every page of a browser of a run (the named one, else the first), in
+/// milliseconds. A page that reported none is not in it: no paint is no measurement, not a page that took 0 ms.
+pub fn cold_lcps(results: &Value, label: Option<&str>) -> BTreeMap<String, f64> {
+    browser(results, label)
+        .and_then(|b| b.get("sites"))
+        .and_then(Value::as_map)
+        .map(|sites| {
+            sites
+                .iter()
+                .filter_map(|(url, site)| {
+                    let lcp = site.get("cold")?.get("lcp").and_then(number)?;
+                    (lcp > 0.0).then(|| (url.to_string_lossy(), lcp))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The median cold largest contentful paint of a browser of a run (the named one, else the first), over the pages
+/// that reported one.
+pub fn cold_lcp(results: &Value, label: Option<&str>) -> Option<f64> {
+    let lcps: Vec<f64> = cold_lcps(results, label).into_values().collect();
+    python::median(&lcps)
+}
+
+/// How a run stands against the one before it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Verdict {
+    /// A run has no median largest contentful paint of cold loads.
+    Unmeasured,
+    Within,
+    /// Slower by more than the limit: the medians in milliseconds, and the rise in percent.
+    Slower {
+        now: f64,
+        before: f64,
+        pct: f64,
+    },
+}
+
+/// The medians of `new` and of `previous` in milliseconds, and the number of pages they are taken over: the pages
+/// the previous run measured and the new run measured too, so they are medians of the same pages (a page only one
+/// run measured would make them medians of different pages). `None` when no page is in both.
+fn medians(new: &Value, previous: &Value, label: Option<&str>) -> Option<(f64, f64, usize)> {
+    let (before, now) = (cold_lcps(previous, label), cold_lcps(new, label));
+    let both: Vec<(f64, f64)> = before
+        .iter()
+        .filter_map(|(page, lcp)| Some((*lcp, *now.get(page)?)))
+        .collect();
+    let before: Vec<f64> = both.iter().map(|(before, _)| *before).collect();
+    let now: Vec<f64> = both.iter().map(|(_, now)| *now).collect();
+    Some((python::median(&now)?, python::median(&before)?, both.len()))
+}
+
+/// How `new` stands against `previous`, by their [`medians`].
+pub fn verdict(new: &Value, previous: &Value, label: Option<&str>, limit_pct: f64) -> Verdict {
+    let Some((now, before, _)) = medians(new, previous, label) else {
+        return Verdict::Unmeasured;
+    };
+    if before > 0.0 && now > before * (1.0 + limit_pct / 100.0) {
+        Verdict::Slower {
+            now,
+            before,
+            pct: 100.0 * (now - before) / before,
+        }
+    } else {
+        Verdict::Within
+    }
+}
+
+fn said(verdict: Verdict, limit_pct: f64) -> Option<String> {
+    match verdict {
+        Verdict::Within => None,
+        Verdict::Unmeasured => Some("a run has no median largest contentful paint of cold loads to compare".into()),
+        Verdict::Slower { now, before, pct } => Some(format!(
+            "the median largest contentful paint of cold loads is {now:.0} ms, {pct:.1} % slower than the previous \
+             {before:.0} ms (the limit is {limit_pct} %)"
+        )),
+    }
+}
+
+/// The pages the previous run measured and the new run did not (the named browser of each, else the first).
+pub fn lost_pages(new: &Value, previous: &Value, label: Option<&str>) -> Vec<String> {
+    let now = cold_lcps(new, label);
+    cold_lcps(previous, label)
+        .into_keys()
+        .filter(|page| !now.contains_key(page))
+        .collect()
+}
+
+fn lost_said(lost: &[String], previous: &str, new: &str) -> String {
+    let shown: Vec<&str> = lost.iter().take(3).map(String::as_str).collect();
+    format!(
+        "{} page(s) {previous} measured have no cold largest contentful paint in {new} ({}{}): run it on the same \
+         pages and recording",
+        lost.len(),
+        shown.join(", "),
+        if lost.len() > shown.len() { ", ..." } else { "" }
+    )
+}
+
+/// Why the new run may not ship against the previous one (empty: it may): it did not measure a page the previous
+/// run measured, or it is slower by more than the limit.
+pub fn compare(new: &Value, previous: &Value, label: Option<&str>, limit_pct: f64) -> Vec<String> {
+    let lost = lost_pages(new, previous, label);
+    if !lost.is_empty() && !cold_lcps(new, label).is_empty() {
+        return vec![lost_said(&lost, "the previous run", "the new run")];
+    }
+    said(verdict(new, previous, label, limit_pct), limit_pct)
+        .into_iter()
+        .collect()
+}
+
+/// Why the two runs cannot be compared: one was not replayed from a recording, or the release's run did not
+/// measure a page the baseline measured (the median of fewer pages is the median of other pages).
+pub fn unlike(baseline: &Value, results: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    for (what, run) in [("the baseline", baseline), ("the release's run", results)] {
+        if run.get("mode").and_then(Value::as_str) != Some("replay") {
+            out.push(format!(
+                "{what} was not replayed from a recording: run thoron-qa-browser page-load run with --archive"
+            ));
+        }
+    }
+    let lost = lost_pages(results, baseline, None);
+    if !lost.is_empty() {
+        out.push(lost_said(&lost, "the baseline", "the release's run"));
+    }
+    out
+}
+
+/// The build the run's first browser was (`thoron-qa-browser page-load run` reads it from the browser itself);
+/// `None` for a run that names none, as the runs made before the tool wrote it.
+pub fn build(results: &Value) -> Option<&str> {
+    let (_, first) = results.get("browsers").and_then(Value::as_map)?.iter().next()?;
+    first
+        .get("version")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+}
+
+/// The one line a record keeps of a run that passed: the two medians, over the pages both runs measured.
+pub fn summary(baseline: &Value, results: &Value) -> String {
+    match medians(results, baseline, None) {
+        Some((now, before, pages)) => format!(
+            "median cold largest contentful paint {now:.0} ms over {pages} page(s), {before:.0} ms in {BASELINE}"
+        ),
+        None => format!("compared with {BASELINE}"),
+    }
+}
+
+/// Why the release's run forbids the release: the runs are not alike, or the release is slower by more than the
+/// limit and `explained_md` does not explain it for `version`.
+pub fn problems(baseline: &Value, results: &Value, version: &str, explained_md: &str) -> Vec<String> {
+    let unlike = unlike(baseline, results);
+    if !unlike.is_empty() {
+        return unlike;
+    }
+    let verdict = verdict(results, baseline, None, LIMIT_PCT);
+    let explained = perf_gate::explanations(explained_md).contains(&(version.to_string(), MEASURE.to_string()));
+    match (verdict, said(verdict, LIMIT_PCT)) {
+        (Verdict::Slower { .. }, Some(_)) if explained => Vec::new(),
+        (Verdict::Slower { .. }, Some(text)) => vec![format!(
+            "{text} and {MEASURE} is not explained in {} for {version}",
+            perf_gate::EXPLAINED
+        )],
+        (_, text) => text.into_iter().collect(),
+    }
+}

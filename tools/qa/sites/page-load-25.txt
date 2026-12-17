@@ -1,29 +1,34 @@
 # Page loads (ROADMAP Q.11): 25 popular pages that open without signing in, for
-# `thoron-qa-browser page-load`. Home pages and one inner page each of an encyclopedia, a code host, a
-# question site, a film database, documentation and news, so both light and heavy pages are measured.
+# `thoron-qa-browser page-load`. Home pages and one inner page each of an encyclopedia, a code host, a film
+# database, documentation and news, so both light and heavy pages are measured.
 # Fixed: change it only with a new recording, and say so in the report.
+# 2026-12-17: seven pages answered the recording browser with a bot check or a refusal, at once or before the
+# page itself, so a replay showed that and not the page. Each gave its place to a page of the same kind:
+# reddit.com/r/programming to lobste.rs, a stackoverflow.com question to discuss.python.org, amazon.com to
+# walmart.com, an imdb.com title to its themoviedb.org page, ebay.com to ikea.com, nytimes.com to
+# theguardian.com and booking.com to openstreetmap.org.
 https://en.wikipedia.org/wiki/Web_browser
 https://www.youtube.com/
 https://github.com/rust-lang/rust
 https://www.bbc.com/news
-https://www.reddit.com/r/programming/
-https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster-than-processing-an-unsorted-array
-https://www.amazon.com/
+https://lobste.rs/
+https://discuss.python.org/
+https://www.walmart.com/
 https://www.cnn.com/
-https://www.imdb.com/title/tt0111161/
+https://www.themoviedb.org/movie/278-the-shawshank-redemption
 https://www.microsoft.com/en-us/
 https://www.apple.com/
 https://developer.mozilla.org/en-US/docs/Web/JavaScript
 https://www.nasa.gov/
 https://www.theverge.com/
 https://www.espn.com/
-https://www.ebay.com/
+https://www.ikea.com/us/en/
 https://www.w3.org/
 https://docs.python.org/3/tutorial/index.html
 https://www.rust-lang.org/
-https://www.nytimes.com/
+https://www.theguardian.com/international
 https://www.weather.gov/
-https://www.booking.com/
+https://www.openstreetmap.org/
 https://www.twitch.tv/
 https://www.yahoo.com/
 https://news.ycombinator.com/

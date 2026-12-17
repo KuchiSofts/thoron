@@ -86,10 +86,31 @@ fn test_a_measurement_is_read_from_the_page() {
         Some(pl::Load {
             fcp: 120.5,
             lcp: 300.0,
-            load: 410.25
+            load: 410.25,
+            hidden: false,
         })
     );
     assert_eq!(pl::load_of("not json"), None);
+}
+
+#[test]
+fn test_a_load_of_a_hidden_page_is_not_counted() {
+    // a page that was hidden paints nothing: its load ends, with no paint to report
+    let hidden = pl::load_of(r#"{"fcp": 0, "lcp": 0, "load": 142.6, "hidden": 1}"#).unwrap();
+    assert!(hidden.hidden);
+    let why = pl::not_shown("https://example.org/", &hidden).unwrap();
+    assert!(
+        why.starts_with("https://example.org/ was hidden while it loaded"),
+        "{why}"
+    );
+    // a page that was shown all along is a measurement, also when it reports no largest paint
+    let shown = pl::load_of(r#"{"fcp": 0, "lcp": 0, "load": 142.6, "hidden": 0}"#).unwrap();
+    assert_eq!(pl::not_shown("https://example.org/", &shown), None);
+    // a tool of before the field existed says nothing of it: not hidden
+    assert!(!pl::load_of(r#"{"fcp": 1, "lcp": 2, "load": 3}"#).unwrap().hidden);
+    // the page keeps the fact from the first moment, and the answer carries it
+    assert!(pl::OBSERVER.contains("visibilitychange"));
+    assert!(pl::READ.contains("hidden"));
 }
 
 fn run_with(label: &str, cold_lcps: &[f64]) -> Value {
@@ -99,6 +120,7 @@ fn run_with(label: &str, cold_lcps: &[f64]) -> Value {
             fcp: lcp / 2.0,
             lcp: *lcp,
             load: lcp + 100.0,
+            hidden: false,
         }];
         let mut site = Map::new();
         site.insert("cold".into(), Value::Map(pl::medians(&loads)));
@@ -121,8 +143,134 @@ fn test_the_summary_is_the_median_of_the_pages() {
     assert_eq!(pl::cold_lcp(&run, Some("Chrome")), None);
     let report = pl::report_of(&run);
     assert!(
-        report.contains("| Thoron | 100 | 200 | 300 | - | - | - | 0 |"),
+        report.contains("| Thoron | 100 | 200 | 300 | - | - | - | 3 of 3 | 0 |"),
         "{report}"
+    );
+    assert!(
+        report.contains("| Page | Thoron |\n|---|---:|\n| https://0.example/ | 100 |\n"),
+        "{report}"
+    );
+}
+
+#[test]
+fn test_a_paint_that_was_not_reported_is_not_a_measurement() {
+    let load = |lcp: f64| pl::Load {
+        fcp: 50.0,
+        lcp,
+        load: 400.0,
+        hidden: false,
+    };
+    // two of three loads reported the paint: the median is theirs, not pulled down by a 0
+    let m = pl::medians(&[load(300.0), load(0.0), load(500.0)]);
+    assert_eq!(m.get("lcp").and_then(pl::number), Some(400.0));
+    assert_eq!(m.get("fcp").and_then(pl::number), Some(50.0));
+    // no load reported it: the page has no such number at all
+    let m = pl::medians(&[load(0.0), load(0.0)]);
+    assert!(m.get("lcp").is_none());
+    assert_eq!(m.get("load").and_then(pl::number), Some(400.0));
+    // such a page is not in the browser's median, and the report says how many pages are
+    let run = run_with("Thoron", &[100.0, 0.0, 300.0]);
+    assert_eq!(pl::cold_lcp(&run, None), Some(200.0));
+    let report = pl::report_of(&run);
+    assert!(report.contains("| 2 of 3 | 0 |"), "{report}");
+    assert!(report.contains("| https://1.example/ | - |"), "{report}");
+    // a run written before this, with a 0 kept as a number, reads the same way
+    let old = pyjson::loads(
+        r#"{"mode": "replay", "runs": 1, "pages": 2, "browsers": {"Thoron": {"summary": {"cold": {"lcp": 150.0}},
+            "sites": {"https://a.example/": {"cold": {"lcp": 0.0}}, "https://b.example/": {"cold": {"lcp": 300.0}}}}}}"#,
+    )
+    .unwrap();
+    assert_eq!(pl::cold_lcp(&old, None), Some(300.0));
+}
+
+#[test]
+fn test_a_recorded_page_that_is_not_a_page_is_said() {
+    assert!(pl::weak_page(Some(200), 200, 196.0, "Web browser - Wikipedia").is_empty());
+    assert_eq!(
+        pl::weak_page(Some(202), 202, 24.0, ""),
+        vec!["the site answered 202, not 200"]
+    );
+    assert_eq!(
+        pl::weak_page(Some(200), 200, 0.0, "YouTube"),
+        vec!["it reported no largest contentful paint"]
+    );
+    assert_eq!(
+        pl::weak_page(Some(200), 200, 64.0, "Reddit - Prove your humanity"),
+        vec!["its title says \"prove your humanity\""]
+    );
+    assert_eq!(pl::weak_page(Some(403), 403, 0.0, "Just a moment...").len(), 3);
+    assert_eq!(
+        pl::weak_page(Some(200), 200, 420.0, "Let's confirm you are human"),
+        vec!["its title says \"confirm you are human\""]
+    );
+}
+
+#[test]
+fn test_a_page_that_was_first_answered_by_a_challenge_is_said() {
+    // the browser passed the challenge while recording, so the page shown was the real one
+    assert_eq!(
+        pl::weak_page(Some(202), 200, 1068.0, "Amazon.com. Spend less. Smile more."),
+        vec!["the site first answered 202 and then the page: a replay gives the first answer"]
+    );
+    assert_eq!(pl::weak_page(Some(403), 200, 500.0, "A question").len(), 1);
+    // a redirect to the page is the page, and so is an address the archive does not hold
+    assert!(pl::weak_page(Some(301), 200, 300.0, "Rust").is_empty());
+    assert!(pl::weak_page(Some(302), 200, 300.0, "CNN").is_empty());
+    assert!(pl::weak_page(None, 200, 300.0, "A page").is_empty());
+}
+
+#[test]
+fn test_the_archive_says_what_a_page_was_first_answered_with_and_keeps_its_title() {
+    let t = Temp::new("page-load-first");
+    let mut archive = pl::Archive::new(&t.0);
+    let page = "https://example.com/";
+    archive.add("GET", page, 202, &[], Some(b"wait")).unwrap();
+    archive.add("GET", page, 200, &[], Some(b"<p>shop</p>")).unwrap();
+    archive.add("GET", "https://example.com/go", 301, &[], None).unwrap();
+    archive.titles.insert(page.into(), "The shop".into());
+    archive.save().unwrap();
+
+    let read = pl::Archive::load(&t.0).unwrap();
+    assert_eq!(read.first_status(page), Some(202));
+    assert_eq!(read.first_status("https://example.com/go"), Some(301));
+    assert_eq!(read.first_status("https://example.org/"), None);
+    assert_eq!(read.titles.get(page).map(String::as_str), Some("The shop"));
+
+    // an archive made before the titles were kept is still read
+    std::fs::remove_file(t.0.join("pages.json")).unwrap();
+    assert!(pl::Archive::load(&t.0).unwrap().titles.is_empty());
+}
+
+#[test]
+fn test_the_origin_of_an_address() {
+    assert_eq!(
+        pl::origin_of("https://en.wikipedia.org/wiki/Web_browser"),
+        Some("https://en.wikipedia.org")
+    );
+    assert_eq!(pl::origin_of("https://example.com"), Some("https://example.com"));
+    assert_eq!(
+        pl::origin_of("http://127.0.0.1:8080/?q=1#top"),
+        Some("http://127.0.0.1:8080")
+    );
+    assert_eq!(pl::origin_of("https://example.com?x=1"), Some("https://example.com"));
+    assert_eq!(pl::origin_of("about:blank"), None);
+    assert_eq!(pl::origin_of("null"), None);
+    assert_eq!(pl::origin_of("https://"), None);
+}
+
+#[test]
+fn test_a_replay_that_shows_another_page_is_said() {
+    assert_eq!(pl::other_page(Some("YouTube"), "YouTube"), None);
+    assert_eq!(pl::other_page(Some(""), ""), None);
+    assert_eq!(pl::other_page(None, "Any page"), None);
+    assert_eq!(
+        pl::other_page(Some("Amazon.com. Spend less. Smile more."), ""),
+        Some("its title is \"\", the recorded page's was \"Amazon.com. Spend less. Smile more.\"".into())
+    );
+    // a bot check is said even when the archive does not know the page's title
+    assert_eq!(
+        pl::other_page(None, "Just a moment..."),
+        Some("its title says \"just a moment\"".into())
     );
 }
 
@@ -136,4 +284,26 @@ fn test_the_gate_refuses_more_than_the_limit_slower() {
     assert!(slower[0].contains("6.0 % slower"), "{slower:?}");
     let nothing = pl::compare(&pyjson::loads("{}").unwrap(), &before, None, 5.0);
     assert_eq!(nothing.len(), 1);
+}
+
+#[test]
+fn test_the_gate_compares_the_same_pages_on_both_sides() {
+    let before = run_with("Thoron", &[100.0, 200.0, 300.0]);
+    // a page the new run did not measure: the runs are not compared
+    let lost = pl::compare(&run_with("Thoron", &[100.0, 200.0, 0.0]), &before, None, 5.0);
+    assert_eq!(lost.len(), 1);
+    assert!(
+        lost[0].contains("1 page(s) the previous run measured have no cold largest contentful paint in the new run")
+            && lost[0].contains("https://2.example/"),
+        "{lost:?}"
+    );
+    // a page only the new run measured is not in either median
+    let before = run_with("Thoron", &[100.0, 200.0, 0.0]);
+    assert!(pl::compare(&run_with("Thoron", &[100.0, 200.0, 9000.0]), &before, None, 5.0).is_empty());
+    let slower = pl::compare(&run_with("Thoron", &[120.0, 220.0, 9000.0]), &before, None, 5.0);
+    assert_eq!(slower.len(), 1);
+    assert!(
+        slower[0].contains("170 ms, 13.3 % slower than the previous 150 ms"),
+        "{slower:?}"
+    );
 }

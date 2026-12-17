@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to Thoron are listed here, one line per change.
-Thoron versions are `0.MINOR.PATCH`; every finished stage raises it, so releases may skip numbers, and the first release is 0.1.5. Each release names the Chromium version it is built on.
+Thoron versions are `0.MINOR.PATCH`; the version rises once for each release. Until 0.1.9 every finished stage raised it, so the first releases skip numbers, and the first release is 0.1.5. Each release names the Chromium version it is built on.
 Explanations live in the design docs under `docs/design/`.
 
 ## [Unreleased]
@@ -19,6 +19,7 @@ Explanations live in the design docs under `docs/design/`.
 ### Changed
 
 - **Adblock (Thoron 0.1.10):** Thoron adblock's shield is in the toolbar by default, after the extensions, and no longer in the address bar as well; blocking is on by default, as before. `chrome://adblock` (Settings, Appearance, "Where the shield is") still puts it in the address bar, or in both. An install where nobody chose a place follows the new default after the update; a chosen place is kept, and so is "both" where a reset or a restored backup of an older build stored it. A pop-up window and an app window have no toolbar, so with this default they show no shield, while blocking works there (ROADMAP P5.88). The icon, backup and catalog checks of Thoron adblock expect the new default; their runs against the new build are still to do. It ships in Thoron 0.1.10 (ROADMAP P5.87).
+- **Release tools:** a release now goes out before its long measurements, and what they find is fixed in the next update. `thoron-release release prepare` asks for a soak of 1 hour of the build instead of 8 and no longer needs the benchmark; the 8-hour soak and the benchmark of each variant and the before-and-after speed report follow the release. Nothing is left out: `prepare` writes what the release owes into `docs/perf/follow-up/<version>.json`, `thoron-release follow-up record` takes each measurement afterwards with the same check as before, a failed one is recorded with what is done about it, and the next release is refused until the newest one owes nothing. Thoron's version and build number now rise once for each release: `thoron-release version thoron` and `version rebuild` refuse a tree that was raised and is not released yet ([`docs/security/SECURITY_RELEASES.md`](docs/security/SECURITY_RELEASES.md), section 4.3).
 
 ### Fixed
 

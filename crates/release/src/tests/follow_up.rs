@@ -1,0 +1,1414 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! What a release owes after it is published (`thoron-release follow-up`): the short soak before publishing, the
+//! record `prepare` writes, the evidence `follow-up record` takes, and the gate of the next release. As in the
+//! release tests, nothing here runs git or gh: the repository's tags are answered from the fixture.
+
+use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::release::*;
+use super::support::{put, Temp};
+use crate::release::follow_up::{self as fu, Record, State};
+use crate::release::{self as rel, Hooks};
+
+/// The first release that goes out before its long measurements.
+const FIRST: &str = "0.1.10";
+/// The release after it, which waits for what the first one owes.
+const SECOND: &str = "0.1.11";
+const SSE4: &str = "win-x64-sse4";
+const RECORD: &str = "docs/perf/follow-up/0.1.10.json";
+const OWED: &str = concat!(
+    "{\n",
+    "  \"schema\": 1,\n",
+    "  \"thoron_version\": \"0.1.10\",\n",
+    "  \"build\": \"158.0.8127.3000\",\n",
+    "  \"items\": [\n",
+    "    {\n",
+    "      \"item\": \"soak\",\n",
+    "      \"variant\": \"win-x64-avx2\",\n",
+    "      \"state\": \"owed\"\n",
+    "    },\n",
+    "    {\n",
+    "      \"item\": \"bench\",\n",
+    "      \"variant\": \"win-x64-avx2\",\n",
+    "      \"state\": \"owed\"\n",
+    "    },\n",
+    "    {\n",
+    "      \"item\": \"perf-report\",\n",
+    "      \"state\": \"owed\"\n",
+    "    }\n",
+    "  ]\n",
+    "}\n",
+);
+/// A soak report as the tool writes it, with its trend lines.
+const FULL_SOAK: &str = concat!(
+    "Soak: 8.00 h, 4168 rounds of 6 tabs, 25008 pages opened, 24967 finished their work, 97 settled samples\n",
+    "Build: 158.0.8127.3000\n",
+    "Private memory of the browser's process tree, in MB:\n",
+    "  settled: first sample 281.7, median of the second half 341.5\n",
+    "  trend over the second half (4.00 h, 49 samples): +2.11 MB per hour, +8.4 MB in all\n",
+    "  trend over the final quarter: +3.66 MB per hour\n",
+    "Limit: 10 MB per hour\n",
+    "SOAK: PASSED\n",
+);
+const BENCH_SUMMARY: &str =
+    "no regression against docs/perf/baseline.json that docs/perf/EXPLAINED.md does not explain";
+
+fn soak(hours: &str) -> String {
+    SOAK_REPORT.replace("8.00 h", &format!("{hours} h"))
+}
+
+fn slower_bench() -> String {
+    BENCH.replace(
+        "\"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}",
+        "\"startup_ms\": {\"median\": 480.0, \"spread_pct\": 1.0}",
+    )
+}
+
+/// A build that is Thoron `thoron`, in a repository whose releases are `tags`.
+fn fixture_of(thoron: &str, tags: &[&str]) -> ReleaseFixture {
+    let f = ReleaseFixture::new();
+    f.set_version(BUILD, Some(thoron));
+    *f.tags.borrow_mut() = tags.iter().map(|t| t.to_string()).collect();
+    f
+}
+
+/// The build of the first release that owes its long measurements: Thoron 0.1.10 after the release 0.1.9.
+fn fixture() -> ReleaseFixture {
+    fixture_of(FIRST, &["v0.1.5", "v0.1.9"])
+}
+
+/// The build of the release after it: Thoron 0.1.11, with 0.1.10 published.
+fn next_fixture() -> ReleaseFixture {
+    fixture_of(SECOND, &["v0.1.5", "v0.1.9", "v0.1.10"])
+}
+
+/// What a release gives before it is published when its long measurements follow it: a soak of one hour, no
+/// benchmark.
+fn short() -> Prep {
+    Prep {
+        soak: Some(soak("1.00")),
+        without: vec!["--bench"],
+        ..Prep::default()
+    }
+}
+
+fn prepared(f: &ReleaseFixture, p: Prep) -> String {
+    let (code, out, err) = f.prepare_with(&[], p, |_| {});
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+fn refused(f: &ReleaseFixture, p: Prep, says: &str) {
+    let (code, out, err) = f.prepare_with(&[], p, |_| {});
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains(&format!("release: {says}")), "{says} in {err}");
+    assert!(out.contains("nothing was packaged"), "{out}");
+    f.assert_nothing_packaged(None);
+}
+
+fn record_file(f: &ReleaseFixture, thoron: &str) -> PathBuf {
+    fu::record_path(&f.repo, thoron)
+}
+
+fn record_text(f: &ReleaseFixture) -> String {
+    read(&record_file(f, FIRST))
+}
+
+fn record_of(f: &ReleaseFixture) -> Record {
+    fu::read(&f.repo, FIRST).unwrap().expect("a record")
+}
+
+/// The state of each item of a record, as short text: `soak win-x64-avx2 owed`.
+fn states(record: &Record) -> Vec<String> {
+    record
+        .items
+        .iter()
+        .map(|item| {
+            let state = match &item.state {
+                State::Owed => "owed".to_string(),
+                State::Passed(summary) => format!("passed: {summary}"),
+                State::Failed(note) => format!("failed: {note}"),
+            };
+            match &item.variant {
+                Some(variant) => format!("{} {variant} {state}", item.kind),
+                None => format!("{} {state}", item.kind),
+            }
+        })
+        .collect()
+}
+
+/// A file with `text` beside the fixture's build, for an option to name.
+fn evidence(f: &ReleaseFixture, name: &str, text: &str) -> PathBuf {
+    let path = f.root().join(name);
+    fs::write(&path, text).unwrap();
+    path
+}
+
+/// The record of 0.1.10 as `prepare` wrote it for one variant with nothing but a short soak: everything owed.
+fn owing() -> ReleaseFixture {
+    let f = fixture();
+    prepared(&f, short());
+    fs::remove_dir_all(&f.dist).unwrap();
+    f
+}
+
+/// `thoron-release follow-up` with the fixture's tags.
+fn follow_up(f: &ReleaseFixture, argv: &[String]) -> (i32, String, String) {
+    let hooks = Hooks {
+        release_tags: Box::new(|_: &Path| Ok(f.tags.borrow().clone())),
+        ..Hooks::default()
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = fu::main_with(&hooks, argv, &mut out, &mut err);
+    (
+        code,
+        String::from_utf8_lossy(&out).into_owned(),
+        String::from_utf8_lossy(&err).into_owned(),
+    )
+}
+
+/// `follow-up record` for the release 0.1.10 of the fixture's repository.
+fn record(f: &ReleaseFixture, more: &[String]) -> (i32, String, String) {
+    let mut args = argv!["record", "--repo", f.repo, "--version", FIRST];
+    args.extend(more.iter().cloned());
+    follow_up(f, &args)
+}
+
+fn recorded(f: &ReleaseFixture, more: &[String]) -> String {
+    let (code, out, err) = record(f, more);
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+/// What `record` refuses for a reason of the evidence: said, counted, and nothing recorded.
+fn not_recorded(f: &ReleaseFixture, more: &[String], says: &str) {
+    let before = record_text(f);
+    let (code, out, err) = record(f, more);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains(&format!("follow-up: {says}")), "{says} in {err}");
+    assert!(out.contains("nothing was recorded"), "{out}");
+    assert_eq!(record_text(f), before);
+}
+
+/// What `record` refuses for how it was asked: one line, the exit status 2, and nothing recorded.
+fn not_asked(f: &ReleaseFixture, argv: &[String], says: &str) {
+    let before = fs::read(record_file(f, FIRST)).ok();
+    let (code, out, err) = follow_up(f, argv);
+    assert_eq!((code, out.as_str()), (2, ""), "{err}");
+    assert!(err.contains(says), "{says} in {err}");
+    assert_eq!(fs::read(record_file(f, FIRST)).ok(), before);
+}
+
+/// Before a release is published: everything as before, but the soak is a short one and the benchmark may follow.
+mod before_publishing_tests {
+    use super::*;
+
+    #[test]
+    fn test_a_soak_of_one_hour_is_enough_and_half_an_hour_is_not() {
+        let f = ReleaseFixture::new();
+        for hours in ["1.00", "0.96", "2.50", "8.00"] {
+            let (code, out, err) = f.prepare_with(
+                &[],
+                Prep {
+                    soak: Some(soak(hours)),
+                    ..Prep::default()
+                },
+                |_| {},
+            );
+            assert_eq!(code, 0, "{hours}: {out}{err}");
+            fs::remove_dir_all(&f.dist).unwrap();
+        }
+        for (hours, says) in [
+            ("0.50", "0.50 h, not 1"),
+            ("0.94", "0.94 h, not 1"),
+            ("0.00", "0.00 h, not 1"),
+        ] {
+            refused(
+                &f,
+                Prep {
+                    soak: Some(soak(hours)),
+                    ..Prep::default()
+                },
+                &format!("memory: the soak test ran {says}"),
+            );
+        }
+        assert_eq!(rel::SHORT_SOAK_HOURS, 1.0);
+        assert_eq!(rel::SOAK_HOURS, 8.0);
+    }
+
+    #[test]
+    fn test_no_soak_or_one_that_is_not_this_builds_or_did_not_pass_is_refused() {
+        let f = ReleaseFixture::new();
+        refused(
+            &f,
+            Prep {
+                without: vec!["--soak"],
+                ..Prep::default()
+            },
+            "memory: no soak test of this build: run thoron-qa-browser soak on it for 1 h and give --soak",
+        );
+        for (report, says) in [
+            (
+                soak("1.00").replace(BUILD, "158.0.8127.2000"),
+                "memory: the soak test is of build 158.0.8127.2000, not 158.0.8127.3000",
+            ),
+            (
+                soak("1.00").replace("SOAK: PASSED", "SOAK: FAILED (1 problem(s))"),
+                "memory: the soak test did not pass",
+            ),
+            (
+                SOAK_REPORT.replace("SOAK: PASSED", "SOAK: FAILED (1 problem(s))"),
+                "memory: the soak test did not pass",
+            ),
+            ("nothing".into(), "memory: the soak test ran an unknown time h, not 1"),
+        ] {
+            refused(
+                &f,
+                Prep {
+                    soak: Some(report),
+                    ..Prep::default()
+                },
+                says,
+            );
+        }
+        // there is no option that leaves the soak out
+        let (code, _, err) = f.prepare(&argv!["--without-soak"]);
+        assert_eq!(code, 2);
+        assert!(err.contains("unrecognized arguments: --without-soak"), "{err}");
+    }
+
+    #[test]
+    fn test_the_benchmark_may_follow_the_release_and_one_that_is_given_is_still_checked() {
+        let f = ReleaseFixture::new();
+        prepared(&f, short());
+        fs::remove_dir_all(&f.dist).unwrap();
+        refused(
+            &f,
+            Prep {
+                bench: Some(slower_bench()),
+                ..Prep::default()
+            },
+            "performance: startup_ms rose 20.0 %",
+        );
+        refused(
+            &f,
+            Prep {
+                bench: Some("not json".into()),
+                ..Prep::default()
+            },
+            "performance: the benchmark or docs/perf/baseline.json could not be read (JSONDecodeError)",
+        );
+    }
+}
+
+/// The record `prepare` writes into the repository.
+mod record_written_tests {
+    use super::*;
+
+    #[test]
+    fn test_what_was_not_given_before_publishing_is_owed() {
+        let f = fixture();
+        let out = prepared(&f, short());
+        assert_eq!(record_text(&f), OWED);
+        assert_eq!(names(&f.repo.join("docs/perf/follow-up")), ["0.1.10.json"]);
+        for line in [
+            "release: docs/perf/follow-up/0.1.10.json is written: what Thoron 0.1.10 owes once it is published (3 of 3 \
+             item(s) open). Commit it with the release's docs\n",
+            "release: owed after publishing: the 8 h soak of win-x64-avx2\n",
+            "release: owed after publishing: the benchmark of win-x64-avx2\n",
+            "release: owed after publishing: the before-and-after speed report\n",
+            "release: the next release waits for each of them (thoron-release follow-up record)\n",
+        ] {
+            assert!(out.contains(line), "{line} in {out}");
+        }
+        // the record is no file of the release folder
+        assert!(!names(&f.dist)
+            .iter()
+            .any(|n| n.contains("follow") || n == "0.1.10.json"));
+    }
+
+    #[test]
+    fn test_evidence_that_is_already_the_full_one_is_passed_at_once() {
+        let f = fixture();
+        let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
+        f.repo_file(
+            report,
+            "# Thoron 0.1.10 against Thoron 0.1.9\n\n## Summary\n\n- No regression.\n",
+        );
+        // the fixture's usual command line: a soak of 8 h and a benchmark
+        let (code, out, err) = f.prepare(&argv!["--perf-report", report]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(
+            states(&record_of(&f)),
+            [
+                "soak win-x64-avx2 passed: 8.00 h".to_string(),
+                format!("bench win-x64-avx2 passed: {BENCH_SUMMARY}"),
+                format!("perf-report passed: {report}"),
+            ]
+        );
+        assert!(
+            out.contains("what Thoron 0.1.10 owes once it is published (0 of 3 item(s) open)"),
+            "{out}"
+        );
+        assert!(!out.contains("owed after publishing"), "{out}");
+        assert_eq!(fu::release_problems(&f.repo, FIRST), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_a_soak_of_seven_hours_before_publishing_leaves_the_full_one_owed() {
+        let f = fixture();
+        prepared(
+            &f,
+            Prep {
+                soak: Some(soak("7.00")),
+                ..Prep::default()
+            },
+        );
+        assert_eq!(
+            states(&record_of(&f)),
+            [
+                "soak win-x64-avx2 owed".to_string(),
+                format!("bench win-x64-avx2 passed: {BENCH_SUMMARY}"),
+                "perf-report owed".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_the_summary_of_a_soak_is_its_hours_and_its_trend_and_nothing_else_of_the_report() {
+        assert_eq!(
+            fu::soak_summary(FULL_SOAK),
+            "8.00 h; trend over the second half +2.11 MB per hour"
+        );
+        assert_eq!(fu::soak_summary(SOAK_REPORT), "8.00 h");
+        let falling = FULL_SOAK.replace("+2.11 MB per hour, +8.4", "-0.40 MB per hour, -1.6");
+        assert_eq!(
+            fu::soak_summary(&falling),
+            "8.00 h; trend over the second half -0.40 MB per hour"
+        );
+    }
+
+    #[test]
+    fn test_the_variants_of_a_release_are_merged_into_one_record() {
+        let f = fixture();
+        // the first variant with everything, the second with a short soak only
+        prepared(&f, Prep::default());
+        f.record(vec![("variant", str_value(SSE4)), ("source_tag", str_value("v0.1.10"))]);
+        let out = prepared(
+            &f,
+            Prep {
+                dist: Some(f.dist.with_file_name("dist-sse4")),
+                variant: Some(SSE4.into()),
+                ..short()
+            },
+        );
+        assert_eq!(
+            states(&record_of(&f)),
+            [
+                "soak win-x64-avx2 passed: 8.00 h".to_string(),
+                format!("bench win-x64-avx2 passed: {BENCH_SUMMARY}"),
+                "soak win-x64-sse4 owed".to_string(),
+                "bench win-x64-sse4 owed".to_string(),
+                "perf-report owed".to_string(),
+            ]
+        );
+        assert!(out.contains("(3 of 5 item(s) open)"), "{out}");
+        assert!(
+            out.contains("release: owed after publishing: the 8 h soak of win-x64-sse4\n"),
+            "{out}"
+        );
+        assert!(!out.contains("the 8 h soak of win-x64-avx2"), "{out}");
+        assert_eq!(record_of(&f).variants(), [VARIANT, SSE4]);
+    }
+
+    #[test]
+    fn test_the_order_the_variants_are_prepared_in_does_not_change_the_record() {
+        let repo = Temp::new("follow-up-order");
+        let nothing = |_: &fu::Kind| None::<PathBuf>;
+        let mut one = Record::new(FIRST, BUILD);
+        one.take(repo.path(), VARIANT, &nothing).unwrap();
+        one.take(repo.path(), SSE4, &nothing).unwrap();
+        let mut other = Record::new(FIRST, BUILD);
+        other.take(repo.path(), SSE4, &nothing).unwrap();
+        other.take(repo.path(), VARIANT, &nothing).unwrap();
+        assert_eq!(one, other);
+        assert_eq!(one.to_json(), other.to_json());
+        assert_eq!(one.items.len(), 5);
+    }
+
+    #[test]
+    fn test_preparing_again_never_turns_an_item_back_into_owed() {
+        let f = fixture();
+        prepared(&f, Prep::default());
+        let full = record_of(&f);
+        // the same build prepared again with less: what it had stays
+        fs::remove_dir_all(&f.dist).unwrap();
+        prepared(&f, short());
+        assert_eq!(record_of(&f), full);
+        // and a failed item with its note stays failed
+        let mut changed = full.clone();
+        changed.set(
+            fu::kind("soak").unwrap(),
+            Some(VARIANT),
+            State::Failed("fixed in 0.1.11".into()),
+        );
+        fu::write(&f.repo, &changed).unwrap();
+        fs::remove_dir_all(&f.dist).unwrap();
+        prepared(&f, short());
+        assert_eq!(record_of(&f), changed);
+        // until the full evidence is given
+        fs::remove_dir_all(&f.dist).unwrap();
+        prepared(&f, Prep::default());
+        assert_eq!(record_of(&f), full);
+    }
+
+    #[test]
+    fn test_a_record_of_another_build_of_the_version_starts_again() {
+        let f = fixture();
+        prepared(&f, Prep::default());
+        fs::remove_dir_all(&f.dist).unwrap();
+        // the version is built again before it is published: a rebuild, of which the old evidence says nothing
+        let rebuilt = "158.0.8127.3001";
+        f.set_version(rebuilt, Some(FIRST));
+        let again = |text: &str| text.replace(BUILD, rebuilt);
+        let out = prepared(
+            &f,
+            Prep {
+                soak: Some(again(&soak("1.00"))),
+                update: Some(again(UPDATE_REPORT)),
+                sandbox: Some(again(SANDBOX_EVIDENCE)),
+                network: Some(again(NETWORK_REPORT)),
+                without: vec!["--bench"],
+                ..Prep::default()
+            },
+        );
+        assert!(
+            out.contains(
+                "release: docs/perf/follow-up/0.1.10.json was the record of build 158.0.8127.3000, which was not \
+                 published under this version; it starts again for build 158.0.8127.3001\n"
+            ),
+            "{out}"
+        );
+        assert_eq!(record_text(&f), again(OWED));
+        assert_eq!(
+            fu::begin(&f.repo, FIRST, BUILD).unwrap(),
+            (Record::new(FIRST, BUILD), Some(rebuilt.to_string()))
+        );
+    }
+
+    #[test]
+    fn test_nothing_is_recorded_when_prepare_refuses_and_a_file_that_is_no_record_is_not_written_over() {
+        let f = fixture();
+        refused(
+            &f,
+            Prep {
+                soak: Some(soak("0.50")),
+                ..Prep::default()
+            },
+            "memory: the soak test ran 0.50 h, not 1",
+        );
+        assert!(!f.repo.join("docs/perf/follow-up").exists());
+        // a file a person changed is said before anything is packaged, and stays as it is
+        let damaged = OWED.replace(
+            "\"state\": \"owed\"\n    },\n    {\n      \"item\": \"bench\"",
+            "\"state\": \"passed\"\n    },\n    {\n      \"item\": \"bench\"",
+        );
+        assert_ne!(damaged, OWED);
+        f.repo_file(RECORD, &damaged);
+        refused(
+            &f,
+            short(),
+            "follow-up: docs/perf/follow-up/0.1.10.json is not a follow-up record: the item soak is passed without \
+             one short line that sums up its evidence; it is not written over: put it right from the repository's \
+             history, or remove it when no variant of Thoron 0.1.10 is prepared yet",
+        );
+        assert_eq!(record_text(&f), damaged);
+    }
+
+    #[test]
+    fn test_a_release_before_the_first_that_owes_anything_has_no_record() {
+        let f = ReleaseFixture::new(); // Thoron 0.1.2
+        let out = prepared(&f, short());
+        assert!(!f.repo.join("docs/perf/follow-up").exists());
+        assert!(!out.contains("follow-up"), "{out}");
+        for older in ["0.1.2", "0.1.9", "0.0.99", "next", ""] {
+            assert!(fu::kinds_for(older).is_empty(), "{older}");
+        }
+        for owing in ["0.1.10", "0.1.11", "0.2.0", "1.0.0"] {
+            let kinds: Vec<&str> = fu::kinds_for(owing).iter().map(|k| k.name).collect();
+            assert_eq!(kinds, ["soak", "bench", "perf-report"], "{owing}");
+        }
+    }
+}
+
+/// `follow-up record`: the evidence that follows a release, checked as before a release.
+mod record_command_tests {
+    use super::*;
+
+    #[test]
+    fn test_a_soak_of_seven_hours_is_refused_and_one_of_eight_is_recorded() {
+        let f = owing();
+        let seven = evidence(&f, "soak-7h.txt", &soak("7.00"));
+        not_recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", seven],
+            "the 8 h soak of win-x64-avx2: the soak test ran 7.00 h, not 8",
+        );
+        let eight = evidence(&f, "soak-8h.txt", FULL_SOAK);
+        let out = recorded(&f, &argv!["--variant", VARIANT, "--soak", eight]);
+        assert_eq!(
+            out,
+            "follow-up: Thoron 0.1.10: the 8 h soak of win-x64-avx2 passed (8.00 h; trend over the second half +2.11 \
+             MB per hour)\nfollow-up: docs/perf/follow-up/0.1.10.json is written; Thoron 0.1.10 still owes 2 \
+             item(s). Commit it\n"
+        );
+        assert_eq!(
+            states(&record_of(&f)),
+            [
+                "soak win-x64-avx2 passed: 8.00 h; trend over the second half +2.11 MB per hour",
+                "bench win-x64-avx2 owed",
+                "perf-report owed",
+            ]
+        );
+        // nothing of the report but its figures is in the repository: not its path, not its other lines
+        let text = record_text(&f);
+        assert!(
+            !text.contains("soak-8h") && !text.contains("rounds") && !text.contains("settled"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn test_a_soak_must_be_this_builds_and_must_have_passed() {
+        let f = owing();
+        let other = evidence(&f, "other.txt", &SOAK_REPORT.replace(BUILD, "158.0.8127.2000"));
+        not_recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", other],
+            "the 8 h soak of win-x64-avx2: the soak test is of build 158.0.8127.2000, not 158.0.8127.3000",
+        );
+        let failed = evidence(
+            &f,
+            "failed.txt",
+            &SOAK_REPORT.replace("SOAK: PASSED", "SOAK: FAILED (1 problem(s))"),
+        );
+        not_recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", failed],
+            "the 8 h soak of win-x64-avx2: the soak test did not pass",
+        );
+        not_recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", f.root().join("no-such-report.txt")],
+            "the 8 h soak of win-x64-avx2: the soak report could not be read (FileNotFoundError)",
+        );
+    }
+
+    #[test]
+    fn test_the_benchmark_and_the_speed_report_are_checked_as_before_a_release() {
+        let f = owing();
+        let slower = evidence(&f, "slower.json", &slower_bench());
+        not_recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--bench", slower],
+            "the benchmark of win-x64-avx2: startup_ms rose 20.0 %",
+        );
+        let outside = evidence(&f, "outside.md", "# Outside\n");
+        not_recorded(
+            &f,
+            &argv!["--perf-report", outside],
+            "the before-and-after speed report: performance report must live inside docs/perf/",
+        );
+        // one refusal among several keeps all of them out of the record
+        let bench = evidence(&f, "bench.json", BENCH);
+        not_recorded(
+            &f,
+            &argv![
+                "--variant",
+                VARIANT,
+                "--bench",
+                bench,
+                "--soak",
+                evidence(&f, "soak-7h.txt", &soak("7.00"))
+            ],
+            "the 8 h soak of win-x64-avx2: the soak test ran 7.00 h, not 8",
+        );
+        let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
+        f.repo_file(
+            report,
+            "# Thoron 0.1.10 against Thoron 0.1.9\n\n## Summary\n\n- No regression.\n",
+        );
+        let out = recorded(
+            &f,
+            &argv![
+                "--variant",
+                VARIANT,
+                "--bench",
+                bench,
+                "--soak",
+                evidence(&f, "soak-8h.txt", SOAK_REPORT),
+                "--perf-report",
+                report
+            ],
+        );
+        assert!(
+            out.ends_with(
+                "follow-up: docs/perf/follow-up/0.1.10.json is written; Thoron 0.1.10 owes nothing more. Commit it\n"
+            ),
+            "{out}"
+        );
+        assert_eq!(
+            states(&record_of(&f)),
+            [
+                "soak win-x64-avx2 passed: 8.00 h".to_string(),
+                format!("bench win-x64-avx2 passed: {BENCH_SUMMARY}"),
+                format!("perf-report passed: {report}"),
+            ]
+        );
+        // a regression that is explained for the version passes, as before a release
+        let g = owing();
+        g.repo_file(
+            "docs/perf/EXPLAINED.md",
+            "# Explained\n\n- 0.1.10 startup_ms: the lists load at start; 80 ms, accepted.\n",
+        );
+        recorded(
+            &g,
+            &argv![
+                "--variant",
+                VARIANT,
+                "--bench",
+                evidence(&g, "slower.json", &slower_bench())
+            ],
+        );
+    }
+
+    #[test]
+    fn test_an_item_that_failed_is_recorded_with_what_is_done_about_it() {
+        let f = owing();
+        let out = recorded(
+            &f,
+            &argv![
+                "--variant",
+                VARIANT,
+                "--failed",
+                "soak",
+                "--note",
+                "  memory grows 14 MB an hour with many tabs; fixed in 0.1.11  "
+            ],
+        );
+        assert!(
+            out.starts_with(
+                "follow-up: Thoron 0.1.10: the 8 h soak of win-x64-avx2 failed: memory grows 14 MB an hour with many \
+                 tabs; fixed in 0.1.11\n"
+            ),
+            "{out}"
+        );
+        assert_eq!(
+            states(&record_of(&f)),
+            [
+                "soak win-x64-avx2 failed: memory grows 14 MB an hour with many tabs; fixed in 0.1.11",
+                "bench win-x64-avx2 owed",
+                "perf-report owed",
+            ]
+        );
+        recorded(
+            &f,
+            &argv![
+                "--failed",
+                "perf-report",
+                "--note",
+                "no quiet PC this week; measured with 0.1.11"
+            ],
+        );
+        // a later run that passes is recorded over it
+        recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", evidence(&f, "soak-8h.txt", SOAK_REPORT)],
+        );
+        assert_eq!(states(&record_of(&f))[0], "soak win-x64-avx2 passed: 8.00 h");
+    }
+
+    #[test]
+    fn test_what_record_is_not_asked_in_a_way_it_takes() {
+        let f = owing();
+        let base = || argv!["record", "--repo", f.repo, "--version", FIRST];
+        let with = |more: &[String]| [base(), more.to_vec()].concat();
+        let eight = evidence(&f, "soak-8h.txt", SOAK_REPORT);
+        for (more, says) in [
+            (
+                argv![],
+                "nothing to record: give --soak, --bench, --perf-report or --failed",
+            ),
+            (argv!["--variant", VARIANT], "nothing to record"),
+            (
+                argv!["--soak", eight],
+                "--variant is needed: the 8 h soak is measured for each variant (win-x64-avx2)",
+            ),
+            (
+                argv!["--variant", SSE4, "--soak", eight],
+                "docs/perf/follow-up/0.1.10.json names no variant 'win-x64-sse4': its variants are win-x64-avx2",
+            ),
+            (
+                argv!["--variant", VARIANT, "--failed", "soak"],
+                "--failed needs --note: one line that says what is done about it",
+            ),
+            (
+                argv!["--variant", VARIANT, "--failed", "soak", "--note", "  "],
+                "--note is one line",
+            ),
+            (
+                argv!["--variant", VARIANT, "--failed", "soak", "--note", "one\ntwo"],
+                "--note is one line",
+            ),
+            (
+                argv!["--variant", VARIANT, "--failed", "soak", "--note", "x".repeat(401)],
+                "--note is one line of at most 400 characters",
+            ),
+            (
+                argv!["--variant", VARIANT, "--note", "why"],
+                "--note: only with --failed",
+            ),
+            (
+                argv!["--variant", VARIANT, "--failed", "page-load", "--note", "why"],
+                "--failed names no item of Thoron 0.1.10 ('page-load'): its items are soak, bench, perf-report",
+            ),
+            (
+                argv![
+                    "--variant",
+                    VARIANT,
+                    "--failed",
+                    "soak",
+                    "--note",
+                    "why",
+                    "--soak",
+                    eight
+                ],
+                "--failed goes alone",
+            ),
+            (
+                argv!["--variant", VARIANT, "--failed", "perf-report", "--note", "why"],
+                "--variant win-x64-avx2: the before-and-after speed report is the release's, not a variant's",
+            ),
+        ] {
+            not_asked(&f, &with(&more), says);
+        }
+        // a release that owes nothing, a version that is none, and a release prepare wrote no record for
+        for (version, says) in [
+            (
+                "0.1.9",
+                "Thoron 0.1.9 owes nothing: the releases before 0.1.10 passed every gate",
+            ),
+            (
+                "0.1.010",
+                "--version is not a Thoron version of three plain numbers: '0.1.010'",
+            ),
+            ("../0.1.10", "--version is not a Thoron version of three plain numbers"),
+            (
+                "0.1.11",
+                "no docs/perf/follow-up/0.1.11.json in the repository: thoron-release release prepare writes",
+            ),
+        ] {
+            let argv = argv![
+                "record",
+                "--repo",
+                f.repo,
+                "--version",
+                version,
+                "--variant",
+                VARIANT,
+                "--soak",
+                eight
+            ];
+            not_asked(&f, &argv, says);
+        }
+        assert!(!record_file(&f, "0.1.11").exists()); // record never makes a record
+                                                      // there is no option that sets an item passed without its evidence
+        let (code, _, err) = follow_up(&f, &with(&argv!["--variant", VARIANT, "--passed", "soak"]));
+        assert_eq!(code, 2);
+        assert!(err.contains("unrecognized arguments: --passed soak"), "{err}");
+        assert_eq!(record_text(&f), OWED);
+    }
+
+    #[test]
+    fn test_a_record_a_person_changed_is_not_recorded_into() {
+        let f = owing();
+        f.repo_file(RECORD, &OWED.replace("\"schema\": 1", "\"schema\": 2"));
+        let argv = argv![
+            "record",
+            "--repo",
+            f.repo,
+            "--version",
+            FIRST,
+            "--variant",
+            VARIANT,
+            "--soak",
+            evidence(&f, "soak-8h.txt", SOAK_REPORT)
+        ];
+        not_asked(
+            &f,
+            &argv,
+            "follow-up: docs/perf/follow-up/0.1.10.json is not a follow-up record: its schema is not 1",
+        );
+    }
+
+    #[test]
+    fn test_the_command_line_names_the_tool_and_its_commands() {
+        let f = fixture();
+        let (code, out, _) = follow_up(&f, &argv!["--help"]);
+        assert_eq!(code, 0);
+        assert!(
+            out.starts_with("usage: thoron-release follow-up [-h] {record,check} ..."),
+            "{out}"
+        );
+        assert!(out.contains("thoron-release follow-up check --repo ."), "{out}");
+        let (code, out, _) = follow_up(&f, &argv!["record", "--help"]);
+        assert_eq!(code, 0);
+        for option in [
+            "--repo REPO",
+            "--version VERSION",
+            "--soak SOAK",
+            "--bench BENCH",
+            "--perf-report",
+            "--failed ITEM",
+        ] {
+            assert!(out.contains(option), "{option} in {out}");
+        }
+        let (code, _, err) = follow_up(&f, &argv!["forgive"]);
+        assert_eq!(code, 2);
+        assert!(err.contains("invalid choice: 'forgive'"), "{err}");
+        // through the program's own list of tools, under either spelling
+        for tool in ["follow-up", "follow_up"] {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            assert_eq!(crate::main(&argv![tool, "--help"], &mut out, &mut err), 0);
+            assert!(String::from_utf8_lossy(&out).starts_with("usage: thoron-release follow-up"));
+        }
+    }
+}
+
+/// `follow-up check`: what each release owes.
+mod check_command_tests {
+    use super::*;
+
+    fn check(f: &ReleaseFixture, more: &[String]) -> (i32, String, String) {
+        let mut args = argv!["check", "--repo", f.repo];
+        args.extend(more.iter().cloned());
+        follow_up(f, &args)
+    }
+
+    #[test]
+    fn test_what_is_owed_is_printed_and_ends_with_1() {
+        let f = owing();
+        let (code, out, err) = check(&f, &[]);
+        assert_eq!(
+            (code, out.as_str(), err.as_str()),
+            (
+                1,
+                "Thoron 0.1.10 (build 158.0.8127.3000):\n    owed    the 8 h soak of win-x64-avx2\n    owed    the \
+                 benchmark of win-x64-avx2\n    owed    the before-and-after speed report\nfollow-up: 3 item(s) owed, \
+                 0 record(s) missing or not in order\n",
+                ""
+            )
+        );
+        recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", evidence(&f, "soak-8h.txt", SOAK_REPORT)],
+        );
+        recorded(
+            &f,
+            &argv![
+                "--variant",
+                VARIANT,
+                "--failed",
+                "bench",
+                "--note",
+                "start-up 12 % slower; fixed in 0.1.11"
+            ],
+        );
+        let (code, out, _) = check(&f, &[]);
+        assert_eq!(
+            (code, out.as_str()),
+            (
+                1,
+                "Thoron 0.1.10 (build 158.0.8127.3000):\n    passed  the 8 h soak of win-x64-avx2: 8.00 h\n    failed  \
+                 the benchmark of win-x64-avx2: start-up 12 % slower; fixed in 0.1.11\n    owed    the \
+                 before-and-after speed report\nfollow-up: 1 item(s) owed, 0 record(s) missing or not in order\n"
+            )
+        );
+        recorded(&f, &argv!["--failed", "perf-report", "--note", "measured with 0.1.11"]);
+        let (code, out, err) = check(&f, &[]);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.ends_with("follow-up: nothing is owed\n"), "{out}");
+    }
+
+    #[test]
+    fn test_a_release_tag_without_its_record_and_a_file_that_is_no_record_are_owed() {
+        // the releases before 0.1.10 owe nothing
+        let f = fixture();
+        assert_eq!(
+            check(&f, &[]),
+            (0, "follow-up: nothing is owed\n".to_string(), String::new())
+        );
+        // 0.1.10 is published and its record is not there
+        f.tags.borrow_mut().push("v0.1.10".into());
+        let (code, out, err) = check(&f, &[]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(
+            err,
+            "follow-up: Thoron 0.1.10 has no follow-up record (docs/perf/follow-up/0.1.10.json): prepare writes it \
+             with the release, so put it back from the repository's history\n"
+        );
+        assert_eq!(out, "follow-up: 0 item(s) owed, 1 record(s) missing or not in order\n");
+        // files of the folder that are no records
+        f.repo_file(RECORD, "{}");
+        f.repo_file("docs/perf/follow-up/notes.json", "{}");
+        let (code, _, err) = check(&f, &[]);
+        assert_eq!(code, 1);
+        assert!(
+            err.contains("follow-up: docs/perf/follow-up/notes.json is named for no Thoron version\n"),
+            "{err}"
+        );
+        assert!(
+            err.contains(
+                "follow-up: Thoron 0.1.10: docs/perf/follow-up/0.1.10.json is not a follow-up record: its schema is \
+                 not 1\n"
+            ),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn test_one_release_can_be_asked_for() {
+        let f = owing();
+        let (code, out, _) = check(&f, &argv!["--version", FIRST]);
+        assert_eq!(code, 1);
+        assert!(out.starts_with("Thoron 0.1.10 (build 158.0.8127.3000):\n"), "{out}");
+        assert_eq!(check(&f, &argv!["--version", "0.1.9"]).0, 0);
+        // a release that should have a record and has none
+        let (code, _, err) = check(&f, &argv!["--version", SECOND]);
+        assert_eq!(code, 1);
+        assert!(err.contains("Thoron 0.1.11 has no follow-up record"), "{err}");
+        let (code, _, err) = check(&f, &argv!["--version", "0.1"]);
+        assert_eq!(code, 2);
+        assert!(
+            err.contains("--version is not a Thoron version of three plain numbers: '0.1'"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn test_the_tags_are_those_of_the_repository_given() {
+        let f = fixture();
+        let asked: RefCell<Vec<PathBuf>> = RefCell::new(Vec::new());
+        let hooks = Hooks {
+            release_tags: Box::new(|repo: &Path| {
+                asked.borrow_mut().push(repo.to_path_buf());
+                Err("fatal: not a git repository".into())
+            }),
+            ..Hooks::default()
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = fu::main_with(&hooks, &argv!["check", "--repo", f.repo], &mut out, &mut err);
+        assert_eq!(code, 2);
+        assert_eq!(
+            String::from_utf8_lossy(&err),
+            "follow-up: fatal: not a git repository\n"
+        );
+        assert_eq!(asked.borrow().as_slice(), std::slice::from_ref(&f.repo));
+    }
+}
+
+/// The gate `follow-up` of the next release: what the newest release still owes stops it.
+mod gate_tests {
+    use super::*;
+
+    /// The repository of the next release, with the record of 0.1.10 in these states (one variant).
+    fn with_record(soak: State, bench: State, report: State) -> ReleaseFixture {
+        let f = next_fixture();
+        let mut record = Record::new(FIRST, "158.0.8127.2900");
+        record.set(fu::kind("soak").unwrap(), Some(VARIANT), soak);
+        record.set(fu::kind("bench").unwrap(), Some(VARIANT), bench);
+        record.set(fu::kind("perf-report").unwrap(), None, report);
+        fu::write(&f.repo, &record).unwrap();
+        f
+    }
+
+    fn passed() -> State {
+        State::Passed("8.00 h".into())
+    }
+
+    #[test]
+    fn test_an_owed_item_blocks_the_next_release() {
+        let f = with_record(State::Owed, passed(), State::Owed);
+        let (code, out, err) = f.prepare(&[]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert_eq!(
+            err,
+            "release: follow-up: Thoron 0.1.10 still owes the 8 h soak of win-x64-avx2: measure it and give it to \
+             thoron-release follow-up record --soak\nrelease: follow-up: Thoron 0.1.10 still owes the \
+             before-and-after speed report: measure it and give it to thoron-release follow-up record \
+             --perf-report\n"
+        );
+        assert_eq!(out, "release: 2 problem(s); nothing was packaged\n");
+        f.assert_nothing_packaged(None);
+        assert!(!record_file(&f, SECOND).exists());
+    }
+
+    #[test]
+    fn test_everything_passed_allows_it() {
+        let f = with_record(passed(), passed(), State::Passed("docs/perf/report.md".into()));
+        assert_eq!(fu::gate_problems(&f.repo, &f.tags.borrow()), Vec::<String>::new());
+        f.passes(&[]);
+        // and the next release has its own record now
+        assert!(record_file(&f, SECOND).is_file());
+    }
+
+    #[test]
+    fn test_a_failed_item_blocks_without_a_note_and_allows_with_one() {
+        let f = with_record(
+            passed(),
+            State::Failed("start-up 12 % slower; fixed in 0.1.11".into()),
+            passed(),
+        );
+        f.passes(&[]);
+        // a person set an item failed by hand, with no note
+        let text = read(&record_file(&f, FIRST));
+        for without in [
+            text.replace(",\n      \"note\": \"start-up 12 % slower; fixed in 0.1.11\"", ""),
+            text.replace("start-up 12 % slower; fixed in 0.1.11", ""),
+            text.replace("start-up 12 % slower; fixed in 0.1.11", "   "),
+        ] {
+            assert_ne!(without, text);
+            f.repo_file(RECORD, &without);
+            f.refused(
+                "follow-up: Thoron 0.1.10: the benchmark of win-x64-avx2 failed and no note says what is done about \
+                 it (thoron-release follow-up record --failed bench --note)",
+                &[],
+            );
+        }
+    }
+
+    #[test]
+    fn test_a_release_older_than_the_first_that_owes_anything_owes_nothing() {
+        // 0.1.10 after the release 0.1.9: no record of 0.1.9, and none is asked for
+        let f = fixture();
+        assert!(!f.repo.join("docs/perf/follow-up").exists());
+        assert_eq!(fu::gate_problems(&f.repo, &f.tags.borrow()), Vec::<String>::new());
+        prepared(&f, Prep::default());
+        // a first release (no tag at all) owes nothing either
+        assert_eq!(fu::gate_problems(&f.repo, &[]), Vec::<String>::new());
+        // and only the newest release is asked: an older one's record is not read
+        let g = with_record(passed(), passed(), passed());
+        g.repo_file("docs/perf/follow-up/0.1.9.json", "not a record");
+        assert_eq!(fu::gate_problems(&g.repo, &g.tags.borrow()), Vec::<String>::new());
+        assert_eq!(rel::FOLLOW_UP_SINCE, "0.1.10");
+    }
+
+    #[test]
+    fn test_a_missing_record_of_the_newest_release_blocks() {
+        let f = next_fixture();
+        f.refused(
+            "follow-up: Thoron 0.1.10 has no follow-up record (docs/perf/follow-up/0.1.10.json): prepare writes it \
+             with the release, so put it back from the repository's history",
+            &[],
+        );
+        // the newest release is the highest tag, whatever order git lists them in
+        *f.tags.borrow_mut() = vec!["v0.1.10".into(), "v0.1.9".into(), "adblock-resources".into()];
+        f.refused("follow-up: Thoron 0.1.10 has no follow-up record", &[]);
+    }
+
+    #[test]
+    fn test_a_record_a_person_changed_is_a_problem_and_never_a_pass() {
+        let f = with_record(passed(), passed(), passed());
+        let good = read(&record_file(&f, FIRST));
+        assert_eq!(fu::release_problems(&f.repo, FIRST), Vec::<String>::new());
+        let soak_item = "    {\n      \"item\": \"soak\",\n      \"variant\": \"win-x64-avx2\",\n      \"state\": \
+                         \"passed\",\n      \"summary\": \"8.00 h\"\n    },\n";
+        assert!(good.contains(soak_item), "{good}");
+        let report_item =
+            ",\n    {\n      \"item\": \"perf-report\",\n      \"state\": \"passed\",\n      \"summary\": \
+                           \"8.00 h\"\n    }";
+        assert!(good.contains(report_item), "{good}");
+        let bytes: &[u8] = &[0x7b, 0xff, 0x7d];
+        for (changed, says) in [
+            (String::new(), "is not JSON"),
+            ("[]".into(), "is not a follow-up record: it is not a JSON object"),
+            ("{}".into(), "is not a follow-up record: its schema is not 1"),
+            (good[..good.len() / 2].to_string(), "is not JSON"),
+            (good.replace("\"schema\": 1", "\"schema\": 2"), "its schema is not 1"),
+            (
+                good.replace("\"schema\": 1", "\"schema\": \"1\""),
+                "its schema is not 1",
+            ),
+            (good.replace("\"schema\": 1", "\"schema\": true"), "its schema is not 1"),
+            (
+                good.replace("\"thoron_version\": \"0.1.10\"", "\"thoron_version\": \"0.1.9\""),
+                "it is the record of Thoron 0.1.9, not 0.1.10",
+            ),
+            (
+                good.replace("158.0.8127.2900", "the build"),
+                "it names no build number of four numbers",
+            ),
+            (
+                good.replace("\"build\": \"158.0.8127.2900\",\n", ""),
+                "it names no build number of four numbers",
+            ),
+            (
+                good.replace("\"schema\": 1,", "\"schema\": 1,\n  \"waived\": true,"),
+                "it has a key these tools do not write ('waived')",
+            ),
+            (
+                good.replace("\"items\": [", "\"items\": {")
+                    .replace("\n  ]\n", "\n  }\n"),
+                "is not JSON",
+            ),
+            (
+                good.replace(soak_item, ""),
+                "it does not name the 8 h soak of win-x64-avx2",
+            ),
+            (
+                good.replace(report_item, ""),
+                "it does not name the before-and-after speed report",
+            ),
+            (
+                good.replace("\"items\": [", &format!("\"items\": [\n{soak_item}")),
+                "it names the 8 h soak of win-x64-avx2 twice",
+            ),
+            (
+                good.replace(
+                    ",\n      \"summary\": \"8.00 h\"\n    },\n    {\n      \"item\": \"bench\"",
+                    "\n    },\n    {\n      \"item\": \"bench\"",
+                ),
+                "the item soak is passed without one short line that sums up its evidence",
+            ),
+            (
+                good.replace(
+                    "\"state\": \"passed\",\n      \"summary\": \"8.00 h\"\n    },\n    {\n      \"item\": \"bench\"",
+                    "\"state\": \"passed\",\n      \"summary\": \"\"\n    },\n    {\n      \"item\": \"bench\"",
+                ),
+                "the item soak is passed without one short line that sums up its evidence",
+            ),
+            (
+                good.replacen("\"state\": \"passed\"", "\"state\": \"waived\"", 1),
+                "the item soak is not in order (state 'waived'): an item is owed, passed with a summary, or failed \
+                 with a note",
+            ),
+            (
+                good.replacen("\"state\": \"passed\"", "\"state\": \"owed\"", 1),
+                "the item soak is not in order (state 'owed'): an item is owed, passed with a summary, or failed \
+                 with a note",
+            ),
+            (
+                good.replacen(
+                    "\"state\": \"passed\"",
+                    "\"state\": \"passed\",\n      \"note\": \"fine\"",
+                    1,
+                ),
+                "the item soak is not in order (state 'passed')",
+            ),
+            (
+                good.replacen(
+                    "\"state\": \"passed\"",
+                    "\"state\": \"passed\",\n      \"by\": \"hand\"",
+                    1,
+                ),
+                "an item has a key these tools do not write ('by')",
+            ),
+            (
+                good.replacen("\"item\": \"soak\"", "\"item\": \"page-load\"", 1),
+                "it names an item this release does not owe ('page-load')",
+            ),
+            (
+                good.replacen("\"variant\": \"win-x64-avx2\",\n", "", 1),
+                "the item soak names no variant",
+            ),
+            (
+                good.replace("win-x64-avx2", "Windows"),
+                "the item soak names a variant that is none ('Windows')",
+            ),
+            (
+                good.replace(
+                    "\"item\": \"perf-report\",",
+                    "\"item\": \"perf-report\",\n      \"variant\": \"win-x64-avx2\",",
+                ),
+                "the item perf-report is the release's and names a variant",
+            ),
+            (
+                good.replace("\"items\": [", "\"items\": [\n    \"soak\","),
+                "an item is not a JSON object",
+            ),
+        ] {
+            assert_ne!(changed, good, "{says}");
+            f.repo_file(RECORD, &changed);
+            let found = fu::release_problems(&f.repo, FIRST);
+            assert_eq!(found.len(), 1, "{says}: {found:?}");
+            assert!(
+                found[0].starts_with("Thoron 0.1.10: docs/perf/follow-up/0.1.10.json is not ")
+                    && found[0].contains(says),
+                "{says} in {found:?}"
+            );
+            // the same file stops the next release
+            assert_eq!(fu::gate_problems(&f.repo, &f.tags.borrow()), found);
+        }
+        // a record with no item at all, and one that is not text
+        f.repo_file(
+            RECORD,
+            &format!("{{\"schema\": 1, \"thoron_version\": \"{FIRST}\", \"build\": \"{BUILD}\", \"items\": []}}"),
+        );
+        assert!(fu::release_problems(&f.repo, FIRST)[0].contains("it names no variant"));
+        put(&record_file(&f, FIRST), bytes);
+        assert!(fu::release_problems(&f.repo, FIRST)[0].contains("0.1.10.json is not UTF-8 text"));
+        // through prepare: the next release stops on it, and goes on once the record is put right
+        f.repo_file(RECORD, "{}");
+        f.refused(
+            "follow-up: Thoron 0.1.10: docs/perf/follow-up/0.1.10.json is not a follow-up record: its schema is not 1",
+            &[],
+        );
+        f.repo_file(RECORD, &good);
+        f.passes(&[]);
+    }
+
+    #[test]
+    fn test_what_is_written_reads_back_and_a_record_that_would_not_is_not_written() {
+        let f = fixture();
+        let mut record = Record::new(FIRST, BUILD);
+        record.take(&f.repo, SSE4, &|_| None).unwrap();
+        record.take(&f.repo, VARIANT, &|_| None).unwrap();
+        let path = fu::write(&f.repo, &record).unwrap();
+        assert_eq!(path, record_file(&f, FIRST));
+        assert_eq!(fu::read(&f.repo, FIRST).unwrap(), Some(record.clone()));
+        assert!(!read(&path).contains('\r'));
+        // no summary of several lines, no item of a kind the release does not owe, no half of a variant
+        let before = read(&path);
+        let mut bad = record.clone();
+        bad.set(
+            fu::kind("soak").unwrap(),
+            Some(VARIANT),
+            State::Passed("8.00 h\nand more".into()),
+        );
+        let mut half = Record::new(FIRST, BUILD);
+        half.set(fu::kind("soak").unwrap(), Some(VARIANT), State::Owed);
+        // nor a record of a version that is none, which would name a file outside the folder
+        let mut elsewhere = record.clone();
+        elsewhere.thoron = "../0.1.10".into();
+        let mut line_end = record.clone();
+        line_end.thoron = "0.1.10\n".into();
+        for refused in [
+            bad,
+            half,
+            elsewhere,
+            line_end,
+            Record::new(FIRST, BUILD),
+            Record::new("0.1.9", BUILD),
+        ] {
+            let error = fu::write(&f.repo, &refused).unwrap_err();
+            assert!(
+                error.to_string().contains("would not read back as it is written"),
+                "{error}"
+            );
+        }
+        assert_eq!(read(&path), before);
+        assert!(!record_file(&f, "0.1.9").exists());
+        assert_eq!(names(&f.repo.join("docs/perf")), ["baseline.json", "follow-up"]);
+        assert_eq!(names(&f.repo.join("docs/perf/follow-up")), ["0.1.10.json"]);
+        for none in ["../0.1.10", "0.1.10\n", "0.1.010", "v0.1.10", ""] {
+            assert!(fu::read(&f.repo, none)
+                .unwrap_err()
+                .contains("is named for no Thoron version"));
+            assert!(!fu::is_plain_version(none), "{none:?}");
+        }
+    }
+}
+
+/// `publish`: a release is not published without the record of what it owes afterwards.
+mod publish_tests {
+    use super::*;
+
+    fn folder(f: &ReleaseFixture) {
+        let mut args = f.with_manifest(&[]);
+        args.extend(argv!["--soak", evidence(f, "soak-1h.txt", &soak("1.00"))]);
+        let (code, out, err) = f.prepare_with(
+            &args,
+            Prep {
+                without: vec!["--bench", "--soak"],
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(None);
+    }
+
+    fn publish(f: &ReleaseFixture) -> (i32, String, String, usize) {
+        let calls = RefCell::new(Vec::new());
+        let (code, out, err) = f.publish_with(None, FIRST, None, now(), &calls);
+        let asked = calls.borrow().len();
+        (code, out, err, asked)
+    }
+
+    #[test]
+    fn test_a_release_that_owes_its_long_measurements_is_published() {
+        let f = fixture();
+        folder(&f);
+        assert_eq!(record_text(&f), OWED);
+        let (code, out, err, asked) = publish(&f);
+        assert_eq!((code, asked), (0, 1), "{out}{err}");
+        assert!(out.contains("draft release v0.1.10 created"), "{out}");
+    }
+
+    #[test]
+    fn test_a_folder_whose_release_has_no_record_of_it_is_not_published() {
+        let f = fixture();
+        folder(&f);
+        let text = record_text(&f);
+        for (changed, says) in [
+            (
+                None,
+                "follow-up: no docs/perf/follow-up/0.1.10.json in the repository: prepare writes it, and a release is \
+                 not published without the record of what it owes afterwards",
+            ),
+            (
+                Some(text.replace(BUILD, "158.0.8127.2900")),
+                "follow-up: docs/perf/follow-up/0.1.10.json is the record of build 158.0.8127.2900, and the folder \
+                 holds build 158.0.8127.3000",
+            ),
+            (
+                Some(text.replace(VARIANT, SSE4)),
+                "follow-up: docs/perf/follow-up/0.1.10.json does not name win-x64-avx2, which the folder holds",
+            ),
+            (
+                Some(text.replace("\"schema\": 1", "\"schema\": 0")),
+                "follow-up: docs/perf/follow-up/0.1.10.json is not a follow-up record: its schema is not 1",
+            ),
+        ] {
+            match &changed {
+                Some(changed) => {
+                    f.repo_file(RECORD, changed);
+                }
+                None => fs::remove_file(record_file(&f, FIRST)).unwrap(),
+            }
+            let (code, out, err, asked) = publish(&f);
+            assert_eq!((code, asked), (1, 0), "{out}{err}");
+            assert!(err.contains(&format!("release: {says}")), "{says} in {err}");
+            assert!(out.contains("nothing was published"), "{out}");
+        }
+        assert_eq!(fu::publish_problems(&f.repo, &f.dist, "0.1.9"), Vec::<String>::new());
+        // what is no version is never read as a release that owes nothing
+        f.repo_file(RECORD, &text);
+        assert_eq!(fu::publish_problems(&f.repo, &f.dist, FIRST), Vec::<String>::new());
+        for none in ["v0.1.10", BUILD, "0.1.010", "0.1.10\n", "0.1", ""] {
+            let found = fu::publish_problems(&f.repo, &f.dist, none);
+            assert_eq!(found.len(), 1, "{none:?}: {found:?}");
+            assert!(
+                found[0].contains("is not a Thoron version of three plain numbers"),
+                "{found:?}"
+            );
+            // nor by the gate of the next release
+            assert_eq!(fu::release_problems(&f.repo, none).len(), 1, "{none:?}");
+        }
+        assert_eq!(fu::release_problems(&f.repo, "0.1.9"), Vec::<String>::new());
+    }
+}

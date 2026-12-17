@@ -5,9 +5,11 @@
 //!
 //! - `prepare` checks the build before anything is packaged and stops on any problem (the release args, the
 //!   version, the installer's contents, Thoron's own version, the source record, the portable package, the
-//!   credits, the changelog, the wiki and the evidence of the QA checks), then fills the release folder:
-//!   the packages, SHA256SUMS, the notes, the licence bundle, and with their keys the minisign signature,
-//!   the signed update manifest and Thoron adblock's signed resources.
+//!   credits, the changelog, the wiki, the evidence of the QA checks and what the release before it still
+//!   owes), then fills the release folder: the packages, SHA256SUMS, the notes, the licence bundle, and with
+//!   their keys the minisign signature, the signed update manifest and Thoron adblock's signed resources. It
+//!   also writes the release's follow-up record into the repository: the long measurements that follow the
+//!   release (`follow_up`).
 //! - `combine` makes one release folder from the folders `prepare` made for several variants of one build.
 //! - `publish` creates the GitHub release, always as a draft, once the folder is whole and signed.
 //!
@@ -28,6 +30,7 @@ use crate::{changelog, package_audit, portable, py, run, version};
 use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
 use thoron_common::pyjson::Value;
 
+pub mod follow_up;
 mod gates;
 mod package;
 mod publish;
@@ -112,7 +115,14 @@ pub const REMADE: [&str; 5] = [
 pub const RELEASE_BANNER: &str = "branding/thoron/social/thoron-release-banner.png";
 pub const MINISIGN_PUBLIC: &str = "docs/release/keys/minisign.pub";
 pub const PERF_BASELINE: &str = "docs/perf/baseline.json";
+/// The full soak test of a release (ROADMAP Q.4). It follows the release: the release's follow-up record owes it,
+/// and the next release waits for it.
 pub const SOAK_HOURS: f64 = 8.0;
+/// The soak test a release needs before it is published: a short run of the same build.
+pub const SHORT_SOAK_HOURS: f64 = 1.0;
+/// The first release that goes out before its long measurements and owes them afterwards (`follow_up`). Older
+/// releases passed every gate before they were published and owe nothing.
+pub const FOLLOW_UP_SINCE: &str = "0.1.10";
 /// ROADMAP P4.1: deltas from each of the previous 3 releases.
 pub const MOST_DELTAS: usize = 3;
 /// ROADMAP P3.19, P2.29: the x64 online installer (from the SSE4.2 build in a multi-variant release) and the
@@ -723,8 +733,10 @@ fn prepare_parser() -> Parser {
             ),
             Opt::value("--security").help("security.json: the fixes the notes name"),
             Opt::value("--highlights").help("a hand-written opening of the notes"),
-            Opt::value("--perf-report")
-                .help("before-and-after speed report in docs/perf/ linked from the release notes (ROADMAP Q.9)"),
+            Opt::value("--perf-report").help(
+                "before-and-after speed report in docs/perf/ linked from the release notes (ROADMAP Q.9); without \
+                 it the release owes the report afterwards (thoron-release follow-up)",
+            ),
             Opt::value("--network-report").help(
                 "thoron-qa-linux netlog-hosts's --json of this build (ROADMAP S.10): every host it contacted must be \
                  in docs/security/NETWORK.md",
@@ -733,7 +745,10 @@ fn prepare_parser() -> Parser {
                 "the sandbox evidence of this build: thoron-qa-browser sandbox-check's (Windows) or thoron-qa-linux \
                  linux-apparmor-vm-check's (Linux) (ROADMAP S.5); kept with the build's records, not published",
             ),
-            Opt::value("--soak").help("thoron-qa-browser soak's report of an 8 h run of this build (ROADMAP Q.4)"),
+            Opt::value("--soak").help(
+                "thoron-qa-browser soak's report of a run of this build, of at least 1 h (ROADMAP Q.4); the 8 h run \
+                 is owed afterwards unless this report is one (thoron-release follow-up)",
+            ),
             Opt::value("--update-check").help(
                 "thoron-qa-portable portable-update-check's --report: the last release's own portable package \
                  updated to this build (THREAT_MODEL U14)",
@@ -744,7 +759,7 @@ fn prepare_parser() -> Parser {
             ),
             Opt::value("--bench").help(
                 "thoron-qa bench --series 3's result for this build; it is compared with docs/perf/baseline.json \
-                 (ROADMAP Q.3)",
+                 (ROADMAP Q.3); without it the release owes the benchmark afterwards (thoron-release follow-up)",
             ),
             Opt::value("--manifest-key").help("the private key file that signs the update manifest"),
             Opt::value("--manifest-public-key").help("the public key copies of Thoron hold, base64 of 32 bytes"),
@@ -915,6 +930,17 @@ impl PrepareArgs {
             adblock_public_key: text("--adblock-public-key"),
             adblock_serial: text("--adblock-serial"),
             adblock_resources: path("--adblock-resources"),
+        }
+    }
+
+    /// The evidence given by the option of that name, for a kind of evidence that may also follow the release
+    /// (`follow_up::KINDS`).
+    pub fn evidence(&self, option: &str) -> Option<&Path> {
+        match option {
+            "--soak" => self.soak.as_deref(),
+            "--bench" => self.bench.as_deref(),
+            "--perf-report" => self.perf_report.as_deref(),
+            _ => None,
         }
     }
 }
@@ -1214,11 +1240,15 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     let people = upstream_contributors(a.contributors.as_deref(), hooks)?;
     add("credits", credits_problems(&a.repo, &people)?);
     add("patch licences", licence_record_problems(&a.repo));
-    add(
-        "performance",
-        performance_problems(&a.repo, a.bench.as_deref(), thoron.as_deref())?,
-    );
-    add("memory", soak_problems(a.soak.as_deref(), &version)?);
+    // a release goes out before its long measurements: the benchmark may follow it, and a benchmark that is given
+    // is checked as before; the soak is asked for as a short run, and no option leaves it out
+    if a.bench.is_some() {
+        add(
+            "performance",
+            performance_problems(&a.repo, a.bench.as_deref(), thoron.as_deref())?,
+        );
+    }
+    add("memory", short_soak_problems(a.soak.as_deref(), &version)?);
     add(
         "sandbox",
         sandbox_evidence_problems(a.sandbox_evidence.as_deref(), &version, &a.platform)?,
@@ -1257,6 +1287,19 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     }
     let private_list = (hooks.private_strings_file)();
     add("wiki", wiki_problems(&a.repo, thoron.as_deref(), &private_list)?);
+    // what the newest release still owes stops this one; this release's own record is read before anything is
+    // packaged, so that a file that is no record is said here and never written over
+    add("follow-up", follow_up::gate_problems(&a.repo, &tags));
+    let mut begun = None;
+    if let Some(thoron) = thoron
+        .as_deref()
+        .filter(|t| follow_up::is_plain_version(t) && !follow_up::kinds_for(t).is_empty())
+    {
+        match follow_up::begin(&a.repo, thoron, &version) {
+            Ok(record) => begun = Some(record),
+            Err(line) => add("follow-up", vec![line]),
+        }
+    }
     let mut changes = None;
     let changelog_file = a.repo.join("CHANGELOG.md");
     if !changelog_file.is_file() {
@@ -1299,6 +1342,16 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         ));
     }
     let (section, changes) = changes.unwrap_or_default();
+    // what this variant owes once the release is published; written when the folder is whole
+    let owed = match begun {
+        Some((mut record, restarted)) => {
+            record.take(&a.repo, &a.variant, &|kind| {
+                a.evidence(kind.option).map(Path::to_path_buf)
+            })?;
+            Some((record, restarted))
+        }
+        None => None,
+    };
     let packaged = (|| -> Result<Vec<PathBuf>, Error> {
         let mut assembly = Assembly {
             chrome_bin: chrome_bin.clone(),
@@ -1509,6 +1562,40 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 a.adblock_serial.as_deref().unwrap_or("")
             );
         }
+        if let Some((record, restarted)) = &owed {
+            let name = follow_up::record_name(&record.thoron);
+            follow_up::write(&a.repo, record)?;
+            if let Some(build) = restarted {
+                let _ = writeln!(
+                    out,
+                    "release: {name} was the record of build {build}, which was not published under this version; \
+                     it starts again for build {version}"
+                );
+            }
+            let open: Vec<String> = record
+                .items
+                .iter()
+                .filter(|item| item.open())
+                .map(follow_up::Item::named)
+                .collect();
+            let _ = writeln!(
+                out,
+                "release: {name} is written: what Thoron {} owes once it is published ({} of {} item(s) open). \
+                 Commit it with the release's docs",
+                record.thoron,
+                open.len(),
+                record.items.len()
+            );
+            for named in &open {
+                let _ = writeln!(out, "release: owed after publishing: {named}");
+            }
+            if !open.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "release: the next release waits for each of them (thoron-release follow-up record)"
+                );
+            }
+        }
         Ok(files)
     })();
     let files = match packaged {
@@ -1532,7 +1619,13 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
 pub fn publish_command(a: &PublishArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Error> {
     let public_key = public_key_from(&a.manifest_public_key, "--manifest-public-key")?;
     let published = published_minisign_key(&a.repo)?;
-    let problems = publish_problems(&a.dist, &a.version, &a.gh_repo, &public_key, &published, (hooks.now)())?;
+    let mut problems = publish_problems(&a.dist, &a.version, &a.gh_repo, &public_key, &published, (hooks.now)())?;
+    // a release goes out before its long measurements only with the record of what it owes afterwards
+    problems.extend(
+        follow_up::publish_problems(&a.repo, &a.dist, &a.version)
+            .into_iter()
+            .map(|p| format!("follow-up: {p}")),
+    );
     if !problems.is_empty() {
         return Ok(report_problems(&problems, "published", out, err));
     }

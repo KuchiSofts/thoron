@@ -33,6 +33,7 @@ fn test_the_tools_are_listed_and_an_unknown_one_is_refused() {
         "authenticode",
         "apt-repo",
         "release",
+        "follow-up",
     ] {
         assert!(out.contains(&format!("    {tool} ")), "{tool}");
     }

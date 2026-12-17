@@ -643,16 +643,28 @@ fn report_text_os(path: &Path) -> Result<Result<String, &'static str>, Error> {
     }
 }
 
-/// Why the release's soak test forbids it: there is none, it is of another build, shorter than 8 hours, or it did
-/// not pass (`thoron-qa-browser soak`: memory growing by more than its limit, a crash, an exit).
+/// Why the full soak test of a build is not one (ROADMAP Q.4): there is none, it is of another build, shorter than
+/// 8 hours, or it did not pass (`thoron-qa-browser soak`: memory growing by more than its limit, a crash, an exit).
+/// A release owes it after it is published (`follow_up`), and the next release waits for it.
 pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, Error> {
+    soak_problems_of(soak, version, SOAK_HOURS)
+}
+
+/// Why the release's soak test forbids publishing it: the same checks as the full soak's, for a run of at least
+/// `SHORT_SOAK_HOURS`. No option leaves it out.
+pub fn short_soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, Error> {
+    soak_problems_of(soak, version, SHORT_SOAK_HOURS)
+}
+
+/// The soak gate for a run of at least `least` hours.
+fn soak_problems_of(soak: Option<&Path>, version: &str, least: f64) -> Result<Vec<String>, Error> {
     static HOURS: OnceLock<Regex> = OnceLock::new();
     static BUILD: OnceLock<Regex> = OnceLock::new();
     static PASSED: OnceLock<Regex> = OnceLock::new();
     let Some(soak) = soak else {
         return Ok(vec![format!(
             "no soak test of this build: run thoron-qa-browser soak on it for {} h and give --soak",
-            hours_text()
+            hours_text(least)
         )]);
     };
     let text = match report_text_os(soak)? {
@@ -665,12 +677,12 @@ pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, 
     let long_enough = ran
         .as_deref()
         .and_then(thoron_common::python::float)
-        .is_some_and(|h| h >= SOAK_HOURS - 0.05);
+        .is_some_and(|h| h >= least - 0.05);
     if !long_enough {
         out.push(format!(
             "the soak test ran {} h, not {}",
             ran.as_deref().unwrap_or("an unknown time"),
-            hours_text()
+            hours_text(least)
         ));
     }
     let build = search(&BUILD, r"(?m)^Build: (\S+)", &text).map(|c| c[1].to_string());
@@ -686,9 +698,9 @@ pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, 
     Ok(out)
 }
 
-/// `f"{SOAK_HOURS:g}"`.
-fn hours_text() -> String {
-    let text = format!("{SOAK_HOURS}");
+/// `f"{hours:g}"` of a whole or a plain number of hours: `8`, `1`, `0.5`.
+pub fn hours_text(hours: f64) -> String {
+    let text = format!("{hours}");
     text.strip_suffix(".0").map(String::from).unwrap_or(text)
 }
 

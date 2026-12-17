@@ -460,7 +460,7 @@ and upstream commit from [`source/UPSTREAM.json`](../../source/UPSTREAM.json) (t
    thoron-release version set --src $env:THORON_BUILD_ROOT\chromium159\src --rebuild 0
    ```
 
-   Use `thoron-release version thoron --src <chromium src> --to <0.MINOR.PATCH>` when matching a specific Thoron version (`docs/security/SECURITY_RELEASES.md`, step 8).
+   Use `thoron-release version thoron --src <chromium src> --to <0.MINOR.PATCH> --repo .` when matching a specific Thoron version (`docs/security/SECURITY_RELEASES.md`, step 8); it reads the release tags of `--repo` and raises a tree once for each release.
 
 5. Compose and check `args.gn` from the materialized tree (`other\AVX2\win_AVX2_args.gn` for AVX2, `other\SSE4.2\args_SSE4.2.gn` for SSE4, or `arm\win_ARM_args.gn` for ARM64), run `gn gen`, and build `chrome mini_installer` as in section 8.
 6. Run the smoke test from section 9 (`thoron-browser-checks smoke`). Release packaging, signing and evidence checks are documented in [`docs/security/SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md) and [`docs/release/TOOLS.md`](../release/TOOLS.md).

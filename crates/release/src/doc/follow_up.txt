@@ -1,0 +1,39 @@
+What a release owes after it is published (ROADMAP Q.3, Q.4, Q.9).
+
+A release goes out before its long measurements. Before it is published it needs everything
+`thoron-release release prepare` checks, with a short soak of the build (1 h). These follow it, and what they
+find is fixed in the next update:
+    soak         the full soak of the build, 8 h (thoron-qa-browser soak), for each variant
+    bench        the benchmark of the build, compared with docs/perf/baseline.json (thoron-qa bench
+                 --series 3), for each variant
+    perf-report  the before-and-after speed report in docs/perf/ (thoron-qa-browser update-perf), once
+                 for the release
+Nothing is left out, it is only moved. Each release has a record in the repository,
+docs/perf/follow-up/<Thoron version>.json, with one entry for each item: owed, passed (with a short
+summary of its evidence) or failed (with a note that says what is done about it). `prepare` writes the
+record, one variant after the other into the same file, and an item whose evidence was already given to it
+(an 8 h soak, a benchmark, the speed report) is passed at once. `publish` refuses a folder whose release has
+no record of its build and its variants. Commit the record with the release's docs. Nobody writes it by hand:
+a record these tools would not have written is a problem, never a pass.
+
+    record  takes the evidence of one or more items and sets them passed. Each is checked as it was before
+            a release, at full strength: the soak report must be of the release's build, PASSED and of at
+            least 8 h; the benchmark must not regress against the baseline (or docs/perf/EXPLAINED.md
+            explains it for the version); the speed report must be a .md file in docs/perf/. When one of
+            them is refused, nothing is recorded. --variant names the variant a soak or a benchmark is of.
+            --failed <item> --note <text> sets an item failed instead; the note is needed and says what is
+            done about it (the fix, and the release it ships in).
+    check   prints what each release owes, and ends with 1 when something is owed: an owed item, a failed
+            one without a note, a record that cannot be read, or a release tag without its record.
+            --version asks for one release only.
+
+The next release waits for it: `prepare` refuses a release while the newest release tag of the repository
+still owes an item or has a failed one without a note. Releases before 0.1.10 passed every gate before they
+were published and owe nothing.
+
+    thoron-release follow-up check --repo .
+    thoron-release follow-up record --repo . --version 0.1.10 --variant win-x64-avx2 --soak <report>
+    thoron-release follow-up record --repo . --version 0.1.10 --variant win-x64-avx2 --bench <json>
+    thoron-release follow-up record --repo . --version 0.1.10 --perf-report docs/perf/<report>.md
+    thoron-release follow-up record --repo . --version 0.1.10 --variant win-x64-sse4 --failed soak
+        --note "memory grows 14 MB an hour with many tabs; fixed in 0.1.11"

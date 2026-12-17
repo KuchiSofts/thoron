@@ -130,6 +130,40 @@ pub fn latest_thoron(tags: &[String]) -> Option<String> {
     best.map(|(v, _)| v.to_string())
 }
 
+/// The Thoron versions that are released: the release tags among `tags`, lowest first, each once.
+pub fn released(tags: &[String]) -> Vec<String> {
+    let mut found: Vec<([u32; 3], &str)> = tags
+        .iter()
+        .filter_map(|t| release_tag(t))
+        .filter_map(|version| thoron_key(version).ok().map(|key| (key, version)))
+        .collect();
+    found.sort();
+    found.dedup_by_key(|(key, _)| *key);
+    found.into_iter().map(|(_, version)| version.to_string()).collect()
+}
+
+/// Why the tree whose Thoron version is `current` may not be raised (None when it may): the version and the build
+/// number rise once for each release, right after the release before is published (the owner's rule of
+/// 2026-12-17). A tree whose version is no release tag yet was raised already, and everything finished until that
+/// release ships under it. A tree without a Thoron version was not raised at all.
+pub fn raise_problem(current: Option<&str>, tags: &[String]) -> Option<String> {
+    let current = current.map(py::strip).filter(|c| !c.is_empty())?;
+    let key = thoron_key(current).ok();
+    let is_released = key.is_some()
+        && tags
+            .iter()
+            .filter_map(|t| release_tag(t))
+            .any(|version| thoron_key(version).ok() == key);
+    if is_released {
+        return None;
+    }
+    Some(format!(
+        "Thoron {current} is not released yet (the repository has no tag v{current}; fetch the tags first): the \
+         version and the build number rise once for each release, right after the release before is published, and \
+         this tree was raised already. Everything finished until then ships as Thoron {current}"
+    ))
+}
+
 /// The versions that may follow the release `previous`, the usual one first: the next PATCH, or the next MINOR
 /// with PATCH 0. With no release yet, only the first one.
 pub fn next_thoron(previous: Option<&str>) -> Result<Vec<String>, VersionError> {
@@ -143,10 +177,11 @@ pub fn next_thoron(previous: Option<&str>) -> Result<Vec<String>, VersionError> 
     ])
 }
 
-/// Problems with releasing Thoron `new` after the last release `previous` (empty when it may be released). Every
-/// finished stage raises the version (the owner's rule of 2026-12-11), so a release may skip numbers: it must be
-/// higher than the last release, or with none at least the first version, and written as plain numbers (its tag is
-/// `v<new>`).
+/// Problems with releasing Thoron `new` after the last release `previous` (empty when it may be released). It must
+/// be higher than the last release, or with none at least the first version, and written as plain numbers (its tag
+/// is `v<new>`). It may skip numbers: from 2026-12-11 to 2026-12-17 every finished stage raised the version, and
+/// the next MINOR skips the PATCH numbers left. Since then a tree is raised once for each release
+/// (`raise_problem`).
 pub fn check_next_thoron(new: &str, previous: Option<&str>) -> Vec<String> {
     let key = match thoron_key(new) {
         Ok(key) => key,
@@ -317,15 +352,29 @@ const COMMANDS: &[(&str, &str)] = &[
     ("check", "a new release must be higher than the previous one"),
 ];
 
+/// The repository whose tags are the releases: `next` reads the newest one, and `rebuild` and `thoron` raise a tree
+/// only when its version is one of them.
+fn repo_option() -> Opt {
+    Opt::value("--repo")
+        .required()
+        .help("the repository whose tags are the releases")
+}
+
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let prog = "thoron-release version";
     let opts = |cmd: &str| match cmd {
         "set" => vec![Opt::value("--src").required(), Opt::value("--rebuild").required().int()],
-        "rebuild" => vec![Opt::value("--src").required(), Opt::value("--to").required().int()],
-        "thoron" => vec![Opt::value("--src").required(), Opt::value("--to").required()],
-        "next" => vec![Opt::value("--repo")
-            .required()
-            .help("the repository whose tags are the releases")],
+        "rebuild" => vec![
+            Opt::value("--src").required(),
+            Opt::value("--to").required().int(),
+            repo_option(),
+        ],
+        "thoron" => vec![
+            Opt::value("--src").required(),
+            Opt::value("--to").required(),
+            repo_option(),
+        ],
+        "next" => vec![repo_option()],
         _ => vec![
             Opt::value("--new"),
             Opt::value("--previous"),
@@ -377,6 +426,17 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 return 1;
             }
         };
+        if cmd != "set" {
+            // one version for each release: a tree that was raised and not released is not raised again
+            let repo = PathBuf::from(a.get("--repo").unwrap_or_default());
+            let tags = match release_tags(&repo) {
+                Ok(tags) => tags,
+                Err(text) => return fail(err, &text),
+            };
+            if let Some(problem) = raise_problem(value(&values(&text), "THORON_VERSION"), &tags) {
+                return fail(err, &problem);
+            }
+        }
         let made = match cmd.as_str() {
             "set" => set_version_file(&text, a.int("--rebuild").unwrap_or(0)),
             "rebuild" => rebuild_version_file(&text, a.int("--to").unwrap_or(0)),

@@ -382,6 +382,8 @@ pub struct Prep {
     pub sandbox: Option<String>,
     pub network: Option<String>,
     pub clock: Option<i64>,
+    /// Options of the usual command line that are left out, each with its value (`--bench`, `--soak`).
+    pub without: Vec<&'static str>,
 }
 
 /// A fake build ready for a whole release, and the repository it is released from. Thoron's own version is set,
@@ -699,6 +701,13 @@ impl ReleaseFixture {
             "--network-report",
             network_file,
         ];
+        for option in &p.without {
+            let at = args
+                .iter()
+                .position(|a| a == option)
+                .expect("an option of the usual command line");
+            args.drain(at..at + 2);
+        }
         args.extend(more.iter().cloned());
         self.main(&args, p.clock.unwrap_or_else(now), tweak)
     }

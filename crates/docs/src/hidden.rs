@@ -14,6 +14,38 @@ use crate::check::{hidden_here, hidden_kind};
 
 /// git reads this many bytes to tell text from binary: a NUL byte among them makes the file binary.
 const BINARY_PROBE: usize = 8000;
+/// The kinds of file `--allow-binary` lets through as binary, by their extension: pictures, fonts, archives and
+/// the like, which a review shows as binary anyway. Any other file with a NUL byte is a problem: a NUL byte, or
+/// text saved as UTF-16, would otherwise hide a whole text file from the check and from its reader.
+const BINARY_KINDS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "avif", "icns", "woff", "woff2", "ttf", "otf", "zip", "gz",
+    "xz", "zst", "br", "7z", "pdf", "wasm", "mp4", "webm", "mp3", "ogg", "wav",
+];
+
+/// Whether `--allow-binary` lets this file through: its extension names a binary kind.
+fn binary_kind(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => BINARY_KINDS.contains(&ext.to_ascii_lowercase().as_str()),
+        _ => false,
+    }
+}
+
+/// The text of a file that starts with a UTF-16 byte order mark (little or big endian), decoded; `None` for
+/// any other file. Such a file is text a program reads, though it is full of NUL bytes.
+fn utf16_text(data: &[u8]) -> Option<String> {
+    let little = match data {
+        [0xff, 0xfe, ..] => true,
+        [0xfe, 0xff, ..] => false,
+        _ => return None,
+    };
+    let units = data[2..].chunks(2).map(|pair| match (pair, little) {
+        ([a, b], true) => u16::from_le_bytes([*a, *b]),
+        ([a, b], false) => u16::from_be_bytes([*a, *b]),
+        _ => 0xfffd,
+    });
+    Some(char::decode_utf16(units).map(|c| c.unwrap_or('\u{fffd}')).collect())
+}
 
 /// The path as a message shows it: with `/` on Windows, invisible or control characters as `<U+XXXX>`, and
 /// stopped after 200 shown characters.
@@ -310,10 +342,20 @@ pub fn run(root: &Path, list: &Path, allow_binary: bool, allow_missing: bool, ou
             }
         };
         read += 1;
+        if let Some(text) = utf16_text(&data) {
+            let (found, more) = content_problems(&shown, &text, 20);
+            problems.extend(found);
+            if more != 0 {
+                problems.push(format!(
+                    "{shown}: {more} more invisible or control characters, not listed"
+                ));
+            }
+            continue;
+        }
         let binary = data[..data.len().min(BINARY_PROBE)].contains(&0);
         if binary {
             not_text += 1;
-            if allow_binary {
+            if allow_binary && binary_kind(&shown) {
                 skipped.push(format!("not text: {shown}"));
             } else {
                 problems.push(format!(

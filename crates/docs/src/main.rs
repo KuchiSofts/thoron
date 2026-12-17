@@ -136,7 +136,7 @@ fn parser(command: &str) -> Option<Parser> {
                     .required()
                     .help("file listing the paths to check, one per line or separated by NUL"),
                 Opt::flag("--allow-binary")
-                    .help("a file with a NUL byte in its first 8000 bytes is binary: named and counted, not a problem"),
+                    .help("a picture, font, archive or media file with a NUL byte in its first 8000 bytes is binary: named and counted, not a problem; any other file with one is still a problem"),
                 Opt::flag("--allow-missing")
                     .help("a listed path that is not there is named and counted, not a problem"),
             ],

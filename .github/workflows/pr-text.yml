@@ -7,7 +7,7 @@ name: Pull request text
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -49,8 +49,14 @@ jobs:
           git -c advice.detachedHead=false checkout -q --detach "$HEAD"
           merge_base=$(git merge-base "$BASE" "$HEAD")
           git diff --name-only -z --no-renames --diff-filter=d "$merge_base" "$HEAD" > "$RUNNER_TEMP/changed.list"
+          # A submodule is a pointer to another repository, whose files this check never sees: refused.
+          if git diff --raw --no-renames --diff-filter=d "$merge_base" "$HEAD" | awk '$2 == "160000"' | grep -q .; then
+            echo "::error::the pull request adds or moves a submodule: its files cannot be checked"
+            exit 1
+          fi
           echo "$(tr -cd '\0' < "$RUNNER_TEMP/changed.list" | wc -c) changed file(s) to read"
-      # A binary file (a NUL byte in its first 8000 bytes) is named in the log, not refused: GitHub shows
-      # it to the reviewer as binary. Every other file must be clean.
+      # A picture, font, archive or media file (by its extension) with a NUL byte is named in the log, not
+      # refused: GitHub shows it to the reviewer as binary. Text saved as UTF-16 with a byte order mark is
+      # decoded and read. Any other file with a NUL byte is refused, so one byte cannot hide a text file.
       - name: No invisible or control characters
         run: target/debug/thoron-docs hidden --files-from "$RUNNER_TEMP/changed.list" --root "$RUNNER_TEMP/pr" --allow-binary

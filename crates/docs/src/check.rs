@@ -792,7 +792,7 @@ pub fn check_control_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<Str
 
 /// What a character that draws nothing is, or `None` for one a reader sees. The set is Unicode's
 /// Default_Ignorable_Code_Point list and the two separators that break a line without a line break.
-fn hidden_kind(c: char) -> Option<&'static str> {
+pub(crate) fn hidden_kind(c: char) -> Option<&'static str> {
     match c {
         '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{206f}' | '\u{200e}' | '\u{200f}' | '\u{061c}' => {
             Some("a text direction control")
@@ -816,6 +816,26 @@ fn hidden_kind(c: char) -> Option<&'static str> {
     }
 }
 
+/// The invisible characters in one text, with their lines, as `shown` names the file.
+pub(crate) fn hidden_in_text(shown: &str, text: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut line = 1;
+    let mut before = '\0';
+    for (i, c) in text.char_indices() {
+        let allowed = (i == 0 && c == '\u{feff}') || (c == '\u{fe0f}' && before >= '\u{2000}');
+        before = c;
+        if c == '\n' {
+            line += 1;
+        } else if let Some(kind) = hidden_kind(c).filter(|_| !allowed) {
+            problems.push(format!(
+                "{shown}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",
+                c as u32
+            ));
+        }
+    }
+    problems
+}
+
 /// A character that draws nothing lets a file say one thing to a person and another to a program: text direction
 /// controls reorder what is shown, zero-width characters split or join words unseen, and tag characters carry a
 /// whole message no editor shows, and a run of variation selectors or fillers carries data the same way. None of
@@ -826,29 +846,13 @@ pub fn check_hidden_chars(root: &Path, files: &[PathBuf]) -> io::Result<Vec<Stri
     let mut problems = Vec::new();
     for path in files {
         let data = fs::read(path)?;
-        let text = match std::str::from_utf8(&data) {
-            Ok(text) => text,
+        let shown = rel(root, path);
+        match std::str::from_utf8(&data) {
+            Ok(text) => problems.extend(hidden_in_text(&shown, text)),
             Err(e) => {
                 let line = 1 + data[..e.valid_up_to()].iter().filter(|&&b| b == b'\n').count();
                 problems.push(format!(
-                    "{}:{line}: not UTF-8 text: it cannot be read for invisible characters",
-                    rel(root, path)
-                ));
-                continue;
-            }
-        };
-        let mut line = 1;
-        let mut before = '\0';
-        for (i, c) in text.char_indices() {
-            let allowed = (i == 0 && c == '\u{feff}') || (c == '\u{fe0f}' && before >= '\u{2000}');
-            before = c;
-            if c == '\n' {
-                line += 1;
-            } else if let Some(kind) = hidden_kind(c).filter(|_| !allowed) {
-                problems.push(format!(
-                    "{}:{line}: invisible character U+{:04X} ({kind}): a reader does not see it",
-                    rel(root, path),
-                    c as u32
+                    "{shown}:{line}: not UTF-8 text: it cannot be read for invisible characters"
                 ));
             }
         }

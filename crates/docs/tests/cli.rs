@@ -52,6 +52,64 @@ fn check_counts_the_problems_and_fails_on_one() {
 }
 
 #[test]
+fn hidden_checks_a_list_and_fails_on_a_problem() {
+    let tmp = TempDir::new("thoron-docs-cli-").unwrap();
+    let root = tmp.path().to_string_lossy().into_owned();
+    let list = tmp.path().join("files.list");
+    let list_arg = list.to_string_lossy().into_owned();
+    fs::write(tmp.path().join("ok.txt"), "fine\n").unwrap();
+    fs::write(tmp.path().join("bad.txt"), "pass\u{200b}word\n").unwrap();
+    fs::write(&list, "ok.txt\n").unwrap();
+    let output = run(&["hidden", "--root", &root, "--files-from", &list_arg]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        stdout(&output).lines().last(),
+        Some("hidden: 1 file(s) read, 0 not text, 0 problem(s)")
+    );
+    fs::write(&list, "ok.txt\nbad.txt\n").unwrap();
+    let output = run(&["hidden", &format!("--root={root}"), &format!("--files-from={list_arg}")]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stdout(&output).lines().last(),
+        Some("hidden: 2 file(s) read, 0 not text, 1 problem(s)")
+    );
+}
+
+#[test]
+fn hidden_requires_files_from_and_reports_a_list_error() {
+    let tmp = TempDir::new("thoron-docs-cli-").unwrap();
+    let root = tmp.path().to_string_lossy().into_owned();
+    let output = run(&["hidden", "--root", &root]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--files-from"));
+    let list = tmp.path().join("bad.list");
+    let list_arg = list.to_string_lossy().into_owned();
+    fs::write(&list, b"ok.txt\n\xff\n").unwrap();
+    let output = run(&["hidden", "--root", &root, "--files-from", &list_arg]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert!(stderr.contains("not UTF-8 text"), "{stderr}");
+}
+
+#[test]
+fn hidden_must_exist_reports_a_missing_path() {
+    let tmp = TempDir::new("thoron-docs-cli-").unwrap();
+    let root = tmp.path().to_string_lossy().into_owned();
+    let list = tmp.path().join("files.list");
+    let list_arg = list.to_string_lossy().into_owned();
+    fs::write(&list, "gone.txt\n").unwrap();
+    let output = run(&["hidden", "--root", &root, "--files-from", &list_arg, "--must-exist"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stdout(&output),
+        "gone.txt: no such file\nhidden: 0 file(s) read, 0 not text, 1 problem(s)\n"
+    );
+    let output = run(&["hidden", "--root", &root, "--files-from", &list_arg]);
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
 fn roadmap_checks_and_writes_the_readme() {
     let tmp = TempDir::new("thoron-docs-cli-").unwrap();
     let root = tmp.path().to_string_lossy().into_owned();

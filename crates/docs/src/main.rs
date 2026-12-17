@@ -9,10 +9,10 @@ use std::process::ExitCode;
 
 use thoron_common::paths::repository;
 use thoron_common::pyargs::{Opt, Parser};
-use thoron_docs::{check, names, roadmap, wiki};
+use thoron_docs::{check, hidden, names, roadmap, wiki};
 
 const USAGE: &str = "\
-usage: thoron-docs [-h] {check,roadmap,names,publish-wiki} ...
+usage: thoron-docs [-h] {check,roadmap,names,hidden,publish-wiki} ...
 
 Thoron's docs tools.
 
@@ -20,6 +20,7 @@ Commands:
     thoron-docs check [--root REPO] [--private]
     thoron-docs roadmap [--root REPO] [--check]
     thoron-docs names [--root REPO] [--at-most N] [--list]
+    thoron-docs hidden --files-from FILE [--root REPO] [--allow-binary] [--must-exist]
     thoron-docs publish-wiki --repo <owner>/<name> [--source docs/wiki] [--dry-run]
 
 The repository is the one that holds the current folder unless --root names it.
@@ -55,6 +56,17 @@ copyright lines, the Origin and Author headers of inherited patches, links to th
 and the released entries of CHANGELOG.md. Tracked file names that say Thorium count too.
     thoron-docs names [--root REPO] [--at-most N] [--list]
 Exit status: 0, or 1 when more than N places say Thorium.";
+
+const HIDDEN: &str = "\
+Check the files named in a list for invisible characters in their content and in their names.
+
+The list file holds one path per line, or paths separated by NUL bytes when it holds a NUL byte.
+Paths are relative to the repository root. A path outside the repository or a symbolic link is a
+problem; a path that is gone is skipped, or is a problem with --must-exist; a folder is skipped.
+For the files a change touches, make the list with `git diff --name-only -z`: without -z git quotes
+an unusual name and the path is not found. Nothing in a listed file is run, and no link is followed.
+    thoron-docs hidden --files-from FILE [--root REPO] [--allow-binary] [--must-exist]
+Exit status: 0, or 1 when a file has a problem.";
 
 const PUBLISH_WIKI: &str = "\
 Publish the project wiki from `docs/wiki/` (ROADMAP D.9).
@@ -107,6 +119,18 @@ fn parser(command: &str) -> Option<Parser> {
                 Opt::value("--root"),
                 Opt::value("--at-most").help("exit 1 when more places than this still say Thorium"),
                 Opt::flag("--list").help("print every place, not the count per folder"),
+            ],
+        ),
+        "hidden" => Parser::new(
+            prog,
+            HIDDEN,
+            vec![
+                Opt::value("--root"),
+                Opt::value("--files-from")
+                    .required()
+                    .help("file listing the paths to check, one per line or separated by NUL"),
+                Opt::flag("--allow-binary").help("count a file that is not UTF-8 as not text, not a problem"),
+                Opt::flag("--must-exist").help("a listed path that is not there is a problem"),
             ],
         ),
         "publish-wiki" => Parser::new(
@@ -169,6 +193,22 @@ fn main() -> ExitCode {
             };
             let mut out = BufWriter::new(io::stdout().lock());
             let done = names::run(&root, at_most, options.flag("--list"), &mut out);
+            let _ = out.flush();
+            match done {
+                Ok(code) => ExitCode::from(code),
+                Err(e) => fail(e),
+            }
+        }
+        "hidden" => {
+            let list = PathBuf::from(options.get("--files-from").unwrap_or_default());
+            let mut out = BufWriter::new(io::stdout().lock());
+            let done = hidden::run(
+                &root,
+                &list,
+                options.flag("--allow-binary"),
+                options.flag("--must-exist"),
+                &mut out,
+            );
             let _ = out.flush();
             match done {
                 Ok(code) => ExitCode::from(code),

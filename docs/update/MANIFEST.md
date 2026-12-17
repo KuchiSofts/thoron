@@ -239,8 +239,10 @@ Each step ends the check with the outcome named, or goes on to the next.
 - The download is P3.4: over HTTPS, no more than `size` bytes, and the file is opened or run only
   after its length is `size` and its SHA-256 is `sha256`. GitHub answers a release download with a
   redirect to another host; which hosts a redirect may lead to is decided there. Either way it is the
-  size and the hash that make the file trusted, not the host it came from. The name of the local file
-  is the updater's own choice and is never taken from the address.
+  size and the hash that make the file trusted, not the host it came from. The local file is named after
+  the last part of the address only when that is a plain name (letters, digits, `.`, `-` and `_`, at most
+  128 characters, not starting with a dot); otherwise it is called `package` or `package.delta`. The name
+  decides neither where the file goes nor whether it is trusted.
 - The two files are fetched one after the other. A check that falls between the upload of a new
   manifest and of its signature gets `bad_signature`; the updater checks again later, as after any
   other outcome.

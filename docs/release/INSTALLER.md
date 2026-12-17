@@ -160,9 +160,10 @@ the file in the profile was still there and `thoron-profile-check` found 1:1 on 
 
 What these runs do not show: the profile was one start old (in the second run two pages had been opened in it: 6
 cookies, no bookmarks or passwords), and its tabs are not compared, because such a profile does not continue where
-it left off. What an update keeps of a used profile is the check of 2026-11-24 above, and for sign-ins ROADMAP
-P3.25. Found on the way: the installer starts its crash handler with `User Data\Crashpad` as its folder, as
-Chromium's installer does; no profile is opened.
+it left off. What a new version keeps of a used profile is checked on copies of real profiles before a release
+(ROADMAP Q.7), and for sign-ins it is ROADMAP P3.25. Found on the way: the installer starts its crash handler
+with `User Data\Crashpad` as its folder, as Chromium's installer does for an install of one user
+(`installer_crash_reporting.cc`); no profile is opened.
 
 **Installed by ThoronSetup, one release after the other** (`thoron-qa-sandbox sandbox-thoron-setup-check`, P3.19;
 2026-11-27). In the Sandbox, without a network, the same `thoron_setup_for_tests.exe` (built from the
@@ -197,7 +198,7 @@ after OK Setup ended with 0. Pass.
 So Setup waits for the installer, and the installer waits for its answer, on a first install as on an update: its
 code starts the install only on Install, and Cancel is the default. In two more runs over the installed 0.1.5
 where nothing pressed Install, Setup stood at "Installing Thoron 0.1.9..." until it was stopped after 15 minutes,
-and 0.1.5 was left as it was. The run of 2026-12-15 did not record how Install was pressed.
+and 0.1.5 was left as it was. The run of 2026-12-15 (ROADMAP P3.19) did not record how Install was pressed.
 
 Started one second after the Sandbox's network first answered, this Setup said it could not reach Thoron's
 releases and waited with that message: the Setup of 0.1.5 looks once (P3.24 made later Setups try again). Started

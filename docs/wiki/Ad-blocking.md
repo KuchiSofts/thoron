@@ -8,7 +8,7 @@ Thoron has two ad blockers:
 Most of this page is about Thoron adblock. It reads the same filter lists as uBlock Origin and has uBlock
 Origin's tools: the element picker and zapper, the logger, My filters, My rules and the per-site switches.
 
-![Thoron adblock's shield in the address bar: its menu opens, blocking is turned off for a demo news page and then on again](https://github.com/KuchiSofts/thoron/raw/main/docs/media/thoron-adblock.gif)
+![Thoron adblock's shield (the recording was made when it also sat in the address bar): its menu opens, blocking is turned off for a demo news page and then on again](https://github.com/KuchiSofts/thoron/raw/main/docs/media/thoron-adblock.gif)
 
 ## How it works
 
@@ -51,7 +51,7 @@ the network is back, and after the computer wakes up.
 
 ## The shield
 
-The shield is in the address bar on every page, and in the toolbar next to it, where extensions' icons sit.
+The shield is in the toolbar, next to the address bar, where extensions' icons sit.
 
 - It shows Thoron's T on teal while it blocks.
 - Where blocking is off it is an outline: with a slash where you allowed the site, and with two bars while
@@ -62,10 +62,14 @@ The shield is in the address bar on every page, and in the toolbar next to it, w
 Click it for the menu, and click it again to close it. The menu is loaded ahead, so it opens at once. Drag the
 shield to another place in the toolbar, or past Thoron M-Notifier's envelope to change their order.
 
-`chrome://adblock` sets where the shield is: in both places, in the address bar only, or in the toolbar
-only. It also sets where exactly: in the toolbar right after the address bar, after the extensions or next
+`chrome://adblock` sets where the shield is: in the toolbar only, in the address bar only, or in both
+places. It also sets where exactly: in the toolbar right after the address bar, after the extensions or next
 to the menu; in the address bar with the other icons, before them or at the far end. A small preview shows
 your choice.
+
+Until Thoron 0.1.9 the shield was in both places unless you chose. From 0.1.10 it is in the toolbar only
+unless you chose, and a place you chose is kept. A pop-up window and the window of an installed app have no
+toolbar: they show the shield only if it is set to be in the address bar. Blocking works in them either way.
 
 ## The menu
 

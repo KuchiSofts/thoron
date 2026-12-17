@@ -271,17 +271,11 @@ fn patterns_with_a_lookaround_search_as_pythons() {
         assert_eq!(release(text).as_deref(), hit, "{text:?}");
     }
     let flags = |text: &str| forbid_hit("chrome/browser/thorium_flag_entries.h", &OVERLAY_EDITS, 1, text);
-    for text in [
-        "Thorium 2024",
-        "Thorium Custom Icons",
-        "Thorium's custom icons",
-        "Thorium2024",
-        "Thorium_X",
-        "ThoriumOS",
-    ] {
+    for text in ["Thorium2024", "Thorium_X", "ThoriumOS"] {
         assert_eq!(flags(text), None, "{text:?}");
     }
-    for text in ["Thorium Turbo", "a Thorium's GPU", "Thorium"] {
+    // the names of upstream's designs too: no text is let through
+    for text in ["Thorium", "Thorium 2024", "Thorium's custom icons"] {
         assert_eq!(flags(text).as_deref(), Some("Thorium"), "{text:?}");
     }
     // `(?=,)`: the SID prefix's strings must be followed by a comma

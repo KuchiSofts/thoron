@@ -232,6 +232,9 @@ const CASES: [(&str, &[&str]); 6] = [
             "https://thorium.rocks/welcome/",
             "href=\"https://github.com/Alex313031/thorium\">$i18n{company}</a>",
             "ThoriumOS could not save Thorium data",
+            "Enable Experimental Thorium 2024 (Th24) UI",
+            "Disable Thorium Custom Icons",
+            "instead of Thorium's custom icons throughout the browser UI.",
         ],
     ),
     ("unsorted", &["https://thorium.rocks/optimizations", "Thorium/Thorium"]),
@@ -249,9 +252,6 @@ const CASES: [(&str, &[&str]); 6] = [
             "Thoron is an independent browser by KuchiSofts, based on Thorium by Alex313031 and Chromium by The \
              Chromium Authors. It is not affiliated with or endorsed by the Thorium project or Google.",
             "<title>Thorium Authors</title>",
-            "Enable Experimental Thorium 2024 (Th24) UI",
-            "Disable Thorium Custom Icons",
-            "instead of Thorium's custom icons throughout the browser UI.",
             "<span class=\"title\">Thorium</span>",
             "here</a>. Thorium source code is available <a href=\"x\">here</a>",
             "https://github.com/Alex313031/Thorium",
@@ -283,12 +283,73 @@ const CASES: [(&str, &[&str]); 6] = [
 ];
 
 #[test]
+fn test_the_browser_a_profile_is_imported_from_keeps_its_name_only_in_a_program_s_own_strings() {
+    let item = |file: &str, place: &str, text: &str| ic::Found {
+        file: file.into(),
+        place: place.into(),
+        text: text.into(),
+        class: "",
+    };
+    // the importer's two texts, as a Windows library and a Linux program hold them
+    assert!(ic::imported_from(&item(
+        "160.0.8195.1901/chrome.dll",
+        "text",
+        "Thorium"
+    )));
+    assert!(ic::imported_from(&item(
+        "160.0.8195.1901/chrome.dll",
+        "text",
+        "Thorium\\User Data"
+    )));
+    assert!(ic::imported_from(&item("thoron", "text", " Thorium ")));
+    // the same word where a person reads the product's name is not the importer's
+    assert!(!ic::imported_from(&item("resources.pak", "entry 12", "Thorium")));
+    assert!(!ic::imported_from(&item(
+        "thoron.exe",
+        "properties: ProductName",
+        "Thorium"
+    )));
+    assert!(!ic::imported_from(&item("thoron.exe", "string 7", "Thorium")));
+    assert!(!ic::imported_from(&item("locales/en-US.pak", "text", "Thorium")));
+    // nor is it the importer's in a program the importer is not built into
+    for file in [
+        "thoron.exe",
+        "160.0.8195.1901/chrome_elf.dll",
+        "160.0.8195.1901/Installer/setup.exe",
+        "thoron_update",
+    ] {
+        assert!(!ic::imported_from(&item(file, "text", ic::IMPORTED_FROM[0])), "{file}");
+    }
+    // and only the whole text: a sentence with the name in it is judged as before
+    assert!(!ic::imported_from(&item(
+        "160.0.8195.1901/chrome.dll",
+        "text",
+        "Open Thorium"
+    )));
+    assert_eq!(ic::classify("Thorium"), "seen");
+    assert_eq!(ic::classify("Thorium\\User Data"), "unsorted");
+}
+
+#[test]
 fn test_each_kind_of_text() {
     for (expected, texts) in CASES {
         for text in texts {
             assert_eq!(ic::classify(text), expected, "{text}");
         }
     }
+}
+
+#[test]
+fn test_the_chromeos_texts_of_a_windows_or_linux_build_are_seen_under_upstream_s_name() {
+    for text in ic::DESKTOP_OS_TEXTS {
+        // as a resource pack holds them: with no gap after the text before
+        let packed = |os: &str| format!("Read your browsing history{}", text.replace("{}", os));
+        assert_eq!(ic::classify(&packed("ThoriumOS")), "seen", "{text}");
+        // ChromeOS, as Thoron has them, holds no name at all
+        assert_eq!(ic::classify(&packed("ChromeOS")), "internal", "{text}");
+    }
+    // every other text about ChromeOS is of its own kind, one about a device too
+    assert_eq!(ic::classify("Your ThoriumOS device will restart"), "chromeos");
 }
 
 #[test]
@@ -500,6 +561,42 @@ fn expect(pairs: &[(&str, &str, &'static str)]) -> BTreeMap<(String, String), &'
         .iter()
         .map(|(file, text, class)| ((file.to_string(), text.to_string()), *class))
         .collect()
+}
+
+#[test]
+fn test_the_importer_s_names_are_kept_in_the_browser_s_library_and_seen_in_every_other_program() {
+    let b = Build::new("importer");
+    let [name, folder] = ic::IMPORTED_FROM;
+    let program = || {
+        let version = make_version(&[("ProductName", "Thoron"), ("CompanyName", "KuchiSofts")]);
+        [
+            make_pe(&[(id(16), id(1), version)]),
+            format!("\0{name}\0{folder}\0").into_bytes(),
+        ]
+        .concat()
+    };
+    fs::write(b.build.join("1.2.3.4").join("chrome.dll"), program()).unwrap();
+    fs::write(b.build.join("1.2.3.4").join("chrome_elf.dll"), program()).unwrap();
+    fs::write(b.build.join("thoron.exe"), program()).unwrap();
+    // a Linux build's programs have no suffix: the browser's own, and another one
+    fs::write(b.build.join("thoron"), program()).unwrap();
+    fs::write(b.build.join("thoron_update"), program()).unwrap();
+    let result = ic::scan(Some(&b.build), None, None, None, None).unwrap();
+    assert_eq!(
+        classes(&result),
+        expect(&[
+            ("thoron", name, "kept"),
+            ("thoron", folder, "kept"),
+            ("thoron_update", name, "seen"),
+            ("thoron_update", folder, "unsorted"),
+            ("chrome.dll", name, "kept"),
+            ("chrome.dll", folder, "kept"),
+            ("chrome_elf.dll", name, "seen"),
+            ("chrome_elf.dll", folder, "unsorted"),
+            ("thoron.exe", name, "seen"),
+            ("thoron.exe", folder, "unsorted"),
+        ])
+    );
 }
 
 #[test]

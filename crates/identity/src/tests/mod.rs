@@ -48,6 +48,48 @@ pub fn edited_names(specs: &crate::Specs) -> Vec<String> {
     out
 }
 
+/// What upstream's string step calls ChromeOS.
+pub const UPSTREAM_OS: &str = "ThoriumOS";
+
+/// One half of the messages `rel` holds twice, as the file has them: a message without the system's name first.
+fn os_half(rel: &str, expr: &str, names: &[&str], os: &str) -> String {
+    let mut out = format!(
+        "<if expr=\"{expr}\">\n  <message name=\"IDS_OTHER\" desc=\"Another one.\">\n    Other\n  </message>\n"
+    );
+    for (_, name, _, before, after) in crate::OS_MESSAGES.iter().filter(|m| m.0 == rel && names.contains(&m.1)) {
+        out += &format!(
+            "  <message name=\"{name}\" desc=\"About {UPSTREAM_OS}.\">\n    {before}{os}{after}\n  </message>\n"
+        );
+    }
+    out + "</if>\n"
+}
+
+/// A string file with every message of `rel` in the tool's table ([`crate::OS_MESSAGES`]), laid out as upstream's
+/// file is: a message the file holds twice has its half for ChromeOS Flex first (the first such message in a pair of
+/// blocks of its own, the others together), and the notes for translators name the system as upstream does. `flex`
+/// and `desktop` are the system's name in the texts of the Flex halves and of all the others.
+pub fn os_strings(rel: &str, flex: &str, desktop: &str) -> String {
+    let twice: Vec<&str> = crate::OS_MESSAGES
+        .iter()
+        .filter(|m| m.0 == rel && m.2)
+        .map(|m| m.1)
+        .collect();
+    let mut out = String::from("<message name=\"IDS_FIRST\" desc=\"The first one.\">\n  First\n</message>\n");
+    for names in [&twice[..twice.len().min(1)], &twice[twice.len().min(1)..]] {
+        if !names.is_empty() {
+            out += &os_half(rel, "reven", names, flex);
+            out += &os_half(rel, "not reven", names, desktop);
+        }
+    }
+    for (_, name, _, before, after) in crate::OS_MESSAGES.iter().filter(|m| m.0 == rel && !m.2) {
+        out += &format!(
+            "<message name=\"{name}\" desc=\"About {UPSTREAM_OS}.\">\n  {before}{desktop}{after}<ph \
+             name=\"LINK\">$1<ex>Settings</ex></ph>.\n</message>\n"
+        );
+    }
+    out
+}
+
 /// A temporary folder, removed afterwards.
 pub struct Temp(pub PathBuf);
 

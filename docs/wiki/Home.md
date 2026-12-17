@@ -35,7 +35,7 @@ JetStream and MotionMark the three came out even. The runs and the method are in
 2. Check the download before you run it ([Verifying downloads](Verifying-downloads)).
 3. At the first start, bring your bookmarks, passwords and open tabs over
    ([Import and default browser](Import-and-default-browser)).
-4. Thoron adblock is already on. The shield in the address bar is its menu ([Ad blocking](Ad-blocking)).
+4. Thoron adblock is already on. The shield in the toolbar is its menu ([Ad blocking](Ad-blocking)).
 5. Leave updates to Thoron ([Updates](Updates)).
 
 If something does not work, start with [Troubleshooting](Troubleshooting).

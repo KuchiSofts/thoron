@@ -58,6 +58,15 @@ fn test_the_defaults() {
     got["settings"]["media-kb"] = json!(300);
     got["settings"]["theme"] = json!("dark");
     assert_eq!(bc::default_problems(&got).unwrap().len(), 3);
+    // where the shield is: the toolbar alone unless chosen
+    let place = |toolbar: bool, address: bool| {
+        bc::default_problems(&json!({"disabled": [], "myFilters": "", "allowed": [], "switches": {},
+                                     "settings": {"toolbar-shield": toolbar, "address-shield": address}}))
+        .unwrap()
+    };
+    assert!(place(true, false).is_empty());
+    assert_eq!(place(true, true), ["reset: the setting address-shield is on"]);
+    assert_eq!(place(false, false), ["reset: the setting toolbar-shield is off"]);
 }
 
 #[test]

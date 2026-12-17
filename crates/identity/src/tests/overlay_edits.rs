@@ -62,29 +62,37 @@ mod overlay_edit_tests {
         assert!(out.contains("\"Rectangular Tabs UI\","));
         assert!(out.contains("Disables Thoron's fallback"));
         assert!(out.contains("for pairing Thoron to devices"));
+        // upstream's interface design and its icon set carry the browser's name too
+        assert!(out.contains(" instead of the default Thoron 2024 UI theme behavior.\",\r\n"));
+        assert!(out.contains("     \"Enable Experimental Thoron 2024 (Th24) UI\",\r\n"));
+        assert!(out.contains("     \"Disable Thoron Custom Icons\",\r\n"));
+        assert!(out.contains("     \"Thoron's custom icons throughout the browser UI.\",\r\n"));
+        // what is left is a name in code
         let left: std::collections::BTreeSet<&str> = Regex::new(r#"Thorium[^"]{0,20}"#)
             .unwrap()
             .find_iter(&out)
             .map(|m| m.as_str())
             .collect();
-        assert_eq!(
-            left.into_iter().collect::<Vec<_>>(),
-            [
-                "Thorium 2024 (Th24) UI",
-                "Thorium 2024 UI theme behav",
-                "Thorium Custom Icons",
-                "Thorium's custom icons thro",
-                "Thorium2024)},\r\n     "
-            ]
-        );
+        assert_eq!(left.into_iter().collect::<Vec<_>>(), ["Thorium2024)},\r\n     "]);
+    }
+
+    #[test]
+    fn test_the_names_saved_choices_are_kept_under_stay() {
+        let out = edit_overlay(FLAGS, FLAG_ENTRIES).unwrap();
+        for name in ["thorium-2024", "disable-thorium-icons", "disable-thorium-dns-config"] {
+            assert!(out.contains(&format!("    {{\"{name}\",\r\n")), "{name}");
+        }
     }
 
     #[test]
     fn test_a_new_flag_text_that_names_thorium_raises() {
-        assert_refused(
-            edit_overlay(FLAGS, &format!("{FLAG_ENTRIES}     \"Thorium Turbo Mode\",\r\n")),
-            "left over after the edit: 'Thorium'",
-        );
+        // also one that names upstream's designs: no text is let through any more
+        for text in ["Thorium Turbo Mode", "Use Thorium's custom icons"] {
+            assert_refused(
+                edit_overlay(FLAGS, &format!("{FLAG_ENTRIES}     \"{text}\",\r\n")),
+                "left over after the edit: 'Thorium'",
+            );
+        }
     }
 
     #[test]

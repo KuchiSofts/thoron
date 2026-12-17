@@ -51,7 +51,7 @@ Thoron is not affiliated with or endorsed by the Thorium project or Google.
 <b>Thoron adblock</b><br>
 Built into the browser and on by default. It reads uBlock Origin's filter lists, starts before a page's
 scripts run, and measured about 5% faster per page than uBlock Origin on real sites, with the same blocking.
-The shield in the address bar shows what it blocked, and turns it off for a site in one click.
+The shield in the toolbar shows what it blocked, and turns it off for a site in one click.
 </td>
 <td width="50%" valign="top">
 <img src="docs/media/icons/mail.svg" width="28" height="28" alt=""><br>
@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 82% complete
 
-`████████████████░░░░` **215 of 262** tasks done · 20 in progress · updated 2026-12-17
+`████████████████░░░░` **217 of 265** tasks done · 20 in progress · updated 2026-12-17
 
 #### Phases
 
@@ -237,7 +237,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████░░░░░░░░` 59% | 22 / 37 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
-| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 91% | 78 / 86 |
+| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 90% | 79 / 88 |
 
 #### Tracks
 
@@ -247,7 +247,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 60% | 9 / 15 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
-| 🔄 | **B** [Branding](ROADMAP.md#branding-b) | `█████████████████░░░` 86% | 6 / 7 |
+| 🔄 | **B** [Branding](ROADMAP.md#branding-b) | `██████████████████░░` 88% | 7 / 8 |
 | ✅ | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `████████████████████` 100% | 6 / 6 |
 
 #### Now
@@ -404,7 +404,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P5 · Quality</b> · 78 / 86</summary>
+<summary>🔄 <b>P5 · Quality</b> · 79 / 88</summary>
 
 - ✅ **P5.1** uBlock Origin's settings into Thoron adblock: "Restore from file" takes uBlock Origin's own backup file, keeping its own filters, lists, trusted sites, rules, switches and changed settings; uBlock Origin itself is never changed; never forced
 - ✅ **P5.2** Ad-blocking phase 2 decision: keep Manifest V2 alive, or build a native engine (as Brave does with `adblock-rust`, MPL-2.0)
@@ -490,6 +490,8 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P5.85** The SmartScreen Sandbox check fails when Windows shows its warning already expanded (App and Publisher listed, Run anyway and Don't run, no More info link): it looks for the button that More info adds. Seen once in 2026-12-07's rerun; the next run showed the usual page
 - ✅ **P5.86** The user guides Sandbox check can press Enter before Thoron's uninstall question has the focus, and then waits its 300 s for an uninstall that never started (seen once on 2026-12-07; the rerun passed)
 - ✅ **P5.84** A window Thoron opens when it is started again while it runs did not show its page to UI Automation in Windows Sandbox (the page loaded; the first window's did), when the Chrome passwords guide was the Rust program; with the Python one it did. Screen readers rely on the same tree
+- ✅ **P5.87** Thoron adblock's shield is in the toolbar by default and no longer in the address bar as well (the owner's ask: the shield outside the address bar by default, blocking on by default)
+- ⬜ **P5.88** A pop-up window and an app window show no shield of Thoron adblock: they have no toolbar, and since P5.87 the address bar's shield is off unless chosen. Blocking works there; the count and the menu (for example "off for this site" from a sign-in pop-up) are missing
 - 🔄 **P5.77** Thoron M-Notifier for Outlook/Hotmail, Yahoo and Proton Mail, with the person's own sign-in where the service allows it
 - ✅ **P5.30** Native ad blocking, a page in Settings that a person can work with: one switch for the blocker; the filter lists with a checkbox each; add a list by its address and remove it again; "My filters", the person's own rules in the syntax of the lists; the sites where blocking is off
 
@@ -574,7 +576,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>B · Branding</b> · 6 / 7</summary>
+<summary>🔄 <b>B · Branding</b> · 7 / 8</summary>
 
 - ✅ **B.1** Icon concepts (3 original concepts, previews at 16-256 px on light and dark backgrounds) and the owner's choice
 - ✅ **B.2** Final asset set: colour and mono SVG, PNG 16-512, multi-size `.ico`
@@ -583,6 +585,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **B.5** File type icons: Thoron's own icons for the files it opens (PDF, HTML and HTM, XHTML, SHTML, SVG, WEBP, MHTML and the other types it registers), one professional set drawn with the Thoron icon, each type recognisable at a glance and sharp at every size Windows and Linux show (16 to 256 px, high-DPI screens, light and dark)
 - ✅ **B.6** A new Thoron icon: a deeper indigo, a look of its own, top quality, clear on every device, resolution and screen (16 to 1024 px, 100 to 400 % scaling, light and dark backgrounds, taskbar, Start menu, desktop, tabs); it uses the whole of its square where the system allows it (on the desktop it fills all the space it can, with no wasted margin)
 - ✅ **B.7** The Thoron icon as the loading animation: while a page loads, its tab shows the Thoron icon turning, smooth and sharp at every scale, instead of Chromium's spinner; the system's reduce-motion setting is followed
+- ✅ **B.8** The texts a person reads on Windows or Linux that still carried upstream's name: two flags and their descriptions, nine texts about ChromeOS, a Persian prompt and the names in the policy templates (the owner's ask: upstream's name is not visible in Thoron)
 
 </details>
 <details>

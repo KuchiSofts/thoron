@@ -652,7 +652,7 @@ pub const VERSION_PAGE: &str = concat!(
 );
 
 /// Excerpts of the files as upstream's series leaves them.
-pub const SURFACE_FIXTURES: [(&str, &str); 12] = [
+pub const SURFACE_FIXTURES: [(&str, &str); 13] = [
     ("chrome/installer/mini_installer/mini_installer_version.h.template", concat!(
             "static constexpr wchar_t kVersionString[] = L\"@MAJOR@.@MINOR@.@BUILD@.@PATCH@\";\n",
             "static constexpr wchar_t kProductName[] = L\"Thorium\";\n",
@@ -710,6 +710,14 @@ pub const SURFACE_FIXTURES: [(&str, &str); 12] = [
             "    {{thorium_project}} is based on {{opensource_project}} and is made available as source code\n",
             "    <a href=\"{{thorium_link}}\">here</a>. Chromium source code is available <a href=\"{{opensource_link}}\">here</a>.\n",
             "</div>\n",
+        )),
+    ("components/policy/tools/template_writers/writer_configuration.py", concat!(
+            "        'app_name': 'Thorium',\n",
+            "        'doc_url': 'https://chromeenterprise.google/policies/',\n",
+            "        'frame_name': 'Thorium Frame',\n",
+            "                'mandatory_category_path': ['chromium'],\n",
+            "                    'chromium': 'Thorium',\n",
+            "                    'chromium_recommended': 'Thorium - {doc_recommended}',\n",
         )),
     ("chrome/common/logging_chrome.cc", "  const base::FilePath log_filename(FILE_PATH_LITERAL(\"thorium_debug.log\"));\n"),
     ("chrome/installer/util/logging_installer.cc", concat!(

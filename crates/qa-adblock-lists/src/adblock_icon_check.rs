@@ -26,8 +26,9 @@ pub const PAGE_HOST: &str = "icon-check.test";
 /// toolbar's alike: they are told apart by where they are (the toolbar's is right of the address bar). Only
 /// buttons count: chrome://adblock's tab and page are named "Thoron adblock" too.
 pub const ICON: &str = "Thoron adblock:";
-/// Where the shield is, in the order the check sets it; the last is the default.
-pub const PLACES: [&str; 3] = ["toolbar", "address", "both"];
+/// Where the shield is, in the order the check sets it, starting from the default (the toolbar alone, P5.87):
+/// every step changes it, and the last one shows both shields, which the steps after it measure.
+pub const PLACES: [&str; 3] = ["address", "toolbar", "both"];
 /// A menu that opens later than this after a click fails.
 pub const SLOW_MS: i64 = 1000;
 pub const MENU_URL: &str = "chrome://adblock-menu.top-chrome/";
@@ -75,7 +76,7 @@ fn name(value: &Value) -> String {
     get(value, "name").map(py::str).unwrap_or_default()
 }
 
-/// `shield` is the toolbar's: where the toolbar's was seen (`toolbar`) while both were shown.
+/// `shield` is the toolbar's: where the toolbar's was seen (`toolbar`) before the place was changed.
 pub fn is_toolbar(shield: &Value, toolbar: Option<&Value>) -> bool {
     toolbar.is_some_and(|t| (n(shield, "x") - n(t, "x")).abs() <= 4.0 && (n(shield, "w") - n(t, "w")).abs() <= 4.0)
 }
@@ -100,7 +101,7 @@ pub fn ad_image(host: &str) -> String {
 pub fn icon_problems(before: &Value, after: &Value) -> Vec<String> {
     let mut out = Vec::new();
     if !py::truthy_of(get(before, "name")) {
-        out.push("icon: the address bar has no shield before anything is blocked".into());
+        out.push("icon: there is no shield before anything is blocked".into());
     }
     let said = get(after, "name").map(py::str).unwrap_or_default();
     if !said.ends_with("blocked on this page") || said.starts_with(&format!("{ICON} 0 ")) {
@@ -110,6 +111,22 @@ pub fn icon_problems(before: &Value, after: &Value) -> Vec<String> {
         ));
     }
     out
+}
+
+/// Where the shield is before chrome://adblock is touched: in the toolbar alone (P5.87). `shields` is how many
+/// UI Automation found, `buttons` the window's small buttons, which tell whose a shield is by its height.
+pub fn default_problems(shields: usize, buttons: &[Value]) -> Vec<String> {
+    let (address, toolbar) = split_shields(buttons);
+    if shields == 1 && address.is_none() && toolbar.is_some() {
+        return Vec::new();
+    }
+    let has = |shield: Option<&Value>| if shield.is_some() { "one" } else { "none" };
+    vec![format!(
+        "place: by default the shield is not in the toolbar alone ({shields} found: the address bar has {}, the \
+         toolbar {})",
+        has(address),
+        has(toolbar)
+    )]
 }
 
 /// Where the shield is with chrome://adblock's choice `place`: `address`, `toolbar`, whether each has one.
@@ -547,7 +564,8 @@ mod windows {
             win::shields(self.pid, tries)
         }
 
-        /// The address bar's shield: the left one ({} when there is none).
+        /// The shield a person sees: the left one, which is the toolbar's unless the address bar has one too ({}
+        /// when there is none).
         fn shield(&self) -> Result<Value> {
             Ok(self.shields(24)?.into_iter().next().unwrap_or_else(|| json!({})))
         }
@@ -669,16 +687,12 @@ mod windows {
 
     fn settings_steps(b: &Browser, main: &[Hwnd], sws: &mut WebSocket, report: &mut Steps) -> Result<()> {
         let pid = b.pid;
-        // both shown (the default): the right one is the toolbar's
+        // the default: one shield, the toolbar's; where it is tells it from the address bar's in the steps below
         py::sleep(1.0);
-        let both = b.shields(8)?;
-        let toolbar_ref = if both.len() >= 2 { both.last().cloned() } else { None };
-        if toolbar_ref.is_none() {
-            report.problems.push(format!(
-                "place: by default the address bar and the toolbar do not both have a shield ({} found)",
-                both.len()
-            ));
-        }
+        let first = b.shields(8)?;
+        let found = default_problems(first.len(), &toolbar_buttons(pid)?);
+        let toolbar_ref = if found.is_empty() { first.last().cloned() } else { None };
+        report.problems.extend(found);
         // `for place in PLACES if toolbar_ref else ()`: the button as Python tests it (an empty one is false)
         let places: &[&str] = if toolbar_ref.as_ref().is_some_and(py::truthy) {
             &PLACES
@@ -695,15 +709,20 @@ mod windows {
             let (address, toolbar) = where_(&now, toolbar_ref.as_ref());
             let mut found = place_problems(place, address, toolbar);
             let mut opened = None;
-            let tool = now.iter().find(|s| is_toolbar(s, toolbar_ref.as_ref()));
-            if *place == "toolbar" && tool.is_some_and(py::truthy) && !main.is_empty() {
-                let tool = tool.expect("checked above");
+            // the one shield there is opens the menu: the address bar's, then the toolbar's
+            let (one, bar) = match *place {
+                "address" => (now.iter().find(|s| !is_toolbar(s, toolbar_ref.as_ref())), "address bar"),
+                "toolbar" => (now.iter().find(|s| is_toolbar(s, toolbar_ref.as_ref())), "toolbar"),
+                _ => (None, ""),
+            };
+            if one.is_some_and(py::truthy) && !main.is_empty() {
+                let tool = one.expect("checked above");
                 if menu_window(pid) {
                     py::sleep(2.5);
                 }
                 let (_, took) = b.click(main[0], tool)?;
                 if took < 0 {
-                    found.push("place: a click on the toolbar's shield did not open the menu".into());
+                    found.push(format!("place: a click on the {bar}'s shield did not open the menu"));
                 }
                 let took_list: Vec<i64> = if took >= 0 { vec![took] } else { Vec::new() };
                 found.extend(slow_problems(&took_list));
@@ -721,7 +740,7 @@ mod windows {
                 b2(toolbar)
             );
             if let Some(ms) = opened {
-                line.push_str(&format!(", menu from the toolbar in {ms} ms"));
+                line.push_str(&format!(", menu from the {bar} in {ms} ms"));
             }
             report.report(&format!("place {place}"), found, &line);
         }

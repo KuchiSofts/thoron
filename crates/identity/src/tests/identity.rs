@@ -72,6 +72,202 @@ mod disclaimer_tests {
     }
 }
 
+mod os_message_tests {
+    use super::*;
+
+    const FILES: [&str; 2] = [GENERATED_PATH, PAGE_INFO_PATH];
+
+    /// The file as upstream's string step leaves it.
+    fn upstream(rel: &str) -> String {
+        os_strings(rel, UPSTREAM_OS, UPSTREAM_OS)
+    }
+
+    /// The file as Thoron has it: the halves for ChromeOS Flex are still upstream's.
+    fn thorons(rel: &str) -> String {
+        os_strings(rel, UPSTREAM_OS, "ChromeOS")
+    }
+
+    #[test]
+    fn test_the_messages_of_a_windows_or_linux_build_say_chromeos() {
+        for (rel, messages) in FILES.into_iter().zip([8, 1]) {
+            // the texts only, and only theirs: the Flex halves and the notes for translators are as they were
+            assert_eq!(
+                edit_os_messages(rel, &upstream(rel)).unwrap(),
+                (thorons(rel), messages),
+                "{rel}"
+            );
+        }
+        // the sample is laid out as the file is: both halves of a message, the one for ChromeOS Flex first
+        let sample = thorons(GENERATED_PATH);
+        let at = |text: &str| sample.find(text).unwrap_or_else(|| panic!("no {text}"));
+        let flex = at(&format!("    {UPSTREAM_OS} System Image Writer\n"));
+        assert!(at("<if expr=\"reven\">") < flex && flex < at("<if expr=\"not reven\">"));
+        assert!(at("<if expr=\"not reven\">") < at("    ChromeOS System Image Writer\n"));
+        assert_eq!(sample.matches(&format!("desc=\"About {UPSTREAM_OS}.\"")).count(), 15);
+    }
+
+    #[test]
+    fn test_idempotent() {
+        for rel in FILES {
+            assert_eq!(
+                edit_os_messages(rel, &thorons(rel)).unwrap(),
+                (thorons(rel), 0),
+                "{rel}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_a_missing_or_reworded_message_stops_and_is_named() {
+        let name = "IDS_PAGE_INFO_COOKIE_SYNC_DESCRIPTION";
+        assert_refused(
+            edit_os_messages(
+                PAGE_INFO_PATH,
+                &upstream(PAGE_INFO_PATH).replace(name, "IDS_PAGE_INFO_OTHER"),
+            ),
+            &format!(r"^components/page_info_strings\.grdp: messages not found exactly once: {name} \(0 matches\)$"),
+        );
+        assert_refused(
+            edit_os_messages(
+                GENERATED_PATH,
+                &upstream(GENERATED_PATH).replace(" diagnostic tests", " checks"),
+            ),
+            r"once: IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_DIAGNOSTICS \(0 matches\)$",
+        );
+    }
+
+    #[test]
+    fn test_the_half_for_chromeos_flex_is_never_taken_for_the_other() {
+        // the message is left in its Flex half only, after a block for Windows and Linux that holds another one
+        let name = "IDS_EXTENSION_PROMPT_WARNING_CHROMEOS_EVENTS";
+        let text = upstream(GENERATED_PATH);
+        let last = text.rfind(&format!("name=\"{name}\"")).unwrap();
+        let flex_only = format!(
+            "{}name=\"IDS_OTHER_EVENTS\"{}",
+            &text[..last],
+            &text[last + name.len() + 7..]
+        );
+        assert_eq!(flex_only.matches(name).count(), 1);
+        assert_refused(
+            edit_os_messages(GENERATED_PATH, &flex_only),
+            &format!(r"once: {name} \(0 matches\)$"),
+        );
+        // no half for Windows and Linux at all: the seven messages the file holds twice are not found
+        let no_half = text.replace("<if expr=\"not reven\">", "<if expr=\"is_chromeos\">");
+        let refused = edit_os_messages(GENERATED_PATH, &no_half).unwrap_err().0;
+        assert_eq!(refused.matches("(0 matches)").count(), 7, "{refused}");
+        assert!(!refused.contains("ENTERPRISE_REMOTE_APPS"), "{refused}");
+    }
+
+    #[test]
+    fn test_a_file_that_holds_none_of_the_messages_is_left_alone() {
+        assert_eq!(
+            edit_os_messages(CHROMIUM_STRINGS_PATH, ABOUT).unwrap(),
+            (ABOUT.to_string(), 0)
+        );
+    }
+}
+
+mod persian_prompt_tests {
+    use super::*;
+
+    /// Two translations of the file; the second is the prompt, under `id`, which starts with `start`.
+    fn translations_under(id: &str, start: &str) -> String {
+        format!(
+            "<translation id=\"1\">\u{200f}Thoron</translation>\n<translation \
+             id=\"{id}\"{start}\u{645}\u{6cc}</translation>\n"
+        )
+    }
+
+    /// The same, under the id a tree fresh from upstream's string step has.
+    fn translations(start: &str) -> String {
+        translations_under(PERSIAN_PROMPT_IDS[0], start)
+    }
+
+    #[test]
+    fn test_the_prompt_starts_with_the_browser_s_name() {
+        let (old, new) = PERSIAN_PROMPT;
+        assert_eq!(edit_persian_prompt(&translations(old)).unwrap(), (translations(new), 1));
+        // the mark that sets the line right to left is still first, and "device" went with the name
+        assert!(translations(new).contains(&format!("id=\"{}\">\u{200f}Thoron \u{645}", PERSIAN_PROMPT_IDS[0])));
+        // the same under the id the translation has once this tool has moved it: a second run changes nothing
+        for id in PERSIAN_PROMPT_IDS {
+            let (was, is) = (translations_under(id, old), translations_under(id, new));
+            assert_eq!(edit_persian_prompt(&was).unwrap(), (is.clone(), 1), "{id}");
+            assert_eq!(edit_persian_prompt(&is).unwrap(), (is.clone(), 0), "{id}");
+        }
+        assert_eq!(old.replace(&format!("{UPSTREAM_OS} device"), "Thoron"), new);
+    }
+
+    #[test]
+    fn test_a_file_that_is_right_already_is_left_alone() {
+        let right = translations(PERSIAN_PROMPT.1);
+        assert_eq!(edit_persian_prompt(&right).unwrap(), (right.clone(), 0));
+        // another translation that starts with upstream's words is another text: the edit is tied to the id
+        let other = format!(
+            "<translation id=\"3\"{}\u{645}</translation>\n{right}",
+            PERSIAN_PROMPT.0
+        );
+        assert_eq!(edit_persian_prompt(&other).unwrap(), (other.clone(), 0));
+    }
+
+    #[test]
+    fn test_a_prompt_that_is_gone_or_reworded_stops_the_run() {
+        let gone = r"_fa\.xtb: translation \d+ or \d+ is there 0 time\(s\), 0 of them starting with .*; expected one, starting so$";
+        let refused = r"_fa\.xtb: translation \d+ or \d+ is there 1 time\(s\), 0 of them starting with .*; expected one, starting so$";
+        // the translation is not in the file
+        assert_refused(
+            edit_persian_prompt("<translation id=\"1\">\u{200f}Thoron</translation>\n"),
+            gone,
+        );
+        // it is there and starts with other words: upstream changed it, and a person must look
+        assert_refused(edit_persian_prompt(&translations(">\u{200f}Chromium ")), refused);
+        // the same words inside the sentence are not its start
+        let inside =
+            translations(PERSIAN_PROMPT.1).replace("Thoron \u{645}", &format!("\u{645} {UPSTREAM_OS} device "));
+        assert_refused(edit_persian_prompt(&inside), refused);
+    }
+
+    #[test]
+    fn test_two_translations_that_start_so_stop_the_run() {
+        assert_refused(
+            edit_persian_prompt(&translations(PERSIAN_PROMPT.0).repeat(2)),
+            r"_fa\.xtb: translation \d+ or \d+ is there 2 time\(s\), 2 of them starting with .*; expected one, starting so$",
+        );
+    }
+
+    #[test]
+    fn test_the_prompt_under_both_ids_stops_the_run_whatever_the_second_says() {
+        let (old, new) = PERSIAN_PROMPT;
+        let [first, second] = PERSIAN_PROMPT_IDS;
+        // each with a known start
+        assert_refused(
+            edit_persian_prompt(&[translations_under(first, old), translations_under(second, new)].concat()),
+            r"is there 2 time\(s\), 2 of them starting with .*; expected one, starting so$",
+        );
+        // one with a known start, the other with other words: the one a build would show is not the one edited
+        for other in [">\u{200f}Chromium ", ">"] {
+            assert_refused(
+                edit_persian_prompt(&[translations_under(first, old), translations_under(second, other)].concat()),
+                r"is there 2 time\(s\), 1 of them starting with .*; expected one, starting so$",
+            );
+        }
+    }
+
+    #[test]
+    fn test_the_two_ids_are_those_of_the_english_message_under_each_name() {
+        // GRIT makes a translation's id from its English message: a wrong digit in either id, or a message
+        // upstream words anew, would refuse every tree, and nothing else would say why
+        let id = |name: &str| {
+            tclib::generate_message_id(
+                &format!("{name} is trying to modify settings for filling payment methods."),
+                "",
+            )
+        };
+        assert_eq!([id(NAME), id("Thoron")], PERSIAN_PROMPT_IDS.map(String::from));
+    }
+}
+
 mod rename_product_tests {
     use super::*;
 
@@ -520,6 +716,59 @@ mod apply_tests {
         assert!(read_text(&xtb).contains("Thoronin asetukset"));
         assert!(read_text(&tree.strings).contains("desc=\"Thoriumin\">Thoron<"));
         assert_eq!(apply(&tree.src, &repo(), &options(&files)).unwrap().files_changed, 0);
+    }
+
+    #[test]
+    fn test_a_string_file_gets_the_browser_s_name_and_chromeos_in_one_run() {
+        // a tree as upstream's string step leaves it: the string files have never been renamed
+        let tree = set_up("os-messages");
+        let product = "<message name=\"IDS_ABOUT\" desc=\"The About item.\">\n  About Thorium\n</message>\n";
+        for rel in [GENERATED_PATH, PAGE_INFO_PATH] {
+            let text = product.to_string() + &os_strings(rel, UPSTREAM_OS, UPSTREAM_OS);
+            write_bytes(&tree.src.join(rel), text.as_bytes());
+        }
+        let prompt = |start: &str| {
+            format!(
+                "<translation id=\"{}\"{start}\u{645}\u{6cc}</translation>\n",
+                PERSIAN_PROMPT_IDS[0]
+            )
+        };
+        write_bytes(&tree.src.join(PERSIAN_PATH), prompt(PERSIAN_PROMPT.0).as_bytes());
+        let files = [CHROMIUM_STRINGS_PATH, GENERATED_PATH, PAGE_INFO_PATH, PERSIAN_PATH];
+        let summary = apply(&tree.src, &repo(), &options(&files)).unwrap();
+        // 3 names in the product's own file; a name and the messages in each of the two files; the prompt
+        assert_eq!(summary.replacements, 3 + (1 + 8) + (1 + 1) + 1);
+        for rel in [GENERATED_PATH, PAGE_INFO_PATH] {
+            assert_eq!(
+                fs::read_to_string(tree.src.join(rel)).unwrap(),
+                product.replace("Thorium", "Thoron") + &os_strings(rel, UPSTREAM_OS, "ChromeOS"),
+                "{rel}"
+            );
+        }
+        assert_eq!(
+            fs::read_to_string(tree.src.join(PERSIAN_PATH)).unwrap(),
+            prompt(PERSIAN_PROMPT.1)
+        );
+        let again = apply(&tree.src, &repo(), &options(&files)).unwrap();
+        assert_eq!((again.replacements, again.files_changed), (0, 0));
+    }
+
+    #[test]
+    fn test_a_changed_message_of_a_string_file_stops_the_run() {
+        let tree = set_up("os-messages-changed");
+        let text = os_strings(PAGE_INFO_PATH, UPSTREAM_OS, UPSTREAM_OS).replace(" devices. ", " computers. ");
+        write_bytes(&tree.src.join(PAGE_INFO_PATH), text.as_bytes());
+        let files = [CHROMIUM_STRINGS_PATH, PAGE_INFO_PATH];
+        let mut before = BTreeMap::new();
+        every_file(&tree.src, &mut before);
+        match apply(&tree.src, &repo(), &options(&files)) {
+            Err(Failure::Identity(e)) => assert!(e.0.contains("IDS_PAGE_INFO_COOKIE_SYNC_DESCRIPTION (0 matches)")),
+            other => panic!("not refused: {other:?}"),
+        }
+        // nothing was written, the product's own string file neither
+        let mut after = BTreeMap::new();
+        every_file(&tree.src, &mut after);
+        assert_eq!(before, after);
     }
 
     #[test]

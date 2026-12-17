@@ -114,18 +114,24 @@ fn test_setting() {
 
 #[test]
 fn test_preview() {
+    // as chrome://adblock draws it: the toolbar's shield alone, by the menu and then after the extensions
     assert_eq!(
-        cc::preview_problems(&json!({"menu": "bbb[iii]bbbSM", "extensions": "bbb[iSii]bSbbM"})).unwrap(),
+        cc::preview_problems(&json!({"menu": "bbb[iii]bbbSM", "extensions": "bbb[iii]bSbbM"})).unwrap(),
         Vec::<String>::new()
     );
     assert!(
-        cc::preview_problems(&json!({"menu": "bbb[iii]Sbbbm", "extensions": "bbb[iSii]bSbbM"})).unwrap()[0]
+        cc::preview_problems(&json!({"menu": "bbb[iii]Sbbbm", "extensions": "bbb[iii]bSbbM"})).unwrap()[0]
             .contains("next to the menu")
     );
-    assert!(
-        cc::preview_problems(&json!({"menu": "bbb[iii]bbbSM", "extensions": "bbb[iii]bSbbM"})).unwrap()[0]
-            .contains("default")
-    );
+    // a second shield in the address bar, the address bar's alone, none, and one left by the menu
+    for default in ["bbb[iSii]bSbbM", "bbb[iSii]bbbM", "bbb[iii]bbbM", "bbb[iii]bbbSM"] {
+        assert_eq!(
+            cc::preview_problems(&json!({"menu": "bbb[iii]bbbSM", "extensions": default})).unwrap(),
+            [format!(
+                "preview: the default shows '{default}', not one shield, in the toolbar after the extensions"
+            )]
+        );
+    }
 }
 
 #[test]
@@ -234,7 +240,7 @@ fn test_a_catalog_of_another_shape_ends_as_python_ended() {
         err("AttributeError: 'int' object has no attribute 'lower'")
     );
     assert_eq!(
-        line(cc::preview_problems(&json!({"menu": "SM", "extensions": ["S", "S"]}))),
+        line(cc::preview_problems(&json!({"menu": "SM", "extensions": ["S"]}))),
         err("AttributeError: 'list' object has no attribute 'endswith'")
     );
     assert_eq!(
@@ -242,7 +248,7 @@ fn test_a_catalog_of_another_shape_ends_as_python_ended() {
         err("AttributeError: 'int' object has no attribute 'endswith'")
     );
     assert_eq!(
-        cc::preview_problems(&json!({"menu": "SM", "extensions": ["S"]})).unwrap(),
-        ["preview: the default shows ['S'], not a shield in the address bar and after the extensions"]
+        cc::preview_problems(&json!({"menu": "SM", "extensions": ["S", "S"]})).unwrap(),
+        ["preview: the default shows ['S', 'S'], not one shield, in the toolbar after the extensions"]
     );
 }

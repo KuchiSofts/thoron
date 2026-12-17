@@ -1979,10 +1979,10 @@ response's body. Thoron is the browser, so it does it for every page:
 - The name: the built-in blocker is called Thoron adblock in the browser (the menu, `chrome://adblock`,
   the shields' tooltips, the flag, the page strict blocking shows, the task manager) and in the docs.
   uBlock Origin stays the name of the extension it is compared with and credited to.
-- Where the shield is: `chrome://adblock` sets it: in the address bar and in the toolbar (the default),
-  in the address bar only, or in the toolbar only, next to the address bar where extensions' icons sit
-  (`address-shield`, `toolbar-shield`). Never neither: with both off, the address bar's is shown. The menu
-  opens from whichever shield was clicked.
+- Where the shield is: `chrome://adblock` sets it: in the address bar and in the toolbar (the default
+  until 12.79 made it the toolbar only), in the address bar only, or in the toolbar only, next to the
+  address bar where extensions' icons sit (`address-shield`, `toolbar-shield`). Never neither: with both
+  off, the address bar's is shown. The menu opens from whichever shield was clicked.
 - A faster menu: the menu's page is loaded ahead of the click, when the address bar's shield is drawn
   and when the pointer comes over the toolbar's (`ThoronMenuBubbleManager`, the bubble manager Chromium
   uses with a `WarmUp`). Shown with such a page, or with one kept since the menu closed, the page is told
@@ -2472,6 +2472,32 @@ response's body. Thoron is the browser, so it does it for every page:
 - Checked: `mail-bridge-check` with local stand-ins for Bridge (STARTTLS and SSL, certificates made for
   the run): the form, both ways in, a wrong password, a server here without TLS (no password sent), a new
   certificate (shown, no password sent), trusting it again, an edit that keeps the pin, a restart.
+
+### 12.79 The shield in the toolbar by default (P5.87, 2026-12-17)
+
+The owner's ask: the shield outside the address bar by default, and blocking on by default.
+
+- The default: one shield, in the toolbar after the extensions, and none in the address bar.
+  `address-shield` is off unless chosen: in the engine's table of options (`kOptions`,
+  `engine_service.cc`) and in the settings page's own list (`SETTING_DEFAULTS`, which "Reset to default
+  settings", the troubleshooting info and the backup read). `chrome://adblock` still offers the address bar
+  only, and both. Blocking was on by default already (the feature, the switch for every site, the
+  browser's setting for ads) and is unchanged.
+- An install that is updated: only a place a person chose is stored (`Thoron Adblock/options.json`, one
+  file for the whole user data folder). An install where nobody chose follows the new default, so its
+  address bar's shield goes. A stored choice stays. A reset or a restored backup of an older build stored
+  both places, so such an install keeps both.
+- The rule "never neither" is computed, not stored, and holds as before.
+- The menu ahead of the click: its page is loaded when the address bar's shield is drawn and when the
+  pointer comes over the toolbar's (12.61). With the toolbar's shield alone, only the second happens.
+- What stays open (P5.88): a pop-up window and an app window have no toolbar, so with this default they
+  show no shield. Blocking works there; the count and the menu are missing. Before, this happened only to
+  a person who chose the toolbar only. The fix keeps the address bar's shield in a window without a
+  toolbar.
+- Checked: by tests of the checks' own logic. `adblock-icon-check` expects one shield in a new user data
+  folder, the toolbar's, and sets each place from there, with a click on the one shield;
+  `adblock-backup-check` expects `address-shield` off after a reset; `adblock-catalog-check` expects one
+  shield in the preview. Their runs against the Thoron 0.1.10 build are still to do.
 
 ## 13. Credits
 

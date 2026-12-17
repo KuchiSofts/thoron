@@ -347,10 +347,11 @@ pub fn preview_problems(by_place: &Value) -> Result<Vec<String>> {
         ));
     }
     let default = py::get_of(by_place, "extensions")?.cloned().unwrap_or(json!(""));
-    // `default.count("S") != 2 or default.endswith("SM")`
-    if py::count_of(&default, "S")? != 2 || py::text_for(&default, "endswith")?.ends_with("SM") {
+    // one shield (the toolbar's alone is the default, P5.87), right of the address bar's `]`, not by the menu
+    let in_toolbar = |text: &str| !text.ends_with("SM") && text.rsplit(']').next().is_some_and(|t| t.contains('S'));
+    if py::count_of(&default, "S")? != 1 || !in_toolbar(&py::text_for(&default, "endswith")?) {
         out.push(format!(
-            "preview: the default shows {}, not a shield in the address bar and after the extensions",
+            "preview: the default shows {}, not one shield, in the toolbar after the extensions",
             py::repr(&default)
         ));
     }

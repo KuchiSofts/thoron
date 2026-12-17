@@ -453,6 +453,9 @@ thoron-update-manifest example --out example.json
   as they were), then `sign --previous <the current one>` signs it; the two new files take the place of
   the old ones in the newest release. When none is signed in time, every copy
   shows "cannot verify updates" until one is.
+- Nobody has to remember the date: the workflow `signed-files-watch.yml` reads the live `update.json`
+  every day with the public key of [`PUBLIC-KEYS.json`](../release/keys/PUBLIC-KEYS.json), and opens an
+  issue when the file is missing, does not verify, or runs out in under 10 days. It holds no key.
 - Write the file once and leave it alone: an editor or a transfer that changes line ends breaks the
   signature. `build()` and `example --out` write the bytes as they must be; redirecting the output of
   `example` in PowerShell does not, because PowerShell re-encodes what it redirects.

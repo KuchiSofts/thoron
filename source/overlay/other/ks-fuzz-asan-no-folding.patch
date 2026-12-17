@@ -1,0 +1,36 @@
+Thoron: the fuzzing build keeps every global apart, so AddressSanitizer works on Windows.
+
+AddressSanitizer pads every global with zero bytes, so a string literal and a wide one of the same
+letters ("w" in Abseil and L"w" in libc++) end up as the same bytes. The linker's folding (/OPT:ICF
+and its string tail merge) then puts them at one address, and ASan reports an odr-violation and a
+global-buffer-overflow in every program the fuzzing build makes and runs: protoc and the protozero
+plugin hang on it, so the build cannot finish, and the fuzzers would stop on it. An ASan build on
+Windows now links with /OPT:NOICF and /OPT:NOLLDTAILMERGE. Only a build with is_asan = true reads
+this; release builds do not change (ROADMAP S.22, docs/security/FUZZING.md).
+
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clause
+
+diff --git a/build/config/sanitizers/BUILD.gn b/build/config/sanitizers/BUILD.gn
+index d0a31953ad24a299c8e30d0094561ffa7924f1ba..4ff1d05fcbc8e1dbf0e05d109d17985e05939402 100644
+--- a/build/config/sanitizers/BUILD.gn
++++ b/build/config/sanitizers/BUILD.gn
+@@ -409,6 +409,17 @@ config("asan_flags") {
+             rebase_path("//tools/memory/asan/blocklist_win.txt", root_build_dir)
+       }
+       cflags += [ "-fsanitize-ignorelist=$asan_win_blocklist_path" ]
++
++      # Thoron: ASan pads every global with zero bytes, so a string literal
++      # and a wide one of the same letters ("w" and L"w") end up as the same
++      # bytes, and the linker's folding (/OPT:ICF and its string tail merge)
++      # puts them at one address. ASan then reports an odr-violation and a
++      # global-buffer-overflow in every program the build runs (protoc, the
++      # protozero plugin) and in the fuzzers. Keep every global apart.
++      ldflags = [
++        "/OPT:NOICF",
++        "/OPT:NOLLDTAILMERGE",
++      ]
+     }
+   }
+ }

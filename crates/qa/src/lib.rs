@@ -55,6 +55,7 @@ pub mod bench;
 pub mod cdp;
 pub mod error;
 pub mod files;
+pub mod fuzz_run;
 pub mod http;
 pub mod linux_keyring_check;
 pub mod linux_package_check;

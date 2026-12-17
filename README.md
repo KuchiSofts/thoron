@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 85% complete
 
-`█████████████████░░░` **211 of 248** tasks done · 22 in progress · updated 2026-12-17
+`█████████████████░░░` **212 of 248** tasks done · 22 in progress · updated 2026-12-17
 
 #### Phases
 
@@ -243,7 +243,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 | | Area | Progress | Done |
 |:-:|---|---|--:|
-| 🔄 | **S** [Security](ROADMAP.md#security-s) | `██████████████░░░░░░` 70% | 16 / 23 |
+| 🔄 | **S** [Security](ROADMAP.md#security-s) | `███████████████░░░░░` 74% | 17 / 23 |
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 60% | 9 / 15 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
@@ -483,7 +483,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>S · Security</b> · 16 / 23</summary>
+<summary>🔄 <b>S · Security</b> · 17 / 23</summary>
 
 - ✅ **S.1** Audit every upstream merge and release with `tools/audit` (`--strict`, with every finding reviewed by a human)
 - 🔄 **S.2** Threat model for the updater, import and portable encryption (`docs/security/THREAT_MODEL.md`)
@@ -505,7 +505,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **S.18** Two rules of Thoron adblock's own for Google's test addresses (`testsafebrowsing.appspot.com/s/phishing.html` and `.../s/malware.html`, as page rules), so that a build without Google's keys can be shown to stop a harmful page (`docs/security/SAFE_BROWSING.md`, 7.1)
 - ⬜ **S.19** The offline backup key of the update key (threat model, question 1): made in a key ceremony with no network, kept in another place, and introduced with the release after 0.1.5 by a key statement the release key signs (P4.7), so a stolen release key can be replaced from a distance
 - 🔄 **S.20** Exploit mitigations checked on every shipped program: Control Flow Guard, hardware shadow stacks (CET), ASLR with high entropy and DEP, the V8 sandbox, and strict site isolation; `thoron-release` refuses a build in which one is missing
-- ⬜ **S.21** HTTPS by default: HTTPS-First mode on, so a page asked for over http is tried over https first and the person is asked before an unencrypted page loads
+- ✅ **S.21** HTTPS by default: HTTPS-First mode on, so a page asked for over http is tried over https first and the person is asked before an unencrypted page loads
 - 🔄 **S.22** Thoron's own parsers fuzzed on a schedule: the update manifest, the delta package, the key statements and the adblock filter reader run under their fuzzers (libFuzzer, already in the tree) for an hour each week, with any crash turned into a test
 - 🔄 **S.23** Chromium's own Rust parts turned on: where Chromium ships a memory-safe Rust replacement of a C++ part that reads untrusted data (images, fonts, other parsers), Thoron uses it once it is stable
 

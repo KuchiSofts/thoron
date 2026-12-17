@@ -34,7 +34,6 @@ Summary: BSD-3-Clause: 152, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `allow-webaudio-autoplay.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `allow_manifest_v2_extensions.patch` | ungoogled-chromium | BSD-3-Clause | ungoogled-chromium Manifest V2 extension support patch |
 | `always-enable-reload-menu.patch` | Thorium (Alex313031, gz83); idea from ungoogled-chromium | BSD-3-Clause | research: same feature as ungoogled-chromium enable-menu-on-reload-button.patch (credited in Thorium's M138 docs/PATCHES.md); the code differs; both BSD-3-Clause |
-| `android-disable-signin-without-account-manager.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `angle-lockfree.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `bookmark-default-prefs.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `bookmark-dialog-default-folder.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
@@ -84,6 +83,7 @@ Summary: BSD-3-Clause: 152, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `ks-ffmpeg-158-hevc-x86-pred.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-ffmpeg-158-no-duplicate-bswapdsp.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-file-type-icons.patch` | Thoron | BSD-3-Clause | patch header |
+| `ks-fuzz-asan-no-folding.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-https-first-default.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-adblock-crates.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-adblock-engine.patch` | Thoron | BSD-3-Clause | patch header |
@@ -93,6 +93,7 @@ Summary: BSD-3-Clause: 152, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `ks-security-flag-warnings.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-tab-loading-icon.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-thoron-version.patch` | Thoron | BSD-3-Clause | patch header |
+| `ks-version-page-design.patch` | Thoron | BSD-3-Clause | patch header |
 | `linux-disable-custom-titlebar-default.patch` | chromium-ubuntu-build (saiarcot895), Thorium | BSD-3-Clause | research: credited in upstream docs/PATCHES.md (title-bar-default-system patch); its debian/copyright licenses debian/patches as the patched sources (Chromium, BSD-3-Clause) |
 | `linux-memory-details-branding.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `linux-obsolete-system-policy.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
@@ -142,7 +143,6 @@ Summary: BSD-3-Clause: 152, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `thorium-install-static-branding.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-internal-url-scheme-alias.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-internal-url-scheme-branding.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
-| `thorium-linux-installer-packaging.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-media-switches.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-root-build-targets.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-sandbox-compat.patch` | chromium-ubuntu-build (saiarcot895), Thorium | BSD-3-Clause | research: 2 of 4 distinctive lines identical to fix-audio-sandbox.patch; its debian/copyright licenses debian/patches as the patched sources (Chromium, BSD-3-Clause) |

@@ -93,6 +93,33 @@ with the outcome noted in the PR.
 - Commit with your **GitHub noreply** e-mail address.
 - Test builds always use a separate profile: `--user-data-dir=<temporary folder>`.
 
+## Ideas and questions
+
+- An idea for Thoron goes to [Discussions, Ideas](https://github.com/KuchiSofts/thoron/discussions/categories/ideas).
+  Others can vote on it and add their own case. An idea we take becomes a roadmap task, and the person who
+  proposed it is named.
+- A question about using or building Thoron goes to
+  [Discussions, Q&A](https://github.com/KuchiSofts/thoron/discussions/categories/q-a).
+- A bug goes to [Issues](https://github.com/KuchiSofts/thoron/issues/new/choose), with the version from
+  `chrome://version` and the steps that show it.
+- Please write in English, so everyone can follow and search.
+- Attach screenshots as PNG or JPEG and logs as text. No archives, installers, office files or links to
+  downloads, please: we do not open them.
+
+## How changes from outside are handled
+
+A browser is trusted with passwords, payments and private browsing, so nothing enters it unread.
+
+- Every pull request is read in full before anything from it is built or run, by a maintainer and by a second
+  reviewer. It is checked for text a person does not see, for changes to the build, the workflows and the
+  dependencies, and for anything that reaches the network or a person's data.
+- An accepted change is often written again by the maintainers, in the project's style and with its own tests,
+  instead of merging the branch. The idea stays yours and you are credited for it: in
+  [`CREDITS.md`](CREDITS.md), in the changelog, and in the pull request or discussion where it started.
+- A pull request that changes workflows, build scripts, dependencies or the release tools needs a maintainer to
+  ask for it first. Open an idea or an issue before you spend time on one.
+- Nobody from the project will ever ask you for a password, a token or remote access, in public or in private.
+
 ## Pull requests
 
 - Keep each PR focused on one roadmap task where possible.

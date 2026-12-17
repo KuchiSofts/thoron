@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 85% complete
 
-`█████████████████░░░` **214 of 251** tasks done · 20 in progress · updated 2026-12-17
+`█████████████████░░░` **215 of 252** tasks done · 20 in progress · updated 2026-12-17
 
 #### Phases
 
@@ -245,7 +245,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | 🔄 | **S** [Security](ROADMAP.md#security-s) | `███████████████░░░░░` 74% | 17 / 23 |
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 60% | 9 / 15 |
-| 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 91% | 10 / 11 |
+| 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
 | 🔄 | **B** [Branding](ROADMAP.md#branding-b) | `█████████████████░░░` 86% | 6 / 7 |
 | ✅ | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `████████████████████` 100% | 6 / 6 |
@@ -534,7 +534,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>D · Docs</b> · 10 / 11</summary>
+<summary>🔄 <b>D · Docs</b> · 11 / 12</summary>
 
 - ✅ **D.1** Keep README, ROADMAP, CHANGELOG, CREDITS, NOTICE and docs current on every change (definition of done)
 - ✅ **D.2** User guides: install, import, updates and rollback, portable passphrase (`docs/user/`)
@@ -547,6 +547,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **D.9** Project wiki: what Thoron is, install, update, import, privacy and security, versions, building, questions and answers; updated with every release
 - ✅ **D.10** Short changelog: one line per change under Added, Changed, Fixed, Removed and Security, per Thoron version; the long explanations stay in the design docs
 - ✅ **D.11** The README and the wiki show Thoron at work: GIFs and pictures recorded from a build by `thoron-demo` (a new profile, a made-up local site and mailbox, the browser's own windows only), small enough for GitHub
+- ✅ **D.12** Discussions for ideas and questions: a form for each, the issue chooser pointing to them, `SUPPORT.md`, and the way ideas and changes from outside are handled written in `CONTRIBUTING.md` (read in full before anything is built or run, written again by the maintainers when taken, always credited)
 
 </details>
 <details>
@@ -628,7 +629,8 @@ issue. [`SECURITY.md`](SECURITY.md) has the details and what to expect.
 ## Contributing
 
 Contributions are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers the commit style, the definition of
-done, copyright and attribution, and the content standards. Bugs and ideas go to
+done, copyright and attribution, the content standards, and how ideas and changes from outside are handled.
+Ideas and questions go to [Discussions](https://github.com/KuchiSofts/thoron/discussions), bugs to
 [Issues](https://github.com/KuchiSofts/thoron/issues).
 
 ## Credits

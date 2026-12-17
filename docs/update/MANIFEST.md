@@ -239,9 +239,12 @@ Each step ends the check with the outcome named, or goes on to the next.
 - The download is P3.4: over HTTPS, no more than `size` bytes, and the file is opened or run only
   after its length is `size` and its SHA-256 is `sha256`. GitHub answers a release download with a
   redirect to another host; which hosts a redirect may lead to is decided there. Either way it is the
-  size and the hash that make the file trusted, not the host it came from. The name of the local file
-  is the updater's own choice and is never taken from the address.
-- The two files are fetched one after the other. A check that falls between the upload of a new
+  size and the hash that make the file trusted, not the host it came from. The browser's updater names
+  the local file after the last part of the address only when that is a plain name (letters, digits,
+  `.`, `-` and `_`, at most 128 characters, not starting with a dot); otherwise it calls it `package` or
+  `package.delta`. `ThoronSetup.exe` names its download after the start of the package's SHA-256. In both, the name
+  decides neither where the file goes nor whether it is trusted.
+- The manifest and its signature are fetched one after the other, and the key statements after them. A check that falls between the upload of a new
   manifest and of its signature gets `bad_signature`; the updater checks again later, as after any
   other outcome.
 - A manifest that cannot be fetched at all is the updater's "error", not one of these outcomes.

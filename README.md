@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 83% complete
 
-`█████████████████░░░` **223 of 269** tasks done · 30 in progress · updated 2026-12-18
+`█████████████████░░░` **224 of 269** tasks done · 29 in progress · updated 2026-12-18
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 91% | 29 / 32 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 68% | 25 / 37 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 70% | 26 / 37 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 89% | 79 / 89 |
 
@@ -348,7 +348,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 25 / 37</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 26 / 37</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -377,7 +377,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ⬜ **P3.25** An update keeps every Google sign-in: after the update to 0.1.5 the owner had to sign in to Google again in several profiles (2026-12-15). One cause is known and does not come back: 0.1.4 and 0.1.5 dropped Google's API keys (L.8), so a browser sign-in made with them stops working once. Suspected for later updates: Google's device-bound session cookies (DBSC, on by default in Chromium 159), whose key must still open after an update
 - ⬜ **P3.26** The update mode in Settings: a switch for automatic, tell me, and off on Thoron's own page, for an installed and a portable copy; it writes the `update-mode` file that the browser and the daily task already read. Today the mode is changed with the portable package's `thoron_update.exe --mode`, or by writing the file by hand (`docs/user/UPDATES.md`)
 - 🔄 **P3.27** In the browser itself, a profile snapshot before a major update, and a way back: before it installs a release with a higher major version the browser takes the snapshot of P3.7 by itself (verified, the last 2 kept, next to `User Data`), and offers the way back of P3.8 with its warning and confirmation. Today a portable copy's command line has both; the browser takes no snapshot (the updates from 0.1.5 to 0.1.9, Chromium 159 to 160, ran without one), and an installed Thoron has no way back: Chromium's installer keeps no version before, so that part needs a design first
-- 🔄 **P3.28** The installer reads Thoron's own registry keys: the mini installer still looks for an installed copy under upstream's key names (`docs/build/IDENTITY_LEFT.md`, section 1), finds none, and so takes every run that shows its window for a first install (a silent update is not affected)
+- ✅ **P3.28** The installer reads Thoron's own registry keys: the mini installer still looks for an installed copy under upstream's key names (`docs/build/IDENTITY_LEFT.md`, section 1), finds none, and so takes every run that shows its window for a first install (a silent update is not affected)
 - 🔄 **P3.29** A bad release can be stopped: releases now go out before their long measurements, so there is a way to halt one. The halt needs nothing new in the copies people have: `update.json` (schema 1, which refuses a key it does not know) is signed again with a higher serial and names the last good release, so a copy still on that release finds itself current and installs nothing, and a copy that already took the bad one is never sent back (threat model U11): it says in plain words that its version was halted and that the fix comes with the next release, and such a look counts as a good one for P3.32. The signer refuses a lower version today, so the release tools get a `halt` command of their own, with its procedure. A new release is also taken up in steps: each copy waits its own share of a short window before it installs by itself, counted from the moment that copy first saw the version (kept beside the serial; the manifest's `published` moves at every renewal, so it cannot be the start), never longer than a limit fixed in the code, and with the share worked out on the PC and never sent. No wait for a `critical` release or for a person who asks on the About page. The limit is short for one more reason: a copy that skipped a critical release cannot know it, and it waits no longer than that. Today the browser looks 10 minutes after it starts and every 5 hours, an automatic per-user or portable copy off a metered connection installs at once, and nothing stops a release short of publishing a newer one
 - 🔄 **P3.30** A new version that crashes at start is not kept: after an update, the starts that end in a crash before the first window is shown are counted (a start a person closes or one ended from outside does not count, and one good start clears the count), and after three in a row the previous version is started again and the person is told. The copy alone decides this, on its own PC; no manifest field can cause it (threat model U11). The failed version is passed over until the next release, which is taken as usual. A portable copy has the previous version as its way back (P3.12). An installed copy has none today, because the installer removes the old version's folder, so keeping it until the new version has started well is part of this task
 - ✅ **P3.31** No fetch without a time limit: the three small files of a look get a fixed limit and the package a watchdog for no progress, so a server that accepts the connection and never answers cannot hold the updater. Today the update client sets no limit, and a look that hangs keeps every later look waiting behind it

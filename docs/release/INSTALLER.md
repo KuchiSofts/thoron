@@ -181,6 +181,15 @@ at all without a network adapter, the hosts file was not used with one, and Wind
 per-user proxy even five minutes after it was set (Windows' own traffic did go through it). Its own run,
 with Thoron's key, comes with the first published release.
 
+**The installer's window, an update and upstream's keys** (`thoron-qa-sandbox sandbox-mini-installer-check`, P3.28;
+written 2026-12-18, not yet run). The mini installer reads `InstallLocation` of `HKCU\...\Uninstall\Thoron`: with it
+the run is an update, without it a first install, and only a first install gives setup.exe `--do-not-launch-chrome`
+and starts the browser itself after OK. In the Sandbox the check runs the new installer with its window (Install
+and OK pressed by their IDs) on a clean Windows, again over itself, then runs upstream's installer, then the new
+installer once more. Each of Thoron's runs must end with 0 and leave `HKCU\Software\Thoron` and the Uninstall key;
+the first must be a first install and the two others updates, and upstream's two keys (`reg export`) must be byte
+for byte the same before and after Thoron's last run.
+
 **The shipped Setup and the next release** (P3.19; 2026-12-17; one run each of a one-off script, not yet a
 tracked check). In the Sandbox with the network on, the `ThoronSetup.exe` that 0.1.5 shipped, the file of the
 published release and matching its `SHA256SUMS`, was started as a person starts it (without `--scheduled`).

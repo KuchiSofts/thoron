@@ -20,6 +20,9 @@ use thoron_qa::{files, py};
 
 use crate::logon::{self, System};
 use crate::sandbox_thoron_setup_check::{IDOK, IDYES};
+
+/// The task dialog's Close button (IDCLOSE), the only button of a failed install's page.
+pub const IDCLOSE: i32 = 8;
 use crate::shared::{self, Inside, INSIDE_PROGRAM};
 use crate::update_checks::{self as uc, Hooks, Step};
 
@@ -42,8 +45,11 @@ window's buttons pressed by their IDs (Install, then OK once setup.exe has ended
     again     Thoron's installer once more: still an update, and upstream's two keys are byte for byte what
               they were before it
 
-Upstream's name is the ProductName of --upstream's version resource, or --upstream-name. The browser is closed
-and ended between the runs, so that no run is an update of a browser in use.
+Upstream's name is the ProductName of --upstream's version resource without its " Installer", or
+--upstream-name; it also names upstream's browser process, which is ended before its keys are written down.
+Upstream's installer gets its window answered the same way if it shows one. Thoron's browser is closed and ended
+between the runs, so that no run is an update of a browser in use. A run whose result page is still there 5 s
+after OK has Close pressed as well (a failed install's page has only Close).
 
 The Sandbox runs no Python: the check copies in thoron-qa-sandbox-inside from --tools (by default the folder of
 this program).
@@ -145,16 +151,24 @@ fn installer(system: &dyn System, folder: &str, name: &str) -> Step<String> {
     Ok(copy)
 }
 
-/// One run of Thoron's installer with its window: Install pressed, then OK once setup.exe has ended (or two
-/// minutes after Install when setup.exe was never seen), the browser looked for before and after OK, then closed.
-fn run_thoron(system: &dyn System, copy: &str) -> Step<Ps> {
-    let p = uc::start(system, copy, &[])?;
+/// What a run of an installer did, as [`drive`] saw it.
+pub struct Run {
+    pub exit: Ps,
+    pub facts: Vec<(&'static str, Ps)>,
+}
+
+/// An installer started with `args` and its window answered, if it shows one: Install pressed, then OK once
+/// setup.exe has ended (or two minutes after Install when setup.exe was never seen), and Close too when the page
+/// is still there 5 s after OK (a failed install's page has only Close). `browser` is the name of the browser's
+/// process, looked for just before OK. Up to ten minutes; then it is ended.
+pub fn drive(system: &dyn System, copy: &str, args: &[String], browser: &str) -> Step<Run> {
+    let p = uc::start(system, copy, args)?;
     let pid = system.process_id(p);
     let until = system.now_ms() + RUN_LIMIT;
     let mut install_at: Option<i64> = None;
     let mut ok_at: Option<i64> = None;
     let (mut setup_seen, mut setup_gone, mut no_launch) = (false, false, false);
-    let mut browser_before_ok = false;
+    let (mut browser_before_ok, mut close_pressed) = (false, false);
     while !system.wait(p, Some(0)) && system.now_ms() < until {
         system.sleep(500);
         let setups: Vec<String> = system
@@ -179,12 +193,14 @@ fn run_thoron(system: &dyn System, copy: &str) -> Step<Ps> {
             }
             (Some(at), None) if setup_gone || system.now_ms() - at > 120_000 => {
                 system.sleep(2000);
-                browser_before_ok = system.running("thoron");
+                browser_before_ok = system.running(browser);
                 system.click(dialog, IDOK);
                 ok_at = Some(system.now_ms());
             }
             (_, Some(at)) if system.now_ms() - at > 5000 => {
                 system.click(dialog, IDOK);
+                system.click(dialog, IDCLOSE);
+                close_pressed = true;
                 ok_at = Some(system.now_ms());
             }
             _ => {}
@@ -196,25 +212,40 @@ fn run_thoron(system: &dyn System, copy: &str) -> Step<Ps> {
         system.kill(p);
         Ps::from("timeout")
     };
-    let browser_after_ok = uc::wait_window(system, 30);
+    Ok(Run {
+        exit,
+        facts: vec![
+            ("asked", Ps::Bool(install_at.is_some())),
+            ("ok_pressed", Ps::Bool(ok_at.is_some())),
+            ("close_pressed", Ps::Bool(close_pressed)),
+            ("setup_seen", Ps::Bool(setup_seen)),
+            ("no_launch", Ps::Bool(no_launch)),
+            ("browser_before_ok", Ps::Bool(browser_before_ok)),
+        ],
+    })
+}
+
+/// One run of Thoron's installer with its window ([`drive`]), the browser looked for after it ended, then closed;
+/// and Thoron's two keys.
+fn run_thoron(system: &dyn System, copy: &str) -> Step<Ps> {
+    let run = drive(system, copy, &[], "thoron")?;
+    // a first start makes its profile first: as long as the other checks give a first start
+    let browser_after_ok = uc::wait_window(system, 90);
     let from_installer = system
         .command_lines("thoron.exe")
         .iter()
         .any(|(_, line)| line.contains("--from-installer"));
     uc::close_browser(system);
     let [own, uninstall] = keys(PRODUCT);
-    Ok(Ps::ordered([
-        ("exit", exit),
-        ("asked", Ps::Bool(install_at.is_some())),
-        ("ok_pressed", Ps::Bool(ok_at.is_some())),
-        ("setup_seen", Ps::Bool(setup_seen)),
-        ("no_launch", Ps::Bool(no_launch)),
-        ("browser_before_ok", Ps::Bool(browser_before_ok)),
+    let mut found = vec![("exit", run.exit)];
+    found.extend(run.facts);
+    found.extend([
         ("browser_after_ok", Ps::Bool(browser_after_ok)),
         ("from_installer", Ps::Bool(from_installer)),
         ("key", Ps::Bool(key_there(system, &own)?)),
         ("uninstall_key", Ps::Bool(key_there(system, &uninstall)?)),
-    ]))
+    ]);
+    Ok(Ps::ordered(found))
 }
 
 fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
@@ -239,18 +270,14 @@ fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     }
 
     uc::mark(system, r, "upstream");
-    let p = uc::start(system, &theirs, &[NO_LAUNCH.to_string()])?;
-    let ended = system.wait(p, Some(RUN_LIMIT as u64));
-    let exit = if ended {
-        system.exit_code(p).map_or(Ps::Null, |code| Ps::Str(code.to_string()))
-    } else {
-        system.kill(p);
-        Ps::from("timeout")
-    };
+    // its window, if it shows one, is answered as Thoron's is
+    let process = upstream.to_lowercase();
+    let run = drive(system, &theirs, &[NO_LAUNCH.to_string()], &process)?;
     // nothing of upstream's runs when its keys are written down: a running browser writes under its own key
-    system.kill_named(&upstream.to_lowercase());
+    system.kill_named(&process);
     system.sleep(3000);
-    let mut found = vec![("exit", exit)];
+    let mut found = vec![("exit", run.exit)];
+    found.extend(run.facts);
     let mut exports = Vec::new();
     for (i, key) in upstream_keys.iter().enumerate() {
         exports.push(Ps::Int(export(system, key, &uc::out_path(&export_name(i, "before")))?));
@@ -300,6 +327,10 @@ pub fn problems(r: &Results, out: &Path) -> Vec<String> {
         need(
             uc::yes(r, step, "ok_pressed"),
             "OK was never pressed on the result page",
+        );
+        need(
+            !uc::yes(r, step, "close_pressed"),
+            "the result page stayed after OK and was closed (a failed install's page)",
         );
         need(uc::yes(r, step, "key"), r"HKCU\Software\Thoron is not there");
         need(
@@ -370,14 +401,22 @@ pub fn problems(r: &Results, out: &Path) -> Vec<String> {
     issues
 }
 
-/// Upstream's product name: `given`, else the ProductName of the installer's version resource.
+/// Upstream's product name: `given`, else the ProductName of the installer's version resource without its
+/// " Installer" (`PRODUCT_INSTALLER_FULLNAME`).
 pub fn upstream_name(given: Option<&str>, upstream: &Path) -> String {
     match given {
         Some(name) => name.trim().to_string(),
-        None => crate::sandbox_browser_update_check::version_resource_text(upstream, "ProductName")
-            .trim()
-            .to_string(),
+        None => product_of(&crate::sandbox_browser_update_check::version_resource_text(
+            upstream,
+            "ProductName",
+        )),
     }
+}
+
+/// The product a mini installer's ProductName names: it is "<product> Installer".
+pub fn product_of(product_name: &str) -> String {
+    let product = product_name.trim();
+    product.strip_suffix(" Installer").unwrap_or(product).trim().to_string()
 }
 
 /// The Sandbox's input in `work`: each installer in its folder under `in`, upstream's name in

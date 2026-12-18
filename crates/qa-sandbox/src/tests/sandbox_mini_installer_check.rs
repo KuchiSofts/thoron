@@ -19,7 +19,7 @@ use crate::sandbox_mini_installer_check::*;
 const UPSTREAM: &str = "Upstream Browser";
 
 fn run(first_install: bool) -> Value {
-    json!({"exit": "0", "asked": true, "ok_pressed": true, "setup_seen": true, "no_launch": first_install,
+    json!({"exit": "0", "asked": true, "ok_pressed": true, "close_pressed": false, "setup_seen": true, "no_launch": first_install,
            "browser_before_ok": false, "browser_after_ok": first_install, "from_installer": first_install,
            "key": true, "uninstall_key": true})
 }
@@ -61,6 +61,12 @@ fn upstreams_name_must_be_a_plain_other_name() {
     assert!(name_refusal("thoron").unwrap().contains("Thoron's own"));
     assert!(name_refusal(r"A\B").unwrap().contains("not a plain name"));
     assert_eq!(upstream_name(Some("  Other  "), Path::new("none.exe")), "Other");
+    assert_eq!(
+        product_of("Upstream Browser Installer\0"),
+        "Upstream Browser Installer\0"
+    );
+    assert_eq!(product_of(" Upstream Browser Installer "), UPSTREAM);
+    assert_eq!(product_of("Upstream Browser"), UPSTREAM);
 }
 
 #[test]
@@ -218,5 +224,24 @@ fn prepare_puts_each_installer_and_the_name_in() {
     assert_eq!(
         fs::read_to_string(work.join("in").join("upstream-name.txt")).unwrap(),
         UPSTREAM
+    );
+}
+
+#[test]
+fn a_result_page_that_stays_after_ok_is_named() {
+    let temp = Temp::new("mini-close");
+    exports(temp.path(), [SAME, SAME]);
+    let mut r = object(passed());
+    let mut again = run(false).into_object().unwrap();
+    again.insert("exports".into(), json!([0, 0]));
+    again.insert("close_pressed".into(), json!(true));
+    again.insert("exit".into(), json!("12"));
+    r.insert("again".into(), Value::Map(again));
+    assert_eq!(
+        problems(&r, temp.path()),
+        [
+            "again: the installer ended with '12', not 0",
+            "again: the result page stayed after OK and was closed (a failed install's page)"
+        ]
     );
 }

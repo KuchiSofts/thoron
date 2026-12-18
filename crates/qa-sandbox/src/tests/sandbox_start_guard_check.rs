@@ -307,3 +307,17 @@ fn prepare_refuses_inputs_that_are_not_there() {
     assert!(work.join("in").join("crashing").join("thoron.exe").is_file());
     assert!(!work.join("in").join("previous").exists());
 }
+
+#[test]
+fn a_close_case_without_an_early_close_is_noted_not_failed() {
+    let r = super::object(json!({"close": {"starts": [{"window": true, "closed": true}],
+                                           "events": ["start_good"]}}));
+    assert_eq!(
+        notes(&r),
+        ["close: no start was closed before its first idle moment (no start_ended in update.log)"]
+    );
+    let r = super::object(json!({"close": {"events": ["start_ended", "start_good"]}}));
+    assert!(notes(&r).is_empty());
+    let r = super::object(json!({"close": {"starts": [{"window": true, "closed": false}]}}));
+    assert!(problems(&r).contains(&"close: start 1 did not end when its window was closed".to_string()));
+}

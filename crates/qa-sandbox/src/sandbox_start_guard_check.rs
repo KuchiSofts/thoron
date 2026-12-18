@@ -37,8 +37,9 @@ when it closes, its network off) each case gets a fresh copy of the package:
     kill    the good new version started three times, each ended with `taskkill /f` while `start-guard`
             says "starting" (before its first idle moment), then once more: it stays on the new version,
             nothing is passed over, and update.log shows start_ended_outside three times and no crash
-    close   the good new version started three times, each window closed as a person closes it: it stays on
-            the new version and nothing is passed over
+    close   the good new version started three times, each window closed as a person closes it as soon as
+            it is there: it stays on the new version and nothing is passed over (a NOTE says so when every
+            start had already passed its first idle moment, so that none logged start_ended)
 
 --portable is a portable package (its .zip or its folder) whose `Application\current` names the new version
 first and the good previous one second, each with its folder. A package with the new version only can be given
@@ -200,7 +201,9 @@ fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     uc::mark(system, r, "unpack");
     let mut roots = Vec::new();
     for case in CASES {
-        roots.push(fresh_copy(system, &base, case)?);
+        // the long form: %TEMP% may hold the account's short name, and the processes' paths are long
+        let root = fresh_copy(system, &base, case)?;
+        roots.push(system.long_path(&root));
     }
     let (new, old) = versions(system, &roots[0])?;
     r.set("new", Ps::Str(new.clone()));
@@ -291,7 +294,12 @@ fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     let mut closes = Vec::new();
     for _ in 0..STARTS {
         uc::start(system, &launcher, &uc::quiet_flags())?;
-        let window = uc::wait_window(system, 90);
+        // closed as soon as its window is there, so that some starts end before their first idle moment
+        let end = system.now_ms() + 90_000;
+        while system.main_windows("thoron").is_empty() && system.now_ms() < end {
+            system.sleep(POLL);
+        }
+        let window = !system.main_windows("thoron").is_empty();
         let closed = uc::close_browser(system);
         closes.push(Ps::ordered([
             ("window", Ps::Bool(window)),
@@ -390,6 +398,8 @@ pub fn problems(r: &Results) -> Vec<String> {
     for (i, start) in close.iter().enumerate() {
         if !start_yes(start, "window") {
             out.push(format!("close: start {} showed no window", i + 1));
+        } else if !start_yes(start, "closed") {
+            out.push(format!("close: start {} did not end when its window was closed", i + 1));
         }
     }
     for case in ["kill", "close"] {
@@ -425,6 +435,17 @@ pub fn problems(r: &Results) -> Vec<String> {
         }
     }
     out
+}
+
+/// What the run leaves unproven without being wrong: a close case where every start had passed its first idle
+/// moment (no `start_ended`) shows only that good starts stay.
+pub fn notes(r: &Results) -> Vec<String> {
+    let events = uc::texts(r, "close", "events");
+    if r.get("close").is_some() && !events.iter().any(|e| e == "start_ended") {
+        vec!["close: no start was closed before its first idle moment (no start_ended in update.log)".into()]
+    } else {
+        Vec::new()
+    }
 }
 
 /// The Sandbox's input in `work`: the packages under `in`, the program inside (from `tools`) under in\tools.
@@ -511,6 +532,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     let issues = problems(&found);
     for issue in &issues {
         let _ = writeln!(out, "FAIL  {issue}");
+    }
+    for note in notes(&found) {
+        let _ = writeln!(out, "NOTE  {note}");
     }
     let (words, code) = uc::verdict(&issues);
     let _ = writeln!(

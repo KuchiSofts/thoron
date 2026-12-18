@@ -40,7 +40,7 @@ on a portable copy in Windows Sandbox (a clean Windows, gone when it closes, its
 
 The Sandbox runs no Python: the check copies in thoron-qa-sandbox-inside and thoron-profile-check from --tools
 (by default the folder of this program). --portable is the new build's portable package, its .zip or its
-unpacked folder (the folder that holds Thoron.exe, or one above it).
+unpacked folder (the folder that holds Thoron.exe).
 
     thoron-qa-sandbox sandbox-start-snapshot-check --portable <portable .zip or folder> --work <scratch dir>
         [--timeout <s>] [--tools <folder>]

@@ -435,9 +435,9 @@ fn test_the_report_files_and_what_is_printed() {
     assert_eq!(main(&env, &a, &mut printed, &mut err), 0);
     let json_text = fs::read_to_string(&out).unwrap();
     let want_start = if cfg!(windows) {
-        "{\r\n  \"browser\": \"Thoron 159\",\r\n  \"version\": \"\",\r\n  \"warmup\": 1,\r\n  \"startup_ms\": {\r\n    \"median\": 302.0,"
+        "{\r\n  \"browser\": \"Thoron 159\",\r\n  \"version\": \"\",\r\n  \"binary_sha256\": \"\",\r\n  \"warmup\": 1,\r\n  \"startup_ms\": {\r\n    \"median\": 302.0,"
     } else {
-        "{\n  \"browser\": \"Thoron 159\",\n  \"version\": \"\",\n  \"warmup\": 1,\n  \"startup_ms\": {\n    \"median\": 302.0,"
+        "{\n  \"browser\": \"Thoron 159\",\n  \"version\": \"\",\n  \"binary_sha256\": \"\",\n  \"warmup\": 1,\n  \"startup_ms\": {\n    \"median\": 302.0,"
     };
     assert!(json_text.starts_with(want_start), "{json_text}");
     let md_text = fs::read_to_string(&md).unwrap();

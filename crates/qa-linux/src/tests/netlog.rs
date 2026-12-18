@@ -664,6 +664,40 @@ fn test_the_measurement_is_written_run_by_run() {
         ),
         (2, &json!(5.0), &json!({"signin.allowed": false}))
     );
+    // the browser of ARGS is not there: the report says so with an empty hash, which the release refuses
+    assert_eq!(saved["binary_sha256"], json!(""));
+}
+
+/// ROADMAP Q.16: the report names the binary it measured, by its SHA-256.
+#[test]
+fn test_the_measurement_names_the_binary_that_ran() {
+    let tmp = Temp::new("main-binary");
+    let program = tmp.path().join(if cfg!(windows) { "thoron.exe" } else { "thoron" });
+    let binary = if cfg!(windows) {
+        tmp.path().join("chrome.dll")
+    } else {
+        program.clone()
+    };
+    std::fs::write(&program, b"program").unwrap();
+    std::fs::write(&binary, b"the browser").unwrap();
+    let saved_to = tmp.path().join("hosts.json");
+    let mut argv: Vec<String> = ARGS.iter().map(|s| s.to_string()).collect();
+    let at = argv.iter().position(|a| a == "--browser").unwrap();
+    argv[at + 1] = program.to_string_lossy().into_owned();
+    argv.extend(["--json".to_string(), saved_to.to_string_lossy().into_owned()]);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = main_with(
+        &argv,
+        &mut |_, _| Ok(json!({"build": "158.0.8127.3000", "hosts": {}})),
+        &mut out,
+        &mut err,
+    );
+    assert_eq!(status, 0, "{}", String::from_utf8_lossy(&err));
+    let saved: Value = thoron_common::pyjson::loads(&std::fs::read_to_string(&saved_to).unwrap()).unwrap();
+    assert_eq!(
+        saved["binary_sha256"],
+        json!(thoron_qa::binary::bytes_sha256(b"the browser"))
+    );
 }
 
 #[test]

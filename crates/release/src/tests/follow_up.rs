@@ -54,6 +54,17 @@ const FULL_SOAK: &str = concat!(
     "Limit: 10 MB per hour\n",
     "SOAK: PASSED\n",
 );
+/// [`OWED`] as `prepare` writes it since ROADMAP Q.16: with the SHA-256 of the build's binary of its variant.
+fn owed(f: &ReleaseFixture) -> String {
+    OWED.replace(
+        "  \"items\": [\n",
+        &format!(
+            "  \"binaries\": {{\n    \"{VARIANT}\": \"{}\"\n  }},\n  \"items\": [\n",
+            f.binary()
+        ),
+    )
+}
+
 const BENCH_SUMMARY: &str =
     "no regression against docs/perf/baseline.json that docs/perf/EXPLAINED.md does not explain";
 
@@ -149,8 +160,16 @@ fn passed_with(of: char) -> State {
     }
 }
 
-/// A file with `text` beside the fixture's build, for an option to name.
+/// A file with `text` beside the fixture's build, for an option to name: a report of the build's own binary, as
+/// each evidence tool writes it (ROADMAP Q.16).
 fn evidence(f: &ReleaseFixture, name: &str, text: &str) -> PathBuf {
+    let path = f.root().join(name);
+    fs::write(&path, stamped(text, &f.binary())).unwrap();
+    path
+}
+
+/// A file with `text` as it is, which names no binary unless the text does.
+fn unstamped(f: &ReleaseFixture, name: &str, text: &str) -> PathBuf {
     let path = f.root().join(name);
     fs::write(&path, text).unwrap();
     path
@@ -330,14 +349,26 @@ mod before_publishing_tests {
                 .replace("\"browser\": \"Thoron\"", &format!("\"browser\": \"Thoron {BUILD}\"")),
         ] {
             assert_ne!(unnamed, BENCH);
+            // a result that names neither the build nor its binary
             refused(
                 &f,
                 Prep {
-                    bench: Some(unnamed),
+                    bench: Some(unnamed.replacen('{', "{\"binary_sha256\": \"\", ", 1)),
                     ..Prep::default()
                 },
                 "performance: the benchmark names no build (its \"version\" is empty): measure build 158.0.8127.3000",
             );
+            // ROADMAP Q.16: one that names no build (a benchmark made on Linux) is this build's by its binary
+            let (code, out, err) = f.prepare_with(
+                &[],
+                Prep {
+                    bench: Some(unnamed),
+                    ..Prep::default()
+                },
+                |_| {},
+            );
+            assert_eq!(code, 0, "{out}{err}");
+            fs::remove_dir_all(&f.dist).unwrap();
         }
     }
 
@@ -381,7 +412,7 @@ mod record_written_tests {
     fn test_what_was_not_given_before_publishing_is_owed() {
         let f = fixture();
         let out = prepared(&f, short());
-        assert_eq!(record_text(&f), OWED);
+        assert_eq!(record_text(&f), owed(&f));
         assert_eq!(names(&f.repo.join("docs/perf/follow-up")), ["0.1.10.json"]);
         for line in [
             "release: docs/perf/follow-up/0.1.10.json is written: what Thoron 0.1.10 owes once it is published (3 of 3 \
@@ -582,7 +613,7 @@ mod record_written_tests {
             ),
             "{out}"
         );
-        assert_eq!(record_text(&f), again(OWED));
+        assert_eq!(record_text(&f), again(&owed(&f)));
         assert_eq!(
             fu::begin(&f.repo, FIRST, BUILD).unwrap(),
             (Record::new(FIRST, BUILD), Some(rebuilt.to_string()))
@@ -709,7 +740,7 @@ mod page_load_tests {
     }
 
     fn record_second(f: &ReleaseFixture, run: &str) -> (i32, String, String) {
-        let file = evidence(f, "page-load-run.json", run);
+        let file = unstamped(f, "page-load-run.json", run);
         follow_up(
             f,
             &argv!["record", "--repo", f.repo, "--version", SECOND, "--page-load", file],
@@ -955,7 +986,7 @@ mod page_load_tests {
     #[test]
     fn test_a_release_that_does_not_owe_its_page_loads_is_told_so() {
         let f = owing();
-        let run = evidence(&f, "page-load-run.json", RUN);
+        let run = unstamped(&f, "page-load-run.json", RUN);
         not_asked(
             &f,
             &argv!["record", "--repo", f.repo, "--version", FIRST, "--page-load", run],
@@ -1005,7 +1036,7 @@ mod record_command_tests {
         recorded(&f, &argv!["--variant", VARIANT, "--soak", nearly]);
         let eight = evidence(&f, "soak-8h.txt", FULL_SOAK);
         let out = recorded(&f, &argv!["--variant", VARIANT, "--soak", eight]);
-        let hash = sha(FULL_SOAK.as_bytes());
+        let hash = sha(stamped(FULL_SOAK, &f.binary()).as_bytes());
         assert_eq!(
             out,
             format!(
@@ -1087,7 +1118,7 @@ mod record_command_tests {
             &argv!["--variant", VARIANT, "--bench", other],
             "the benchmark of win-x64-avx2: the benchmark is of build 158.0.8127.2900, not 158.0.8127.3000",
         );
-        let unnamed = evidence(&f, "unnamed.json", &BENCH.replace(BUILD, ""));
+        let unnamed = unstamped(&f, "unnamed.json", &BENCH.replace(BUILD, ""));
         not_recorded(
             &f,
             &argv!["--variant", VARIANT, "--bench", unnamed],
@@ -1171,8 +1202,8 @@ mod record_command_tests {
         assert_eq!(
             hashes,
             [
-                sha(SOAK_REPORT.as_bytes()),
-                sha(BENCH.as_bytes()),
+                sha(stamped(SOAK_REPORT, &f.binary()).as_bytes()),
+                sha(stamped(BENCH, &f.binary()).as_bytes()),
                 sha(&fs::read(f.repo.join(report)).unwrap()),
             ]
         );
@@ -1374,7 +1405,7 @@ mod record_command_tests {
         let (code, _, err) = follow_up(&f, &with(&argv!["--variant", VARIANT, "--passed", "soak"]));
         assert_eq!(code, 2);
         assert!(err.contains("unrecognized arguments: --passed soak"), "{err}");
-        assert_eq!(record_text(&f), OWED);
+        assert_eq!(record_text(&f), owed(&f));
     }
 
     #[test]
@@ -1482,7 +1513,7 @@ mod check_command_tests {
                      {}\n    failed  the benchmark of win-x64-avx2: start-up 12 % slower; fixed in 0.1.11\n    owed    \
                      the before-and-after speed report\nfollow-up: 1 item(s) owed, 0 record(s) missing or not in \
                      order\n",
-                    sha(SOAK_REPORT.as_bytes())
+                    sha(stamped(SOAK_REPORT, &f.binary()).as_bytes())
                 )
             )
         );
@@ -2047,7 +2078,7 @@ mod publish_tests {
     fn test_a_release_that_owes_its_long_measurements_is_published() {
         let f = fixture();
         folder(&f);
-        assert_eq!(record_text(&f), OWED);
+        assert_eq!(record_text(&f), owed(&f));
         let (code, out, err, asked) = publish(&f);
         assert_eq!((code, asked), (0, 1), "{out}{err}");
         assert!(out.contains("draft release v0.1.10 created"), "{out}");
@@ -2122,5 +2153,215 @@ mod publish_tests {
             assert_eq!(fu::release_problems(&f.repo, none).len(), 1, "{none:?}");
         }
         assert_eq!(fu::release_problems(&f.repo, "0.1.9"), Vec::<String>::new());
+    }
+}
+
+/// ROADMAP Q.16: the record names the build's binary of each variant, and a soak or a benchmark of that variant is
+/// taken only when it names the same.
+mod binary_tests {
+    use super::*;
+
+    const OTHER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn test_prepare_names_the_binary_of_each_variant() {
+        let f = fixture();
+        prepared(&f, short());
+        f.record(vec![("variant", str_value(SSE4)), ("source_tag", str_value("v0.1.10"))]);
+        prepared(
+            &f,
+            Prep {
+                dist: Some(f.dist.with_file_name("dist-sse4")),
+                variant: Some(SSE4.into()),
+                ..short()
+            },
+        );
+        let record = record_of(&f);
+        assert_eq!(
+            record
+                .binaries
+                .iter()
+                .map(|(v, h)| (v.as_str(), h.as_str()))
+                .collect::<Vec<_>>(),
+            [(VARIANT, f.binary().as_str()), (SSE4, f.binary().as_str())]
+        );
+        // it reads back as it is written
+        assert_eq!(fu::parse(&record.to_json(), FIRST), Ok(record));
+    }
+
+    #[test]
+    fn test_record_refuses_a_soak_or_a_benchmark_of_another_binary_or_of_none() {
+        let f = owing();
+        for (name, kind, text) in [
+            ("soak", "--soak", SOAK_REPORT.to_string()),
+            ("bench", "--bench", BENCH.to_string()),
+        ] {
+            let what = if name == "soak" {
+                "the 8 h soak"
+            } else {
+                "the benchmark"
+            };
+            let other = unstamped(&f, &format!("{name}-other.txt"), &stamped(&text, OTHER));
+            not_recorded(
+                &f,
+                &argv!["--variant", VARIANT, kind, other],
+                &format!(
+                    "{what} of win-x64-avx2: {kind} {name}-other.txt was taken on another build (its binary_sha256 is \
+                     not this build's): run it again on this build"
+                ),
+            );
+            let none = unstamped(&f, &format!("{name}-none.txt"), &text);
+            not_recorded(
+                &f,
+                &argv!["--variant", VARIANT, kind, none],
+                &format!("{what} of win-x64-avx2: {kind} {name}-none.txt names no binary_sha256"),
+            );
+        }
+        // the build's own is recorded
+        let out = recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", evidence(&f, "soak.txt", SOAK_REPORT)],
+        );
+        assert!(!out.contains("note:"), "{out}");
+        assert!(out.contains("the 8 h soak of win-x64-avx2 passed"), "{out}");
+    }
+
+    #[test]
+    fn test_a_benchmark_made_on_linux_is_the_build_s_by_its_binary() {
+        let f = owing();
+        // it names no build: the browser of a Linux build holds no file version
+        let unnamed = BENCH.replace(&format!("\"version\": \"{BUILD}\", "), "");
+        let out = recorded(
+            &f,
+            &argv![
+                "--variant",
+                VARIANT,
+                "--bench",
+                evidence(&f, "linux-bench.json", &unnamed)
+            ],
+        );
+        assert!(out.contains("the benchmark of win-x64-avx2 passed"), "{out}");
+    }
+
+    #[test]
+    fn test_a_record_made_before_q16_is_recorded_into_without_the_check_and_says_so() {
+        let f = owing();
+        // the record as a release before Q.16 wrote it: no binaries
+        f.repo_file(RECORD, OWED);
+        let out = recorded(
+            &f,
+            &argv![
+                "--variant",
+                VARIANT,
+                "--soak",
+                unstamped(&f, "soak-old.txt", SOAK_REPORT)
+            ],
+        );
+        assert!(
+            out.starts_with(
+                "follow-up: note: docs/perf/follow-up/0.1.10.json holds no binary_sha256 of win-x64-avx2 (it was made \
+                 before ROADMAP Q.16), so the evidence is not held against the build's binary\n"
+            ),
+            "{out}"
+        );
+        assert!(out.contains("the 8 h soak of win-x64-avx2 passed"), "{out}");
+        // and it is written as it was, with no binaries
+        assert!(!record_text(&f).contains("binaries"), "{}", record_text(&f));
+    }
+
+    #[test]
+    fn test_the_records_in_the_repository_read_as_they_are() {
+        // every record the repository holds reads, and is written back the same: the ones made before Q.16 have no
+        // binaries, and are written without them
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/perf/follow-up");
+        let mut read = 0;
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some(thoron) = name.strip_suffix(".json") else {
+                continue;
+            };
+            let text = fs::read_to_string(entry.path()).unwrap().replace("\r\n", "\n");
+            let record = fu::parse(&text, thoron).unwrap();
+            assert_eq!(record.to_json(), text, "{name}");
+            read += 1;
+        }
+        assert!(read > 0, "no record in docs/perf/follow-up");
+    }
+
+    #[test]
+    fn test_binaries_that_are_not_in_order_are_said() {
+        let with = |binaries: &str| {
+            OWED.replace(
+                "  \"items\": [\n",
+                &format!("  \"binaries\": {binaries},\n  \"items\": [\n"),
+            )
+        };
+        let good = with(&format!("{{\"{VARIANT}\": \"{OTHER}\"}}"));
+        assert_eq!(
+            fu::parse(&good, FIRST)
+                .unwrap()
+                .binaries
+                .get(VARIANT)
+                .map(String::as_str),
+            Some(OTHER)
+        );
+        for (binaries, says) in [
+            (
+                "{}".to_string(),
+                "its binaries are not an object of variants and their SHA-256",
+            ),
+            (
+                "[]".to_string(),
+                "its binaries are not an object of variants and their SHA-256",
+            ),
+            (
+                format!("{{\"{VARIANT}\": \"{}\"}}", OTHER.to_uppercase()),
+                "its binaries name a variant or a SHA-256 that is none ('win-x64-avx2')",
+            ),
+            (
+                format!("{{\"no variant\": \"{OTHER}\"}}"),
+                "its binaries name a variant or a SHA-256 that is none ('no variant')",
+            ),
+            (
+                format!("{{\"{SSE4}\": \"{OTHER}\"}}"),
+                "its binaries name a variant it has no item of (win-x64-sse4)",
+            ),
+        ] {
+            assert_eq!(
+                fu::parse(&with(&binaries), FIRST),
+                Err(format!("is not a follow-up record: {says}")),
+                "{binaries}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_results_of_another_binary_of_the_same_build_are_not_carried_over() {
+        let f = owing();
+        recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", evidence(&f, "soak-8h.txt", SOAK_REPORT)],
+        );
+        // the build is made again under its number before it is published: another binary
+        let built = f.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll");
+        let mut data = fs::read(&built).unwrap();
+        data.extend(b"made again");
+        fs::write(&built, data).unwrap();
+        refused(
+            &f,
+            short(),
+            "follow-up: docs/perf/follow-up/0.1.10.json holds results of win-x64-avx2 for another binary of build \
+             158.0.8127.3000 (its binary_sha256 is not this build's)",
+        );
+        // while it held nothing but owed items, the record takes the new binary
+        let g = owing();
+        let built = g.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll");
+        let before = g.binary();
+        let mut data = fs::read(&built).unwrap();
+        data.extend(b"made again");
+        fs::write(&built, data).unwrap();
+        prepared(&g, short());
+        assert_ne!(g.binary(), before);
+        assert_eq!(record_of(&g).binaries.get(VARIANT), Some(&g.binary()));
     }
 }

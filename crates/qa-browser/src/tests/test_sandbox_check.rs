@@ -1061,3 +1061,24 @@ fn test_runtime_evidence_text() {
     assert!(text.contains("no renderer grew\n"));
     assert!(text.contains("    renderer 15: not read\n"));
 }
+
+/// ROADMAP Q.16: the evidence file names the binary that ran, after what was seen and before the verdict, and the
+/// release's sandbox gate still reads it from its first line.
+#[test]
+fn test_the_evidence_file_names_the_binary_that_ran() {
+    let text = "Sandbox on (Thoron/158.0.8127.3000)\nSITE ISOLATION: PASSED\nV8 SANDBOX: PASSED";
+    let file = sc::evidence_file(text, &"cd".repeat(32), "SANDBOX CHECK: PASSED");
+    assert_eq!(
+        file,
+        format!("{text}\n\nbinary_sha256: {}\nSANDBOX CHECK: PASSED\n", "cd".repeat(32))
+    );
+    assert_eq!(thoron_release::release::evidence_binary(&file), Some("cd".repeat(32)));
+    let temp = Temp::new("sandbox-evidence");
+    let path = temp.0.join("sandbox.txt");
+    std::fs::write(&path, &file).unwrap();
+    assert_eq!(
+        thoron_release::release::sandbox_evidence_problems(Some(&path), "158.0.8127.3000", "win").unwrap(),
+        Vec::<String>::new()
+    );
+    assert!(sc::evidence_file(text, "", "SANDBOX CHECK: FAILED (1 problem(s))").contains("\nbinary_sha256: unknown\n"));
+}

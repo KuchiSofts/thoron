@@ -45,7 +45,10 @@ benchmark for the gate is too (--series 3); the gate refuses one in single runs.
 
 The result names the build it measured in "version": the one version folder beside the program
 (158.0.8127.3010), or the program's own file version in a build's out folder. It is read from the browser,
-never from --label, and the release tools take a result only for the build it names.
+never from --label, and the release tools take a result only for the build it names. It also names the
+binary it measured in "binary_sha256" (ROADMAP Q.16), on Windows and on Linux: the SHA-256 of chrome.dll of
+that version folder (or beside the program), on Linux of the program itself; the release tools take a result
+only when it is the build's own binary.
     thoron-qa bench --browser <out>\thoron.exe --work C:\thoron-build\bench --runs 5 --warmup 1
         --series 3 --out docs/perf/<name>.json --md docs/perf/<name>.md
 "#;

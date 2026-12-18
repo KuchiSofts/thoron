@@ -69,7 +69,9 @@ the check's own tools.
     thoron-qa-linux linux-apparmor-vm-check --deb <thoron-browser_*.deb> --archive <portable .tar.xz>
         --root <test machines folder> --work <scratch> [--machine thoron-test-2404] [--evidence <file>]
 With --evidence the file `thoron-release release prepare --sandbox-evidence` asks of a Linux release (ROADMAP S.5) is written:
-the build's version, the kernel's AppArmor state and the chrome://sandbox texts; it stays with the build's records.
+the build's version, the kernel's AppArmor state, the chrome://sandbox texts and, on the line "binary_sha256:", the
+SHA-256 of the browser program the .deb installs (ROADMAP Q.16: prepare takes it only for the build's own); it stays
+with the build's records.
 Exit status 0 only when every step passes.
 "#;
 

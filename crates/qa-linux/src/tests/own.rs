@@ -218,13 +218,17 @@ mod apparmor {
     #[test]
     fn test_the_evidence_is_the_release_s_text() {
         let found = results(&serial(&good())).unwrap();
-        let text = evidence_text(&found, "0.1.1", 0);
+        let text = evidence_text(&found, "0.1.1", &"ab".repeat(32), 0);
         assert!(text.starts_with(
             "Sandbox on (linux/0.1.1) under AppArmor, Ubuntu's own kernel in a VM\n== the system\n6.8.0-49-generic\n"
         ));
         assert!(text.contains("== the portable copy without a profile (it must refuse)\nThis copy needs"));
-        assert!(text.ends_with("You are adequately sandboxed.\nLINUX SANDBOX CHECK: PASSED\n"));
-        assert!(evidence_text(&Map::new(), "0.1.1", 2).ends_with("LINUX SANDBOX CHECK: FAILED (2 problem(s))\n"));
+        let hash_line = format!("binary_sha256: {}\n", "ab".repeat(32));
+        assert!(text.ends_with(&format!(
+            "You are adequately sandboxed.\n{hash_line}LINUX SANDBOX CHECK: PASSED\n"
+        )));
+        assert!(evidence_text(&Map::new(), "0.1.1", "", 2)
+            .ends_with("binary_sha256: unknown\nLINUX SANDBOX CHECK: FAILED (2 problem(s))\n"));
     }
 
     #[test]

@@ -715,6 +715,23 @@ fn test_a_clean_run_passes() {
     assert!(text.contains("trend over the second half (4.00 h, 49 samples)"));
     assert!(text.contains("trend by process type, MB per hour: browser +0.00, gpu +0.00"));
     assert!(text.ends_with("SOAK: PASSED"));
+    // ROADMAP Q.16: the binary that ran, after the build; unknown when it could not be read
+    assert!(text.contains("\nBuild: unknown\nbinary_sha256: unknown\n"), "{text}");
+    let named = SoakResult {
+        build: "158.0.8127.3000".into(),
+        binary: "ab".repeat(32),
+        ..good
+    };
+    let text = soak::report(&named);
+    assert!(
+        text.contains(&format!(
+            "\nBuild: 158.0.8127.3000\nbinary_sha256: {}\n",
+            "ab".repeat(32)
+        )),
+        "{text}"
+    );
+    // the report passes the release's soak gate of that build and names that binary
+    assert_eq!(thoron_release::release::evidence_binary(&text), Some("ab".repeat(32)));
 }
 
 #[test]

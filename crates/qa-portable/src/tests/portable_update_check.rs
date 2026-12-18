@@ -76,12 +76,17 @@ fn test_the_report_release_py_reads() {
         &[],
         "158.0.8127.3020",
         "158.0.8127.3010",
+        &"cd".repeat(32),
         Some(Path::new("thoron-158.0.8127.3010-p.zip")),
     );
-    assert!(text.contains("Build: 158.0.8127.3020\nFrom: 158.0.8127.3010\n"));
+    assert!(text.contains(&format!(
+        "Build: 158.0.8127.3020\nFrom: 158.0.8127.3010\nbinary_sha256: {}\n",
+        "cd".repeat(32)
+    )));
     assert!(text.contains("Previous package: thoron-158.0.8127.3010-p.zip\n"));
     assert!(text.ends_with("PORTABLE UPDATE CHECK: PASSED\n"));
-    assert!(pu::report_text(&["x".to_string()], "1.2.3.4", "1.2.3.3", None).contains("FAILED"));
+    let failed = pu::report_text(&["x".to_string()], "1.2.3.4", "1.2.3.3", "", None);
+    assert!(failed.contains("FAILED") && failed.contains("\nbinary_sha256: unknown\n"));
 }
 
 #[test]

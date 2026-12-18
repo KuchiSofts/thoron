@@ -370,6 +370,21 @@ impl Fixture {
     }
 }
 
+/// A report that names the binary `binary` as the one it ran (ROADMAP Q.16), as each evidence tool writes it: a
+/// JSON object gets the field `binary_sha256` first, a text report the line `binary_sha256: <hex>` at its end. A
+/// report that names one already is left as it is.
+pub fn stamped(text: &str, binary: &str) -> String {
+    if text.contains("binary_sha256") {
+        return text.to_string();
+    }
+    match text.trim_start().strip_prefix('{') {
+        Some(rest) if rest.trim_start().starts_with('}') => format!("{{\"binary_sha256\": \"{binary}\"{rest}"),
+        Some(rest) => format!("{{\"binary_sha256\": \"{binary}\", {rest}"),
+        None if text.is_empty() || text.ends_with('\n') => format!("{text}binary_sha256: {binary}\n"),
+        None => format!("{text}\nbinary_sha256: {binary}\n"),
+    }
+}
+
 /// What prepare is given besides its usual command line.
 #[derive(Default)]
 pub struct Prep {
@@ -634,6 +649,12 @@ impl ReleaseFixture {
         )
     }
 
+    /// The SHA-256 of the build's browser binary, as prepare reads it (ROADMAP Q.16): the packaged chrome.dll.
+    pub fn binary(&self) -> String {
+        let built = self.built.borrow().clone();
+        rel::build_binary(&self.out, Some(&self.out.join(rel::CHROME_BIN)), &built, "win").unwrap_or_default()
+    }
+
     pub fn prepare(&self, more: &[String]) -> (i32, String, String) {
         self.prepare_with(more, Prep::default(), |_| {})
     }
@@ -646,36 +667,45 @@ impl ReleaseFixture {
     ) -> (i32, String, String) {
         let root = self.root();
         let previous = p.previous.unwrap_or_else(|| "156.0.8078.28".into());
+        // every report names the binary it ran: the build's own, as a report of a real run of it does
+        let binary = self.binary();
+        let stamp = |text: String| stamped(&text, &binary);
         let bench_file = root.join("bench.json");
         fs::write(
             &bench_file,
-            p.bench.unwrap_or_else(|| BENCH.replace(BUILD, &self.built.borrow())),
+            stamp(p.bench.unwrap_or_else(|| BENCH.replace(BUILD, &self.built.borrow()))),
         )
         .unwrap();
         let soak_file = root.join("soak.txt");
-        fs::write(&soak_file, p.soak.unwrap_or_else(|| SOAK_REPORT.into())).unwrap();
+        fs::write(&soak_file, stamp(p.soak.unwrap_or_else(|| SOAK_REPORT.into()))).unwrap();
         let sandbox_file = root.join("sandbox.txt");
-        fs::write(&sandbox_file, p.sandbox.unwrap_or_else(|| SANDBOX_EVIDENCE.into())).unwrap();
+        fs::write(
+            &sandbox_file,
+            stamp(p.sandbox.unwrap_or_else(|| SANDBOX_EVIDENCE.into())),
+        )
+        .unwrap();
         let network_doc = self.repo.join("docs/security/NETWORK.md");
         if !network_doc.exists() {
             put(&network_doc, NETWORK_DOC.as_bytes());
         }
         let network_file = root.join("network.json");
-        fs::write(&network_file, p.network.unwrap_or_else(|| NETWORK_REPORT.into())).unwrap();
+        fs::write(&network_file, stamp(p.network.unwrap_or_else(|| NETWORK_REPORT.into()))).unwrap();
         let update = p.update.unwrap_or_else(|| UPDATE_REPORT.into());
         let update_file = root.join("update-check.txt");
         fs::write(
             &update_file,
-            update.replace(&format!("From: {LAST_RELEASE}"), &format!("From: {previous}")),
+            stamp(update.replace(&format!("From: {LAST_RELEASE}"), &format!("From: {previous}"))),
         )
         .unwrap();
         let installed_file = root.join("installed-update-check.txt");
         let build = Regex::new(r"(?m)^Build: (\S+)$").unwrap().captures(&update).unwrap()[1].to_string();
         fs::write(
             &installed_file,
-            INSTALLED_REPORT
-                .replace(&format!("From: {LAST_RELEASE}"), &format!("From: {previous}"))
-                .replace(&format!("Build: {BUILD}"), &format!("Build: {build}")),
+            stamp(
+                INSTALLED_REPORT
+                    .replace(&format!("From: {LAST_RELEASE}"), &format!("From: {previous}"))
+                    .replace(&format!("Build: {BUILD}"), &format!("Build: {build}")),
+            ),
         )
         .unwrap();
         let dist = p.dist.unwrap_or_else(|| self.dist.clone());

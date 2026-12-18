@@ -7,6 +7,8 @@
 //!   std::net, JSON messages, events) and `inspect()` of a WebUI page;
 //! - [`bench`]: the benchmark harness, and the browser launcher, its stop and the local page server most
 //!   checks use;
+//! - [`binary`]: the SHA-256 of the browser binary a measurement ran, which every release evidence names
+//!   (ROADMAP Q.16);
 //! - [`sandbox_install_check`]: the installer check in Windows Sandbox and what every Sandbox check shares;
 //! - [`wsl_test_vm`] and [`linux_package_check`]: the Ubuntu test machines and what the Linux checks share;
 //! - [`adblock_site_switch_check`], [`adblock_syntax_check`], [`adblock_cosmetic_check`]: the parts of three
@@ -52,6 +54,7 @@ pub mod adblock_syntax_check;
 pub mod adblock_trust_check;
 pub mod adblock_update_check;
 pub mod bench;
+pub mod binary;
 pub mod cdp;
 pub mod error;
 pub mod files;

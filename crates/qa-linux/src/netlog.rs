@@ -643,7 +643,8 @@ fn opts() -> Vec<Opt> {
             .help("a person's first start: a real window with the first-run page (not headless)"),
         Opt::new("--again", Kind::Flag).help("also a later start of the same profile, measured on its own"),
         Opt::new("--md", Kind::Text),
-        Opt::new("--json", Kind::Text).help("what was measured, run by run"),
+        Opt::new("--json", Kind::Text)
+            .help("what was measured, run by run, with the SHA-256 of the browser binary that ran (binary_sha256)"),
     ]
 }
 
@@ -750,8 +751,10 @@ pub fn main_with(
             } else {
                 json!(builds)
             };
-            let saved = json!({"label": label, "build": build, "seconds": seconds, "switches": switches,
-                               "prefs": prefs, "page": page, "runs": runs});
+            // the binary that was measured (ROADMAP Q.16): the release takes the report only for its own
+            let binary = thoron_qa::binary::binary_sha256(Path::new(a.get("--browser").unwrap_or_default()), None);
+            let saved = json!({"label": label, "build": build, "binary_sha256": binary, "seconds": seconds,
+                               "switches": switches, "prefs": prefs, "page": page, "runs": runs});
             files::write_text(path, &(py::dumps_indent(&saved, 1) + "\n"))?;
         }
         Ok(())

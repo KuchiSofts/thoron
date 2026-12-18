@@ -24,6 +24,7 @@
 //! evidence files are not in the repository, so the record is read by a person like any other change. The full
 //! text is in `doc/follow_up.txt`, the program's `--help`.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -52,6 +53,9 @@ pub struct Release<'a> {
     pub thoron: &'a str,
     /// The build number, four numbers.
     pub build: &'a str,
+    /// The SHA-256 of the build's browser binary for the variant whose evidence is checked (ROADMAP Q.16): a soak or
+    /// a benchmark must name it. None for a record made before Q.16, which holds none: nothing is held against it.
+    pub binary: Option<&'a str>,
 }
 
 /// An item's evidence, checked: the short summary the record keeps, or why it is refused.
@@ -192,7 +196,7 @@ fn soak_evidence(release: &Release, report: &Path) -> Result<Checked, Error> {
 }
 
 fn bench_evidence(release: &Release, bench: &Path) -> Result<Checked, Error> {
-    let problems = benchmark_problems(release.repo, bench, Some(release.thoron), release.build)?;
+    let problems = benchmark_problems(release.repo, bench, Some(release.thoron), release.build, release.binary)?;
     if !problems.is_empty() {
         return Ok(Err(problems));
     }
@@ -244,15 +248,24 @@ pub fn page_load_before(repo: &Path, thoron: &str) -> Option<(String, String)> {
     })
 }
 
-/// An item's evidence, checked by its gate and then hashed: the state the record keeps, or why it is refused.
+/// An item's evidence, checked by its gate and then hashed: the state the record keeps, or why it is refused. The
+/// evidence of a variant's item must name the build's binary when the record holds it (ROADMAP Q.16).
 pub fn evidence(kind: &Kind, release: &Release, path: &Path) -> Result<Result<State, Vec<String>>, Error> {
+    let other_binary = match release.binary.filter(|_| kind.per_variant) {
+        Some(binary) => evidence_binary_problems(binary, &[(kind.option, Some(path))]),
+        None => Vec::new(),
+    };
     Ok(match (kind.check)(release, path)? {
+        Ok(_) if !other_binary.is_empty() => Err(other_binary),
         Ok(summary) if is_line(&summary) => Ok(State::Passed {
             summary,
             sha256: sha256_file(&evidence_file(release.repo, path))?,
         }),
         Ok(_) => Err(vec!["its evidence gives no short line to record".into()]),
-        Err(problems) => Err(problems),
+        Err(mut problems) => {
+            problems.extend(other_binary);
+            Err(problems)
+        }
     })
 }
 
@@ -324,6 +337,9 @@ pub struct Record {
     pub thoron: String,
     /// The build number, four numbers.
     pub build: String,
+    /// The SHA-256 of the build's browser binary, by variant (ROADMAP Q.16): `prepare` writes each variant's, and a
+    /// soak or a benchmark of that variant must name it. A record made before Q.16 holds none.
+    pub binaries: BTreeMap<String, String>,
     pub items: Vec<Item>,
 }
 
@@ -347,6 +363,7 @@ impl Record {
         Record {
             thoron: thoron.to_string(),
             build: build.to_string(),
+            binaries: BTreeMap::new(),
             items: Vec::new(),
         }
     }
@@ -417,10 +434,12 @@ impl Record {
         given: &dyn Fn(&Kind) -> Option<PathBuf>,
     ) -> Result<Vec<String>, Error> {
         let (thoron, build) = (self.thoron.clone(), self.build.clone());
+        let binary = self.binaries.get(variant).cloned();
         let release = Release {
             repo,
             thoron: &thoron,
             build: &build,
+            binary: binary.as_deref(),
         };
         let mut said = Vec::new();
         for kind in kinds_for(release.thoron) {
@@ -498,12 +517,20 @@ impl Record {
                 Value::map(pairs)
             })
             .collect();
-        let record = Value::map([
+        let mut pairs = vec![
             ("schema", Value::int(SCHEMA)),
             ("thoron_version", Value::str(&self.thoron)),
             ("build", Value::str(&self.build)),
-            ("items", Value::List(items)),
-        ]);
+        ];
+        // a record of a release before ROADMAP Q.16 holds none, and is written as it was
+        if !self.binaries.is_empty() {
+            pairs.push((
+                "binaries",
+                Value::map(self.binaries.iter().map(|(v, h)| (v.as_str(), Value::str(h)))),
+            ));
+        }
+        pairs.push(("items", Value::List(items)));
+        let record = Value::map(pairs);
         pyjson::dumps(&record, pyjson::Style::default().indent(2)) + "\n"
     }
 }
@@ -602,7 +629,12 @@ pub fn parse(text: &str, thoron: &str) -> Result<Record, String> {
     }
     let value = pyjson::loads(text).map_err(|error| format!("is not JSON: {error}"))?;
     let because = |why: String| format!("is not a follow-up record: {why}");
-    only_keys(&value, &["schema", "thoron_version", "build", "items"], "it").map_err(because)?;
+    only_keys(
+        &value,
+        &["schema", "thoron_version", "build", "binaries", "items"],
+        "it",
+    )
+    .map_err(because)?;
     if value.get("schema").and_then(Value::as_int) != Some(SCHEMA) {
         return Err(because(format!("its schema is not {SCHEMA}")));
     }
@@ -622,6 +654,26 @@ pub fn parse(text: &str, thoron: &str) -> Result<Record, String> {
     };
     let kinds = kinds_for(thoron);
     let mut record = Record::new(thoron, build);
+    if let Some(binaries) = value.get("binaries") {
+        let Some(pairs) = binaries.as_map().filter(|pairs| !pairs.is_empty()) else {
+            return Err(because(
+                "its binaries are not an object of variants and their SHA-256".into(),
+            ));
+        };
+        for (variant, hash) in pairs {
+            match (variant.as_str(), hash.as_str()) {
+                (Some(variant), Some(hash)) if is_variant(variant) && !variant.ends_with('\n') && is_sha256(hash) => {
+                    record.binaries.insert(variant.to_string(), hash.to_string());
+                }
+                _ => {
+                    return Err(because(format!(
+                        "its binaries name a variant or a SHA-256 that is none ({})",
+                        variant.repr()
+                    )))
+                }
+            }
+        }
+    }
     for entry in list {
         let item = parse_item(entry, &kinds).map_err(because)?;
         if record
@@ -648,6 +700,11 @@ pub fn parse(text: &str, thoron: &str) -> Result<Record, String> {
     let variants = record.variants();
     if variants.is_empty() {
         return Err(because("it names no variant".into()));
+    }
+    if let Some(other) = record.binaries.keys().find(|v| !variants.contains(v)) {
+        return Err(because(format!(
+            "its binaries name a variant it has no item of ({other})"
+        )));
     }
     for kind in &kinds {
         let needed: Vec<Option<&str>> = if kind.per_variant {
@@ -1066,10 +1123,20 @@ fn record_command(a: &Namespace, out: &mut dyn Write, err: &mut dyn Write) -> Re
     }
     let of = |kind: &Kind| variant.filter(|_| kind.per_variant);
     let build = record.build.clone();
+    // the build's binary of the variant (ROADMAP Q.16); a record made before Q.16 holds none
+    let binary = variant.and_then(|v| record.binaries.get(v)).cloned();
+    if let (Some(variant), None) = (variant, &binary) {
+        let _ = writeln!(
+            out,
+            "follow-up: note: {name} holds no binary_sha256 of {variant} (it was made before ROADMAP Q.16), so the \
+             evidence is not held against the build's binary"
+        );
+    }
     let release = Release {
         repo: &repo,
         thoron,
         build: &build,
+        binary: binary.as_deref(),
     };
     let mut problems = Vec::new();
     let mut said = Vec::new();

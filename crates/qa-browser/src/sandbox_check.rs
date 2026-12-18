@@ -66,7 +66,9 @@ the sandbox from other memory). Without the reservation V8 falls back to a sandb
 is made), so this witness has no negative control; the GPU process is its comparison instead.
 
 The evidence file holds what chrome://sandbox showed and what Windows reported, for the release checklist, and
-the lines "SITE ISOLATION: PASSED" and "V8 SANDBOX: PASSED" that thoron-release release prepare asks for.
+the lines "SITE ISOLATION: PASSED" and "V8 SANDBOX: PASSED" that thoron-release release prepare asks for, and on
+the line "binary_sha256:" the SHA-256 of the chrome.dll that ran: prepare takes the evidence only for the build's
+own binary (ROADMAP Q.16).
 
     thoron-qa-browser sandbox-check --browser <out>\thoron.exe --work <scratch dir> [--evidence <file>]
         [--switch=--disable-gpu-sandbox]
@@ -1402,6 +1404,12 @@ pub fn run(
     Ok((problems, text.join("\n\n")))
 }
 
+/// The evidence file: what was seen, the SHA-256 of the browser binary that ran (ROADMAP Q.16: the release takes
+/// the evidence only for its own build's binary; empty when it could not be read) and the verdict.
+pub fn evidence_file(text: &str, binary_sha256: &str, verdict: &str) -> String {
+    format!("{text}\n\n{}\n{verdict}\n", thoron_qa::binary::line(binary_sha256))
+}
+
 /// The command line.
 pub struct Options {
     pub browser: PathBuf,
@@ -1441,7 +1449,8 @@ pub fn main(system: Option<System>, a: &Options, out: &mut dyn Write, err: &mut 
         format!("SANDBOX CHECK: FAILED ({} problem(s))", problems.len())
     };
     let path = a.evidence.clone().unwrap_or_else(|| a.work.join("sandbox.txt"));
-    if let Err(e) = files::write_text_newline(&path, &format!("{text}\n\n{verdict}\n"), "\n") {
+    let binary = thoron_qa::binary::binary_sha256(&browser, None);
+    if let Err(e) = files::write_text_newline(&path, &evidence_file(&text, &binary, &verdict), "\n") {
         return util::complain(err, &e.into());
     }
     for problem in &problems {

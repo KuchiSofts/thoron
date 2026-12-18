@@ -121,7 +121,20 @@ a day at a random time between 12:00 and 13:00, or as soon as the PC is on again
 only with a network. ThoronSetup reads the same update mode: in `notify` and `off` it stops there. In
 `auto` it fetches the same three small files and checks them the way the browser does. When a newer release
 of your build (AVX2 or SSE4) is out, it downloads that release's installer, checks its size and SHA-256
-against the signed manifest, and runs it silently. A running Thoron keeps running, and the new version
+against the signed manifest, and runs it silently.
+
+What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11):
+
+- the manifest is signed by a trusted key, is for its channel and has not expired, as in the browser;
+- its serial is not lower than the highest one ThoronSetup accepted before, kept in the file `update-serial`
+  in the program folder, so an older signed manifest cannot be played back;
+- each of the three small files arrives within 30 seconds, and the installer download keeps moving (at
+  least 256 KiB a minute), or ThoronSetup stops with a message and tries again the next day;
+- the installer is written to disk in pieces, in a new folder with a random name under your temporary
+  folder, checked against the size and SHA-256 the signed manifest names, and held open from that check
+  until it has run, so that nothing can change it in between; the folder is deleted afterwards;
+- when you run it by hand and this version, or a newer one, is already installed, it says so instead of
+  "is installed". A running Thoron keeps running, and the new version
 starts with its next start. On a metered connection it downloads nothing and tries again the next day.
 Each update registers the task again for the new version; if you switched the task off in Task
 Scheduler, it stays off. Uninstalling Thoron removes the task. A Thoron installed for every user of the PC

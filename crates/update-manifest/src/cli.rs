@@ -25,9 +25,11 @@ reason for each are in docs/update/MANIFEST.md; this file is the reference the C
     validate  <manifest>                     every problem of a manifest; no signature involved
     sign      <manifest> --key <private key file> --public-key <base64>
               (--previous <the manifest before it> | --first) [--out <file>]
+              [--halt --to <good manifest> | --halted <halted manifest>]
                                              writes <manifest>.sig; signs nothing a copy would refuse
                                              today, nothing that goes back from the manifest before it,
-                                             and nothing with a key other than the one copies hold
+                                             and nothing with a key other than the one copies hold;
+                                             --halt signs a halt, --halted the first release after one
     renew     <manifest> --out <new manifest> [--valid-days 30]
                                              the same release in a new manifest: published now, a higher
                                              serial, a later expires; the release and its packages as they
@@ -37,6 +39,9 @@ reason for each are in docs/update/MANIFEST.md; this file is the reference the C
               [--installed <build version> --variant win-x64-avx2 --kind installed]
                                              the signature first, then the manifest, then its dates;
                                              with --installed, what that copy of Thoron does with it
+    halt      <manifest> --to <good manifest> --out <new manifest> [--valid-days 30]
+                                             stops a bad release: the release of <good manifest> in a new
+                                             manifest after <manifest>, to sign with --halt (ROADMAP P3.29)
     vectors   [--repo .] [--out <file> | --check [--patch <patch>]]
                                              the test vectors of the C++ updater (manifest_test_vectors.h);
                                              --check compares them with the header the overlay patch adds
@@ -78,7 +83,7 @@ pub fn command<'a>(argv: &'a [String], commands: &[&str]) -> Result<(String, &'a
 
 /// The commands with their help lines, in the order the Python tool added them; then vectors, which the Python
 /// tool did not have (its own script made the vectors).
-const COMMAND_HELP: [(&str, &str); 8] = [
+const COMMAND_HELP: [(&str, &str); 9] = [
     ("example", "print a valid manifest with made-up packages"),
     ("validate", "list every problem of a manifest"),
     ("sign", "write the detached signature of a valid manifest"),
@@ -99,6 +104,10 @@ const COMMAND_HELP: [(&str, &str); 8] = [
         "vectors",
         "write the test vectors of the C++ updater, or check the ones in the patch",
     ),
+    (
+        "halt",
+        "stop a bad release: the last good one, ready to sign with sign --halt",
+    ),
 ];
 
 /// The arguments of a command, in the order the Python tool added them (the manifest and --host last).
@@ -117,11 +126,25 @@ fn options(command: &str) -> Vec<Opt> {
             ),
             Opt::value("--previous").help("the manifest this one replaces: it must not go back"),
             Opt::flag("--first").help("the channel has no manifest yet"),
+            Opt::flag("--halt").help("the manifest is a halt (made by halt): it goes back from --previous"),
+            Opt::value("--to").help("with --halt: the good release's manifest, which the halt must name as it is"),
+            Opt::value("--halted")
+                .help("the manifest of a halted release: the first release after a halt must be above it"),
             Opt::value("--out").help("the signature file (default: <manifest>.sig)"),
             manifest,
             host,
         ],
         "renew" => vec![
+            required("--out", "the new manifest (never overwritten)"),
+            Opt::value("--valid-days")
+                .int()
+                .default("30")
+                .help("days until it expires"),
+            manifest,
+            host,
+        ],
+        "halt" => vec![
+            required("--to", "the manifest the last good release was published with"),
             required("--out", "the new manifest (never overwritten)"),
             Opt::value("--valid-days")
                 .int()
@@ -488,6 +511,25 @@ fn run(name: &str, a: &Namespace, env: &mut Env) -> Result<i32, Error> {
         );
         return Ok(0);
     }
+    if name == "halt" {
+        let hosts = Hosts::new(&hosts)?;
+        let valid_days = thoron_common::python::int(a.get("--valid-days").unwrap_or("30"))
+            .and_then(|days| i64::try_from(days).ok())
+            .filter(|days| (1..=366).contains(days))
+            .ok_or_else(|| Error::Value("--valid-days is a number of days from 1 to 366".into()))?;
+        let good = read(&path("--to").unwrap_or_default())?;
+        let made = crate::halt(&raw, &good, env.now, &hosts, valid_days)?;
+        if !write_new(&path("--out").unwrap_or_default(), &made, env.out)? {
+            return Ok(1);
+        }
+        let _ = writeln!(
+            env.out,
+            "manifest: a halt, {}; sign it with --halt --previous {}",
+            summary(&crate::parse(&made, &hosts)?),
+            path_name(&manifest)
+        );
+        return Ok(0);
+    }
     if name == "validate" {
         let hosts = Hosts::new(&hosts)?;
         let _ = writeln!(env.out, "manifest: OK, {}", summary(&crate::parse(&raw, &hosts)?));
@@ -497,8 +539,38 @@ fn run(name: &str, a: &Namespace, env: &mut Env) -> Result<i32, Error> {
         let key = public_key(a.get("--public-key").unwrap_or(""))?;
         let hosts = Hosts::new(&hosts)?;
         let data = crate::parse(&raw, &hosts)?;
+        if a.flag("--halt") && (path("--previous").is_none() || path("--to").is_none()) {
+            return Err(Error::Value(
+                "--halt goes with --previous, the manifest the halt follows, and --to, the good release's".into(),
+            ));
+        }
+        if !a.flag("--halt") && path("--to").is_some() {
+            return Err(Error::Value("--to goes with --halt".into()));
+        }
+        if a.flag("--halt") && path("--halted").is_some() {
+            return Err(Error::Value(
+                "--halted goes with a release after a halt, not with --halt".into(),
+            ));
+        }
+        if let Some(good) = path("--to") {
+            let found = crate::same_release_problems(&data, &crate::parse(&read(&good)?, &hosts)?);
+            if !found.is_empty() {
+                return Err(Error::Manifest(found));
+            }
+        }
+        if let Some(halted) = path("--halted") {
+            let found = crate::after_halt_problems(&data, &crate::parse(&read(&halted)?, &hosts)?);
+            if !found.is_empty() {
+                return Err(Error::Manifest(found));
+            }
+        }
         if let Some(previous) = path("--previous") {
-            let found = crate::succession_problems(&data, &crate::parse(&read(&previous)?, &hosts)?);
+            let previous = crate::parse(&read(&previous)?, &hosts)?;
+            let found = if a.flag("--halt") {
+                crate::halt_problems(&data, &previous)
+            } else {
+                crate::succession_problems(&data, &previous)
+            };
             if !found.is_empty() {
                 return Err(Error::Manifest(found));
             }

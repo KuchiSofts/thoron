@@ -1258,6 +1258,116 @@ pub fn renew(previous_raw: &[u8], published: i64, hosts: &Hosts, valid_days: i64
     )
 }
 
+/// Why manifest `new` may not halt the channel whose current manifest is `current` (both valid); empty when it
+/// may (ROADMAP P3.29). A halt goes back: it names an earlier release than the current one, on the same channel,
+/// with a higher serial and a date not before the current one's, so a copy on the earlier release finds itself
+/// current and a copy on the halted release is never sent back (nothing older is ever installed).
+pub fn halt_problems(new: &Value, current: &Value) -> Vec<String> {
+    let text = |data: &Value, name: &str| data.get(name).and_then(Value::as_str).unwrap_or("").to_string();
+    let mut out: Vec<String> = succession_problems(new, current)
+        .into_iter()
+        .filter(|problem| !problem.starts_with("version:") && !problem.starts_with("thoron_version:"))
+        .collect();
+    let build = build_key(&text(new, "version")).unwrap_or_default();
+    let old_build = build_key(&text(current, "version")).unwrap_or_default();
+    let thoron = thoron_key(&text(new, "thoron_version")).unwrap_or_default();
+    let old_thoron = thoron_key(&text(current, "thoron_version")).unwrap_or_default();
+    if build >= old_build || thoron >= old_thoron {
+        out.push(format!(
+            "version: a halt names an earlier release than the current {} (Thoron {}), not {} (Thoron {})",
+            text(current, "version"),
+            text(current, "thoron_version"),
+            text(new, "version"),
+            text(new, "thoron_version")
+        ));
+    }
+    out
+}
+
+/// Why manifest `new` does not name the release of `good` as it is (channel, versions, critical, minimum updater
+/// and packages); empty when it does. `sign --halt --to` holds a halt to the manifest the good release was
+/// published with, so a halt cannot carry other packages or other hashes.
+pub fn same_release_problems(new: &Value, good: &Value) -> Vec<String> {
+    [
+        "channel",
+        "version",
+        "thoron_version",
+        "chromium_version",
+        "critical",
+        "min_updater_version",
+        "packages",
+    ]
+    .into_iter()
+    .filter(|name| new.get(name) != good.get(name))
+    .map(|name| format!("{name}: not as the good release's manifest has it; a halt names that release as it is"))
+    .collect()
+}
+
+/// Why manifest `new` may not be the first release after a halt of the release `halted` names; empty when it
+/// may. Copies that took the halted release read anything lower as `downgrade`, so the fix must be above it.
+pub fn after_halt_problems(new: &Value, halted: &Value) -> Vec<String> {
+    let text = |data: &Value, name: &str| data.get(name).and_then(Value::as_str).unwrap_or("").to_string();
+    let build = build_key(&text(new, "version")).unwrap_or_default();
+    let halted_build = build_key(&text(halted, "version")).unwrap_or_default();
+    let thoron = thoron_key(&text(new, "thoron_version")).unwrap_or_default();
+    let halted_thoron = thoron_key(&text(halted, "thoron_version")).unwrap_or_default();
+    let mut out = Vec::new();
+    if text(new, "channel") != text(halted, "channel") {
+        out.push(format!(
+            "channel: {} is not the halted release's channel {}",
+            text(new, "channel"),
+            text(halted, "channel")
+        ));
+    }
+    if build <= halted_build || thoron <= halted_thoron {
+        out.push(format!(
+            "version: {} (Thoron {}) is not above the halted {} (Thoron {}): copies on the halted release would never take it",
+            text(new, "version"),
+            text(new, "thoron_version"),
+            text(halted, "version"),
+            text(halted, "thoron_version")
+        ));
+    }
+    out
+}
+
+/// The halt of a release (ROADMAP P3.29), ready to sign with `sign --halt`: the last good release, as `good_raw`
+/// (a manifest it was published with) has it, in a new manifest that follows the channel's current one
+/// (`current_raw`): published at `published`, the serial after the current one's, expiring `valid_days` later.
+pub fn halt(
+    current_raw: &[u8],
+    good_raw: &[u8],
+    published: i64,
+    hosts: &Hosts,
+    valid_days: i64,
+) -> Result<Vec<u8>, Error> {
+    let current = parse(current_raw, hosts)?;
+    let good = parse(good_raw, hosts)?;
+    let field = |name: &str| good.get(name).cloned().unwrap_or(Value::Null);
+    let made = build(
+        &NewManifest {
+            channel: field("channel"),
+            version: field("version"),
+            thoron_version: field("thoron_version"),
+            critical: field("critical"),
+            min_updater_version: field("min_updater_version"),
+            packages: field("packages"),
+            published,
+            valid_days,
+            previous: None,
+        },
+        hosts,
+    )?;
+    let mut data = parse(&made, hosts)?;
+    let current_serial = current.get("serial").and_then(Value::as_int).unwrap_or(0);
+    data.set("serial", Value::from(next_serial(published, current_serial)?));
+    let found = halt_problems(&data, &current);
+    if !found.is_empty() {
+        return Err(Error::Manifest(found));
+    }
+    serialize(&data, hosts)
+}
+
 /// A valid manifest with made-up packages: the example of docs/update/MANIFEST.md.
 pub fn example() -> Vec<u8> {
     let (new, old) = ("158.0.8127.4500", "158.0.8127.3000");

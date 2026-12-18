@@ -3022,12 +3022,12 @@ fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
     let help = crate::cli::parser().format_help_for(100);
     assert!(help.starts_with(
         "usage: thoron-update-manifest [-h]\n                              \
-         {example,validate,sign,renew,key-statement,check-key-statement,verify,vectors}\n                              \
+         {example,validate,sign,renew,key-statement,check-key-statement,verify,vectors,halt}\n                              \
          ...\n\nThe update manifest, schema 1: build, check, sign and verify (ROADMAP P3.1, P3.2).\n\n"
     ));
     assert!(help.ends_with(
         "    thoron-update-manifest verify update.json --public-key <base64>\n\npositional arguments:\n  \
-         {example,validate,sign,renew,key-statement,check-key-statement,verify,vectors}\n    \
+         {example,validate,sign,renew,key-statement,check-key-statement,verify,vectors,halt}\n    \
          example             print a valid manifest with made-up packages\n    \
          validate            list every problem of a manifest\n    \
          sign                write the detached signature of a valid manifest\n    \
@@ -3036,13 +3036,15 @@ fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
          check-key-statement\n                        \
          say which key a statement introduces under a trusted key\n    \
          verify              check the signature, the manifest and its dates\n    \
-         vectors             write the test vectors of the C++ updater, or check the ones in the patch\n\noptions:\n  \
+         vectors             write the test vectors of the C++ updater, or check the ones in the patch\n    \
+         halt                stop a bad release: the last good one, ready to sign with sign --halt\n\noptions:\n  \
          -h, --help            show this help message and exit\n"
     ));
     assert_eq!(
         command_help("sign", 100),
         "usage: thoron-update-manifest sign [-h] --key KEY --public-key PUBLIC_KEY\n                                   \
-         (--previous PREVIOUS | --first) [--out OUT] [--host HOST]\n                                   \
+         (--previous PREVIOUS | --first) [--halt] [--to TO]\n                                   \
+         [--halted HALTED] [--out OUT] [--host HOST]\n                                   \
          manifest\n\npositional arguments:\n  manifest\n\noptions:\n  \
          -h, --help            show this help message and exit\n  \
          --key KEY             the private key file (base64 of 32 bytes)\n  \
@@ -3051,6 +3053,11 @@ fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
          must be its other half\n  \
          --previous PREVIOUS   the manifest this one replaces: it must not go back\n  \
          --first               the channel has no manifest yet\n  \
+         --halt                the manifest is a halt (made by halt): it goes back from --previous\n  \
+         --to TO               with --halt: the good release's manifest, which the halt must name as it\n                        \
+         is\n  \
+         --halted HALTED       the manifest of a halted release: the first release after a halt must be\n                        \
+         above it\n  \
          --out OUT             the signature file (default: <manifest>.sig)\n  \
          --host HOST           a host packages may come from (default: github.com)\n"
     );
@@ -3097,4 +3104,202 @@ fn test_renew_with_more_days_than_an_i64_holds_names_the_second_as_python_does()
         "796899343984254425811200"
     );
     assert_eq!(wide_seconds("-9223372036854775809", -5), "-796899343984252629897605");
+}
+
+// ROADMAP P3.29: the halt of a bad release
+
+/// The last good release (OLD, Thoron 0.1.1) and the bad one after it (NEW, Thoron 0.1.2) on one channel.
+fn good_and_bad() -> (Vec<u8>, Vec<u8>) {
+    let good = built(|m| {
+        m.version = OLD.into();
+        m.thoron_version = "0.1.1".into();
+        m.min_updater_version = "158.0.8127.2000".into();
+    })
+    .unwrap();
+    let bad = built(|m| m.published = published() + DAY).unwrap();
+    (good, bad)
+}
+
+#[test]
+fn test_a_halt_names_the_last_good_release_after_the_current_manifest() {
+    let (good, bad) = good_and_bad();
+    let at = published() + 2 * DAY;
+    let halted = parse(&halt(&bad, &good, at, &hosts(), 7).unwrap(), &hosts()).unwrap();
+    let (good, bad) = (parse(&good, &hosts()).unwrap(), parse(&bad, &hosts()).unwrap());
+    for same in [
+        "channel",
+        "version",
+        "thoron_version",
+        "critical",
+        "min_updater_version",
+        "packages",
+    ] {
+        assert_eq!(halted.get(same), good.get(same), "{same}");
+    }
+    assert!(halted.get("serial").unwrap().as_int() > bad.get("serial").unwrap().as_int());
+    assert_eq!(halted.get("published").unwrap().as_str(), Some("2026-12-03T12:00:00Z"));
+    assert_eq!(halted.get("expires").unwrap().as_str(), Some("2026-12-10T12:00:00Z"));
+    assert!(halt_problems(&halted, &bad).is_empty());
+    // a copy still on the good release finds itself current; one that took the bad release is never sent back
+    let copy = |installed| {
+        let mut copy = CopyState::new("stable", installed, installed, "win-x64-avx2", "installed", at);
+        copy.last_serial = bad.get("serial").unwrap().as_int().unwrap();
+        decide(&halted, &copy).unwrap()
+    };
+    let on_good = copy(OLD);
+    assert_eq!(on_good.outcome, UP_TO_DATE);
+    assert!(on_good.full.is_none() && on_good.delta.is_none());
+    let on_bad = copy(NEW);
+    assert_eq!(on_bad.outcome, DOWNGRADE);
+    assert!(on_bad.full.is_none() && on_bad.delta.is_none());
+    // as a release it would be refused: it goes back
+    assert!(succession_problems(&halted, &bad)
+        .iter()
+        .any(|p| p.starts_with("version:")));
+}
+
+#[test]
+fn test_a_halt_only_goes_back_on_its_own_channel_and_never_before_the_current_date() {
+    let (good, bad) = good_and_bad();
+    let at = published() + 2 * DAY;
+    // a halt to the current release or a later one is no halt
+    let to_same = halt(&bad, &bad, at, &hosts(), 7);
+    assert!(matches!(&to_same, Err(Error::Manifest(p)) if p.iter().any(|p| p.contains("earlier release"))));
+    // another channel
+    let beta = built(|m| {
+        m.channel = "beta".into();
+        m.version = OLD.into();
+        m.thoron_version = "0.1.1".into();
+        m.min_updater_version = "158.0.8127.2000".into();
+    })
+    .unwrap();
+    let other = halt(&bad, &beta, at, &hosts(), 7);
+    assert!(matches!(&other, Err(Error::Manifest(p)) if p.iter().any(|p| p.starts_with("channel:"))));
+    // dated before the manifest it follows
+    let early = halt(&bad, &good, published(), &hosts(), 7);
+    assert!(
+        matches!(&early, Err(Error::Manifest(p)) if p.iter().any(|p| p.starts_with("published:") || p.starts_with("serial:")))
+    );
+}
+
+#[test]
+fn test_the_halt_command_and_sign_halt() {
+    let [pair, ..] = pairs();
+    let folder = Folder::new("halt");
+    let (good, bad) = good_and_bad();
+    let file = |name: &str, bytes: &[u8]| {
+        let path = folder.0.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path.to_string_lossy().into_owned()
+    };
+    let (good_path, bad_path) = (file("good.json", &good), file("update.json", &bad));
+    let key_path = file("release.key", format!("{}\n", base64::encode(&pair.0)).as_bytes());
+    let public = base64::encode(&pair.1);
+    let halted_path = folder.0.join("halt.json").to_string_lossy().into_owned();
+    let run = |argv: &[&str]| {
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+        let code = main_with(
+            &argv,
+            &mut Env {
+                now: published() + 2 * DAY,
+                private_key: None,
+                out: &mut stdout,
+                err: &mut stderr,
+            },
+        );
+        (
+            code,
+            String::from_utf8_lossy(&stdout).into_owned() + &String::from_utf8_lossy(&stderr),
+        )
+    };
+    let (code, said) = run(&[
+        "halt",
+        "--to",
+        &good_path,
+        "--out",
+        &halted_path,
+        "--valid-days",
+        "7",
+        &bad_path,
+    ]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains("sign it with --halt --previous update.json"), "{said}");
+    // never written over
+    assert_eq!(
+        run(&["halt", "--to", &good_path, "--out", &halted_path, &bad_path]).0,
+        1
+    );
+    // a plain sign refuses it: it goes back
+    let sign = |more: &[&str]| {
+        let mut argv = vec!["sign", "--key", &key_path, "--public-key", &public];
+        argv.extend_from_slice(more);
+        argv.push(&halted_path);
+        run(&argv)
+    };
+    let (code, said) = sign(&["--previous", &bad_path]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("version:"), "{said}");
+    // --halt needs the manifest it follows and the good release's
+    let (code, said) = sign(&["--halt", "--first"]);
+    assert_eq!(code, 2, "{said}");
+    assert!(said.contains("--halt goes with --previous"), "{said}");
+    assert_eq!(sign(&["--halt", "--previous", &bad_path]).0, 2);
+    // a halt that is not the good release as it was published is refused
+    let (code, said) = sign(&["--halt", "--previous", &bad_path, "--to", &bad_path]);
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("a halt names that release as it is"), "{said}");
+    let (code, said) = sign(&["--halt", "--previous", &bad_path, "--to", &good_path]);
+    assert_eq!(code, 0, "{said}");
+    let signature = std::fs::read(folder.0.join("halt.json.sig")).unwrap();
+    assert!(verify(&std::fs::read(&halted_path).unwrap(), &signature, &pair.1, &hosts()).is_ok());
+    // after the halt: the fix must be above the halted release, or copies on it never take it
+    let halt_data = parse(&std::fs::read(&halted_path).unwrap(), &hosts()).unwrap();
+    let release = |name: &str, version: &str, thoron: &str| {
+        let made = built(|m| {
+            m.version = version.into();
+            m.thoron_version = thoron.into();
+            m.published = published() + 2 * DAY + 60;
+            m.previous = Some(&halt_data);
+        })
+        .unwrap();
+        file(name, &made)
+    };
+    let sign_after = |manifest: &str, halted: Option<&str>| {
+        let mut argv = vec![
+            "sign",
+            "--key",
+            &key_path,
+            "--public-key",
+            &public,
+            "--previous",
+            &halted_path,
+        ];
+        if let Some(halted) = halted {
+            argv.extend_from_slice(&["--halted", halted]);
+        }
+        argv.push(manifest);
+        run(&argv)
+    };
+    let between = release("between.json", "158.0.8127.4000", "0.1.3");
+    let (code, said) = sign_after(&between, Some(&bad_path));
+    assert_eq!(code, 1, "{said}");
+    assert!(said.contains("is not above the halted"), "{said}");
+    // the bad release renewed by mistake after the halt is refused too
+    let again = release("again.json", NEW, "0.1.2");
+    let again_data = parse(&std::fs::read(&again).unwrap(), &hosts()).unwrap();
+    assert!(
+        succession_problems(&again_data, &halt_data).is_empty(),
+        "without --halted it would pass"
+    );
+    let (code, said) = sign_after(&again, Some(&bad_path));
+    assert_eq!(code, 1, "{said}");
+    let fix = release("fix.json", "158.0.8127.5000", "0.1.3");
+    let (code, said) = sign_after(&fix, Some(&bad_path));
+    assert_eq!(code, 0, "{said}");
+    // --to and --halted are each for one case only
+    assert_eq!(sign(&["--previous", &bad_path, "--to", &good_path]).0, 2);
+    // the release it halts is not taken back by --halt either: a halt to a later release is refused
+    let (code, said) = run(&["halt", "--to", &bad_path, "--out", &file("x.json", b""), &good_path]);
+    assert_eq!(code, 1, "{said}");
 }

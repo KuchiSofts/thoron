@@ -4,10 +4,10 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/policy/tools/template_writers/writer_configuration.py b/components/policy/tools/template_writers/writer_configuration.py
-index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..a52a525f2b6c0cd1ee21989e7230486b371f120a 100755
+index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..7a346f6dd3041764e79760f7059cee3b4b540831 100755
 --- a/components/policy/tools/template_writers/writer_configuration.py
 +++ b/components/policy/tools/template_writers/writer_configuration.py
-@@ -24,41 +24,53 @@ def GetConfigurationForBuild(defines):
+@@ -24,41 +24,57 @@ def GetConfigurationForBuild(defines):
    # Google:Cat_Google references the external google.admx file.
    # category_path_strings strings in curly braces are looked up from localized
    # 'messages' in policy_templates.json.
@@ -40,7 +40,7 @@ index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..a52a525f2b6c0cd1ee21989e7230486b
 -            'chromium_recommended': 'Chromium - {doc_recommended}',
 -          },
 -          'namespace': 'Chromium.Policies.Chromium',
-+        'build': 'thorium',
++        'build': 'thoron',
 +        'app_name': 'Thoron',
 +        'doc_url': 'https://chromeenterprise.google/policies/',
 +        'frame_name': 'Thoron Frame',
@@ -48,28 +48,30 @@ index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..a52a525f2b6c0cd1ee21989e7230486b
 +        'webview_name': 'Thoron WebView',
 +        'win_config': {
 +            'win': {
-+                'reg_mandatory_key_name': 'Software\\Policies\\Thorium',
++                # The keys the browser reads (CHROMIUM_POLICY_KEY in
++                # components/policy/tools/generate_policy_source.py).
++                'reg_mandatory_key_name': 'Software\\Policies\\Chromium',
 +                'reg_recommended_key_name':
-+                'Software\\Policies\\Thorium\\Recommended',
++                'Software\\Policies\\Chromium\\Recommended',
 +                'mandatory_category_path': ['chromium'],
 +                'recommended_category_path': ['chromium_recommended'],
 +                'category_path_strings': {
 +                    'chromium': 'Thoron',
 +                    'chromium_recommended': 'Thoron - {doc_recommended}',
 +                },
-+                'namespace': 'Chromium.Policies.Thorium',
++                'namespace': 'Thoron.Policies.Thoron',
 +            },
 +            'chrome_os': {
-+                'reg_mandatory_key_name': 'Software\\Policies\\ThoriumOS',
++                'reg_mandatory_key_name': 'Software\\Policies\\ChromiumOS',
 +                'reg_recommended_key_name':
-+                'Software\\Policies\\ThoriumOS\\Recommended',
++                'Software\\Policies\\ChromiumOS\\Recommended',
 +                'mandatory_category_path': ['chromium_os'],
 +                'recommended_category_path': ['chromium_os_recommended'],
 +                'category_path_strings': {
 +                    'chromium_os': 'ChromeOS',
 +                    'chromium_os_recommended': 'ChromeOS - {doc_recommended}',
 +                },
-+                'namespace': 'Chromium.Policies.ThoriumOS'
++                'namespace': 'Thoron.Policies.ChromeOS'
 +            },
          },
 -        'chrome_os': {
@@ -87,17 +89,75 @@ index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..a52a525f2b6c0cd1ee21989e7230486b
 -      'admx_prefix': 'chromium',
 -      'linux_policy_path': '/etc/chromium/policies/',
 -      'bundle_id': 'org.chromium',
-+        'admx_prefix': 'thorium',
-+        'linux_policy_path': '/etc/thorium/policies/',
++        'admx_prefix': 'thoron',
++        # The folder the browser reads (kPolicyPath in
++        # components/policy/core/common/policy_paths.cc).
++        'linux_policy_path': '/etc/chromium/policies/',
 +        'bundle_id': 'org.chromium.Thorium',
      }
    elif (
      '_google_chrome' in defines or '_is_chrome_for_testing_branded' in defines
+diff --git a/components/policy/tools/template_writers/writer_configuration_unittest.py b/components/policy/tools/template_writers/writer_configuration_unittest.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc1641e39821615c9f6dfa264cd21532efa84b0e
+--- /dev/null
++++ b/components/policy/tools/template_writers/writer_configuration_unittest.py
+@@ -0,0 +1,50 @@
++#!/usr/bin/env python3
++# Copyright 2026 The Thoron Authors
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++'''Tests for writer_configuration: which build the defines name.'''
++
++import os
++import sys
++import unittest
++
++if __name__ == '__main__':
++  sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
++
++import writer_configuration
++
++sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
++import generate_policy_source
++
++
++class WriterConfigurationUnittest(unittest.TestCase):
++
++  def testThoronBuild(self):
++    # The build passes `_google_chrome=false` and never `_chromium`.
++    config = writer_configuration.GetConfigurationForBuild({
++        '_google_chrome': 'false',
++        '_is_chrome_for_testing_branded': 'false'
++    })
++    self.assertEqual(config['app_name'], 'Thoron')
++    self.assertEqual(config['os_name'], 'ChromeOS')
++
++  def testGoogleChromeBuild(self):
++    config = writer_configuration.GetConfigurationForBuild({
++        '_google_chrome': 'true',
++        '_is_chrome_for_testing_branded': 'false'
++    })
++    self.assertEqual(config['app_name'], 'Google Chrome')
++
++  def testTemplatesUseTheKeyTheBrowserReads(self):
++    config = writer_configuration.GetConfigurationForBuild(
++        {'_google_chrome': 'false'})
++    browser_key = generate_policy_source.CHROMIUM_POLICY_KEY.replace(
++        '\\\\', '\\')
++    self.assertEqual(
++        config['win_config']['win']['reg_mandatory_key_name'].lower(),
++        browser_key.lower())
++    self.assertEqual(config['linux_policy_path'], '/etc/chromium/policies/')
++
++
++if __name__ == '__main__':
++  unittest.main()
 diff --git a/tools/grit/grit/gather/policy_json.py b/tools/grit/grit/gather/policy_json.py
-index fab392b2ce37e0c3c2d36fb1f5e6a006bc0215f8..f30afb0f8f173cdd573abf84f16e83400d862331 100644
+index fab392b2ce37e0c3c2d36fb1f5e6a006bc0215f8..1df2644ae2fec556d6243356af2ea258b9e05747 100644
 --- a/tools/grit/grit/gather/policy_json.py
 +++ b/tools/grit/grit/gather/policy_json.py
-@@ -357,13 +357,16 @@ class PolicyJson(skeleton_gatherer.SkeletonGatherer):
+@@ -357,20 +357,22 @@ class PolicyJson(skeleton_gatherer.SkeletonGatherer):
      if not defines:
        raise Exception('Must pass valid defines')
  
@@ -105,7 +165,8 @@ index fab392b2ce37e0c3c2d36fb1f5e6a006bc0215f8..f30afb0f8f173cdd573abf84f16e8340
 +    # Thoron: the build passes `_google_chrome=false` (tools/grit/grit_args.gni)
 +    # and never `_chromium`, and grit turns "false" into False: a define that
 +    # is False is not set, and a build that is not Google Chrome is Thoron.
-+    if '_chromium' in defines or not defines.get('_google_chrome'):
++    if '_chromium' in defines or not (defines.get('_google_chrome') or
++                                      defines.get('_is_chrome_for_testing_branded')):
        self._config = {
          'build': 'chromium',
 -        'app_name': 'Chromium',
@@ -114,15 +175,44 @@ index fab392b2ce37e0c3c2d36fb1f5e6a006bc0215f8..f30afb0f8f173cdd573abf84f16e8340
 +        'os_name': 'ChromeOS',
        }
 -    elif '_google_chrome' in defines:
-+    elif defines.get('_google_chrome'):
++    else:
        self._config = {
          'build': 'chrome',
          'app_name': 'Google Chrome',
+         'os_name': 'Google ChromeOS',
+       }
+-    else:
+-      raise Exception('Unknown build')
+ 
+ 
+ def ValidateForPresubmit(data, is_policy=True):
 diff --git a/tools/grit/grit/gather/policy_json_unittest.py b/tools/grit/grit/gather/policy_json_unittest.py
-index 097fda3d1c9953992608ffbef6fb9d87f9fc8cd6..76c3195791df3b10e8d0f62f1dad1799b4e327ff 100755
+index 097fda3d1c9953992608ffbef6fb9d87f9fc8cd6..547d44afe1ed72ab93002a5a5b8fdacae6118821 100755
 --- a/tools/grit/grit/gather/policy_json_unittest.py
 +++ b/tools/grit/grit/gather/policy_json_unittest.py
-@@ -266,13 +266,13 @@ with a newline?''',
+@@ -250,6 +250,21 @@ with a newline?''',
+     expected = self.GetExpectedOutput(original)
+     self.assertTrue(expected == json.loads(gatherer.Translate('en')))
+ 
++  def testDefinesSetToFalse(self):
++    # Thoron: the build passes `_google_chrome=false`, which grit reads as
++    # False; such a build is Thoron, and a Google Chrome build stays itself.
++    gatherer = policy_json.PolicyJson(io.StringIO('{}'))
++    gatherer.SetDefines({'_google_chrome': False,
++                         '_is_chrome_for_testing_branded': False})
++    self.assertEqual(gatherer._config['app_name'], 'Thoron')
++    self.assertEqual(gatherer._config['os_name'], 'ChromeOS')
++    gatherer.SetDefines({'_google_chrome': True,
++                         '_is_chrome_for_testing_branded': False})
++    self.assertEqual(gatherer._config['app_name'], 'Google Chrome')
++    gatherer.SetDefines({'_google_chrome': False,
++                         '_is_chrome_for_testing_branded': True})
++    self.assertEqual(gatherer._config['app_name'], 'Google Chrome')
++
+   def testPlaceholdersChromium(self):
+     original = {
+       "policy_definitions": [
+@@ -266,13 +281,13 @@ with a newline?''',
      gatherer.SetDefines({'_chromium': True})
      gatherer.Parse()
      self.assertTrue(len(gatherer.GetCliques()) == 1)

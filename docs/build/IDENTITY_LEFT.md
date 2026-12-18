@@ -90,12 +90,14 @@ file a second time, for ChromeOS Flex: that half is not built here and stays as 
 Persian, the Windows sign-in prompt before payment settings change named upstream's ChromeOS build where
 the browser is meant: it starts with Thoron. The policy templates name the product, its frame and its
 group in the Windows policy editor Thoron, the operating system ChromeOS and the WebView Thoron WebView
-(ROADMAP P5.89); the registry key, the namespace and the Linux folder they name are not renamed: that is a
-migration, as in section 1. The build passes `_google_chrome=false` and never `_chromium`; grit's policy
-text step (`tools/grit/grit/gather/policy_json.py`) and the template writer
+(ROADMAP P5.89). They name the registry key and the Linux folder the browser reads,
+`Software\Policies\Chromium` and `/etc/chromium/policies` (`CHROMIUM_POLICY_KEY` in
+`components/policy/tools/generate_policy_source.py`, `kPolicyPath` in
+`components/policy/core/common/policy_paths.cc`); renaming those is a migration, as in section 1. The build
+passes `_google_chrome=false` and never `_chromium`; grit's policy text step
+(`tools/grit/grit/gather/policy_json.py`) and the template writer
 (`components/policy/tools/template_writers/writer_configuration.py`) once took a define set to false as
-set and named the product Google Chrome. Both read the value now (ROADMAP P5.89), so the generated
-templates say Thoron.
+set and named the product Google Chrome. Both read the value now, so the generated templates say Thoron.
 
 ## 4. Open choices
 

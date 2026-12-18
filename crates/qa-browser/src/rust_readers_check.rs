@@ -24,8 +24,9 @@ with --disable-features=RustyJpegFeature,RustyIcoFeature,RustBrotliInNet, each o
 
 The --samples folder holds pictures (*.jpg, *.jpeg and *.ico) and the pair sample.br and sample.txt (the text
 compressed with Brotli). Every picture must decode in both runs with the same size and almost the same pixels:
-the largest difference of any cell of a 16 by 16 grid is at most 2.0. A picture neither run decodes, or only
-the Rust run decodes, is not a failure. Brotli must decode to the bytes of sample.txt in both runs.
+at the picture's own size (at most 4096 by 4096), no channel of any pixel differs by more than 2 of 255. Each run
+must give every sample, and its switch must reach the browser. A picture neither run decodes, or only the Rust
+run decodes, is not a failure. Brotli must decode to the bytes of sample.txt in both runs.
 
     thoron-qa-browser rust-readers-check --browser <out>\thoron.exe --work <scratch dir> --samples <folder>
         [--json <file>]
@@ -35,8 +36,10 @@ Exit status 0 when the check passes, 1 when it fails, and 2 for a wrong call or 
 
 /// The number of cells along a side of the pixel grid.
 pub const GRID: usize = 16;
-/// The largest difference of a channel of one cell that still passes.
-pub const MAX_CELL_DIFFERENCE: f64 = 2.0;
+/// The largest difference of one channel of one pixel that still passes (rounding in colour conversion).
+pub const MAX_PIXEL_DIFFERENCE: u8 = 2;
+/// The largest width or height of a sample picture the check reads pixel by pixel.
+pub const MAX_SIDE: u32 = 4096;
 
 const RUST_FEATURES: [&str; 3] = ["RustyJpegFeature", "RustyIcoFeature", "RustBrotliInNet"];
 const ENABLE_SWITCH: &str = "--enable-features";
@@ -47,6 +50,7 @@ const PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>rust readers c
 <script>
 const PICTURES = %PICTURES%;
 const GRID = %GRID%;
+const MAX_SIDE = %MAX_SIDE%;
 
 async function measurePicture(name) {
   const img = new Image();
@@ -64,13 +68,16 @@ async function measurePicture(name) {
   }
   const width = img.naturalWidth;
   const height = img.naturalHeight;
-  const w = Math.min(512, width);
-  const h = Math.min(512, height);
+  if (width > MAX_SIDE || height > MAX_SIDE) {
+    return {name: name, decoded: true, width: width, height: height, ms: ms, cells: [], rgba: ''};
+  }
+  const w = width;
+  const h = height;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d', {willReadFrequently: true});
-  ctx.drawImage(img, 0, 0, w, h);
+  ctx.drawImage(img, 0, 0);
   const data = ctx.getImageData(0, 0, w, h).data;
   const cols = Math.min(GRID, w);
   const rows = Math.min(GRID, h);
@@ -96,7 +103,11 @@ async function measurePicture(name) {
       cells.push(count ? [sums[0] / count, sums[1] / count, sums[2] / count, sums[3] / count] : [0, 0, 0, 0]);
     }
   }
-  return {name: name, decoded: true, width: width, height: height, ms: ms, cells: cells};
+  let binary = '';
+  for (let i = 0; i < data.length; i += 8192) {
+    binary += String.fromCharCode.apply(null, data.subarray(i, i + 8192));
+  }
+  return {name: name, decoded: true, width: width, height: height, ms: ms, cells: cells, rgba: btoa(binary)};
 }
 
 async function measureBrotli() {
@@ -140,6 +151,8 @@ pub struct Picture {
     pub height: u32,
     pub ms: f64,
     pub cells: Vec<[f64; 4]>,
+    /// Every pixel, RGBA, row by row, at the picture's own size; empty when it did not decode.
+    pub rgba: Vec<u8>,
 }
 
 /// The Brotli response measured in one run.
@@ -155,7 +168,10 @@ pub struct Brotli {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Comparison {
     pub problems: Vec<String>,
-    pub largest: Option<f64>,
+    /// The largest difference of one channel of one pixel, when both runs decoded the picture at the same size.
+    pub largest: Option<u8>,
+    /// The pixels where a channel differs by more than MAX_PIXEL_DIFFERENCE.
+    pub over: usize,
     pub differs: bool,
 }
 
@@ -272,6 +288,7 @@ pub fn compare_picture(rust: &Picture, cpp: &Picture) -> Comparison {
         return Comparison {
             problems: Vec::new(),
             largest: None,
+            over: 0,
             differs: false,
         };
     }
@@ -279,6 +296,7 @@ pub fn compare_picture(rust: &Picture, cpp: &Picture) -> Comparison {
         return Comparison {
             problems: Vec::new(),
             largest: None,
+            over: 0,
             differs: true,
         };
     }
@@ -286,6 +304,7 @@ pub fn compare_picture(rust: &Picture, cpp: &Picture) -> Comparison {
         return Comparison {
             problems: vec![format!("{name}: the C++ run decoded it and the Rust run did not")],
             largest: None,
+            over: 0,
             differs: true,
         };
     }
@@ -295,38 +314,93 @@ pub fn compare_picture(rust: &Picture, cpp: &Picture) -> Comparison {
             "{name}: the sizes differ (Rust {}x{}, C++ {}x{})",
             rust.width, rust.height, cpp.width, cpp.height
         ));
+        return Comparison {
+            problems,
+            largest: None,
+            over: 0,
+            differs: true,
+        };
     }
-    if rust.cells.len() != cpp.cells.len() {
+    if rust.width > MAX_SIDE || rust.height > MAX_SIDE {
         problems.push(format!(
-            "{name}: the pixel grids have different lengths (Rust {}, C++ {})",
-            rust.cells.len(),
-            cpp.cells.len()
+            "{name}: larger than {MAX_SIDE} by {MAX_SIDE}, use a smaller sample"
         ));
         return Comparison {
             problems,
             largest: None,
+            over: 0,
             differs: true,
         };
     }
-    let mut largest = 0.0f64;
-    for (left, right) in rust.cells.iter().zip(cpp.cells.iter()) {
-        for channel in 0..4 {
-            let difference = (left[channel] - right[channel]).abs();
-            if difference > largest {
-                largest = difference;
-            }
+    let wanted = rust.width as usize * rust.height as usize * 4;
+    for (label, picture) in [("Rust", rust), ("C++", cpp)] {
+        if picture.rgba.len() != wanted {
+            problems.push(format!(
+                "{name}: the {label} run gave {} bytes of pixels, {wanted} expected",
+                picture.rgba.len()
+            ));
         }
     }
-    if largest > MAX_CELL_DIFFERENCE {
+    if !problems.is_empty() {
+        return Comparison {
+            problems,
+            largest: None,
+            over: 0,
+            differs: true,
+        };
+    }
+    let mut largest = 0u8;
+    let mut over = 0usize;
+    for (left, right) in rust.rgba.chunks_exact(4).zip(cpp.rgba.chunks_exact(4)) {
+        let pixel = left.iter().zip(right).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+        largest = largest.max(pixel);
+        if pixel > MAX_PIXEL_DIFFERENCE {
+            over += 1;
+        }
+    }
+    if over > 0 {
         problems.push(format!(
-            "{name}: the pictures differ (largest cell difference {largest:.2})"
+            "{name}: the pictures differ (largest pixel difference {largest}, {over} pixel(s) over {MAX_PIXEL_DIFFERENCE})"
         ));
     }
     Comparison {
         problems,
         largest: Some(largest),
-        differs: largest > 0.0,
+        over,
+        differs: largest > 0,
     }
+}
+
+/// Compares the two runs picture by picture, in the order of the samples: the comparison of each sample both runs
+/// gave, and the problems, among them a sample missing from a run, a name that is no sample, and a C++ run that
+/// decoded no picture at all.
+pub fn compare_runs(rust: &[Picture], cpp: &[Picture], names: &[String]) -> (Vec<(String, Comparison)>, Vec<String>) {
+    let mut comparisons = Vec::new();
+    let mut problems = Vec::new();
+    for (label, run) in [("rust", rust), ("cpp", cpp)] {
+        for picture in run {
+            if !names.contains(&picture.name) {
+                problems.push(format!("{}: in the {label} run but not a sample", picture.name));
+            }
+        }
+    }
+    for name in names {
+        let left = rust.iter().find(|picture| &picture.name == name);
+        let right = cpp.iter().find(|picture| &picture.name == name);
+        match (left, right) {
+            (Some(left), Some(right)) => {
+                let comparison = compare_picture(left, right);
+                problems.extend(comparison.problems.iter().cloned());
+                comparisons.push((name.clone(), comparison));
+            }
+            (None, _) => problems.push(format!("{name}: missing from the rust run")),
+            (_, None) => problems.push(format!("{name}: missing from the cpp run")),
+        }
+    }
+    if !names.is_empty() && !cpp.iter().any(|picture| picture.decoded) {
+        problems.push("the C++ run decoded no picture: the page or the server failed".to_string());
+    }
+    (comparisons, problems)
 }
 
 /// The line after the picture lines: how many pictures differ, or a NOTE when all the cells are the same.
@@ -337,7 +411,7 @@ pub fn differing_line(differing: &[bool]) -> String {
             .to_string()
     } else {
         format!(
-            "{count} of {} picture(s) differ between the two runs (largest cell difference above 0)",
+            "{count} of {} picture(s) differ between the two runs (a pixel differs at all)",
             differing.len()
         )
     }
@@ -351,7 +425,7 @@ fn run_side(picture: &Picture) -> String {
     }
 }
 
-/// The line of one picture: both runs' sizes and times, then the largest cell difference or the shared refusal.
+/// The line of one picture: both runs' sizes and times, then the largest pixel difference or the shared refusal.
 fn picture_line(rust: &Picture, cpp: &Picture, comparison: &Comparison) -> String {
     let name = if rust.name.is_empty() { &cpp.name } else { &rust.name };
     let suffix = if !rust.decoded && !cpp.decoded {
@@ -360,8 +434,11 @@ fn picture_line(rust: &Picture, cpp: &Picture, comparison: &Comparison) -> Strin
         "only the Rust reader shows it".to_string()
     } else {
         match comparison.largest {
-            Some(largest) => format!("largest cell difference {largest:.2}"),
-            None => "largest cell difference -".to_string(),
+            Some(largest) => format!(
+                "largest pixel difference {largest}, {} pixel(s) over {MAX_PIXEL_DIFFERENCE}",
+                comparison.over
+            ),
+            None => "largest pixel difference -".to_string(),
         }
     };
     format!("{name}  rust: {}  cpp: {}  {suffix}", run_side(rust), run_side(cpp))
@@ -423,7 +500,43 @@ fn picture_from_value(value: &Value) -> Result<Picture> {
         height: required_number(value, "height")? as u32,
         ms: required_number(value, "ms")?,
         cells,
+        rgba: base64_decode(value.get("rgba").and_then(Value::as_str).unwrap_or(""))
+            .ok_or_else(|| Error::Runtime("the page gave pixels that are not base64".into()))?,
     })
+}
+
+/// Decodes standard base64 (with = padding, as `btoa` writes it); None for any other character or length.
+pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    fn digit(byte: u8) -> Option<u32> {
+        match byte {
+            b'A'..=b'Z' => Some(u32::from(byte - b'A')),
+            b'a'..=b'z' => Some(u32::from(byte - b'a') + 26),
+            b'0'..=b'9' => Some(u32::from(byte - b'0') + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let bytes = text.as_bytes();
+    if bytes.len() % 4 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for (index, chunk) in bytes.chunks_exact(4).enumerate() {
+        let last = index + 1 == bytes.len() / 4;
+        let padding = chunk.iter().rev().take_while(|&&byte| byte == b'=').count();
+        if padding > 2 || (padding > 0 && !last) {
+            return None;
+        }
+        let mut value = 0u32;
+        for &byte in &chunk[..4 - padding] {
+            value = (value << 6) | digit(byte)?;
+        }
+        value <<= 6 * padding as u32;
+        let three = [(value >> 16) as u8, (value >> 8) as u8, value as u8];
+        out.extend_from_slice(&three[..3 - padding]);
+    }
+    Some(out)
 }
 
 fn brotli_from_value(value: &Value) -> Result<Brotli> {
@@ -492,7 +605,13 @@ fn feature_line(label: &str, run: &Run, switch: &str) -> String {
 
 /// Why a run proves nothing about the readers: the browser gave no command line, or its feature switch does not
 /// name every feature. None when the switch named them all.
-pub fn switch_problem(label: &str, command_line: Option<&[String]>, switch: &str, features: &[&str]) -> Option<String> {
+pub fn switch_problem(
+    label: &str,
+    command_line: Option<&[String]>,
+    switch: &str,
+    other: &str,
+    features: &[&str],
+) -> Option<String> {
     let Some(command_line) = command_line else {
         return Some(format!(
             "{label}: the browser did not give its command line, so the run proves nothing"
@@ -503,6 +622,20 @@ pub fn switch_problem(label: &str, command_line: Option<&[String]>, switch: &str
             "{label}: the browser ran without {switch}, so the run proves nothing"
         ));
     };
+    if let Some(opposite) = feature_switch(command_line, other) {
+        let listed: Vec<&str> = opposite[other.len() + 1..].split(',').collect();
+        let crossed: Vec<&str> = features
+            .iter()
+            .copied()
+            .filter(|feature| listed.contains(feature))
+            .collect();
+        if !crossed.is_empty() {
+            return Some(format!(
+                "{label}: {other} of the browser names {}, so the run proves nothing",
+                crossed.join(", ")
+            ));
+        }
+    }
     let named: Vec<&str> = argument[switch.len() + 1..].split(',').collect();
     let lacking: Vec<&str> = features
         .iter()
@@ -575,6 +708,7 @@ fn page_for(pictures: &[String]) -> String {
     let list = py::dumps(&json!(pictures));
     PAGE.replacen("%GRID%", &GRID.to_string(), 1)
         .replacen("%PICTURES%", &list, 1)
+        .replacen("%MAX_SIDE%", &MAX_SIDE.to_string(), 1)
 }
 
 /// The local site: the check page at /, each picture at /img/<name>, and sample.br at /brotli.
@@ -759,6 +893,7 @@ fn run_main(a: &Options, samples: &Samples, out: &mut dyn Write) -> Result<u8> {
             "rust",
             run.command_line.as_deref(),
             ENABLE_SWITCH,
+            DISABLE_SWITCH,
             &RUST_FEATURES,
         ));
     }
@@ -768,21 +903,22 @@ fn run_main(a: &Options, samples: &Samples, out: &mut dyn Write) -> Result<u8> {
             "cpp",
             run.command_line.as_deref(),
             DISABLE_SWITCH,
+            ENABLE_SWITCH,
             &RUST_FEATURES,
         ));
     }
     if let (Some(rust), Some(cpp)) = (&rust_run, &cpp_run) {
+        let (comparisons, found) = compare_runs(&rust.pictures, &cpp.pictures, &names);
         let mut differing = Vec::new();
-        for picture in &rust.pictures {
-            let Some(other) = cpp.pictures.iter().find(|other| other.name == picture.name) else {
-                problems.push(format!("{}: missing from the cpp run", picture.name));
-                continue;
-            };
-            let comparison = compare_picture(picture, other);
-            writeln!(out, "{}", picture_line(picture, other, &comparison))?;
-            problems.extend(comparison.problems);
+        for (name, comparison) in &comparisons {
+            let left = rust.pictures.iter().find(|picture| &picture.name == name);
+            let right = cpp.pictures.iter().find(|picture| &picture.name == name);
+            if let (Some(left), Some(right)) = (left, right) {
+                writeln!(out, "{}", picture_line(left, right, comparison))?;
+            }
             differing.push(comparison.differs);
         }
+        problems.extend(found);
         writeln!(
             out,
             "{}",

@@ -73,19 +73,21 @@ What these numbers show, and what they do not:
 
 `thoron-qa-browser rust-readers-check` runs one build twice on throwaway profiles, once with the three readers on
 (`--enable-features`) and once with them off (`--disable-features`), and checks from the browser's own command
-line that each run had its switch. Every sample picture is drawn on a page from a local server and read back as a
-16 by 16 grid of mean colours; the two runs must give the same size, and no cell may differ by more than 2.0 of
-255. A Brotli response must decode to the same bytes in both runs. The samples are Chromium's own test files:
-JPEG and ICO pictures from `third_party/blink/web_tests/images/resources` (baseline, progressive and CMYK JPEGs,
-photos, damaged files) and `google.br` with `google.txt` from `net/data/filter_unittests`.
+line that each run had its switch and that the other switch names none of the three. Every sample picture is
+drawn at its own size on a page from a local server and read back pixel by pixel; the two runs must give every
+sample, the same size, and no channel of any pixel may differ by more than 2 of 255. A Brotli response must
+decode to the same bytes in both runs. The samples are Chromium's own test files: JPEG and ICO pictures from
+`third_party/blink/web_tests/images/resources` (baseline, progressive and CMYK JPEGs, photos up to 3024 by 4032,
+damaged files), and `net/http/transport_security_state_static.json` (10.8 MB) packed with Chromium's `brotli`
+at quality 11 and window 24 (661 KB).
 
-On Thoron 0.1.10 (AVX2, 160.0.8195.1901), 38 pictures and the Brotli pair:
+On Thoron 0.1.10 (AVX2, 160.0.8195.1901), 37 pictures and the Brotli pair:
 
 | Reader | Result |
 |---|---|
-| Brotli | the same 3,081 bytes in both runs |
-| JPEG | 19 of 22 pictures alike, baseline and progressive included, and one damaged file both refuse; `cs-uma-cmyk-unknown-transform.jpg` is refused by Rust and shown by C++ (Chromium's own JPEG test expects it shown); `cmyk-jpeg.jpg` differs by 4.0 (red 24 against 20) |
-| ICO | 14 of 16 icons alike; two damaged test icons differ entirely: `wrong-frame-dimensions.ico` (C++ draws nothing, Rust a picture) and `bug653075.ico` (another transparency) |
+| Brotli | the same 10,782,759 bytes in both runs |
+| JPEG | 18 of 21 pictures pass (15 the same pixel for pixel, baseline and progressive, and 3 CMYK within 1), and one damaged file both refuse; `cs-uma-cmyk-unknown-transform.jpg` is refused by Rust and shown by C++ (Chromium's own JPEG test expects it shown); `cmyk-jpeg.jpg` differs by 4 in 4,080 of its 4,096 pixels. Large photos decode slower: 51 ms against 32 ms for 3024 by 4032 |
+| ICO | 14 of 16 icons the same pixel for pixel; two damaged test icons differ entirely: `wrong-frame-dimensions.ico` (C++ draws nothing, Rust a picture) and `bug653075.ico` (199 of 289 pixels) |
 
 So Thoron 0.1.11 turns on the Brotli reader only. The JPEG and ICO readers stay at Chromium's default, off, and
 the check runs again on each Chromium version; a reader is turned on when it passes. Speedometer 3, JetStream 2

@@ -340,7 +340,7 @@ index 6e7068454ca0c473b88c54f89431e92895748aec..9e6e0a2592a678b9731775c4c9889096
    // On other POSIX systems, this is the only key provider. On Linux, it is used
    // as a fallback.
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index d49298a9645b4698d84cffd3bf126702ff2ebbf1..dc5c44e90b350364489181813f1697b3101b3281 100644
+index d49298a9645b4698d84cffd3bf126702ff2ebbf1..aa0a3e797d20859d172da5c80d465e35f2abc97d 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -29,6 +29,17 @@
@@ -384,14 +384,11 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..dc5c44e90b350364489181813f1697b3
  #if !BUILDFLAG(IS_ANDROID)
    MaybeShowInvalidUserDataDirWarningDialog();
  #endif
-@@ -1777,6 +1804,16 @@ void ChromeBrowserMainParts::PostBrowserStart() {
+@@ -1777,6 +1804,13 @@ void ChromeBrowserMainParts::PostBrowserStart() {
    }
  
    browser_process_->browser_policy_connector()->OnBrowserStarted();
 +#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
-+  // Thoron (P3.30): the first window is shown (or the start had none to
-+  // show): this version starts well and is no longer watched.
-+  thoron_update_win::MarkStartGood();
 +  // Thoron (P3.20): the updater's looks on its own.
 +  thoron_update_win::StartScheduledChecks();
 +#elif BUILDFLAG(IS_LINUX) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
@@ -401,7 +398,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..dc5c44e90b350364489181813f1697b3
  
  #if BUILDFLAG(ENABLE_PROCESS_SINGLETON)
    // Allow ProcessSingleton to process messages.
-@@ -1947,6 +1984,21 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+@@ -1947,6 +1981,21 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
    }
  #endif
  
@@ -423,20 +420,33 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..dc5c44e90b350364489181813f1697b3
    // Desktop construction occurs here, (required before profile creation).
    PreProfileInit();
  
-@@ -2287,6 +2339,12 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
+@@ -2266,6 +2315,12 @@ void ChromeBrowserMainParts::WillRunMainMessageLoop(
+ void ChromeBrowserMainParts::OnFirstIdle() {
+   startup_metric_utils::GetBrowser().RecordBrowserMainLoopFirstIdle(
+       base::TimeTicks::Now());
++#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++  // Thoron (P3.30): the whole start ran (the first window, the session
++  // restored, the start's tasks): this version starts well and is no longer
++  // watched. A crash before this counts; a close before it is an ordinary end.
++  thoron_update_win::MarkStartGood();
++#endif
+ #if !BUILDFLAG(IS_ANDROID)
+   first_idle_ref_.reset();
+ #endif
+@@ -2287,6 +2342,12 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
    // disconnects DBus services in its PostDestroyThreads.
    UpgradeDetector::GetInstance()->Shutdown();
  
 +#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
-+  // Thoron (P3.30): an ordinary end before the first window (an early return
-+  // above) is not a crashed start.
++  // Thoron (P3.30): an ordinary end before the first idle moment (a close,
++  // or an early return above) is not a crashed start.
 +  thoron_update_win::MarkStartEnded();
 +#endif
 +
    // Start watching hangs up to the end of the process.
    StartWatchingForProcessShutdownHangs();
  
-@@ -2350,6 +2408,15 @@ void ChromeBrowserMainParts::PostDestroyThreads() {
+@@ -2350,6 +2411,15 @@ void ChromeBrowserMainParts::PostDestroyThreads() {
  
    browser_shutdown::RestartMode restart_mode = restart_mode_;
  
@@ -4379,10 +4389,10 @@ index 0000000000000000000000000000000000000000..0e0f650b412c6a17359a5af40b23c4b2
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..75e5ed1391702c2a8096d77c6fcbc166f92fbf1e
+index 0000000000000000000000000000000000000000..2a818e36eed9a0f9913546049ce8356ccc69e86f
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,358 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4402,6 +4412,7 @@ index 0000000000000000000000000000000000000000..75e5ed1391702c2a8096d77c6fcbc166
 +#include "base/process/launch.h"
 +#include "base/process/process.h"
 +#include "base/task/single_thread_task_runner.h"
++#include "base/task/thread_pool.h"
 +#include "base/time/default_clock.h"
 +#include "base/time/time.h"
 +#include "base/version_info/version_info.h"
@@ -4684,10 +4695,14 @@ index 0000000000000000000000000000000000000000..75e5ed1391702c2a8096d77c6fcbc166
 +  base::FilePath exe;
 +  base::PathService::Get(base::FILE_EXE, &exe);
 +  // Only a portable copy keeps the version before; an installed one has no way
-+  // back yet, so its count ends in a line of the log.
-+  const thoron_update::StartGuardResult result =
-+      thoron_update::BeginStart(guard.update_folder, *running,
-+                                portable ? program : base::FilePath(), exe.BaseName().value());
++  // back yet, so its count ends in a line of the log. A crash is told from a
++  // start ended from outside by the crash handler's reports, which Crashpad
++  // keeps in the profile folder (install_static::GetCrashDumpLocation).
++  const base::FilePath crash_reports =
++      user_data_dir.AppendASCII("Crashpad").AppendASCII("reports");
++  const thoron_update::StartGuardResult result = thoron_update::BeginStart(
++      guard.update_folder, *running, portable ? program : base::FilePath(),
++      exe.BaseName().value(), crash_reports);
 +  using Decision = thoron_update::StartGuardResult::Decision;
 +  guard.watched = result.decision == Decision::kWatched;
 +  guard.fell_back = result.decision == Decision::kFellBack;
@@ -4700,13 +4715,15 @@ index 0000000000000000000000000000000000000000..75e5ed1391702c2a8096d77c6fcbc166
 +    return;
 +  }
 +  guard.watched = false;
-+  // A start without a window (a start in the background) proves nothing of
-+  // the first window: it does not count, and the next start is watched.
-+  if (base::CommandLine::ForCurrentProcess()->HasSwitch("no-startup-window")) {
-+    thoron_update::MarkStartEnded(guard.update_folder, *guard.running);
-+    return;
-+  }
-+  thoron_update::MarkStartGood(guard.update_folder, *guard.running);
++  // The first idle moment is on the UI thread, where nothing may block: the
++  // record is written on the thread pool, before the browser's end when it
++  // ends at once. An end that comes first writes "ended", and this write
++  // then finds nothing to do (start_guard.h).
++  base::ThreadPool::PostTask(
++      FROM_HERE,
++      {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
++       base::TaskShutdownBehavior::BLOCK_SHUTDOWN},
++      base::BindOnce(&thoron_update::MarkStartGood, guard.update_folder, *guard.running));
 +}
 +
 +void MarkStartEnded() {
@@ -4736,10 +4753,10 @@ index 0000000000000000000000000000000000000000..75e5ed1391702c2a8096d77c6fcbc166
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a9ee98b83dbdeea0b9ce019b1455562437be7d0
+index 0000000000000000000000000000000000000000..104185bbdfcd9575db6fbee93b33b47901a899fe
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,81 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4778,20 +4795,22 @@ index 0000000000000000000000000000000000000000..3a9ee98b83dbdeea0b9ce019b1455562
 +
 +// P3.30: a new version that crashes at start is not kept (start_guard.h). At
 +// each start, after TakePendingSnapshot and before any profile is loaded: the
-+// start before is counted when it crashed before its first window, and after
-+// three in a row a portable copy makes the version before the current one
-+// again. True when it did: the caller ends this start without a window, and
-+// the shutdown relaunches the version `current` names (FellBack). Only for the
-+// copy's own profile folder. Blocks; otherwise never stops the start.
++// start before is counted when it crashed (a crash report was written) before
++// its first idle moment, and after three in a row a portable copy makes the
++// version before the current one again. True when it did: the caller ends
++// this start without a window, and the shutdown relaunches the version
++// `current` names (FellBack). Only for the copy's own profile folder. Blocks;
++// otherwise never stops the start.
 +bool GuardStart(const base::FilePath& user_data_dir);
 +
-+// P3.30: the start got to its first window: the running version is good and no
-+// longer watched. A start in the background (--no-startup-window) only does not
-+// count. Blocks, once per watched start.
++// P3.30: the start got to the browser's first idle moment (its first window
++// shown, the session restored, the start's tasks run; or the whole start of a
++// start in the background): the running version is good and no longer
++// watched. On the UI thread; the record is written on the thread pool.
 +void MarkStartGood();
 +
-+// P3.30: the browser ends in an ordinary way: a watched start that showed no
-+// window does not count as crashed. Blocks, once per watched start.
++// P3.30: the browser ends in an ordinary way: a watched start that did not get
++// to its first idle moment does not count as crashed. Blocks, once per watched start.
 +void MarkStartEnded();
 +
 +// P3.30: whether GuardStart went back to the version before at this start.
@@ -30409,10 +30428,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..88374f997b2dc7fe089aabb9add242a2aef1c372
+index 0000000000000000000000000000000000000000..e15149161ac02756bb49871754233f2e37b9d445
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,333 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -30492,6 +30511,40 @@ index 0000000000000000000000000000000000000000..88374f997b2dc7fe089aabb9add242a2
 +  rollback) is removed and nothing is taken. `update.log` gets `snapshot_taken`, `snapshot_failed` or
 +  `snapshot_dropped` with counts and fixed codes only. It never stops the start; a failure is only logged
 +  for now, and telling the person comes with the About page's work.
++- `start_guard.h`: a new version that crashes at start is not kept (P3.30). At each start of a version that
++  has not yet started well, the browser writes one line, `start-guard`, in the update folder (never in a
++  profile): the version, the crashed starts in a row, the phase, and the time of the newest crash report.
++  It is written after the process lock is held and before any profile is opened (`GuardStart`, right after
++  `TakePendingSnapshot`), only for the copy's own profile folder. The browser's first idle moment
++  (`OnFirstIdle`: the first window shown, the session restored, the start's tasks run; for a start in the
++  background, the whole start) marks the version good, and from then on a start costs one small read and
++  writes nothing. An ordinary end before that (a close, an early return) writes `ended`: it does not count,
++  and the count is kept. A start found still `starting` counts as crashed only when the crash handler
++  (Crashpad, which keeps its reports in the profile folder's `Crashpad\reports` whether or not reports are
++  sent) wrote a report since it began; without one it was ended from outside (a kill, a power cut, the end
++  of the Windows session) and does not count. After three crashed starts in a row, a portable copy writes
++  `passed-over` (the failed version), then switches `current` back to the version before (only to an older
++  one whose folder holds the browser, never to a version passed over, under the update folder's lock; when
++  the record cannot be written nothing is switched), ends that start before any profile is opened and
++  relaunches the version before. The updater then says that exact release is out and why it is not taken
++  (`passed_over`), and takes the next one as usual; the record goes once a newer version runs. A failed
++  version that is made current again is watched afresh. No field of a manifest takes part (U11).
++  `update.log` gets `start_crashed`, `start_ended`, `start_ended_outside`, `start_good`, `start_fell_back`,
++  `start_fall_back_failed` and `start_no_way_back`, with versions, counts and fixed codes only. Not watched:
++  - a crash before the record is written: in `PreCreateThreads`, while `Local State` is read, before the
++    process lock, or a program that does not start at all (a missing file; a processor the build cannot run,
++    which the portable launcher says before it starts anything);
++  - a profile error that ends the start in an ordinary way: it is an ordinary end, not a crash;
++  - a crash that writes no report: a copy locked with a passphrase has no crash handler (P4.9), so on it
++    nothing counts and nothing falls back. A report written by another process of the browser (a page, the
++    GPU) during a start that then ends from outside is taken for a crash of that start;
++  - an installed copy: it has no version before to go back to yet (the installer removes it), so after three
++    crashed starts it only logs `start_no_way_back`, once;
++  - telling the person at the fall-back is still to do: today only the About page's line says that the
++    release was passed over and why;
++  - the profile: the P3.27 snapshot is never restored by itself. A failed new major version has already
++    opened the profile, so the version before may start on a profile a newer one changed; putting the
++    snapshot back stays the person's choice (`--rollback --restore-profile`, with its warning).
 +- `cli.h`: the command line, `thoron_update.exe`, and the update modes (P3.11).
 +- `launcher/`: `Thoron.exe` of the portable package (P3.12).
 +- `setup/`: `ThoronSetup.exe`, the one installer for good (P3.19): it fetches the channel's signed manifest
@@ -43555,10 +43608,10 @@ index 0000000000000000000000000000000000000000..bffa48dc4e94ea7669156bd8dfd1e2cd
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/start_guard.cc b/components/thoron_update/start_guard.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675b91f3e1b
+index 0000000000000000000000000000000000000000..6532f95f4405ed426e8ae72986f72a24ec104068
 --- /dev/null
 +++ b/components/thoron_update/start_guard.cc
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,325 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43571,6 +43624,7 @@ index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675
 +#include <vector>
 +
 +#include "base/files/file.h"
++#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
 +#include "base/files/important_file_writer.h"
 +#include "base/strings/string_number_conversions.h"
@@ -43657,15 +43711,20 @@ index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675
 +    *reason = "changed";
 +    return false;
 +  }
++  // The record first: without it the updater would take the failed version
++  // again at its next look, so nothing is switched when it cannot be written.
++  const base::FilePath passed_over = update_folder.AppendASCII(kPassedOverFile);
++  if (!base::ImportantFileWriter::WriteFileAtomically(passed_over, ToString(running))) {
++    *reason = "passed_over_unwritten";
++    return false;
++  }
 +  const SwapResult swapped = RollBack(root);
 +  if (swapped != SwapResult::kDone) {
++    // The failed version stays current: its record is taken back.
++    base::DeleteFile(passed_over);
 +    *reason = std::string(SwapResultName(swapped));
 +    return false;
 +  }
-+  // The switch is what matters: a record that cannot be written means only
-+  // that the updater may offer the failed version again.
-+  base::ImportantFileWriter::WriteFileAtomically(update_folder.AppendASCII(kPassedOverFile),
-+                                                 ToString(running));
 +  return true;
 +}
 +
@@ -43673,26 +43732,30 @@ index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675
 +
 +std::string StartGuardText(const StartGuardRecord& record) {
 +  return ToString(record.version) + " " + base::NumberToString(record.crashed) + " " +
-+         PhaseName(record.phase) + "\n";
++         PhaseName(record.phase) + " " + base::NumberToString(record.crash_mark) + "\n";
 +}
 +
 +std::optional<StartGuardRecord> ParseStartGuard(std::string_view text) {
 +  const std::vector<std::string_view> parts = base::SplitStringPiece(
 +      base::TrimWhitespaceASCII(text, base::TRIM_ALL), " ", base::KEEP_WHITESPACE,
 +      base::SPLIT_WANT_ALL);
-+  if (parts.size() != 3) {
++  if (parts.size() != 4) {
 +    return std::nullopt;
 +  }
 +  StartGuardRecord record;
 +  const std::optional<BuildVersion> version = ParseBuildVersion(parts[0]);
 +  int crashed = -1;
++  int64_t crash_mark = -1;
 +  if (!version || parts[1].empty() || parts[1].size() > 2 ||
 +      !base::StringToInt(parts[1], &crashed) || crashed < 0 || crashed > kMostCount ||
-+      !base::IsAsciiDigit(parts[1][0])) {
++      !base::IsAsciiDigit(parts[1][0]) || parts[3].empty() || parts[3].size() > 19 ||
++      !base::IsAsciiDigit(parts[3][0]) || !base::StringToInt64(parts[3], &crash_mark) ||
++      crash_mark < 0) {
 +    return std::nullopt;
 +  }
 +  record.version = *version;
 +  record.crashed = crashed;
++  record.crash_mark = crash_mark;
 +  for (const auto& known : kPhases) {
 +    if (parts[2] == known.name) {
 +      record.phase = known.phase;
@@ -43735,11 +43798,30 @@ index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675
 +  return previous;
 +}
 +
++int64_t NewestCrashReport(const base::FilePath& reports_folder) {
++  int64_t newest = 0;
++  if (reports_folder.empty()) {
++    return newest;
++  }
++  base::FileEnumerator reports(reports_folder, /*recursive=*/false, base::FileEnumerator::FILES,
++                               FILE_PATH_LITERAL("*.dmp"));
++  for (base::FilePath path = reports.Next(); !path.empty(); path = reports.Next()) {
++    const base::Time changed = reports.GetInfo().GetLastModifiedTime();
++    newest = std::max(newest, changed.ToDeltaSinceWindowsEpoch().InMicroseconds());
++  }
++  return newest;
++}
++
++LastStartEnd LastEndFromCrashReports(const StartGuardRecord& before, int64_t newest_report) {
++  return newest_report > before.crash_mark ? LastStartEnd::kCrashed
++                                           : LastStartEnd::kEndedFromOutside;
++}
++
 +StartGuardResult BeginStart(const base::FilePath& update_folder,
 +                            const BuildVersion& running,
 +                            const base::FilePath& root,
 +                            const base::FilePath::StringType& browser_name,
-+                            LastStartEnd last_end) {
++                            const base::FilePath& crash_reports) {
 +  StartGuardResult result;
 +  if (update_folder.empty()) {
 +    return result;
@@ -43747,6 +43829,9 @@ index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675
 +  const std::optional<StartGuardRecord> before = ReadStartGuard(update_folder);
 +  StartGuardRecord record;
 +  record.version = running;
++  // The reports are listed only for a start that is watched: a good version
++  // costs one small read.
++  auto newest_report = [&] { return NewestCrashReport(crash_reports); };
 +  if (before && before->version == running) {
 +    switch (before->phase) {
 +      case Phase::kGood:
@@ -43766,7 +43851,11 @@ index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675
 +        break;
 +      case Phase::kStarting:
 +        record.crashed = before->crashed;
-+        if (last_end == LastStartEnd::kEndedFromOutside) {
++        // Left "starting": a crash only when the crash handler wrote a report
++        // since; else it was ended from outside (a kill, a power cut, the
++        // session's end), which does not count.
++        if (LastEndFromCrashReports(*before, newest_report()) ==
++            LastStartEnd::kEndedFromOutside) {
 +          Log(update_folder, "start_ended_outside", running, record.crashed);
 +        } else {
 +          record.crashed = std::min(record.crashed + 1, kMostCount);
@@ -43802,6 +43891,8 @@ index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675
 +  }
 +
 +  record.phase = Phase::kStarting;
++  // The newest report now, so that the next start sees only a newer one.
++  record.crash_mark = newest_report();
 +  if (!WriteStartGuard(update_folder, record)) {
 +    // Without the record nothing can be counted; the start goes on.
 +    return result;
@@ -43848,15 +43939,17 @@ index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/start_guard.h b/components/thoron_update/start_guard.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..701b92fda012d730d565dd177732e6e111dee975
+index 0000000000000000000000000000000000000000..f12e2c389f9645cec34a34e9e9289f1251bd8832
 --- /dev/null
 +++ b/components/thoron_update/start_guard.h
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,173 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#ifndef COMPONENTS_THORON_UPDATE_START_GUARD_H_
 +#define COMPONENTS_THORON_UPDATE_START_GUARD_H_
++
++#include <stdint.h>
 +
 +#include <optional>
 +#include <string>
@@ -43869,12 +43962,13 @@ index 0000000000000000000000000000000000000000..701b92fda012d730d565dd177732e6e1
 +//
 +// The browser of a copy writes a small record, kStartGuardFile, in the copy's
 +// update folder (never in a profile) at each start of a version that has not
-+// yet shown its first window: the version, how many of its starts in a row
-+// crashed before their first window, and where the start is. A start that finds
-+// the record of its own version still "starting" knows the start before it did
-+// not get to its first window and did not end in an ordinary way: it counts as
-+// a crashed start. The first window marks the version good, and from then on
-+// nothing more is written for it: one small read per start.
++// yet started well: the version, how many of its starts in a row crashed before
++// the end of their start, and where the start is. The end of the start is the
++// browser's first idle moment: the first window is shown, the session restored
++// and the tasks of the start run. A start that finds the record of its own
++// version still "starting" knows the start before did not get there and did
++// not end in an ordinary way. The first idle moment marks the version good,
++// and from then on nothing more is written for it: one small read per start.
 +//
 +// After kCrashedStartsBeforeFallBack crashed starts in a row the copy goes back
 +// to the version before, when it has one (a portable copy keeps it, swap.h),
@@ -43884,8 +43978,13 @@ index 0000000000000000000000000000000000000000..701b92fda012d730d565dd177732e6e1
 +// here (THREAT_MODEL U11).
 +//
 +// A record alone cannot tell a crash from a start ended from outside (a kill,
-+// a power cut) before the first window; BeginStart takes what else is known of
-+// the start before as `last_end`, and counts it when nothing is.
++// a power cut, the session's end). The crash handler (Crashpad) can: it writes
++// a report (a .dmp file in the profile folder's Crashpad\reports) for every
++// crash it catches, whether or not reports are sent, and nothing for a kill.
++// So the record keeps the time of the newest report when the start began, and
++// a start left "starting" counts as crashed only when a newer report is there.
++// Without a crash handler (a portable copy locked with a passphrase) nothing
++// counts, so nothing falls back.
 +//
 +// Every function here may block.
 +
@@ -43897,12 +43996,12 @@ index 0000000000000000000000000000000000000000..701b92fda012d730d565dd177732e6e1
 +
 +struct StartGuardRecord {
 +  enum class Phase {
-+    // A start of `version` is under way and has not shown its first window.
++    // A start of `version` is under way and has not got to its first idle moment.
 +    kStarting,
-+    // The last start ended in an ordinary way before its first window: it
++    // The last start ended in an ordinary way before its first idle moment: it
 +    // did not count, and the count was kept.
 +    kEnded,
-+    // `version` showed its first window: it is no longer watched.
++    // `version` got to its first idle moment: it is no longer watched.
 +    kGood,
 +    // The copy went back from `version`: it is no longer watched, unless
 +    // `current` names it again (then it is watched afresh).
@@ -43913,15 +44012,18 @@ index 0000000000000000000000000000000000000000..701b92fda012d730d565dd177732e6e1
 +  };
 +
 +  BuildVersion version;
-+  // Starts in a row that crashed before their first window.
++  // Starts in a row that crashed before their first idle moment.
 +  int crashed = 0;
 +  Phase phase = Phase::kStarting;
++  // For kStarting: the newest crash report when the start began
++  // (NewestCrashReport), 0 for none.
++  int64_t crash_mark = 0;
 +
 +  friend bool operator==(const StartGuardRecord&, const StartGuardRecord&) = default;
 +};
 +
-+// The record's one line, "<version> <crashed> <phase>", and back. Anything
-+// else, or a count out of 0 to 99, is no record.
++// The record's one line, "<version> <crashed> <phase> <crash_mark>", and back.
++// Anything else, a count out of 0 to 99 or a negative mark, is no record.
 +std::string StartGuardText(const StartGuardRecord& record);
 +std::optional<StartGuardRecord> ParseStartGuard(std::string_view text);
 +
@@ -43930,20 +44032,29 @@ index 0000000000000000000000000000000000000000..701b92fda012d730d565dd177732e6e1
 +// Replaces the record at once; the folder is made when missing.
 +bool WriteStartGuard(const base::FilePath& update_folder, const StartGuardRecord& record);
 +
-+// What else is known of how the start before ended.
++// How a start left "starting" ended.
 +enum class LastStartEnd {
-+  // Nothing: a start left "starting" counts as crashed.
-+  kUnknown,
-+  // It was ended from outside (known from elsewhere): it does not count.
++  // No crash report was written since it began: a kill, a power cut, the
++  // session's end. It does not count.
 +  kEndedFromOutside,
++  // The crash handler wrote a report since it began. It counts.
++  kCrashed,
 +};
++
++// The time of the newest crash report (*.dmp) in `reports_folder`, in
++// microseconds since the Windows epoch of its last change; 0 for none.
++int64_t NewestCrashReport(const base::FilePath& reports_folder);
++
++// How the start that left `before` "starting" ended, from the newest crash
++// report now.
++LastStartEnd LastEndFromCrashReports(const StartGuardRecord& before, int64_t newest_report);
 +
 +struct StartGuardResult {
 +  enum class Decision {
 +    // Nothing to watch: the version is good or was given up, or there is no
 +    // update folder. Nothing was written.
 +    kNotWatched,
-+    // The start is watched: MarkStartGood at the first window, MarkStartEnded
++    // The start is watched: MarkStartGood at the first idle moment, MarkStartEnded
 +    // at an ordinary end before it.
 +    kWatched,
 +    // The copy went back: `current` names the version before, the failed one
@@ -43970,25 +44081,30 @@ index 0000000000000000000000000000000000000000..701b92fda012d730d565dd177732e6e1
 +
 +// Called at each start, before any profile is opened, by the browser that
 +// holds the copy's process lock, for the copy's own profile folder only.
-+// Counts the start before when it was left "starting", and after
++// Counts the start before when it was left "starting" and the crash handler
++// wrote a report in `crash_reports` since (LastEndFromCrashReports), and after
 +// kCrashedStartsBeforeFallBack in a row goes back to the version before:
 +// `root` is a portable copy's program folder, empty for a copy without a way
-+// back. Going back takes the update folder's lock (package.h); when another
-+// holds it, or the switch fails, this start goes on watched and the next one
-+// tries again. Each step is one line in update.log with versions and counts.
++// back. Going back takes the update folder's lock (package.h) and writes the
++// passed-over record before it switches; when another holds the lock, the
++// record cannot be written or the switch fails, this start goes on watched and
++// the next one tries again. Each step is one line in update.log with versions
++// and counts. The reports are listed only for a version that is watched.
 +StartGuardResult BeginStart(const base::FilePath& update_folder,
 +                            const BuildVersion& running,
 +                            const base::FilePath& root,
 +                            const base::FilePath::StringType& browser_name,
-+                            LastStartEnd last_end = LastStartEnd::kUnknown);
++                            const base::FilePath& crash_reports);
 +
-+// The first window of `running` was shown: the version is good, the count is
-+// cleared. Writes only when the record still says "starting" for it.
++// The start of `running` got to its first idle moment (its first window, the
++// session restored, the start's tasks run; or, in the background, the whole
++// start): the version is good, the count is cleared. Writes only when the
++// record still says "starting" for it.
 +void MarkStartGood(const base::FilePath& update_folder, const BuildVersion& running);
 +
-+// The start of `running` ended in an ordinary way before its first window (the
-+// person or the session ended it, or it had nothing to show): it does not
-+// count, and the count is kept. Writes only when the record still says
++// The start of `running` ended in an ordinary way before its first idle moment
++// (the person closed it, or it returned early, as on a profile error): it does
++// not count, and the count is kept. Writes only when the record still says
 +// "starting" for it.
 +void MarkStartEnded(const base::FilePath& update_folder, const BuildVersion& running);
 +
@@ -44002,10 +44118,10 @@ index 0000000000000000000000000000000000000000..701b92fda012d730d565dd177732e6e1
 +#endif  // COMPONENTS_THORON_UPDATE_START_GUARD_H_
 diff --git a/components/thoron_update/start_guard_unittest.cc b/components/thoron_update/start_guard_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd78636384a
+index 0000000000000000000000000000000000000000..9ed6feb5d2c3e0447eb72475e63cd3928a78bf3a
 --- /dev/null
 +++ b/components/thoron_update/start_guard_unittest.cc
-@@ -0,0 +1,298 @@
+@@ -0,0 +1,399 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44018,6 +44134,8 @@ index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd7
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/time/time.h"
 +#include "components/thoron_update/package.h"
 +#include "components/thoron_update/swap.h"
 +#include "components/thoron_update/update_log.h"
@@ -44040,17 +44158,22 @@ index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd7
 +}
 +
 +// A portable copy (swap.h): Application\<version>\thoron.exe for each version,
-+// Application\current naming the new one, then the old one, and the update
-+// folder Application\Update.
++// Application\current naming the new one, then the old one, the update folder
++// Application\Update, and the crash handler's reports in
++// User Data\Crashpad\reports.
 +class ThoronUpdateStartGuardTest : public testing::Test {
 + protected:
 +  void SetUp() override {
 +    ASSERT_TRUE(dir_.CreateUniqueTempDir());
 +    root_ = dir_.GetPath().AppendASCII("Application");
 +    update_ = root_.AppendASCII("Update");
++    reports_ =
++        dir_.GetPath().AppendASCII("User Data").AppendASCII("Crashpad").AppendASCII("reports");
++    ASSERT_TRUE(base::CreateDirectory(reports_));
 +    AddVersion(kOld);
 +    AddVersion(kNew);
 +    WriteCurrent(kNew, kOld);
++    report_time_ = base::Time::Now() - base::Days(1);
 +  }
 +
 +  void AddVersion(const char* version) {
@@ -44065,9 +44188,35 @@ index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd7
 +                                std::string(current) + "\n" + previous + "\n"));
 +  }
 +
-+  StartGuardResult Start(const char* running,
-+                         LastStartEnd last_end = LastStartEnd::kUnknown) {
-+    return BeginStart(update_, V(running), root_, kBrowser, last_end);
++  // The crash handler writes a report, a minute after the one before.
++  void Crash() {
++    report_time_ += base::Minutes(1);
++    const base::FilePath report =
++        reports_.AppendASCII("report-" + base::NumberToString(++reports_written_) + ".dmp");
++    ASSERT_TRUE(base::WriteFile(report, "MDMP"));
++    ASSERT_TRUE(base::TouchFile(report, report_time_, report_time_));
++  }
++
++  StartGuardResult Start(const char* running) {
++    return BeginStart(update_, V(running), root_, kBrowser, reports_);
++  }
++
++  // The start before crashed, then this one begins.
++  StartGuardResult StartAfterCrash(const char* running) {
++    Crash();
++    return Start(running);
++  }
++
++  // The record, but for its crash mark.
++  testing::AssertionResult RecordIs(const char* version, int crashed, Phase phase) {
++    const std::optional<StartGuardRecord> record = ReadStartGuard(update_);
++    if (!record) {
++      return testing::AssertionFailure() << "no record";
++    }
++    if (record->version != V(version) || record->crashed != crashed || record->phase != phase) {
++      return testing::AssertionFailure() << StartGuardText(*record);
++    }
++    return testing::AssertionSuccess();
 +  }
 +
 +  std::string Log() {
@@ -44087,63 +44236,116 @@ index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd7
 +  base::ScopedTempDir dir_;
 +  base::FilePath root_;
 +  base::FilePath update_;
++  base::FilePath reports_;
++  base::Time report_time_;
++  int reports_written_ = 0;
 +};
 +
 +TEST_F(ThoronUpdateStartGuardTest, TheRecordIsOneLineAndADamagedOneIsNoRecord) {
-+  const StartGuardRecord record{V(kNew), 2, Phase::kStarting};
-+  EXPECT_EQ(StartGuardText(record), std::string(kNew) + " 2 starting\n");
++  const StartGuardRecord record{V(kNew), 2, Phase::kStarting, 13412345678901234};
++  EXPECT_EQ(StartGuardText(record), std::string(kNew) + " 2 starting 13412345678901234\n");
 +  EXPECT_EQ(ParseStartGuard(StartGuardText(record)), record);
 +  for (Phase phase : {Phase::kEnded, Phase::kGood, Phase::kFellBack, Phase::kNoWayBack}) {
-+    const StartGuardRecord other{V(kOld), 0, phase};
++    const StartGuardRecord other{V(kOld), 0, phase, 0};
 +    EXPECT_EQ(ParseStartGuard(StartGuardText(other)), other);
 +  }
 +  for (const char* damaged :
-+       {"", "starting", "160.0.8160.1900 2", "160.0.8160.1900 2 starting more",
-+        "160.0.8160.1900  2 starting", "160.0.8160 2 starting", "160.0.8160.1900 -1 starting",
-+        "160.0.8160.1900 +1 starting", "160.0.8160.1900 100 starting",
-+        "160.0.8160.1900 x starting", "160.0.8160.1900 2 crashed", "160.0.8160.1900 2 Starting"}) {
++       {"", "starting", "160.0.8160.1900 2 starting", "160.0.8160.1900 2 starting 0 more",
++        "160.0.8160.1900  2 starting 0", "160.0.8160 2 starting 0",
++        "160.0.8160.1900 -1 starting 0", "160.0.8160.1900 +1 starting 0",
++        "160.0.8160.1900 100 starting 0", "160.0.8160.1900 x starting 0",
++        "160.0.8160.1900 2 crashed 0", "160.0.8160.1900 2 Starting 0",
++        "160.0.8160.1900 2 starting -5", "160.0.8160.1900 2 starting +5",
++        "160.0.8160.1900 2 starting 5x", "160.0.8160.1900 2 starting 99999999999999999999"}) {
 +    EXPECT_FALSE(ParseStartGuard(damaged)) << damaged;
 +  }
 +}
 +
++TEST_F(ThoronUpdateStartGuardTest, TheNewestCrashReportIsTheNewestDumpFile) {
++  EXPECT_EQ(NewestCrashReport(base::FilePath()), 0);
++  EXPECT_EQ(NewestCrashReport(dir_.GetPath().AppendASCII("none")), 0);
++  EXPECT_EQ(NewestCrashReport(reports_), 0);
++  // Only reports count: not the database's other files.
++  const base::FilePath other = reports_.AppendASCII("metadata");
++  ASSERT_TRUE(base::WriteFile(other, "x"));
++  EXPECT_EQ(NewestCrashReport(reports_), 0);
++  Crash();
++  const int64_t first = NewestCrashReport(reports_);
++  EXPECT_EQ(first, report_time_.ToDeltaSinceWindowsEpoch().InMicroseconds());
++  Crash();
++  EXPECT_GT(NewestCrashReport(reports_), first);
++
++  StartGuardRecord before{V(kNew), 0, Phase::kStarting, first};
++  EXPECT_EQ(LastEndFromCrashReports(before, first), LastStartEnd::kEndedFromOutside);
++  EXPECT_EQ(LastEndFromCrashReports(before, first - 1), LastStartEnd::kEndedFromOutside);
++  EXPECT_EQ(LastEndFromCrashReports(before, first + 1), LastStartEnd::kCrashed);
++  before.crash_mark = 0;
++  EXPECT_EQ(LastEndFromCrashReports(before, 0), LastStartEnd::kEndedFromOutside);
++}
++
 +TEST_F(ThoronUpdateStartGuardTest, WithoutAnUpdateFolderNothingIsWatched) {
-+  const StartGuardResult result = BeginStart(base::FilePath(), V(kNew), root_, kBrowser);
++  const StartGuardResult result =
++      BeginStart(base::FilePath(), V(kNew), root_, kBrowser, reports_);
 +  EXPECT_EQ(result.decision, GuardDecision::kNotWatched);
 +  EXPECT_FALSE(base::PathExists(update_));
 +}
 +
 +TEST_F(ThoronUpdateStartGuardTest, AFirstStartIsWatchedWithNothingCounted) {
++  Crash();  // an older report, of a crash before this version
 +  const StartGuardResult result = Start(kNew);
 +  EXPECT_EQ(result.decision, GuardDecision::kWatched);
 +  EXPECT_EQ(result.crashed, 0);
-+  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 0, Phase::kStarting}));
++  EXPECT_EQ(ReadStartGuard(update_),
++            (StartGuardRecord{V(kNew), 0, Phase::kStarting, NewestCrashReport(reports_)}));
 +}
 +
-+TEST_F(ThoronUpdateStartGuardTest, AStartLeftStartingCountsAsCrashed) {
++TEST_F(ThoronUpdateStartGuardTest, AStartLeftStartingWithANewReportCountsAsCrashed) {
 +  Start(kNew);
-+  const StartGuardResult second = Start(kNew);
++  const StartGuardResult second = StartAfterCrash(kNew);
 +  EXPECT_EQ(second.decision, GuardDecision::kWatched);
 +  EXPECT_EQ(second.crashed, 1);
-+  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 1, Phase::kStarting}));
++  EXPECT_TRUE(RecordIs(kNew, 1, Phase::kStarting));
++  // The mark moves on, so the same report is not counted twice.
++  EXPECT_EQ(ReadStartGuard(update_)->crash_mark, NewestCrashReport(reports_));
++  EXPECT_EQ(Start(kNew).crashed, 1);
 +  // Versions and counts only.
 +  EXPECT_NE(Log().find(std::string("start_crashed running=") + kNew + " crashed=1\n"),
 +            std::string::npos);
 +  EXPECT_EQ(Log().find(dir_.GetPath().BaseName().MaybeAsASCII()), std::string::npos);
 +}
 +
-+TEST_F(ThoronUpdateStartGuardTest, TheFirstWindowMarksTheVersionGoodAndClearsTheCount) {
++TEST_F(ThoronUpdateStartGuardTest, AStartLeftStartingWithoutAReportWasEndedFromOutside) {
++  // A kill, a power cut or the session's end: no report, nothing counted,
++  // however often.
++  Crash();
 +  Start(kNew);
++  for (int i = 0; i < 5; ++i) {
++    const StartGuardResult result = Start(kNew);
++    EXPECT_EQ(result.decision, GuardDecision::kWatched);
++    EXPECT_EQ(result.crashed, 0);
++  }
++  EXPECT_EQ(Count(Log(), "start_ended_outside"), 5u);
++  EXPECT_EQ(Count(Log(), "start_crashed"), 0u);
++  EXPECT_EQ(CurrentVersion(root_), V(kNew));
++  // Without a crash handler at all (no reports folder) nothing counts either.
++  ASSERT_TRUE(base::DeletePathRecursively(reports_));
++  EXPECT_EQ(Start(kNew).crashed, 0);
++}
++
++TEST_F(ThoronUpdateStartGuardTest, TheFirstIdleMomentMarksTheVersionGoodAndClearsTheCount) {
 +  Start(kNew);
-+  EXPECT_EQ(Start(kNew).crashed, 2);
++  StartAfterCrash(kNew);
++  EXPECT_EQ(StartAfterCrash(kNew).crashed, 2);
 +  MarkStartGood(update_, V(kNew));
-+  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 0, Phase::kGood}));
++  EXPECT_TRUE(RecordIs(kNew, 0, Phase::kGood));
 +  EXPECT_NE(Log().find("start_good running="), std::string::npos);
-+  // From now on a start of the version reads the record and writes nothing.
++  // From now on a start of the version reads the record and writes nothing,
++  // whatever the crash handler wrote.
 +  ASSERT_TRUE(base::DeleteFile(update_.AppendASCII(kUpdateLogFile)));
 +  for (int i = 0; i < 5; ++i) {
-+    EXPECT_EQ(Start(kNew).decision, GuardDecision::kNotWatched);
++    EXPECT_EQ(StartAfterCrash(kNew).decision, GuardDecision::kNotWatched);
 +  }
-+  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 0, Phase::kGood}));
++  EXPECT_TRUE(RecordIs(kNew, 0, Phase::kGood));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kUpdateLogFile)));
 +  EXPECT_EQ(CurrentVersion(root_), V(kNew));
 +}
@@ -44154,17 +44356,18 @@ index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd7
 +  Start(kNew);
 +  MarkStartGood(update_, V(kOld));
 +  MarkStartEnded(update_, V(kOld));
-+  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 0, Phase::kStarting}));
++  EXPECT_TRUE(RecordIs(kNew, 0, Phase::kStarting));
 +}
 +
-+TEST_F(ThoronUpdateStartGuardTest, AnOrdinaryEndBeforeTheFirstWindowDoesNotCount) {
++TEST_F(ThoronUpdateStartGuardTest, AnOrdinaryEndBeforeTheFirstIdleMomentDoesNotCount) {
 +  Start(kNew);
-+  Start(kNew);
++  StartAfterCrash(kNew);
 +  MarkStartEnded(update_, V(kNew));
-+  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 1, Phase::kEnded}));
-+  // Not counted, and not cleared either.
++  EXPECT_TRUE(RecordIs(kNew, 1, Phase::kEnded));
++  // Not counted, and not cleared either, even with a report written meanwhile
++  // (a crashed page, or another process of the browser).
 +  for (int i = 0; i < 3; ++i) {
-+    const StartGuardResult result = Start(kNew);
++    const StartGuardResult result = StartAfterCrash(kNew);
 +    EXPECT_EQ(result.decision, GuardDecision::kWatched);
 +    EXPECT_EQ(result.crashed, 1);
 +    MarkStartEnded(update_, V(kNew));
@@ -44172,40 +44375,29 @@ index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd7
 +  EXPECT_EQ(CurrentVersion(root_), V(kNew));
 +}
 +
-+TEST_F(ThoronUpdateStartGuardTest, AStartKnownToBeEndedFromOutsideDoesNotCount) {
-+  Start(kNew);
-+  for (int i = 0; i < 4; ++i) {
-+    const StartGuardResult result = Start(kNew, LastStartEnd::kEndedFromOutside);
-+    EXPECT_EQ(result.decision, GuardDecision::kWatched);
-+    EXPECT_EQ(result.crashed, 0);
-+  }
-+  EXPECT_EQ(Count(Log(), "start_ended_outside"), 4u);
-+  EXPECT_EQ(CurrentVersion(root_), V(kNew));
-+}
-+
 +TEST_F(ThoronUpdateStartGuardTest, ANewVersionStartsItsOwnCount) {
-+  ASSERT_TRUE(WriteStartGuard(update_, {V(kOld), 2, Phase::kStarting}));
-+  const StartGuardResult result = Start(kNew);
++  ASSERT_TRUE(WriteStartGuard(update_, {V(kOld), 2, Phase::kStarting, 0}));
++  const StartGuardResult result = StartAfterCrash(kNew);
 +  EXPECT_EQ(result.decision, GuardDecision::kWatched);
 +  EXPECT_EQ(result.crashed, 0);
 +  // A damaged record is no record: it starts a count, never ends one.
-+  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kStartGuardFile), "160.0.8160.1900 99 x"));
-+  EXPECT_EQ(Start(kNew).crashed, 0);
++  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kStartGuardFile), "160.0.8160.1900 99 x 0"));
++  EXPECT_EQ(StartAfterCrash(kNew).crashed, 0);
 +}
 +
 +TEST_F(ThoronUpdateStartGuardTest, AfterThreeCrashedStartsAPortableCopyGoesBack) {
 +  EXPECT_EQ(Start(kNew).crashed, 0);
-+  EXPECT_EQ(Start(kNew).crashed, 1);
-+  EXPECT_EQ(Start(kNew).crashed, 2);
++  EXPECT_EQ(StartAfterCrash(kNew).crashed, 1);
++  EXPECT_EQ(StartAfterCrash(kNew).crashed, 2);
 +  EXPECT_EQ(CurrentVersion(root_), V(kNew));
-+  const StartGuardResult fourth = Start(kNew);
++  const StartGuardResult fourth = StartAfterCrash(kNew);
 +  EXPECT_EQ(fourth.decision, GuardDecision::kFellBack);
 +  EXPECT_EQ(fourth.crashed, 3);
 +  // The version before is the one that starts, and the failed one is kept
 +  // as the previous, so nothing is deleted.
 +  EXPECT_EQ(CurrentVersion(root_), V(kOld));
 +  EXPECT_EQ(PreviousVersion(root_), V(kNew));
-+  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 3, Phase::kFellBack}));
++  EXPECT_TRUE(RecordIs(kNew, 3, Phase::kFellBack));
 +  EXPECT_EQ(ReadPassedOver(update_, V(kOld)), V(kNew));
 +  EXPECT_NE(Log().find(std::string("start_fell_back running=") + kNew + " crashed=3 back=" +
 +                       kOld + "\n"),
@@ -44216,30 +44408,33 @@ index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd7
 +  EXPECT_EQ(Start(kOld).decision, GuardDecision::kWatched);
 +  EXPECT_FALSE(WayBack(root_, update_, V(kOld), kBrowser));
 +  // The failed version started by hand is not watched again.
-+  ASSERT_TRUE(WriteStartGuard(update_, {V(kNew), 3, Phase::kFellBack}));
-+  EXPECT_EQ(Start(kNew).decision, GuardDecision::kNotWatched);
++  ASSERT_TRUE(WriteStartGuard(update_, {V(kNew), 3, Phase::kFellBack, 0}));
++  EXPECT_EQ(StartAfterCrash(kNew).decision, GuardDecision::kNotWatched);
 +
 +  // Made current again (an updater that did not pass it over put it back):
 +  // watched afresh, and three more crashed starts go back once more.
 +  WriteCurrent(kNew, kOld);
-+  const StartGuardResult again = Start(kNew);
++  const StartGuardResult again = StartAfterCrash(kNew);
 +  EXPECT_EQ(again.decision, GuardDecision::kWatched);
 +  EXPECT_EQ(again.crashed, 0);
-+  Start(kNew);
-+  Start(kNew);
-+  EXPECT_EQ(Start(kNew).decision, GuardDecision::kFellBack);
++  StartAfterCrash(kNew);
++  StartAfterCrash(kNew);
++  EXPECT_EQ(StartAfterCrash(kNew).decision, GuardDecision::kFellBack);
 +  EXPECT_EQ(CurrentVersion(root_), V(kOld));
 +}
 +
 +TEST_F(ThoronUpdateStartGuardTest, ACopyThatCannotGoBackSaysSoOnceAndStopsCounting) {
++  auto start = [&] {
++    Crash();
++    return BeginStart(update_, V(kNew), base::FilePath(), kBrowser, reports_);
++  };
 +  for (int i = 0; i < 3; ++i) {
-+    BeginStart(update_, V(kNew), base::FilePath(), kBrowser);
++    start();
 +  }
-+  const StartGuardResult fourth = BeginStart(update_, V(kNew), base::FilePath(), kBrowser);
++  const StartGuardResult fourth = start();
 +  EXPECT_EQ(fourth.decision, GuardDecision::kNoWayBack);
 +  EXPECT_EQ(fourth.crashed, 3);
-+  EXPECT_EQ(BeginStart(update_, V(kNew), base::FilePath(), kBrowser).decision,
-+            GuardDecision::kNotWatched);
++  EXPECT_EQ(start().decision, GuardDecision::kNotWatched);
 +  EXPECT_EQ(Count(Log(), "start_no_way_back"), 1u);
 +  EXPECT_EQ(CurrentVersion(root_), V(kNew));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPassedOverFile)));
@@ -44267,14 +44462,14 @@ index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd7
 +}
 +
 +TEST_F(ThoronUpdateStartGuardTest, AnUpdateHoldingTheLockPutsTheWayBackOffToTheNextStart) {
-+  for (int i = 0; i < 3; ++i) {
-+    Start(kNew);
-+  }
++  Start(kNew);
++  StartAfterCrash(kNew);
++  StartAfterCrash(kNew);
 +  {
 +    UpdateLock held = UpdateLock::kNoFolder;
 +    base::File lock = TakeUpdateLock(update_, &held);
 +    ASSERT_EQ(held, UpdateLock::kHeld);
-+    const StartGuardResult fourth = Start(kNew);
++    const StartGuardResult fourth = StartAfterCrash(kNew);
 +    EXPECT_EQ(fourth.decision, GuardDecision::kWatched);
 +    EXPECT_EQ(fourth.crashed, 3);
 +    EXPECT_EQ(CurrentVersion(root_), V(kNew));
@@ -44282,8 +44477,30 @@ index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd7
 +                         " crashed=3 back=" + kOld + " reason=busy\n"),
 +              std::string::npos);
 +  }
-+  EXPECT_EQ(Start(kNew).decision, GuardDecision::kFellBack);
++  EXPECT_EQ(StartAfterCrash(kNew).decision, GuardDecision::kFellBack);
 +  EXPECT_EQ(CurrentVersion(root_), V(kOld));
++}
++
++// Without the passed-over record the updater would take the failed version
++// again at once: when it cannot be written, nothing is switched.
++TEST_F(ThoronUpdateStartGuardTest, WithoutThePassedOverRecordNothingIsSwitched) {
++  ASSERT_TRUE(base::CreateDirectory(update_.AppendASCII(kPassedOverFile)));
++  Start(kNew);
++  StartAfterCrash(kNew);
++  StartAfterCrash(kNew);
++  const StartGuardResult fourth = StartAfterCrash(kNew);
++  EXPECT_EQ(fourth.decision, GuardDecision::kWatched);
++  EXPECT_EQ(fourth.crashed, 3);
++  EXPECT_EQ(CurrentVersion(root_), V(kNew));
++  EXPECT_EQ(PreviousVersion(root_), V(kOld));
++  EXPECT_TRUE(RecordIs(kNew, 3, Phase::kStarting));
++  EXPECT_NE(Log().find("start_fall_back_failed running=" + std::string(kNew) +
++                       " crashed=3 back=" + kOld + " reason=passed_over_unwritten\n"),
++            std::string::npos);
++  // Once it can be written, the next crashed start goes back.
++  ASSERT_TRUE(base::DeletePathRecursively(update_.AppendASCII(kPassedOverFile)));
++  EXPECT_EQ(StartAfterCrash(kNew).decision, GuardDecision::kFellBack);
++  EXPECT_EQ(ReadPassedOver(update_, V(kOld)), V(kNew));
 +}
 +
 +TEST_F(ThoronUpdateStartGuardTest, APassedOverVersionIsKeptUntilANewerOneRuns) {

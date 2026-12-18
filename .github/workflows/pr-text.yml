@@ -1,13 +1,15 @@
 # Reads every file a pull request changes, of any type, for invisible and control characters (ROADMAP S.24).
-# It runs as the main branch has it (pull_request_target), with the main branch's own tool, so a pull request
-# cannot change the check that judges it. The pull request's files are data: they are written to a folder of
-# their own and only read, nothing of them is built or run. The token can only read, no secret is used, and
-# actions are pinned to a full commit.
+# The check is built from the base branch's commit, never from the pull request, so a pull request cannot
+# change the tool that judges it. The pull request's files are data: they are written to a folder of their own
+# and only read, nothing of them is built or run. The token can only read, no secret is used, and actions are
+# pinned to a full commit. The trigger is pull_request, as GitHub does not start pull_request_target on this
+# repository: a fork's pull request gets a read-only token and no secret, and a first-time contributor's
+# workflows wait for a maintainer's approval, so a change to this file is read before it runs.
 name: Pull request text
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, edited]
+  pull_request:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -22,11 +24,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # With pull_request_target this is the base branch, never the pull request.
+      # The base branch's commit, never the pull request's.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - name: Build the main branch's check
+      - name: Build the base branch's check
         run: cargo build --locked --quiet -p thoron-docs
       - name: Fetch the pull request's files, as data
         env:

@@ -42297,10 +42297,10 @@ index 0000000000000000000000000000000000000000..091e1fb3fe630076547b04adbac171ac
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..23260b92f4bde20cd01c81b96a5b5ef23756514c
+index 0000000000000000000000000000000000000000..8b77dcaab0a834f91a88b89fabc414ef3600fccb
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,484 @@
+@@ -0,0 +1,493 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -42720,16 +42720,19 @@ index 0000000000000000000000000000000000000000..23260b92f4bde20cd01c81b96a5b5ef2
 +
 +  if (base::PathExists(trying)) {
 +    // An earlier attempt was stopped before its end (the browser was killed or
-+    // crashed): what it left is cleaned up, and it is not tried again.
++    // crashed): what it left is cleaned up, and it is not tried again. Its
++    // folder is of no use, with a record or without: a record may be there
++    // before the copies are known to verify. The one set aside takes its name
++    // again.
 +    read_version(trying);
-+    if (!base::PathExists(taken.AppendASCII(kRecord))) {
-+      base::DeletePathRecursively(taken);
-+      if (base::PathExists(older.AppendASCII(kRecord))) {
-+        base::Move(older, taken);
-+      }
++    base::DeletePathRecursively(taken);
++    if (base::PathExists(older.AppendASCII(kRecord))) {
++      base::Move(older, taken);
 +    }
++    PendingSnapshotResult interrupted =
++        end(Outcome::kFailed, "snapshot_failed", "interrupted");
 +    base::DeleteFile(trying);
-+    return end(Outcome::kFailed, "snapshot_failed", "interrupted");
++    return interrupted;
 +  }
 +  if (!base::PathExists(marker)) {
 +    return result;
@@ -42765,7 +42768,9 @@ index 0000000000000000000000000000000000000000..23260b92f4bde20cd01c81b96a5b5ef2
 +  const bool kept = report.copy_failures == 0 &&
 +                    report.problems.size() == static_cast<size_t>(report.damaged_databases) &&
 +                    base::PathExists(taken.AppendASCII(kRecord));
-+  base::DeleteFile(trying);
++  // `trying` goes last on either path: a kill before it leaves the attempt to
++  // the next start's cleanup, never a snapshot that did not verify under the
++  // name a rollback looks for.
 +  if (!kept) {
 +    // A copy that failed its own check: no rollback may put it back. The one
 +    // set aside takes its name again.
@@ -42773,7 +42778,9 @@ index 0000000000000000000000000000000000000000..23260b92f4bde20cd01c81b96a5b5ef2
 +    if (base::PathExists(older.AppendASCII(kRecord))) {
 +      base::Move(older, taken);
 +    }
-+    return end(Outcome::kFailed, "snapshot_failed", "not_verified");
++    PendingSnapshotResult failed = end(Outcome::kFailed, "snapshot_failed", "not_verified");
++    base::DeleteFile(trying);
++    return failed;
 +  }
 +  // Kept, as the command line keeps it, also with a database SQLite finds
 +  // damaged: that database was damaged in the profile too.
@@ -42781,7 +42788,9 @@ index 0000000000000000000000000000000000000000..23260b92f4bde20cd01c81b96a5b5ef2
 +  result.files = report.files;
 +  result.damaged_databases = report.damaged_databases;
 +  RemoveOldSnapshots(snapshots, kPendingSnapshotsKept);
-+  return end(Outcome::kTaken, "snapshot_taken", std::string());
++  PendingSnapshotResult taken_result = end(Outcome::kTaken, "snapshot_taken", std::string());
++  base::DeleteFile(trying);
++  return taken_result;
 +}
 +
 +}  // namespace thoron_update
@@ -42933,10 +42942,10 @@ index 0000000000000000000000000000000000000000..43c2be5e4bdcafa260b36b1bcbee2e13
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0fd378bebcb54dfd2e3ab3932b119049b0cd7a99
+index 0000000000000000000000000000000000000000..bffa48dc4e94ea7669156bd8dfd1e2cde36d3c87
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,436 @@
+@@ -0,0 +1,458 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43239,6 +43248,28 @@ index 0000000000000000000000000000000000000000..0fd378bebcb54dfd2e3ab3932b119049
 +            std::string::npos)
 +      << Log();
 +  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kNone);
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AStoppedAttemptsFolderIsRemovedEvenWithItsRecord) {
++  // A kill after the record was written but before the copies were known to
++  // verify: the folder under the rollback's name has a record, and still
++  // goes; the one set aside takes its name again.
++  const base::FilePath older =
++      SnapshotsFolder(user_data_).AppendASCII("before-" + std::string(kRunning) + "-older");
++  ASSERT_TRUE(base::CreateDirectory(older));
++  ASSERT_TRUE(base::WriteFile(older.AppendASCII("snapshot.json"), "{\"set\":\"aside\"}"));
++  ASSERT_TRUE(base::CreateDirectory(taken_));
++  ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("snapshot.json"), "{\"not\":\"verified\"}"));
++  ASSERT_TRUE(base::CreateDirectory(update_));
++  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPendingSnapshotTryFile), kBefore));
++  const PendingSnapshotResult result = TakeIt();
++  EXPECT_EQ(result.outcome, PendingSnapshotResult::Outcome::kFailed);
++  EXPECT_EQ(result.reason, "interrupted");
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPendingSnapshotTryFile)));
++  EXPECT_FALSE(base::PathExists(older));
++  std::string record;
++  ASSERT_TRUE(base::ReadFileToString(taken_.AppendASCII("snapshot.json"), &record));
++  EXPECT_EQ(record, "{\"set\":\"aside\"}");
 +}
 +
 +TEST_F(ThoronUpdatePendingSnapshotTest, AMarkerNotOlderThanTheRunningVersionTakesNothing) {

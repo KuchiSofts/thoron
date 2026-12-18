@@ -1,17 +1,22 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! ROADMAP P2.31: no path of the build PC in a shipped program. A program built on this PC can hold the folders it
+//! ROADMAP P2.31: no path of the build PC in a shipped file. A program built on this PC can hold the folders it
 //! was built from (its source, the package cache of its libraries, the home folder) in the messages it carries.
-//! `prepare` looks for them in every program of the release it reads before packaging: the browser's own and the
-//! tools of the tools archive. A path is looked for with either slash, in any case, as bytes and as UTF-16, and
-//! the user and computer names only as parts of a path. What was found is never printed: only how many places.
+//! `prepare` looks for them in every file of the release it reads before packaging: the browser's programs, every
+//! file of the Windows browser folder, every file the Linux package installs, the launcher, the updater and the
+//! tools of the tools archive. A path is looked for with either slash (also doubled, as an escaped path has it),
+//! in any case, as bytes and as UTF-16, and the user and computer names only as parts of a path. What was found
+//! is never printed: only how many places. The check fails closed: a file it cannot read is a problem.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use regex::bytes::{Regex, RegexBuilder};
 
-/// The folders and names of this PC that a shipped program must not hold, as they are looked for: forward
+use crate::elf_check;
+
+/// The folders and names of this PC that a shipped file must not hold, as they are looked for: absolute, forward
 /// slashes, no slash at the end. Empty or very short values are left out (they would match by chance).
 pub fn build_paths(folders: &[&Path], user: Option<&str>, computer: Option<&str>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -21,7 +26,9 @@ pub fn build_paths(folders: &[&Path], user: Option<&str>, computer: Option<&str>
         }
     };
     for folder in folders {
-        let text = folder.to_string_lossy().replace('\\', "/");
+        // a relative folder (`--repo .`) is the folder it names, not the dot
+        let absolute = thoron_common::paths::resolve(folder);
+        let text = absolute.to_string_lossy().replace('\\', "/");
         let text = text.trim_start_matches("//?/").trim_end_matches('/').to_string();
         push(text);
     }
@@ -35,18 +42,19 @@ pub fn build_paths(folders: &[&Path], user: Option<&str>, computer: Option<&str>
     out
 }
 
-/// One alternation that finds any of `paths`, either slash, any case, as UTF-8 and as UTF-16 (little end first).
-pub fn path_pattern(paths: &[String]) -> Option<Regex> {
+/// One alternation that finds any of `paths`, one or more of either slash between parts, any case, as UTF-8 and
+/// as UTF-16 (little end first).
+pub fn path_pattern(paths: &[String]) -> Result<Regex, String> {
     if paths.is_empty() {
-        return None;
+        return Err("no folder of the build PC to look for".into());
     }
     let mut parts = Vec::new();
     for path in paths {
         let (mut narrow, mut wide) = (String::new(), String::new());
         for c in path.chars() {
             if c == '/' {
-                narrow.push_str(r"[\\/]");
-                wide.push_str(r"[\\/]\x00");
+                narrow.push_str(r"[\\/]+");
+                wide.push_str(r"(?:[\\/]\x00)+");
                 continue;
             }
             let mut buf = [0u8; 4];
@@ -66,8 +74,9 @@ pub fn path_pattern(paths: &[String]) -> Option<Regex> {
     RegexBuilder::new(&parts.join("|"))
         .case_insensitive(true)
         .unicode(false)
+        .size_limit(64 << 20)
         .build()
-        .ok()
+        .map_err(|e| format!("the paths of the build PC could not be looked for: {e}"))
 }
 
 /// A byte as the pattern matches it: an ASCII letter or digit as itself (so the case is ignored), any other byte
@@ -80,11 +89,8 @@ fn byte(b: u8) -> String {
     }
 }
 
-/// Why the program `file` may not ship: it holds a path of the build PC, in so many places.
-pub fn path_problems(file: &str, data: &[u8], pattern: Option<&Regex>) -> Vec<String> {
-    let Some(pattern) = pattern else {
-        return Vec::new();
-    };
+/// Why the file `file` may not ship: it holds a path of the build PC, in so many places.
+pub fn path_problems(file: &str, data: &[u8], pattern: &Regex) -> Vec<String> {
     match pattern.find_iter(data).count() {
         0 => Vec::new(),
         n => vec![format!(
@@ -107,6 +113,59 @@ pub fn files_under(root: &Path, folder: &Path) -> Vec<(String, PathBuf)> {
             out.extend(files_under(root, &path));
         } else if let Ok(relative) = path.strip_prefix(root) {
             out.push((relative.to_string_lossy().replace('\\', "/"), path.clone()));
+        }
+    }
+    out
+}
+
+/// The problems of every file the Linux package `deb` (named `name`) installs: its data archive is read in memory.
+pub fn deb_path_problems(name: &str, deb: &[u8], pattern: &Regex) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for (member, data) in elf_check::ar_members(deb).map_err(|e| e.to_string())? {
+        if !member.starts_with("data.tar") {
+            continue;
+        }
+        let raw = elf_check::untar(&member, &data).map_err(|e| e.to_string())?;
+        for (item, bytes) in elf_check::tar_members(&raw).map_err(|e| e.to_string())? {
+            if item.is_file() {
+                let file = format!("{name}: {}", elf_check::lstrip_dot_slash(&item.name));
+                out.extend(path_problems(&file, bytes, pattern));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// P2.31 for a release: the problems of every file in `files` (a name, and where it is; one that is not there is
+/// left to the checks that ask for it) and of the Linux package `deb`, looked for every one of `paths`.
+pub fn shipped_path_problems(files: &[(String, PathBuf)], deb: Option<&Path>, paths: &[String]) -> Vec<String> {
+    let pattern = match path_pattern(paths) {
+        Ok(pattern) => pattern,
+        Err(why) => return vec![why],
+    };
+    let mut out = Vec::new();
+    for (file, path) in files {
+        match std::fs::read(path) {
+            Ok(data) => out.extend(path_problems(file, &data, &pattern)),
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => out.push(format!(
+                "{file} could not be read to look for paths of the build PC: {e}"
+            )),
+        }
+    }
+    if let Some(deb) = deb {
+        let name = deb
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match std::fs::read(deb)
+            .map_err(|e| e.to_string())
+            .and_then(|d| deb_path_problems(&name, &d, &pattern))
+        {
+            Ok(found) => out.extend(found),
+            Err(why) => out.push(format!(
+                "{name} could not be read to look for paths of the build PC: {why}"
+            )),
         }
     }
     out

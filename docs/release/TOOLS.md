@@ -28,16 +28,19 @@ then name none.
 
    ```powershell
    $cargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
-   $env:RUSTFLAGS = "--remap-path-prefix=$cargo=/cargo --remap-path-prefix=$PWD=/thoron"
-   cargo build --release --locked -p thoron-detect -p thoron-import-profile -p thoron-sessions `
-       -p thoron-firefox-sessions -p thoron-chrome-passwords -p thoron-adopt-portable -p thoron-exe-rename
-   Remove-Item Env:RUSTFLAGS
+   $target = "$(Get-Location)\target-tools"
+   $remap = "['--remap-path-prefix=$cargo=/cargo', '--remap-path-prefix=$(Get-Location)=/thoron']"
+   cargo build --release --locked --target-dir $target --config "target.x86_64-pc-windows-msvc.rustflags=$remap" `
+       -p thoron-detect -p thoron-import-profile -p thoron-sessions -p thoron-firefox-sessions `
+       -p thoron-chrome-passwords -p thoron-adopt-portable -p thoron-exe-rename
    ```
 
-   On Linux: `RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$PWD=/thoron"
-   cargo build --release --locked -p ...`. Use a target folder of its own (`--target-dir`), as other
-   options build everything again. They land in `target\release` (`target/release` on Linux). The release
-   tool never builds them itself.
+   The remapping goes in through `--config`, which adds to the flags of `.cargo/config.toml` (the static
+   C runtime, Control Flow Guard and CET, which `prepare` checks) and keeps a folder with spaces in one
+   piece; `RUSTFLAGS` would replace those flags and split such a folder. For ARM64 Windows the key is
+   `target.aarch64-pc-windows-msvc.rustflags`; on Linux it is `build.rustflags`, with
+   `${CARGO_HOME:-$HOME/.cargo}` and `$PWD` in the two flags. The programs land in `target-tools\release`
+   (`target-tools/release` on Linux). The release tool never builds them itself.
 2. Give that folder to `thoron-release release prepare --tools <folder>`, with the release's other options
    ([SECURITY_RELEASES.md](../security/SECURITY_RELEASES.md), step 13). Before anything is packaged,
    `prepare` stops when one of the programs is missing, when one is built for another processor than the
@@ -46,7 +49,9 @@ then name none.
    program of the browser or any file of its browser folder (`Chrome-bin`) holds a folder of this PC: the
    repository, the source and out folders, the home folder, the package cache (`CARGO_HOME`), or the user
    or computer name as part of a path, with either slash, in any case, as text or UTF-16. It says how many
-   places, never the path (ROADMAP P2.31). It starts the programs
+   places, never the path (ROADMAP P2.31). On Linux the files inside the package are read the same way.
+   The folders are those `prepare` is given and those of its shell (`CARGO_HOME`, `CARGO_TARGET_DIR`, the
+   home folder), so run it in the shell the release was built in. It starts the programs
    only where this computer can run them (a Windows x64 release on Windows x64, a Linux x64 one on Linux
    x64), and says so when it could not.
 3. The archive goes into the release folder and into `SHA256SUMS`, so the minisign signature of

@@ -46,11 +46,12 @@ For an installed Thoron on Windows:
    installer puts them in place.
 
 **One update at a time (from Thoron 0.1.11).** From the start of a download to the end of the install, the
-file `update.lock` in the update folder is held. When two windows of one copy look at once, or
-`thoron_update.exe` runs while the browser updates, the second one leaves the files alone: the browser
-tries again at its next look, and `thoron_update.exe` says that another update of this copy is running and
-exits with code 19. The lock goes with the program that held it, also when that program is closed or
-crashes, so it never needs to be deleted by hand.
+file `update.lock` in the update folder is held. When a copy runs twice at once (with another profile
+folder), or `thoron_update.exe` runs while the browser updates, the second one leaves the files alone: the
+About page says "Another update of this copy is running; Thoron looks again later", and
+`thoron_update.exe` says the same and exits with code 19. The lock goes with the program that held it,
+also when that program is closed or crashes, so it never needs to be deleted by hand. On a drive that
+keeps no file locks, the update goes on without one.
 
 **Installed for every user of the PC.** Such a copy is in Program Files, and only someone with
 administrator rights may change it. Thoron never asks for those rights on its own, so it does not install

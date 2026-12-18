@@ -4019,10 +4019,10 @@ index 0000000000000000000000000000000000000000..4a52e89eaa320a0965c67a4fdb246ffe
 +}
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.cc b/chrome/browser/thoron_update/thoron_update_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c3b6acfb8610b17412ec3a7ae60294df436861ad
+index 0000000000000000000000000000000000000000..50571442dcf33d184aeae8e1ef4fc5d262a5c7e8
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.cc
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,213 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4162,7 +4162,9 @@ index 0000000000000000000000000000000000000000..c3b6acfb8610b17412ec3a7ae60294df
 +  }
 +  int exit_code = -1;
 +  if (!process.WaitForExitWithTimeout(kMostUpdateTime, &exit_code)) {
-+    process.Terminate(/*exit_code=*/1, /*wait=*/false);
++    // Waited for: the update client lets go of the update folder's lock
++    // (P3.36) once this returns, and the program must have ended by then.
++    process.Terminate(/*exit_code=*/1, /*wait=*/true);
 +    return false;
 +  }
 +  return exit_code == 0;
@@ -4290,10 +4292,10 @@ index 0000000000000000000000000000000000000000..ca44afe6fa9f725f57e3e04fbdf05bd1
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3d6e17208cf75895be12d8c813554ad9791a65c6
+index 0000000000000000000000000000000000000000..30c45a953e5e4d55a0855d5235dfdc6a4a83fa9f
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,239 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4416,7 +4418,9 @@ index 0000000000000000000000000000000000000000..3d6e17208cf75895be12d8c813554ad9
 +  }
 +  int exit_code = -1;
 +  if (!process.WaitForExitWithTimeout(kMostInstallerTime, &exit_code)) {
-+    process.Terminate(/*exit_code=*/1, /*wait=*/false);
++    // Waited for: the update client lets go of the update folder's lock
++    // (P3.36) once this returns, and the program must have ended by then.
++    process.Terminate(/*exit_code=*/1, /*wait=*/true);
 +    return false;
 +  }
 +  return exit_code == 0;
@@ -4455,7 +4459,9 @@ index 0000000000000000000000000000000000000000..3d6e17208cf75895be12d8c813554ad9
 +  int exit_code = -1;
 +  const bool ended = process.IsValid() && process.WaitForExitWithTimeout(kMostInstallerTime, &exit_code);
 +  if (process.IsValid() && !ended) {
-+    process.Terminate(/*exit_code=*/1, /*wait=*/false);
++    // Waited for: the update client lets go of the update folder's lock
++    // (P3.36) once this returns, and the program must have ended by then.
++    process.Terminate(/*exit_code=*/1, /*wait=*/true);
 +  }
 +  if (!staged.empty()) {
 +    base::DeletePathRecursively(staged);
@@ -30168,10 +30174,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..c567d31da83be92fad2d4f53fac727156dbb44dd
+index 0000000000000000000000000000000000000000..7e0f7f957293d11ee2cef4805d99f79dc9ece819
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,249 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -30340,13 +30346,20 @@ index 0000000000000000000000000000000000000000..c567d31da83be92fad2d4f53fac72715
 +downloads into the folder or changes the copy's versions: the browser's update client from before it
 +touches the first download to the end of the install, and this command for `--apply`, `--apply-package`,
 +`--apply-delta`, `--apply-installed-delta` and `--rollback --confirm` (`TakeUpdateLock` in `package.h`). It
-+is a lock the system keeps on the open file (`LockFileEx` on Windows, `flock` on Linux) and never waits, so
-+a holder that exits or crashes lets go of it, and the file is never removed. A second browser of the copy
-+then ends its look with the state `kBusy` (the About page shows the update as going on, not as failed) and
-+the next look runs as usual; this command says so in one line and exits with 19. The browser holds the
-+lock through its install and runs this command with `--update-lock-held`; the updater handed an apply
-+(`--handed-off`) runs under its caller's lock the same way. The launcher only reads `current` and never
-+swaps, so it takes no lock.
++is a lock the system keeps on the open file (`LockFileEx` on Windows, `flock` on Linux, its handle not
++passed on to programs it starts) and never waits, so a holder that exits or crashes lets go of it, and the
++file is never removed. Another process of the copy (a second profile, or this command) then ends its look
++with the state `kBusy`, a plain line on the About page ("Another update of this copy is running; Thoron
++looks again later."), not a failure, and the next look runs as usual; this command says so in one line and
++exits with 19. Only a lock another holder has counts as busy: on a file system that keeps no locks the
++update goes on without one, as before, and a warning is logged. The arguments are checked first, so a
++usage error makes nothing. The browser holds the lock through its install and runs this command with
++`--update-lock-held`, and when it stops a command that takes too long it waits for it to end before it
++lets go. The updater handed an apply (`--handed-off`) runs under its caller's lock the same way; on
++Windows it runs in a job that ends with its caller, so it never outlives the lock. On Linux nothing ends it
++with its caller yet: if the caller is killed during an apply, the handed-off updater finishes the swap
++without the lock (the swap stays whole at any moment, see swap.h). The launcher only reads `current` and
++never swaps, so it takes no lock.
 +
 +| Exit code | Meaning |
 +|---|---|
@@ -30416,10 +30429,10 @@ index 0000000000000000000000000000000000000000..c567d31da83be92fad2d4f53fac72715
 +of the spec ("A signature to test against") is among them, under its own throwaway key.
 diff --git a/components/thoron_update/cli.cc b/components/thoron_update/cli.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37622d57f1
+index 0000000000000000000000000000000000000000..7cd70de02a55a68110c566983149633611d383db
 --- /dev/null
 +++ b/components/thoron_update/cli.cc
-@@ -0,0 +1,593 @@
+@@ -0,0 +1,644 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -30448,6 +30461,12 @@ index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37
 +#include "components/thoron_update/portable_package.h"
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/swap.h"
++
++#if BUILDFLAG(IS_WIN)
++#include <windows.h>
++
++#include "base/win/scoped_handle.h"
++#endif
 +
 +namespace thoron_update {
 +
@@ -30481,6 +30500,36 @@ index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37
 +    files.push_back({*path_text, static_cast<int64_t>(*size), *sha256});
 +  }
 +  return files;
++}
++
++// One update at a time (P3.36): what changes the copy's files takes the lock
++// of its update folder `folder` once its arguments are checked, and holds it
++// in `lock` until it returns. Gives the exit code to end with when another
++// holds it; nothing to go on, with `lock` invalid when the caller holds the
++// lock for this command (--update-lock-held, --handed-off) or the file system
++// keeps no locks.
++std::optional<int> TakeLock(const base::CommandLine& command,
++                            const base::FilePath& folder,
++                            base::File* lock,
++                            std::string* out) {
++  if (command.HasSwitch("handed-off") || command.HasSwitch(kUpdateLockHeldSwitch)) {
++    return std::nullopt;
++  }
++  UpdateLock result = UpdateLock::kNoFolder;
++  *lock = TakeUpdateLock(folder, &result);
++  switch (result) {
++    case UpdateLock::kHeld:
++    case UpdateLock::kNotSupported:
++      return std::nullopt;
++    case UpdateLock::kBusy:
++      *out += "another update of this copy is running, so nothing was changed; try again once it "
++              "has ended\n";
++      return kExitBusy;
++    case UpdateLock::kNoFolder:
++      *out += "the update folder's lock could not be made\n";
++      return kExitIoError;
++  }
++  return kExitIoError;
 +}
 +
 +int Status(const base::FilePath& root, std::string* out) {
@@ -30540,6 +30589,10 @@ index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37
 +    }
 +    *out += "close Thoron first, then run this again with --confirm.\n";
 +    return kExitNeedsConfirmation;
++  }
++  base::File lock;
++  if (const std::optional<int> code = TakeLock(command, UpdateFolder(root), &lock, out)) {
++    return *code;
 +  }
 +  if (!user_data.empty()) {
 +    std::vector<std::string> problems;
@@ -30661,7 +30714,22 @@ index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37
 +    *out += "handed off to the updater of " + ToString(version) + "\n";
 +    std::string said;
 +    int code = kExitIoError;
++#if BUILDFLAG(IS_WIN)
++    // The handed-off updater runs under this one's lock (P3.36), so it must not
++    // outlive it: it is in a job that ends with this process, also when this
++    // one is killed. Where no job can be made it runs as before.
++    base::win::ScopedHandle job(::CreateJobObject(nullptr, nullptr));
++    base::LaunchOptions options;
++    if (job.is_valid() &&
++        base::SetJobObjectLimitFlags(job.get(), JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)) {
++      options.job_handle = job.get();
++    }
++    const bool ran = base::GetAppOutputWithExitCodeAndTimeout(
++        next.GetCommandLineString(), /*include_stderr=*/false, &said, &code,
++        base::TimeDelta::Max(), options);
++#else
 +    const bool ran = base::GetAppOutputWithExitCode(next, &said, &code);
++#endif
 +    base::DeleteFile(copy);
 +    *out += said;
 +    return ran ? code : kExitIoError;
@@ -30677,6 +30745,10 @@ index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37
 +  if (!version || !files) {
 +    *out += "--version or --files is missing or wrong\n";
 +    return kExitUsage;
++  }
++  base::File lock;
++  if (const std::optional<int> code = TakeLock(command, UpdateFolder(root), &lock, out)) {
++    return *code;
 +  }
 +  return ApplyStaged(root, command.GetSwitchValuePath("apply"), *version, *files, files_path,
 +                     command.HasSwitch("handed-off"), out);
@@ -30696,6 +30768,10 @@ index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37
 +  if (!version || package.empty()) {
 +    *out += "--version or --apply-package is missing or wrong\n";
 +    return kExitUsage;
++  }
++  base::File lock;
++  if (const std::optional<int> code = TakeLock(command, UpdateFolder(root), &lock, out)) {
++    return *code;
 +  }
 +  if (CurrentVersion(root) == *version) {
 +    return FromSwap(SwapResult::kAlreadyCurrent, out);
@@ -30726,6 +30802,10 @@ index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37
 +  if (!version || delta.empty()) {
 +    *out += "--version or --apply-delta is missing or wrong\n";
 +    return kExitUsage;
++  }
++  base::File lock;
++  if (const std::optional<int> code = TakeLock(command, UpdateFolder(root), &lock, out)) {
++    return *code;
 +  }
 +  if (!current) {
 +    *out += "no version starts in the folder, so there is nothing to make the delta from\n";
@@ -30765,6 +30845,10 @@ index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37
 +    return kExitUsage;
 +  }
 +  const base::FilePath update = UpdateFolder(root.DirName());
++  base::File lock;
++  if (const std::optional<int> code = TakeLock(command, update, &lock, out)) {
++    return *code;
++  }
 +  const base::FilePath staged = update.AppendASCII(ToString(*version) + ".staging");
 +  if (!base::CreateDirectory(update)) {
 +    *out += "the Update folder could not be made\n";
@@ -30953,26 +31037,6 @@ index 0000000000000000000000000000000000000000..cd948bae5f37a404595e3cfe4fe93d37
 +  }
 +  if (command.HasSwitch("status")) {
 +    return Status(root, out);
-+  }
-+  // One update at a time (P3.36): what changes the copy's files holds the lock
-+  // of its update folder until it returns, unless its caller holds it.
-+  const bool installed_delta = command.HasSwitch("apply-installed-delta");
-+  const bool changes = installed_delta || command.HasSwitch("apply-package") ||
-+                       command.HasSwitch("apply-delta") || command.HasSwitch("apply") ||
-+                       (command.HasSwitch("rollback") && command.HasSwitch("confirm"));
-+  base::File lock;
-+  if (changes && !command.HasSwitch("handed-off") && !command.HasSwitch(kUpdateLockHeldSwitch)) {
-+    bool busy = false;
-+    lock = TakeUpdateLock(UpdateFolder(installed_delta ? root.DirName() : root), &busy);
-+    if (busy) {
-+      *out += "another update of this copy is running, so nothing was changed; try again once it "
-+              "has ended\n";
-+      return kExitBusy;
-+    }
-+    if (!lock.IsValid()) {
-+      *out += "the update folder's lock could not be made\n";
-+      return kExitIoError;
-+    }
 +  }
 +  if (command.HasSwitch("rollback")) {
 +    return RollBackCommand(command, root, out);
@@ -31198,10 +31262,10 @@ index 0000000000000000000000000000000000000000..cba5f110a4048b3b56ed2d92c09e2f81
 +}
 diff --git a/components/thoron_update/cli_unittest.cc b/components/thoron_update/cli_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..53311db4efafca5bd4f320e8ef89f813144af590
+index 0000000000000000000000000000000000000000..511e424c04d44ab1f19009f9a36fc06a8266071e
 --- /dev/null
 +++ b/components/thoron_update/cli_unittest.cc
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,322 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -31312,8 +31376,8 @@ index 0000000000000000000000000000000000000000..53311db4efafca5bd4f320e8ef89f813
 +TEST_F(ThoronUpdateCliTest, AnApplyOrARollbackWhileAnotherUpdateHoldsTheLockChangesNothing) {
 +  EXPECT_EQ(Apply("158.0.8127.3000"), kExitOk);
 +  EXPECT_EQ(Apply("158.0.8127.3010"), kExitOk);
-+  bool busy = false;
-+  base::File other = TakeUpdateLock(UpdateFolder(dir_.GetPath()), &busy);
++  UpdateLock result = UpdateLock::kNoFolder;
++  base::File other = TakeUpdateLock(UpdateFolder(dir_.GetPath()), &result);
 +  ASSERT_TRUE(other.IsValid());
 +  std::string staged, files;
 +  Stage("158.0.8127.3020", &staged, &files);
@@ -31343,6 +31407,36 @@ index 0000000000000000000000000000000000000000..53311db4efafca5bd4f320e8ef89f813
 +  EXPECT_EQ(Run({"--root=" + Root(), "--rollback", "--confirm"}), kExitOk);
 +  Run({"--root=" + Root(), "--status"});
 +  EXPECT_EQ(out_, "current: 158.0.8127.3010\nprevious: 158.0.8127.3020\nmode: auto\n");
++}
++
++TEST_F(ThoronUpdateCliTest, TheUpdaterHandedAnApplyRunsUnderItsCallersLock) {
++  EXPECT_EQ(Apply("158.0.8127.3000"), kExitOk);
++  UpdateLock result = UpdateLock::kNoFolder;
++  base::File caller = TakeUpdateLock(UpdateFolder(dir_.GetPath()), &result);
++  ASSERT_TRUE(caller.IsValid());
++  std::string staged, files;
++  Stage("158.0.8127.3010", &staged, &files);
++  EXPECT_EQ(Run({"--root=" + Root(), "--apply=" + staged, "--version=158.0.8127.3010",
++                 "--files=" + files, "--handed-off"}),
++            kExitOk);
++  Run({"--root=" + Root(), "--status"});
++  EXPECT_EQ(out_, "current: 158.0.8127.3010\nprevious: 158.0.8127.3000\nmode: auto\n");
++}
++
++TEST_F(ThoronUpdateCliTest, AUsageErrorMakesNoLock) {
++  EXPECT_EQ(Run({"--root=" + Root(), "--apply=x", "--version=158.0.8127"}), kExitUsage);
++  EXPECT_EQ(Run({"--root=" + Root(), "--apply-package=x.zip"}), kExitUsage);
++  EXPECT_EQ(Run({"--root=" + Root(), "--rollback", "--confirm"}), kExitNothingToRollBack);
++  EXPECT_FALSE(base::PathExists(UpdateFolder(dir_.GetPath())));
++}
++
++TEST_F(ThoronUpdateCliTest, OnAFileSystemWithoutLocksTheApplyGoesOn) {
++  SetUpdateLockNotSupportedForTesting(true);
++  const int applied = Apply("158.0.8127.3000");
++  SetUpdateLockNotSupportedForTesting(false);
++  EXPECT_EQ(applied, kExitOk);
++  Run({"--root=" + Root(), "--status"});
++  EXPECT_EQ(out_, "current: 158.0.8127.3000\nprevious: none\nmode: auto\n");
 +}
 +
 +TEST_F(ThoronUpdateCliTest, TheModeIsKeptAndReadBack) {
@@ -39194,10 +39288,10 @@ index 0000000000000000000000000000000000000000..750d4e09f63d37834aa6e3af9c6067cb
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/package.cc b/components/thoron_update/package.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5d9488d2877e89c194250cd7037a06c04610896d
+index 0000000000000000000000000000000000000000..52b02e7ef131a1e12a18c932287326253f401ca1
 --- /dev/null
 +++ b/components/thoron_update/package.cc
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,352 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -39207,6 +39301,7 @@ index 0000000000000000000000000000000000000000..5d9488d2877e89c194250cd7037a06c0
 +
 +#include <algorithm>
 +#include <array>
++#include <atomic>
 +#include <optional>
 +#include <string>
 +#include <vector>
@@ -39215,12 +39310,14 @@ index 0000000000000000000000000000000000000000..5d9488d2877e89c194250cd7037a06c0
 +#include "base/files/file.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
++#include "base/logging.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "build/build_config.h"
 +#include "crypto/hash.h"
 +
 +#if BUILDFLAG(IS_POSIX)
 +#include <errno.h>
++#include <fcntl.h>
 +#include <sys/file.h>
 +
 +#include "base/posix/eintr_wrapper.h"
@@ -39477,8 +39574,31 @@ index 0000000000000000000000000000000000000000..5d9488d2877e89c194250cd7037a06c0
 +#endif
 +}
 +
-+base::File TakeUpdateLock(const base::FilePath& folder, bool* busy) {
-+  *busy = false;
++namespace {
++
++std::atomic<bool> g_lock_not_supported_for_testing{false};
++
++}  // namespace
++
++#if BUILDFLAG(IS_WIN)
++UpdateLock UpdateLockForError(base::File::Error error) {
++  // LockFileEx() refuses a range another handle locked with
++  // ERROR_LOCK_VIOLATION, which base::File gives as access denied.
++  return error == base::File::FILE_ERROR_ACCESS_DENIED ? UpdateLock::kBusy
++                                                       : UpdateLock::kNotSupported;
++}
++#else
++UpdateLock UpdateLockForError(int error) {
++  return error == EWOULDBLOCK ? UpdateLock::kBusy : UpdateLock::kNotSupported;
++}
++#endif
++
++void SetUpdateLockNotSupportedForTesting(bool not_supported) {
++  g_lock_not_supported_for_testing = not_supported;
++}
++
++base::File TakeUpdateLock(const base::FilePath& folder, UpdateLock* result) {
++  *result = UpdateLock::kNoFolder;
 +  if (folder.empty() || !base::CreateDirectory(folder)) {
 +    return base::File();
 +  }
@@ -39489,31 +39609,47 @@ index 0000000000000000000000000000000000000000..5d9488d2877e89c194250cd7037a06c0
 +    return base::File();
 +  }
 +#if BUILDFLAG(IS_POSIX)
++  // A program this process starts must not keep the lock after it exits.
++  const int fd = file.GetPlatformFile();
++  const int fd_flags = fcntl(fd, F_GETFD);
++  if (fd_flags != -1) {
++    fcntl(fd, F_SETFD, fd_flags | FD_CLOEXEC);
++  }
 +  // flock() and not base::File::Lock(): the lock of fcntl() belongs to the
 +  // process, so a second holder in the same process would get it too, and
 +  // closing any other handle of the file would let it go.
-+  if (HANDLE_EINTR(flock(file.GetPlatformFile(), LOCK_EX | LOCK_NB)) != 0) {
-+    *busy = errno == EWOULDBLOCK;
-+    return base::File();
-+  }
++  const bool locked = !g_lock_not_supported_for_testing &&
++                      HANDLE_EINTR(flock(fd, LOCK_EX | LOCK_NB)) == 0;
++  const UpdateLock failed =
++      locked ? UpdateLock::kHeld
++             : UpdateLockForError(g_lock_not_supported_for_testing ? ENOLCK : errno);
 +#else
 +  // Held for the whole file and never waited for; a second handle is refused
 +  // in this process as in any other.
-+  if (file.Lock(base::File::LockMode::kExclusive) != base::File::FILE_OK) {
-+    *busy = true;
++  const base::File::Error error = g_lock_not_supported_for_testing
++                                      ? base::File::FILE_ERROR_INVALID_OPERATION
++                                      : file.Lock(base::File::LockMode::kExclusive);
++  const UpdateLock failed =
++      error == base::File::FILE_OK ? UpdateLock::kHeld : UpdateLockForError(error);
++#endif
++  *result = failed;
++  if (failed != UpdateLock::kHeld) {
++    if (failed == UpdateLock::kNotSupported) {
++      LOG(WARNING) << "The update folder's file system keeps no locks; the update goes on "
++                      "without one.";
++    }
 +    return base::File();
 +  }
-+#endif
 +  return file;
 +}
 +
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/package.h b/components/thoron_update/package.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..bbb5a7e76044847b1fb70fe8f7b9199a3d29a953
+index 0000000000000000000000000000000000000000..bfd2ca4fd2db3fccdf3a903640ca32f4669a4969
 --- /dev/null
 +++ b/components/thoron_update/package.h
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,185 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -39528,6 +39664,7 @@ index 0000000000000000000000000000000000000000..bbb5a7e76044847b1fb70fe8f7b9199a
 +
 +#include "base/files/file.h"
 +#include "base/functional/function_ref.h"
++#include "build/build_config.h"
 +#include "components/thoron_update/manifest.h"
 +
 +namespace base {
@@ -39604,11 +39741,33 @@ index 0000000000000000000000000000000000000000..bbb5a7e76044847b1fb70fe8f7b9199a
 +// lets go of it, and the file itself is never removed.
 +inline constexpr char kUpdateLockFile[] = "update.lock";
 +
++enum class UpdateLock {
++  // The file handed back holds the lock.
++  kHeld,
++  // Another holder has it, in this process or another: nothing may be done.
++  kBusy,
++  // The folder's file system keeps no locks (some network or FAT drives): the
++  // update goes on without one, as it did before there was a lock.
++  kNotSupported,
++  // The folder or the lock file cannot be made.
++  kNoFolder,
++};
++
 +// Takes the lock of the update folder `folder`, which is made when missing, and
-+// hands it back held: it lasts as long as the file stays open. It never waits:
-+// an invalid file when another holder has it (`busy` is then true; in this
-+// process too) or when the folder or the file cannot be made (`busy` false).
-+base::File TakeUpdateLock(const base::FilePath& folder, bool* busy);
++// hands it back held: it lasts as long as the file stays open. It never waits.
++// With anything but kHeld the file is invalid.
++base::File TakeUpdateLock(const base::FilePath& folder, UpdateLock* result);
++
++// What an error of the system's lock call means: kBusy only for a lock another
++// holder has, kNotSupported for any other.
++#if BUILDFLAG(IS_WIN)
++UpdateLock UpdateLockForError(base::File::Error error);
++#else
++UpdateLock UpdateLockForError(int error);  // an errno value
++#endif
++
++// For tests: while set, every lock fails as on a file system without locks.
++void SetUpdateLockNotSupportedForTesting(bool not_supported);
 +
 +// --- What to download (ROADMAP P4.2) -----------------------------------------
 +
@@ -39678,14 +39837,16 @@ index 0000000000000000000000000000000000000000..bbb5a7e76044847b1fb70fe8f7b9199a
 +#endif  // COMPONENTS_THORON_UPDATE_PACKAGE_H_
 diff --git a/components/thoron_update/package_unittest.cc b/components/thoron_update/package_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7dc8b7d6bfa9cbdb4e116c0c4147e515cc42518f
+index 0000000000000000000000000000000000000000..700a702dca975b7442e02b2bf389bfe2ec1b7fb3
 --- /dev/null
 +++ b/components/thoron_update/package_unittest.cc
-@@ -0,0 +1,394 @@
+@@ -0,0 +1,418 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/package.h"
++
++#include <errno.h>
 +
 +#include <string>
 +#include <vector>
@@ -39801,22 +39962,22 @@ index 0000000000000000000000000000000000000000..7dc8b7d6bfa9cbdb4e116c0c4147e515
 +
 +TEST_F(ThoronUpdatePackageTest, ASecondHolderLeavesCleanlyAndTakesTheLockOnceTheFirstLetsGo) {
 +  const base::FilePath folder = dir_.GetPath().AppendASCII("Update");
-+  bool busy = true;
-+  base::File first = TakeUpdateLock(folder, &busy);
++  UpdateLock result = UpdateLock::kNoFolder;
++  base::File first = TakeUpdateLock(folder, &result);
 +  ASSERT_TRUE(first.IsValid());
-+  EXPECT_FALSE(busy);
++  EXPECT_EQ(result, UpdateLock::kHeld);
 +  EXPECT_TRUE(base::PathExists(folder.AppendASCII(kUpdateLockFile)));
 +  // The second one does not wait and does not take it.
-+  base::File second = TakeUpdateLock(folder, &busy);
++  base::File second = TakeUpdateLock(folder, &result);
 +  EXPECT_FALSE(second.IsValid());
-+  EXPECT_TRUE(busy);
++  EXPECT_EQ(result, UpdateLock::kBusy);
 +  // Nor does a third, again, while the first holds it.
-+  EXPECT_FALSE(TakeUpdateLock(folder, &busy).IsValid());
-+  EXPECT_TRUE(busy);
++  EXPECT_FALSE(TakeUpdateLock(folder, &result).IsValid());
++  EXPECT_EQ(result, UpdateLock::kBusy);
 +  first.Close();
-+  second = TakeUpdateLock(folder, &busy);
++  second = TakeUpdateLock(folder, &result);
 +  EXPECT_TRUE(second.IsValid());
-+  EXPECT_FALSE(busy);
++  EXPECT_EQ(result, UpdateLock::kHeld);
 +  // The file stays where it is, for the next holder.
 +  second.Close();
 +  EXPECT_TRUE(base::PathExists(folder.AppendASCII(kUpdateLockFile)));
@@ -39825,9 +39986,31 @@ index 0000000000000000000000000000000000000000..7dc8b7d6bfa9cbdb4e116c0c4147e515
 +TEST_F(ThoronUpdatePackageTest, AFolderThatCannotBeMadeIsNoLockAndNotBusy) {
 +  // A file where the folder should be.
 +  const base::FilePath folder = Write("Update", "not a folder");
-+  bool busy = true;
-+  EXPECT_FALSE(TakeUpdateLock(folder, &busy).IsValid());
-+  EXPECT_FALSE(busy);
++  UpdateLock result = UpdateLock::kHeld;
++  EXPECT_FALSE(TakeUpdateLock(folder, &result).IsValid());
++  EXPECT_EQ(result, UpdateLock::kNoFolder);
++}
++
++TEST(ThoronUpdateLockTest, OnlyALockAnotherHolderHasIsBusy) {
++#if BUILDFLAG(IS_WIN)
++  EXPECT_EQ(UpdateLockForError(base::File::FILE_ERROR_ACCESS_DENIED), UpdateLock::kBusy);
++  EXPECT_EQ(UpdateLockForError(base::File::FILE_ERROR_INVALID_OPERATION),
++            UpdateLock::kNotSupported);
++  EXPECT_EQ(UpdateLockForError(base::File::FILE_ERROR_FAILED), UpdateLock::kNotSupported);
++#else
++  EXPECT_EQ(UpdateLockForError(EWOULDBLOCK), UpdateLock::kBusy);
++  EXPECT_EQ(UpdateLockForError(ENOLCK), UpdateLock::kNotSupported);
++  EXPECT_EQ(UpdateLockForError(EOPNOTSUPP), UpdateLock::kNotSupported);
++  EXPECT_EQ(UpdateLockForError(EINVAL), UpdateLock::kNotSupported);
++#endif
++}
++
++TEST_F(ThoronUpdatePackageTest, AFileSystemWithoutLocksIsNotBusy) {
++  SetUpdateLockNotSupportedForTesting(true);
++  UpdateLock result = UpdateLock::kHeld;
++  EXPECT_FALSE(TakeUpdateLock(dir_.GetPath().AppendASCII("Update"), &result).IsValid());
++  SetUpdateLockNotSupportedForTesting(false);
++  EXPECT_EQ(result, UpdateLock::kNotSupported);
 +}
 +
 +TEST_F(ThoronUpdatePackageTest, OnlyAFileThatStillChecksOutIsHeld) {
@@ -43235,16 +43418,17 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3b555dedab36ae1cfcde8d3fbdd3431e61efd34f
+index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d9273267e86b
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,813 @@
+@@ -0,0 +1,820 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/update_client.h"
 +
 +#include <algorithm>
++#include <string_view>
 +#include <utility>
 +
 +#include "base/base64.h"
@@ -43323,13 +43507,21 @@ index 0000000000000000000000000000000000000000..3b555dedab36ae1cfcde8d3fbdd3431e
 +  return std::all_of(key.begin(), key.end(), [](uint8_t b) { return b == 0; });
 +}
 +
++// Whether `name` is the folder's lock file (P3.36) in any case, or would be
++// once Windows drops the dots and spaces at its end.
++bool IsLockName(std::string_view name) {
++  while (!name.empty() && (name.back() == '.' || name.back() == ' ')) {
++    name.remove_suffix(1);
++  }
++  return base::EqualsCaseInsensitiveASCII(name, kUpdateLockFile);
++}
++
 +// The file name a package is kept under: the last part of its address, when
 +// it is a plain name.
 +std::string PackageName(const PackageFile& file, bool delta) {
 +  const std::string name = GURL(file.url).ExtractFileName();
-+  // Never the name of the folder's lock (P3.36).
 +  const bool plain =
-+      !name.empty() && name.size() <= 128 && name[0] != '.' && name != kUpdateLockFile &&
++      !name.empty() && name.size() <= 128 && name[0] != '.' && !IsLockName(name) &&
 +      std::all_of(name.begin(), name.end(), [](char c) {
 +        return base::IsAsciiAlphaNumeric(c) || c == '.' || c == '-' || c == '_';
 +      });
@@ -43386,9 +43578,9 @@ index 0000000000000000000000000000000000000000..3b555dedab36ae1cfcde8d3fbdd3431e
 +}
 +
 +struct UpdateClient::DownloadDir {
-+  bool made = false;
-+  // Another holder has the folder's lock.
-+  bool busy = false;
++  // kHeld, or kNotSupported (the update goes on without a lock), when the
++  // folder is ready.
++  UpdateLock result = UpdateLock::kNoFolder;
 +  base::File lock;
 +};
 +
@@ -43489,11 +43681,10 @@ index 0000000000000000000000000000000000000000..3b555dedab36ae1cfcde8d3fbdd3431e
 +      page.message = "This build of Thoron doesn't update itself.";
 +      break;
 +    case State::kBusy:
-+      // Not a failure: the update goes on in the other one.
-+      page.kind = PageKind::kUpdating;
-+      page.message =
-+          "This copy of Thoron is already being updated by another Thoron window or by its "
-+          "updater. Check again in a few minutes.";
++      // Not a failure: the update goes on in the other one. Shown as a plain
++      // line that ends the look, without the marks of a failure.
++      page.kind = PageKind::kDisabled;
++      page.message = "Another update of this copy is running; Thoron looks again later.";
 +      break;
 +  }
 +  return page;
@@ -43756,11 +43947,10 @@ index 0000000000000000000000000000000000000000..3b555dedab36ae1cfcde8d3fbdd3431e
 +            DownloadDir ready;
 +            // The lock first (P3.36): another browser of this copy may be
 +            // downloading into the folder, and its parts are not old ones.
-+            ready.lock = TakeUpdateLock(dir, &ready.busy);
-+            if (!ready.lock.IsValid()) {
++            ready.lock = TakeUpdateLock(dir, &ready.result);
++            if (ready.result == UpdateLock::kBusy || ready.result == UpdateLock::kNoFolder) {
 +              return ready;
 +            }
-+            ready.made = true;
 +            // Parts of files this release does not name are of an older one.
 +            base::FileEnumerator found(dir, /*recursive=*/false, base::FileEnumerator::FILES);
 +            for (base::FilePath path = found.Next(); !path.empty(); path = found.Next()) {
@@ -43779,11 +43969,11 @@ index 0000000000000000000000000000000000000000..3b555dedab36ae1cfcde8d3fbdd3431e
 +void UpdateClient::OnDownloadDirReady(DownloadDir dir) {
 +  // Held from here, so a look that ends at any step lets go of it (Finish).
 +  update_lock_ = std::move(dir.lock);
-+  if (dir.busy) {
++  if (dir.result == UpdateLock::kBusy) {
 +    Fail(State::kBusy, "another update of this copy is running");
 +    return;
 +  }
-+  if (!dir.made || config_.download_dir.empty()) {
++  if (dir.result == UpdateLock::kNoFolder || config_.download_dir.empty()) {
 +    Fail(State::kError,
 +         "Thoron couldn't download the update because it couldn't make its download folder. "
 +         "Check that the disk has free space.");
@@ -44637,10 +44827,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..14e3347c19f5ae705b8a062d0677d14ddd13dbf5
+index 0000000000000000000000000000000000000000..22124f5c5dff818344678a7cf3e5765d5e8f1b1d
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,853 @@
+@@ -0,0 +1,873 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45308,8 +45498,8 @@ index 0000000000000000000000000000000000000000..14e3347c19f5ae705b8a062d0677d14d
 +// P3.36: one download and one install at a time.
 +TEST_F(ThoronUpdateClientTest, AnotherUpdateHoldingTheLockIsLeftAloneAndTheNextLookRuns) {
 +  Publish();
-+  bool busy = false;
-+  base::File other = TakeUpdateLock(config_.download_dir, &busy);
++  UpdateLock result = UpdateLock::kNoFolder;
++  base::File other = TakeUpdateLock(config_.download_dir, &result);
 +  ASSERT_TRUE(other.IsValid());
 +  // The part the other one is downloading is not an old one to remove.
 +  const base::FilePath theirs = config_.download_dir.AppendASCII(std::string(64, 'a') + ".part");
@@ -45322,12 +45512,10 @@ index 0000000000000000000000000000000000000000..14e3347c19f5ae705b8a062d0677d14d
 +  EXPECT_EQ(network_.total_requests(), 3u);
 +  EXPECT_TRUE(installed_.empty());
 +  EXPECT_TRUE(base::PathExists(theirs));
-+  // Not shown as a failure.
++  // A plain line that ends the look, not a failure.
 +  const UpdateClient::Page page = UpdateClient::ForAboutPage(status);
-+  EXPECT_EQ(page.kind, UpdateClient::PageKind::kUpdating);
-+  EXPECT_EQ(page.message,
-+            "This copy of Thoron is already being updated by another Thoron window or by its "
-+            "updater. Check again in a few minutes.");
++  EXPECT_EQ(page.kind, UpdateClient::PageKind::kDisabled);
++  EXPECT_EQ(page.message, "Another update of this copy is running; Thoron looks again later.");
 +  // A look that only says what is there needs no lock.
 +  EXPECT_EQ(Look(*client, /*install=*/false).state, State::kAvailable);
 +  other.Close();
@@ -45340,9 +45528,9 @@ index 0000000000000000000000000000000000000000..14e3347c19f5ae705b8a062d0677d14d
 +  std::vector<bool> busy_during_install;
 +  config_.install = base::BindLambdaForTesting(
 +      [&](const base::FilePath& package, bool delta, const std::string& version) {
-+        bool busy = false;
-+        const base::File second = TakeUpdateLock(config_.download_dir, &busy);
-+        busy_during_install.push_back(!second.IsValid() && busy);
++        UpdateLock result = UpdateLock::kHeld;
++        const base::File second = TakeUpdateLock(config_.download_dir, &result);
++        busy_during_install.push_back(!second.IsValid() && result == UpdateLock::kBusy);
 +        return true;
 +      });
 +  auto client = Client();
@@ -45350,9 +45538,31 @@ index 0000000000000000000000000000000000000000..14e3347c19f5ae705b8a062d0677d14d
 +  EXPECT_EQ(busy_during_install, (std::vector<bool>{true}));
 +  // Let go once the look has ended.
 +  task_environment_.RunUntilIdle();
-+  bool busy = true;
-+  EXPECT_TRUE(TakeUpdateLock(config_.download_dir, &busy).IsValid());
-+  EXPECT_FALSE(busy);
++  UpdateLock result = UpdateLock::kBusy;
++  EXPECT_TRUE(TakeUpdateLock(config_.download_dir, &result).IsValid());
++  EXPECT_EQ(result, UpdateLock::kHeld);
++}
++
++TEST_F(ThoronUpdateClientTest, AFailedDownloadLetsGoOfTheLock) {
++  Publish();
++  network_.AddResponse(data::kDeltaUrl, "", net::HTTP_NOT_FOUND);
++  network_.AddResponse(data::kInstallerUrl, "", net::HTTP_NOT_FOUND);
++  auto client = Client();
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kError);
++  EXPECT_TRUE(installed_.empty());
++  task_environment_.RunUntilIdle();
++  UpdateLock result = UpdateLock::kBusy;
++  EXPECT_TRUE(TakeUpdateLock(config_.download_dir, &result).IsValid());
++  EXPECT_EQ(result, UpdateLock::kHeld);
++}
++
++TEST_F(ThoronUpdateClientTest, OnAFileSystemWithoutLocksTheUpdateGoesOn) {
++  Publish();
++  SetUpdateLockNotSupportedForTesting(true);
++  const UpdateClient::Status status = Look(*Client(), /*install=*/true);
++  SetUpdateLockNotSupportedForTesting(false);
++  EXPECT_EQ(status.state, State::kReadyToRelaunch);
++  EXPECT_EQ(installed_.size(), 1u);
 +}
 +
 +TEST_F(ThoronUpdateClientTest, AFinishedDownloadIsNotFailedByALaterCheck) {

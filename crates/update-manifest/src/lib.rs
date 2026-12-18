@@ -12,8 +12,10 @@
 //! The private key is the release key (ROADMAP P2.11): 32 bytes in base64, in a file that never enters the
 //! repository, the build tree or a log. This program makes no keys and never overwrites a file.
 
+pub mod cases;
 pub mod cli;
 pub mod python;
+pub mod vectors;
 
 use std::fmt;
 use std::io::Read;

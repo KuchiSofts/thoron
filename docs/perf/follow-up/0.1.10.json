@@ -6,7 +6,9 @@
     {
       "item": "soak",
       "variant": "win-x64-avx2",
-      "state": "owed"
+      "state": "passed",
+      "summary": "8.00 h; trend over the second half +1.40 MB per hour",
+      "sha256": "fe01eb3b44ba5c76498e0d5d6e181c916bf006747b60364c672beb5a74425496"
     },
     {
       "item": "bench",
@@ -16,7 +18,9 @@
     {
       "item": "soak",
       "variant": "win-x64-sse4",
-      "state": "owed"
+      "state": "passed",
+      "summary": "8.00 h; trend over the second half +0.80 MB per hour",
+      "sha256": "2bb669939724409802d8ced0d4a33232f69126a78f45b269918124b62c952dda"
     },
     {
       "item": "bench",

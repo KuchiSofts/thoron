@@ -4,11 +4,23 @@ License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
 diff --git a/components/policy/tools/template_writers/writer_configuration.py b/components/policy/tools/template_writers/writer_configuration.py
-index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..334a272962aff625dbd326dece96f7dd9e3ce7b1 100755
+index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..a52a525f2b6c0cd1ee21989e7230486b371f120a 100755
 --- a/components/policy/tools/template_writers/writer_configuration.py
 +++ b/components/policy/tools/template_writers/writer_configuration.py
-@@ -26,39 +26,41 @@ def GetConfigurationForBuild(defines):
+@@ -24,41 +24,53 @@ def GetConfigurationForBuild(defines):
+   # Google:Cat_Google references the external google.admx file.
+   # category_path_strings strings in curly braces are looked up from localized
    # 'messages' in policy_templates.json.
++  # Thoron: the build passes `_google_chrome=false` (tools/grit/grit_args.gni)
++  # and never `_chromium`. A define set to false is not set, and a build that
++  # is not Google Chrome is this one.
++  defines = {
++      key: value
++      for key, value in defines.items() if str(value).lower() not in ('false', '0')
++  }
++  if ('_google_chrome' not in defines and
++      '_is_chrome_for_testing_branded' not in defines):
++    defines['_chromium'] = 1
    if '_chromium' in defines:
      config = {
 -      'build': 'chromium',
@@ -29,11 +41,11 @@ index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..334a272962aff625dbd326dece96f7dd
 -          },
 -          'namespace': 'Chromium.Policies.Chromium',
 +        'build': 'thorium',
-+        'app_name': 'Thorium',
++        'app_name': 'Thoron',
 +        'doc_url': 'https://chromeenterprise.google/policies/',
-+        'frame_name': 'Thorium Frame',
-+        'os_name': 'ThoriumOS',
-+        'webview_name': 'Thorium WebView',
++        'frame_name': 'Thoron Frame',
++        'os_name': 'ChromeOS',
++        'webview_name': 'Thoron WebView',
 +        'win_config': {
 +            'win': {
 +                'reg_mandatory_key_name': 'Software\\Policies\\Thorium',
@@ -42,8 +54,8 @@ index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..334a272962aff625dbd326dece96f7dd
 +                'mandatory_category_path': ['chromium'],
 +                'recommended_category_path': ['chromium_recommended'],
 +                'category_path_strings': {
-+                    'chromium': 'Thorium',
-+                    'chromium_recommended': 'Thorium - {doc_recommended}',
++                    'chromium': 'Thoron',
++                    'chromium_recommended': 'Thoron - {doc_recommended}',
 +                },
 +                'namespace': 'Chromium.Policies.Thorium',
 +            },
@@ -54,8 +66,8 @@ index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..334a272962aff625dbd326dece96f7dd
 +                'mandatory_category_path': ['chromium_os'],
 +                'recommended_category_path': ['chromium_os_recommended'],
 +                'category_path_strings': {
-+                    'chromium_os': 'ThoriumOS',
-+                    'chromium_os_recommended': 'ThoriumOS - {doc_recommended}',
++                    'chromium_os': 'ChromeOS',
++                    'chromium_os_recommended': 'ChromeOS - {doc_recommended}',
 +                },
 +                'namespace': 'Chromium.Policies.ThoriumOS'
 +            },
@@ -81,3 +93,48 @@ index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..334a272962aff625dbd326dece96f7dd
      }
    elif (
      '_google_chrome' in defines or '_is_chrome_for_testing_branded' in defines
+diff --git a/tools/grit/grit/gather/policy_json.py b/tools/grit/grit/gather/policy_json.py
+index fab392b2ce37e0c3c2d36fb1f5e6a006bc0215f8..f30afb0f8f173cdd573abf84f16e83400d862331 100644
+--- a/tools/grit/grit/gather/policy_json.py
++++ b/tools/grit/grit/gather/policy_json.py
+@@ -357,13 +357,16 @@ class PolicyJson(skeleton_gatherer.SkeletonGatherer):
+     if not defines:
+       raise Exception('Must pass valid defines')
+ 
+-    if '_chromium' in defines:
++    # Thoron: the build passes `_google_chrome=false` (tools/grit/grit_args.gni)
++    # and never `_chromium`, and grit turns "false" into False: a define that
++    # is False is not set, and a build that is not Google Chrome is Thoron.
++    if '_chromium' in defines or not defines.get('_google_chrome'):
+       self._config = {
+         'build': 'chromium',
+-        'app_name': 'Chromium',
+-        'os_name': 'ChromiumOS',
++        'app_name': 'Thoron',
++        'os_name': 'ChromeOS',
+       }
+-    elif '_google_chrome' in defines:
++    elif defines.get('_google_chrome'):
+       self._config = {
+         'build': 'chrome',
+         'app_name': 'Google Chrome',
+diff --git a/tools/grit/grit/gather/policy_json_unittest.py b/tools/grit/grit/gather/policy_json_unittest.py
+index 097fda3d1c9953992608ffbef6fb9d87f9fc8cd6..76c3195791df3b10e8d0f62f1dad1799b4e327ff 100755
+--- a/tools/grit/grit/gather/policy_json_unittest.py
++++ b/tools/grit/grit/gather/policy_json_unittest.py
+@@ -266,13 +266,13 @@ with a newline?''',
+     gatherer.SetDefines({'_chromium': True})
+     gatherer.Parse()
+     self.assertTrue(len(gatherer.GetCliques()) == 1)
+-    expected = json.loads(re.sub('<ph.*ph>', 'Chromium', json.dumps(original)))
++    expected = json.loads(re.sub('<ph.*ph>', 'Thoron', json.dumps(original)))
+     self.assertTrue(expected == json.loads(gatherer.Translate('en')))
+     self.assertTrue(gatherer.GetCliques()[0].translateable)
+     msg = gatherer.GetCliques()[0].GetMessage()
+     self.assertTrue(len(msg.GetPlaceholders()) == 1)
+     ph = msg.GetPlaceholders()[0]
+-    self.assertTrue(ph.GetOriginal() == 'Chromium')
++    self.assertTrue(ph.GetOriginal() == 'Thoron')
+     self.assertTrue(ph.GetPresentation() == 'PRODUCT_NAME')
+     self.assertTrue(ph.GetExample() == 'Google Chrome')
+ 

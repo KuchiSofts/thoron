@@ -91,10 +91,11 @@ Persian, the Windows sign-in prompt before payment settings change named upstrea
 the browser is meant: it starts with Thoron. The policy templates name the product, its frame and its
 group in the Windows policy editor Thoron, the operating system ChromeOS and the WebView Thoron WebView
 (ROADMAP P5.89); the registry key, the namespace and the Linux folder they name are not renamed: that is a
-migration, as in section 1. Open (P5.89): the templates a build makes do not use these names yet. The build
-passes `_google_chrome=false` to the template writer and never `_chromium`, and the writer picks its Chromium
-names only when `_chromium` is defined, so the generated templates take Google Chrome's names and registry
-key (`components/policy/tools/template_writers/writer_configuration.py`, seen in the 0.1.11 build).
+migration, as in section 1. The build passes `_google_chrome=false` and never `_chromium`; grit's policy
+text step (`tools/grit/grit/gather/policy_json.py`) and the template writer
+(`components/policy/tools/template_writers/writer_configuration.py`) once took a define set to false as
+set and named the product Google Chrome. Both read the value now (ROADMAP P5.89), so the generated
+templates say Thoron.
 
 ## 4. Open choices
 

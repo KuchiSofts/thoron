@@ -13,7 +13,9 @@
     {
       "item": "bench",
       "variant": "win-x64-avx2",
-      "state": "owed"
+      "state": "passed",
+      "summary": "no regression against docs/perf/baseline.json that docs/perf/EXPLAINED.md does not explain",
+      "sha256": "413fd36b65121a7bbeb063e8463237579ebdd641e2a7d87f75a925bff049664e"
     },
     {
       "item": "soak",
@@ -25,7 +27,9 @@
     {
       "item": "bench",
       "variant": "win-x64-sse4",
-      "state": "owed"
+      "state": "passed",
+      "summary": "no regression against docs/perf/baseline.json that docs/perf/EXPLAINED.md does not explain",
+      "sha256": "7d2dbc731d85371423c0a6e3d5e9773ad26429846dc116766d62d7cdb1b226a7"
     },
     {
       "item": "perf-report",

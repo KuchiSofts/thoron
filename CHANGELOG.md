@@ -29,6 +29,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Checks:** three Windows Sandbox checks for the updater's parts in the browser, written and unit-tested, not yet run: `thoron-qa-sandbox sandbox-mini-installer-check` (the installer's window tells an update from a first install, and upstream's keys stay as they were, P3.28), `sandbox-start-snapshot-check` (the snapshot a major update asks for is taken at the next start of the copy's own profile only, P3.27) and `sandbox-start-guard-check` (a new version that crashes at start three times gives way to the version before; starts ended from outside or closed by hand do not count, P3.30). The last one needs a build made to crash at start, which does not exist yet.
 
 ### Fixed
+- **Policy templates (Thoron 0.1.11):** the templates for administrators (Windows ADMX and ADML, the policy list) name the browser Thoron, not Google Chrome, and name the registry key the browser reads (`Software\Policies\Chromium`); a build flag set to false was read as set, in two places (ROADMAP P5.89).
 
 - **Installer (Thoron 0.1.11):** the installer's window finds an installed Thoron again (it read upstream's registry keys), so it tells an update from a first install and starts the browser when the result page is closed (P3.28).
 

@@ -22,19 +22,31 @@ then name none.
 
 ## 1. Making it
 
-1. Build the programs from the release's source commit, for the variant's processor:
+1. Build the programs from the release's source commit, for the variant's processor, with the folders of
+   this PC remapped: without it, each program holds the folder of the package cache its libraries were
+   built from (in their messages), about 85 times. Run it in the repository's folder:
 
    ```powershell
+   $cargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
+   $env:RUSTFLAGS = "--remap-path-prefix=$cargo=/cargo --remap-path-prefix=$PWD=/thoron"
    cargo build --release --locked -p thoron-detect -p thoron-import-profile -p thoron-sessions `
        -p thoron-firefox-sessions -p thoron-chrome-passwords -p thoron-adopt-portable -p thoron-exe-rename
+   Remove-Item Env:RUSTFLAGS
    ```
 
-   They land in `target\release` (`target/release` on Linux). The release tool never builds them itself.
+   On Linux: `RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$PWD=/thoron"
+   cargo build --release --locked -p ...`. Use a target folder of its own (`--target-dir`), as other
+   options build everything again. They land in `target\release` (`target/release` on Linux). The release
+   tool never builds them itself.
 2. Give that folder to `thoron-release release prepare --tools <folder>`, with the release's other options
    ([SECURITY_RELEASES.md](../security/SECURITY_RELEASES.md), step 13). Before anything is packaged,
    `prepare` stops when one of the programs is missing, when one is built for another processor than the
    variant's (the PE machine on Windows; the ELF class, machine and loader on Linux, as the checks of the
-   browser's own programs read them), or when one does not end with 0 on `--help`. It starts the programs
+   browser's own programs read them), or when one does not end with 0 on `--help`. It also stops when a program of the archive, a
+   program of the browser or any file of its browser folder (`Chrome-bin`) holds a folder of this PC: the
+   repository, the source and out folders, the home folder, the package cache (`CARGO_HOME`), or the user
+   or computer name as part of a path, with either slash, in any case, as text or UTF-16. It says how many
+   places, never the path (ROADMAP P2.31). It starts the programs
    only where this computer can run them (a Windows x64 release on Windows x64, a Linux x64 one on Linux
    x64), and says so when it could not.
 3. The archive goes into the release folder and into `SHA256SUMS`, so the minisign signature of

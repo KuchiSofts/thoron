@@ -30,12 +30,14 @@ use crate::{changelog, package_audit, portable, py, run, version};
 use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
 use thoron_common::pyjson::Value;
 
+mod build_paths;
 pub mod follow_up;
 mod gates;
 mod package;
 mod publish;
 mod tools;
 
+pub use build_paths::*;
 pub use gates::*;
 pub use package::*;
 pub use publish::*;
@@ -1301,6 +1303,31 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     }
     if let Ok(Some(installer)) = built_installer(&a.out, &a.platform) {
         programs.push(installer);
+    }
+    // P2.31: no path of this PC in a program the release ships: the browser's own and the tools
+    let mut shipped: Vec<(String, PathBuf)> = programs.iter().map(|p| (name_of(p), p.clone())).collect();
+    if let Some(folder) = &a.tools {
+        for (name, _) in tool_programs(&a.variant) {
+            let file = tool_file(name, &a.variant);
+            shipped.push((file.clone(), folder.join(file)));
+        }
+    }
+    // every file of the browser folder the installer and the portable copy are made from
+    if let Some(folder) = chrome_bin.as_deref().filter(|f| f.is_dir()) {
+        shipped.extend(files_under(folder, folder));
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+    let cargo_home = std::env::var_os("CARGO_HOME").map(PathBuf::from);
+    let mut folders: Vec<&Path> = vec![&a.repo, &a.src, &a.out];
+    folders.extend(home.as_deref());
+    folders.extend(cargo_home.as_deref());
+    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).ok();
+    let computer = std::env::var(if cfg!(windows) { "COMPUTERNAME" } else { "HOSTNAME" }).ok();
+    let pattern = path_pattern(&build_paths(&folders, user.as_deref(), computer.as_deref()));
+    for (file, path) in &shipped {
+        if let Ok(data) = fs::read(path) {
+            add("build paths", path_problems(file, &data, pattern.as_ref()));
+        }
     }
     let speed_report = a.perf_report.as_deref().map(|p| evidence_file(&a.repo, p));
     add(

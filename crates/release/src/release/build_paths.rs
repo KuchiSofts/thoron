@@ -1,0 +1,113 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! ROADMAP P2.31: no path of the build PC in a shipped program. A program built on this PC can hold the folders it
+//! was built from (its source, the package cache of its libraries, the home folder) in the messages it carries.
+//! `prepare` looks for them in every program of the release it reads before packaging: the browser's own and the
+//! tools of the tools archive. A path is looked for with either slash, in any case, as bytes and as UTF-16, and
+//! the user and computer names only as parts of a path. What was found is never printed: only how many places.
+
+use std::path::{Path, PathBuf};
+
+use regex::bytes::{Regex, RegexBuilder};
+
+/// The folders and names of this PC that a shipped program must not hold, as they are looked for: forward
+/// slashes, no slash at the end. Empty or very short values are left out (they would match by chance).
+pub fn build_paths(folders: &[&Path], user: Option<&str>, computer: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |text: String| {
+        if text.trim_matches('/').len() >= 3 && !out.contains(&text) {
+            out.push(text);
+        }
+    };
+    for folder in folders {
+        let text = folder.to_string_lossy().replace('\\', "/");
+        let text = text.trim_start_matches("//?/").trim_end_matches('/').to_string();
+        push(text);
+    }
+    if let Some(user) = user.filter(|u| !u.is_empty()) {
+        push(format!("/Users/{user}/"));
+        push(format!("/home/{user}/"));
+    }
+    if let Some(computer) = computer.filter(|c| !c.is_empty()) {
+        push(format!("//{computer}/"));
+    }
+    out
+}
+
+/// One alternation that finds any of `paths`, either slash, any case, as UTF-8 and as UTF-16 (little end first).
+pub fn path_pattern(paths: &[String]) -> Option<Regex> {
+    if paths.is_empty() {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for path in paths {
+        let (mut narrow, mut wide) = (String::new(), String::new());
+        for c in path.chars() {
+            if c == '/' {
+                narrow.push_str(r"[\\/]");
+                wide.push_str(r"[\\/]\x00");
+                continue;
+            }
+            let mut buf = [0u8; 4];
+            for b in c.encode_utf8(&mut buf).bytes() {
+                narrow.push_str(&byte(b));
+            }
+            let mut units = [0u16; 2];
+            for unit in c.encode_utf16(&mut units) {
+                for b in unit.to_le_bytes() {
+                    wide.push_str(&byte(b));
+                }
+            }
+        }
+        parts.push(narrow);
+        parts.push(wide);
+    }
+    RegexBuilder::new(&parts.join("|"))
+        .case_insensitive(true)
+        .unicode(false)
+        .build()
+        .ok()
+}
+
+/// A byte as the pattern matches it: an ASCII letter or digit as itself (so the case is ignored), any other byte
+/// by its value.
+fn byte(b: u8) -> String {
+    if b.is_ascii_alphanumeric() {
+        (b as char).to_string()
+    } else {
+        format!(r"\x{b:02x}")
+    }
+}
+
+/// Why the program `file` may not ship: it holds a path of the build PC, in so many places.
+pub fn path_problems(file: &str, data: &[u8], pattern: Option<&Regex>) -> Vec<String> {
+    let Some(pattern) = pattern else {
+        return Vec::new();
+    };
+    match pattern.find_iter(data).count() {
+        0 => Vec::new(),
+        n => vec![format!(
+            "{file} holds a path of the build PC in {n} place(s); build it with its paths remapped \
+             (docs/release/TOOLS.md)"
+        )],
+    }
+}
+
+/// Every file under `folder`, named by its path from `root` with forward slashes, in a stable order.
+pub fn files_under(root: &Path, folder: &Path) -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return out;
+    };
+    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            out.extend(files_under(root, &path));
+        } else if let Ok(relative) = path.strip_prefix(root) {
+            out.push((relative.to_string_lossy().replace('\\', "/"), path.clone()));
+        }
+    }
+    out
+}

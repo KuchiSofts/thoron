@@ -456,12 +456,15 @@ thoron-update-manifest example --out example.json
   shows "cannot verify updates" until one is.
 - A bad release is stopped with `halt` (ROADMAP P3.29): it writes the last good release, as the manifest it
   was published with has it, in a new manifest that follows the current one (published now, the serial
-  after the current one's), and `sign --halt --previous <the current one>` signs it. `sign --halt` keeps
-  every rule of `--previous` but one: the release must be an earlier one than the current manifest's, on
-  the same channel. Copies need nothing new for it. A copy still on the good release finds itself
-  current and installs nothing; a copy that already took the bad release reads a lower version, which is
-  `downgrade`, and is never sent back (threat model U3, U11). The next release follows the halt like any
-  manifest: its version is higher than the halt's. The procedure is in
+  after the current one's), and `sign --halt --previous <the current one> --to <the good one>` signs it.
+  `sign --halt` keeps every rule of `--previous` but one: the release must be an earlier one than the
+  current manifest's, on the same channel; and `--to` holds it to the good release as it was published
+  (versions, `critical`, minimum updater and packages), so a halt cannot carry other packages. Copies
+  need nothing new for it. A copy still on the good release finds itself current and installs nothing; a
+  copy that already took the bad release reads a lower version, which is `downgrade`, and is never sent
+  back (threat model U3, U11). The halt names only the good release, so the first release after it is
+  signed with `--halted <the bad release's manifest>` as well: its build and Thoron versions must be above
+  the halted release's, or the copies on that release would never take it. The procedure is in
   [`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), section 3.
 - Nobody has to remember the date: the workflow `signed-files-watch.yml` reads the live `update.json`
   every day with the public key of [`PUBLIC-KEYS.json`](../release/keys/PUBLIC-KEYS.json), and opens an

@@ -337,28 +337,34 @@ Commands are run from the repository root in the build window of
 A release goes out before its long measurements, so one may turn out bad after people have it. It is
 stopped without a new build:
 
-1. Take the channel's current `update.json` (the bad release's) and the `update.json` the last good
-   release was published with, both from their releases on GitHub.
+1. Download the channel's current `update.json` and `update.json.sig` (the bad release's) as
+   `update-bad.json` and `update-bad.json.sig`, and the two files the last good release was published
+   with as `update-good.json` and `update-good.json.sig`. Check both before anything is signed from them:
+   `thoron-update-manifest verify update-bad.json --public-key <public key>`, and the same for
+   `update-good.json`; a file that does not verify is not used.
 2. Write the halt and sign it:
 
    ```powershell
-   thoron-update-manifest halt update.json --to <good update.json> --out update-halt.json
-   thoron-update-manifest sign update-halt.json --halt --previous update.json --key <private key file> --public-key <public key>
+   thoron-update-manifest halt update-bad.json --to update-good.json --out update-halt.json
+   thoron-update-manifest sign update-halt.json --halt --previous update-bad.json --to update-good.json --key <private key file> --public-key <public key>
    ```
 
    `halt` refuses a release that is not earlier than the current one, another channel, and a date
-   before the current manifest's. A plain `sign --previous` refuses the halt, so it cannot go out by
-   mistake as a release.
+   before the current manifest's. `sign --halt --to` refuses a halt that is not the good release as it
+   was published. A plain `sign --previous` refuses the halt, so it cannot go out by mistake as a
+   release.
 3. Check it as copies will read it: `verify update-halt.json --public-key <public key> --installed <good
    version> --variant <variant> --kind installed` says `up_to_date`; with the bad version it says
    `downgrade` and hands out no package.
-4. Replace `update.json` and `update.json.sig` in the newest release (the bad one) with the two new files,
-   named `update.json` and `update.json.sig`. Mark that release's notes as halted, with the reason in
-   plain words.
+4. Replace `update.json` and `update.json.sig` in the newest release (the bad one) with
+   `update-halt.json` and `update-halt.json.sig`, uploaded under the names `update.json` and
+   `update.json.sig`. Mark that release's notes as halted, with the reason in plain words.
 5. Copies that look from now on install nothing. Copies already on the bad release stay on it until the
    fix: they are never sent back, because nothing older is ever installed. The fix is the next release,
-   signed with `--previous update-halt.json`.
-6. Record the halt in section 8 and renew it like any manifest (`renew`) until the fix is out.
+   and it must be above the bad one: it is signed with `--previous update-halt.json --halted
+   update-bad.json`, which refuses any version that is not above the halted release.
+6. Record the halt in section 8. Until the fix is out, renew the halt itself (`renew update-halt.json`,
+   then `sign --previous update-halt.json`), never `update-bad.json`.
 
 ## 4. Checks
 

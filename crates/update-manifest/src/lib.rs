@@ -1284,6 +1284,53 @@ pub fn halt_problems(new: &Value, current: &Value) -> Vec<String> {
     out
 }
 
+/// Why manifest `new` does not name the release of `good` as it is (channel, versions, critical, minimum updater
+/// and packages); empty when it does. `sign --halt --to` holds a halt to the manifest the good release was
+/// published with, so a halt cannot carry other packages or other hashes.
+pub fn same_release_problems(new: &Value, good: &Value) -> Vec<String> {
+    [
+        "channel",
+        "version",
+        "thoron_version",
+        "chromium_version",
+        "critical",
+        "min_updater_version",
+        "packages",
+    ]
+    .into_iter()
+    .filter(|name| new.get(name) != good.get(name))
+    .map(|name| format!("{name}: not as the good release's manifest has it; a halt names that release as it is"))
+    .collect()
+}
+
+/// Why manifest `new` may not be the first release after a halt of the release `halted` names; empty when it
+/// may. Copies that took the halted release read anything lower as `downgrade`, so the fix must be above it.
+pub fn after_halt_problems(new: &Value, halted: &Value) -> Vec<String> {
+    let text = |data: &Value, name: &str| data.get(name).and_then(Value::as_str).unwrap_or("").to_string();
+    let build = build_key(&text(new, "version")).unwrap_or_default();
+    let halted_build = build_key(&text(halted, "version")).unwrap_or_default();
+    let thoron = thoron_key(&text(new, "thoron_version")).unwrap_or_default();
+    let halted_thoron = thoron_key(&text(halted, "thoron_version")).unwrap_or_default();
+    let mut out = Vec::new();
+    if text(new, "channel") != text(halted, "channel") {
+        out.push(format!(
+            "channel: {} is not the halted release's channel {}",
+            text(new, "channel"),
+            text(halted, "channel")
+        ));
+    }
+    if build <= halted_build || thoron <= halted_thoron {
+        out.push(format!(
+            "version: {} (Thoron {}) is not above the halted {} (Thoron {}): copies on the halted release would never take it",
+            text(new, "version"),
+            text(new, "thoron_version"),
+            text(halted, "version"),
+            text(halted, "thoron_version")
+        ));
+    }
+    out
+}
+
 /// The halt of a release (ROADMAP P3.29), ready to sign with `sign --halt`: the last good release, as `good_raw`
 /// (a manifest it was published with) has it, in a new manifest that follows the channel's current one
 /// (`current_raw`): published at `published`, the serial after the current one's, expiring `valid_days` later.

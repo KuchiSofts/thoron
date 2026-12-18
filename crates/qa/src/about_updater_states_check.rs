@@ -118,6 +118,18 @@ pub fn signed_packages(
     key: &[u8; 32],
     thoron_version: &str,
 ) -> Result<(Vec<u8>, Vec<u8>)> {
+    signed_release(version, packages, min_updater, key, thoron_version, false)
+}
+
+/// As [`signed_packages`], for a release that is `critical` or not (ROADMAP P3.33: a critical release stands out).
+pub fn signed_release(
+    version: &str,
+    packages: thoron_common::pyjson::Value,
+    min_updater: Option<&str>,
+    key: &[u8; 32],
+    thoron_version: &str,
+    critical: bool,
+) -> Result<(Vec<u8>, Vec<u8>)> {
     let now = py::time().floor() as i64;
     let hosts = mf::Hosts::new(mf::DEFAULT_HOSTS).map_err(manifest_error)?;
     let min_updater = min_updater.filter(|m| !m.is_empty()).unwrap_or(version);
@@ -125,7 +137,7 @@ pub fn signed_packages(
         channel: "stable".into(),
         version: version.into(),
         thoron_version: thoron_version.into(),
-        critical: false.into(),
+        critical: critical.into(),
         min_updater_version: min_updater.into(),
         packages,
         published: now - 60,

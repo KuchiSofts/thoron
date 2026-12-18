@@ -23,10 +23,10 @@ and a portable copy of 0.1.5, each started and left alone, updated themselves to
 minutes after their start, with one relaunch (ROADMAP P3.20).
 For an installed Thoron on Windows:
 
-1. **When it looks.** 10 minutes after Thoron starts and then every 5 hours, in the update mode `auto`
-   (section 4), and every time you open the About page (`chrome://settings/help`). A Thoron installed
-   for one user also looks once a day, whether it runs or not, through a task in Task Scheduler (section
-   4).
+1. **When it looks.** 10 minutes after Thoron starts and then every 5 hours, in the update modes `auto`
+   and `notify` (section 4), and every time you open the About page (`chrome://settings/help`), except in
+   the mode `off`. A Thoron installed for one user also looks once a day, whether it runs or not, through
+   a task in Task Scheduler (section 4).
 2. **What it fetches.** Three small public files of the newest release on GitHub, from
    `https://github.com/KuchiSofts/thoron/releases/latest/download/`: `update.json` (the manifest: which
    release is the newest, and the size and SHA-256 of each of its packages), `update.json.sig` (its
@@ -75,13 +75,23 @@ the browser's `Local State`, outside every profile. Details:
 [MANIFEST.md](../update/MANIFEST.md).
 
 Starting Thoron with `--disable-background-networking` stops the looks it makes on its own; the About page
-still looks when you open it.
+still looks when you open it (in `auto` and `notify`).
+
+**A newer release that is not installed by itself (from Thoron 0.1.11).** A Thoron installed for every user,
+one on a metered connection, a `.deb` copy on Linux and any copy in the mode `notify` still look on their
+own, and when a newer release is out the app menu gets a badge and the item "Thoron `<version>` is
+available", which opens the About page. A release marked critical gets the red badge and the item
+"Important security update: Thoron `<version>`". Nothing is downloaded for it. For now the badge's short label next to the
+menu button reads "Error"; it is to read "Update" (ROADMAP P3.33).
 
 ## 3. What the About page says
 
-Open it with `chrome://settings/help`. Opening it counts as asking for an update. Every line below is
+Open it with `chrome://settings/help`. Opening it looks for an update and follows the update mode (section 4,
+from Thoron 0.1.11): in `auto` it installs what it finds, except on a metered connection; in `notify` it
+only says what is out; in `off` it does not look at all until you press **Check again**. The **Check
+again** button is you asking: in `auto` it installs, on a metered connection too. Every line below is
 covered by a unit test, and each was also seen in a running browser with a build that holds the key
-(ROADMAP P3.9, P3.20).
+(ROADMAP P3.9, P3.20, P3.26).
 
 | The page shows | What it means |
 |---|---|
@@ -91,6 +101,11 @@ covered by a unit test, and each was also seen in a running browser with a build
 | An offer to relaunch | The new version is installed. Relaunch to start it |
 | Up to date | The signed manifest names the version you have. Also shown while no release with update information is published yet (the update address answers 404 and this copy has never received update information) |
 | "Thoron `<version>` is available. This copy is updated by hand: close Thoron, then replace everything in its folder except User Data with the new package." | A portable copy found a newer release. See [section 5](#5-update-a-portable-copy-by-hand) |
+| "Thoron `<version>` is available. Updates are set to tell you only, so it isn't installed: choose Automatic under Updates below to install it." | The mode is `notify`. Choose **Automatic** under **Updates** on the same page, and it installs |
+| "Thoron `<version>` is available. Updates are off, so it isn't installed: choose Automatic under Updates below to install it." | The mode is `off` and you pressed **Check again** |
+| "Updates are off, so Thoron didn't look for a new version. Press Check again to look now, or choose Automatic under Updates below." | The mode is `off`: opening the page asked nothing |
+| "Thoron `<version>` is available: it downloads once this computer is on a network that isn't metered." | The connection is metered, so opening the page did not download. **Check again** downloads it now |
+| A line that begins "Important security update." | The newer release is marked critical. Install it soon |
 | "Thoron `<version>` is available, but not yet for this type of computer." | The newer release has no package for your processor variant yet |
 | "Thoron `<version>` is available and needs its own installer. Download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release. Install it with the release's installer |
 | "Thoron couldn't verify the update information, so nothing was installed: `<why>` (`<code>`)." | Something about the release files did not check out. Nothing was installed |
@@ -120,11 +135,11 @@ line's "Learn more" link opens.
 
 ## 4. The update modes
 
-| Mode | What Thoron does on its own | When you open the About page |
+| Mode (the switch) | What Thoron does on its own | When you open the About page |
 |---|---|---|
-| `auto` (the default) | Looks 10 minutes after the start and every 5 hours. An installed Thoron downloads and installs what it finds, and the new version starts with the next start. A portable copy only looks | Looks, and an installed Thoron installs what it finds |
-| `notify` | Meant to tell you that a newer version is out, and install only when you ask. Today the browser looks on its own only in `auto`, so in `notify` it looks when you open the About page; the daily task does nothing | The same |
-| `off` | Nothing | The same |
+| `auto` (Automatic, the default) | Looks 10 minutes after the start and every 5 hours, downloads and installs what it finds, and the new version starts with the next start. On a metered connection it only tells | Looks and installs, except on a metered connection |
+| `notify` (Tell me) | Looks 10 minutes after the start and every 5 hours and only tells: a badge on the app menu (section 2). The daily task does nothing | Looks and only tells |
+| `off` (Off) | Nothing | Asks nothing until you press **Check again**, which looks and only tells |
 
 A look that you ask for always shows its answer, in every mode.
 
@@ -154,18 +169,24 @@ Each update registers the task again for the new version; if you switched the ta
 Scheduler, it stays off. Uninstalling Thoron removes the task. A Thoron installed for every user of the PC
 has no task: someone with administrator rights updates it.
 
-**Setting the mode.** A switch in Settings comes later (ROADMAP P3.26). Today the mode is set with
-Thoron's updater, `thoron_update.exe`, which only the portable package holds, in its version folder. The
-mode is kept in the file `update-mode` in the `Application` folder; without that file it is `auto`. For a
-portable copy:
+**Setting the mode (from Thoron 0.1.11).** Open `chrome://settings/help` and choose **Automatic**, **Tell
+me** or **Off** under **Updates**. The choice is kept in the file `update-mode` in the `Application`
+folder, which the browser, its About page and the daily task all read; without that file the mode is
+`auto`. The switch is there for a Thoron installed for one user and for a portable copy. A Thoron installed
+for every user has no switch: its `Application` folder is in Program Files, so its mode is the
+administrator's, set in the same file. A `.deb` copy on Linux has none either: it is updated by apt and
+only tells. When the file cannot be written (a write-protected drive), the page says so and keeps the mode
+before.
+
+Without the browser, Thoron's updater `thoron_update.exe`, which only the portable package holds in its
+version folder, sets the same file. For a portable copy:
 
 ```powershell
 & "<folder>\ThoronPortable\Application\<version>\thoron_update.exe" --root "<folder>\ThoronPortable\Application" --mode notify
 ```
 
 Put `auto`, `notify` or `off` at the end. `--mode` with nothing after it prints the mode in use. An
-installed Thoron has no `thoron_update.exe`; write the word into the file yourself. The browser and the
-daily task both read it:
+installed Thoron has no `thoron_update.exe`; without the browser, write the word into the file yourself:
 
 ```powershell
 Set-Content -Path "$env:LOCALAPPDATA\Thoron\Application\update-mode" -Value off
@@ -315,5 +336,6 @@ somewhere.
 | What | Stage |
 |---|---|
 | The same on Linux (a portable copy, a per-user install with a systemd user timer; a `.deb` copy is updated by apt) | P3.23 |
-| The update mode in Settings | P3.26 |
+| The update mode switch checked on an installed copy (the switch is there from Thoron 0.1.11) | P3.26 |
+| The badge for a release not installed, checked for a copy installed for every user, a metered connection and a `.deb` copy | P3.33 |
 | In the browser itself: a profile snapshot before a major update, and a rollback with a warning and your confirmation (today a portable copy's command line has both) | P3.27 |

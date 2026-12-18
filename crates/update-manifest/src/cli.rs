@@ -37,6 +37,9 @@ reason for each are in docs/update/MANIFEST.md; this file is the reference the C
               [--installed <build version> --variant win-x64-avx2 --kind installed]
                                              the signature first, then the manifest, then its dates;
                                              with --installed, what that copy of Thoron does with it
+    vectors   [--repo .] [--out <file> | --check [--patch <patch>]]
+                                             the test vectors of the C++ updater (manifest_test_vectors.h);
+                                             --check compares them with the header the overlay patch adds
 
 Every command but example takes --host (repeatable): the hosts packages may be downloaded from (default
 github.com). The private key is the release key (ROADMAP P2.11): 32 bytes in base64, in a file that never
@@ -73,8 +76,9 @@ pub fn command<'a>(argv: &'a [String], commands: &[&str]) -> Result<(String, &'a
     }
 }
 
-/// The commands with their help lines, in the order the Python tool added them.
-const COMMAND_HELP: [(&str, &str); 7] = [
+/// The commands with their help lines, in the order the Python tool added them; then vectors, which the Python
+/// tool did not have (its own script made the vectors).
+const COMMAND_HELP: [(&str, &str); 8] = [
     ("example", "print a valid manifest with made-up packages"),
     ("validate", "list every problem of a manifest"),
     ("sign", "write the detached signature of a valid manifest"),
@@ -91,6 +95,10 @@ const COMMAND_HELP: [(&str, &str); 7] = [
         "say which key a statement introduces under a trusted key",
     ),
     ("verify", "check the signature, the manifest and its dates"),
+    (
+        "vectors",
+        "write the test vectors of the C++ updater, or check the ones in the patch",
+    ),
 ];
 
 /// The arguments of a command, in the order the Python tool added them (the manifest and --host last).
@@ -130,6 +138,16 @@ fn options(command: &str) -> Vec<Opt> {
         "check-key-statement" => vec![
             Opt::positional("statement"),
             required("--public-key", "the trusted public key, base64 of 32 bytes"),
+        ],
+        "vectors" => vec![
+            Opt::value("--repo")
+                .default(".")
+                .help("Thoron's repository: docs/update/MANIFEST.md and the patch are read from it"),
+            Opt::value("--out").help("write the header to a new file (default: the output)"),
+            Opt::flag("--check")
+                .help("write nothing: compare with the header in the patch (or --out); exit 1 when it differs"),
+            Opt::value("--patch")
+                .help("the patch that adds the header (default: source/overlay/other/ks-native-adblock-hook.patch)"),
         ],
         _ => vec![
             required("--public-key", "the public key, base64 of 32 bytes"),
@@ -299,6 +317,66 @@ fn beside(manifest: &Path) -> PathBuf {
     manifest.with_file_name(format!("{}.sig", path_name(manifest)))
 }
 
+/// The test vectors: written to the output or a new file, or with --check compared with the header in the patch
+/// (or in the --out file).
+fn vectors(a: &Namespace, env: &mut Env) -> Result<i32, Error> {
+    use crate::vectors::{first_difference, from_patch, header, HEADER_NAME, HEADER_PATH, PATCH, SPEC};
+    let repo = PathBuf::from(a.get("--repo").unwrap_or("."));
+    let spec = read(&repo.join(SPEC))?;
+    let made = match header(&String::from_utf8_lossy(&spec)) {
+        Ok(made) => made,
+        Err(text) => {
+            let _ = writeln!(env.err, "vectors: {text}");
+            return Ok(1);
+        }
+    };
+    let out = a.get("--out").map(PathBuf::from);
+    if !a.flag("--check") {
+        let Some(out) = out else {
+            let _ = env.out.write_all(&made);
+            return Ok(0);
+        };
+        if !write_new(&out, &made, env.out)? {
+            return Ok(1);
+        }
+        let _ = writeln!(env.out, "vectors: wrote {} bytes to {}", made.len(), path_name(&out));
+        return Ok(0);
+    }
+    let (place, found) = match out {
+        Some(out) => (path_name(&out), Ok(read(&out)?)),
+        None => {
+            let patch = a.get("--patch").map(PathBuf::from).unwrap_or_else(|| repo.join(PATCH));
+            (
+                format!("{HEADER_NAME} in {}", path_name(&patch)),
+                from_patch(&read(&patch)?, HEADER_PATH),
+            )
+        }
+    };
+    let found = match found {
+        Ok(found) => found,
+        Err(text) => {
+            let _ = writeln!(env.out, "vectors: {text}");
+            return Ok(1);
+        }
+    };
+    match first_difference(&made, &found) {
+        None => {
+            let _ = writeln!(env.out, "vectors: {place} is what the reference gives");
+            Ok(0)
+        }
+        Some((line, made, found)) => {
+            let cut = |text: &str| text.trim().chars().take(120).collect::<String>();
+            let _ = writeln!(
+                env.out,
+                "vectors: {place} is NOT what the reference gives: line {line} differs\n  made:  {}\n  found: {}",
+                cut(&made),
+                cut(&found)
+            );
+            Ok(1)
+        }
+    }
+}
+
 fn run(name: &str, a: &Namespace, env: &mut Env) -> Result<i32, Error> {
     let path = |option: &str| a.get(option).map(PathBuf::from);
     if name == "key-statement" {
@@ -330,6 +408,9 @@ fn run(name: &str, a: &Namespace, env: &mut Env) -> Result<i32, Error> {
                 0
             }
         });
+    }
+    if name == "vectors" {
+        return vectors(a, env);
     }
     if name == "example" {
         let raw = crate::example();

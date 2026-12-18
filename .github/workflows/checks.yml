@@ -59,6 +59,8 @@ jobs:
       - name: No prebuilt or proprietary binaries
         if: runner.os == 'Windows'
         run: cargo run --quiet --locked -p thoron-audit -- binary-policy
+      - name: The C++ updater's test vectors are what the Rust signer makes
+        run: cargo run --locked -q -p thoron-update-manifest -- vectors --check
 
   source:
     name: Browser source verifies against the pinned upstream commit

@@ -29984,10 +29984,10 @@ index 0000000000000000000000000000000000000000..a5d57bd2b6a8e9f90241f0ba04f34c4e
 +}
 diff --git a/components/thoron_update/BUILD.gn b/components/thoron_update/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..7a106b39be95d751b58ad20d2916f0766adb8b6d
+index 0000000000000000000000000000000000000000..bb4e9d8ce9dbb2f44f0b0822a80d17afa3125664
 --- /dev/null
 +++ b/components/thoron_update/BUILD.gn
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,170 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -30015,6 +30015,8 @@ index 0000000000000000000000000000000000000000..7a106b39be95d751b58ad20d2916f076
 +    "snapshot.h",
 +    "swap.cc",
 +    "swap.h",
++    "update_log.cc",
++    "update_log.h",
 +  ]
 +  deps = [
 +    "//base",
@@ -30064,6 +30066,7 @@ index 0000000000000000000000000000000000000000..7a106b39be95d751b58ad20d2916f076
 +    "test_zip.h",
 +    "update_client_test_data.h",
 +    "update_client_unittest.cc",
++    "update_log_unittest.cc",
 +  ]
 +  deps = [
 +    ":client",
@@ -30174,10 +30177,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..ae3d18bdf16f6d19212e8c3da9f81997704eb8e3
+index 0000000000000000000000000000000000000000..80720fd0820af9316708cd0683de49fa000f7c4f
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,279 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -30272,6 +30275,30 @@ index 0000000000000000000000000000000000000000..ae3d18bdf16f6d19212e8c3da9f81997
 +  copy's values are in `chrome/browser/thoron_update/`). Without a key it asks nothing. Its tests serve a
 +  release through Chromium's fake network (`update_client_test_data.h`, made by
 +  `make_client_test_data.py` from the reference tool).
++- `update_log.h`: a look that fails is not silent (P3.32). Two small files in the update folder, beside
++  `update.lock`, never in a profile. `update.log` gets one line for each look's start, a verified manifest
++  (its version and serial), a finished download, and each look's end (up to date, update available,
++  installed, busy, or failed with a fixed reason code such as `timeout`, `server_status_503`,
++  `network_error_105` (the network error's number), `install_failed` or an outcome name), and `thoron_update` adds one for
++  each apply and each `--rollback --confirm` with its result; the updater handed an apply writes none, its
++  caller does. A line is the UTC time (`20261218T093600Z`), the event and `name=value` fields; every value
++  has a kind: versions, serials and exit codes are digits and `.`, and the event, the field names and the
++  reasons are lowercase letters, digits and `_`, at most 64 characters each. A value that breaks its kind
++  is written as `invalid`, so no address, path, user or computer name gets in, and the sentences of the
++  About page never do. Each line is one append; past 64 KiB
++  the newest half is kept and replaces the file at once; a log that cannot be read is never replaced, the
++  line is only appended. The browser and `thoron_update` are not kept from each other here, so a line may
++  be lost when one trims while the other appends. `last-verified` holds `verified <seconds>` after a
++  look that verified a manifest the copy can act on (up to date, an update, no package, an installer
++  needed, or a downgrade, which is how a halted release (P3.29) looks to the copies on it; whatever comes of
++  the download), or `start <seconds>` from the first look of a copy that has not verified one yet, so a new
++  copy gives no notice at once; a replay, an expired or not yet valid manifest, another channel, a bad
++  signature or a damaged file never counts. `start` is written only when there is no file: one that cannot
++  be read, or is dated more than a day ahead of the clock, counts as a start for that run and is left as it
++  is. A copy whose update address says no release is published yet starts the count again. After
++  14 days without a verified look the status has `update_overdue`, with `last_verified` for the About
++  page. All of it is written on the
++  updater's own sequence, never on the browser's main thread.
 +
 +## The command line
 +
@@ -30435,10 +30462,10 @@ index 0000000000000000000000000000000000000000..ae3d18bdf16f6d19212e8c3da9f81997
 +of the spec ("A signature to test against") is among them, under its own throwaway key.
 diff --git a/components/thoron_update/cli.cc b/components/thoron_update/cli.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7f4c5af63a5d3957da173995b12f8d8d4bd1d778
+index 0000000000000000000000000000000000000000..c1b894984ac843598f4ac2079c075f5f4e5adf1e
 --- /dev/null
 +++ b/components/thoron_update/cli.cc
-@@ -0,0 +1,660 @@
+@@ -0,0 +1,724 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -30471,6 +30498,7 @@ index 0000000000000000000000000000000000000000..7f4c5af63a5d3957da173995b12f8d8d
 +#include "components/thoron_update/portable_package.h"
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/swap.h"
++#include "components/thoron_update/update_log.h"
 +
 +#if BUILDFLAG(IS_WIN)
 +#include <windows.h>
@@ -30952,6 +30980,62 @@ index 0000000000000000000000000000000000000000..7f4c5af63a5d3957da173995b12f8d8d
 +  return code;
 +}
 +
++// The word update.log gives an exit code.
++std::string_view ExitName(int code) {
++  switch (code) {
++    case kExitOk:
++      return "done";
++    case kExitUsage:
++      return "usage";
++    case kExitNoVersion:
++      return "no_version";
++    case kExitAlreadyCurrent:
++      return "already_current";
++    case kExitBadFiles:
++      return "bad_files";
++    case kExitBadRequest:
++      return "bad_request";
++    case kExitIoError:
++      return "io_error";
++    case kExitNothingToRollBack:
++      return "nothing_to_roll_back";
++    case kExitNeedsConfirmation:
++      return "needs_confirmation";
++    case kExitSnapshotBad:
++      return "snapshot_bad";
++    case kExitInstallerFailed:
++      return "installer_failed";
++    case kExitBusy:
++      return "busy";
++    default:
++      return "other";
++  }
++}
++
++// What an apply or a rollback did, in update.log of `folder` (P3.32): the
++// command, the versions and the result, never a path. Not for a usage error,
++// which makes nothing, nor for the updater handed an apply: its caller logs
++// the result.
++int LogCommand(const base::CommandLine& command,
++               const base::FilePath& root,
++               const base::FilePath& folder,
++               std::string_view event,
++               int code) {
++  if (code == kExitUsage || command.HasSwitch("handed-off")) {
++    return code;
++  }
++  const std::optional<BuildVersion> version = ParseBuildVersion(Arg(command, "version"));
++  const std::optional<BuildVersion> from = ParseBuildVersion(Arg(command, "from"));
++  const std::optional<BuildVersion> current = CurrentVersion(root);
++  AppendUpdateLog(folder, UpdateLogLine(base::Time::Now(), event,
++                                        {{"version", version ? ToString(*version) : "", UpdateLogKind::kNumber},
++                                         {"from", from ? ToString(*from) : "", UpdateLogKind::kNumber},
++                                         {"current", current ? ToString(*current) : "", UpdateLogKind::kNumber},
++                                         {"result", ExitName(code), UpdateLogKind::kCode},
++                                         {"code", base::NumberToString(code), UpdateLogKind::kNumber}}));
++  return code;
++}
++
 +}  // namespace
 +
 +#if BUILDFLAG(IS_WIN)
@@ -31061,19 +31145,26 @@ index 0000000000000000000000000000000000000000..7f4c5af63a5d3957da173995b12f8d8d
 +    return Status(root, out);
 +  }
 +  if (command.HasSwitch("rollback")) {
-+    return RollBackCommand(command, root, out);
++    const int code = RollBackCommand(command, root, out);
++    // Without --confirm nothing was done, and nothing is written.
++    return command.HasSwitch("confirm")
++               ? LogCommand(command, root, UpdateFolder(root), "rollback", code)
++               : code;
 +  }
 +  if (command.HasSwitch("apply-package")) {
-+    return ApplyPackage(command, root, out);
++    return LogCommand(command, root, UpdateFolder(root), "apply_package",
++                      ApplyPackage(command, root, out));
 +  }
 +  if (command.HasSwitch("apply-delta")) {
-+    return ApplyDeltaCommand(command, root, out);
++    return LogCommand(command, root, UpdateFolder(root), "apply_delta",
++                      ApplyDeltaCommand(command, root, out));
 +  }
 +  if (command.HasSwitch("apply-installed-delta")) {
-+    return ApplyInstalledDeltaCommand(command, root, out);
++    return LogCommand(command, root, UpdateFolder(root.DirName()), "apply_installed_delta",
++                      ApplyInstalledDeltaCommand(command, root, out));
 +  }
 +  if (command.HasSwitch("apply")) {
-+    return Apply(command, root, out);
++    return LogCommand(command, root, UpdateFolder(root), "apply", Apply(command, root, out));
 +  }
 +  if (command.HasSwitch("mode")) {
 +    const std::string name = Arg(command, "mode");
@@ -31284,10 +31375,10 @@ index 0000000000000000000000000000000000000000..cba5f110a4048b3b56ed2d92c09e2f81
 +}
 diff --git a/components/thoron_update/cli_unittest.cc b/components/thoron_update/cli_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..72bec0ff7c30ee208a0c4727ab47450221f28be2
+index 0000000000000000000000000000000000000000..4a5acd0b7343b8ec2aff480b620017197edc191c
 --- /dev/null
 +++ b/components/thoron_update/cli_unittest.cc
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,357 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -31303,10 +31394,12 @@ index 0000000000000000000000000000000000000000..72bec0ff7c30ee208a0c4727ab474502
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "components/thoron_update/manifest_test_vectors.h"
 +#include "components/thoron_update/package.h"
 +#include "components/thoron_update/swap.h"
++#include "components/thoron_update/update_log.h"
 +#include "crypto/hash.h"
 +#include "testing/gtest/include/gtest/gtest.h"
 +
@@ -31450,6 +31543,39 @@ index 0000000000000000000000000000000000000000..72bec0ff7c30ee208a0c4727ab474502
 +  EXPECT_EQ(Run({"--root=" + Root(), "--apply-package=x.zip"}), kExitUsage);
 +  EXPECT_EQ(Run({"--root=" + Root(), "--rollback"}), kExitNothingToRollBack);
 +  EXPECT_FALSE(base::PathExists(UpdateFolder(dir_.GetPath())));
++}
++
++// P3.32: each apply and each rollback is in update.log, with no path in it.
++TEST_F(ThoronUpdateCliTest, EachApplyAndRollbackIsInTheLog) {
++  const base::FilePath log_path = UpdateFolder(dir_.GetPath()).AppendASCII(kUpdateLogFile);
++  EXPECT_EQ(Apply("158.0.8127.3000"), kExitOk);
++  EXPECT_EQ(Apply("158.0.8127.3010"), kExitOk);
++  // Neither a usage error, nor a rollback that only says what it would do,
++  // nor the updater handed an apply writes a line.
++  EXPECT_EQ(Run({"--root=" + Root(), "--apply=x", "--version=158.0.8127"}), kExitUsage);
++  EXPECT_EQ(Run({"--root=" + Root(), "--rollback"}), kExitNeedsConfirmation);
++  std::string staged, files;
++  Stage("158.0.8127.3020", &staged, &files);
++  EXPECT_EQ(Run({"--root=" + Root(), "--apply=" + staged, "--version=158.0.8127.3020",
++                 "--files=" + files, "--handed-off"}),
++            kExitOk);
++  EXPECT_EQ(Run({"--root=" + Root(), "--rollback", "--confirm"}), kExitOk);
++  std::string log;
++  ASSERT_TRUE(base::ReadFileToString(log_path, &log));
++  const std::vector<std::string> lines =
++      base::SplitString(log, "\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
++  ASSERT_EQ(lines.size(), 3u) << log;
++  EXPECT_TRUE(lines[0].ends_with(
++      " apply version=158.0.8127.3000 current=158.0.8127.3000 result=done code=0"))
++      << lines[0];
++  EXPECT_TRUE(lines[1].ends_with(
++      " apply version=158.0.8127.3010 current=158.0.8127.3010 result=done code=0"))
++      << lines[1];
++  EXPECT_TRUE(lines[2].ends_with(" rollback current=158.0.8127.3010 result=done code=0"))
++      << lines[2];
++  EXPECT_EQ(log.find('/'), std::string::npos);
++  EXPECT_EQ(log.find('\\'), std::string::npos);
++  EXPECT_EQ(log.find(':'), std::string::npos);
 +}
 +
 +TEST_F(ThoronUpdateCliTest, OnAFileSystemWithoutLocksTheApplyGoesOn) {
@@ -43453,10 +43579,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d9273267e86b
+index 0000000000000000000000000000000000000000..a690e1b61892f698008cfdc47423141b10880d31
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,820 @@
+@@ -0,0 +1,968 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43725,6 +43851,60 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +  return page;
 +}
 +
++namespace {
++
++// The event update.log names for the state a look ended in.
++std::string_view EndEvent(UpdateClient::State state) {
++  using State = UpdateClient::State;
++  switch (state) {
++    case State::kIdle:
++      return "idle";
++    case State::kChecking:
++      return "checking";
++    case State::kAvailable:
++      return "update_available";
++    case State::kDownloading:
++      return "downloading";
++    case State::kInstalling:
++      return "installing";
++    case State::kReadyToRelaunch:
++      return "installed";
++    case State::kUpToDate:
++      return "up_to_date";
++    case State::kNoPackage:
++      return "no_package";
++    case State::kNeedsInstaller:
++      return "needs_installer";
++    case State::kCannotVerify:
++      return "cannot_verify";
++    case State::kError:
++      return "failed";
++    case State::kDisabled:
++      return "disabled";
++    case State::kBusy:
++      return "busy";
++  }
++  return "failed";
++}
++
++// A look whose manifest was missing with no manifest ever accepted: no
++// release has been published for updating yet (OnManifest).
++constexpr char kNoReleaseYet[] = "no_release_yet";
++
++}  // namespace
++
++// static
++std::string UpdateClient::LogLine(const Status& status,
++                                  base::Time when,
++                                  const BuildVersion& installed) {
++  const std::string installed_text = ToString(installed);
++  return UpdateLogLine(when, EndEvent(status.state),
++                       {{"version", status.version, UpdateLogKind::kNumber},
++                        {"thoron", status.thoron_version, UpdateLogKind::kNumber},
++                        {"reason", status.reason, UpdateLogKind::kCode},
++                        {"installed", installed_text, UpdateLogKind::kNumber}});
++}
++
 +void UpdateClient::Check(bool install, StatusCallback callback, bool asked) {
 +  asked_ = asked_ || asked;
 +  callbacks_.push_back(std::move(callback));
@@ -43739,7 +43919,7 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +    return;
 +  }
 +  if (IsNoKey(config_.public_key) || !config_.manifest_url.SchemeIs(url::kHttpsScheme)) {
-+    Fail(State::kDisabled, "this build has no key to check updates with");
++    Fail(State::kDisabled, "this build has no key to check updates with", "no_key");
 +    return;
 +  }
 +  running_ = true;
@@ -43750,12 +43930,59 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +  Status checking;
 +  checking.state = State::kChecking;
 +  Report(checking);
++  // The start of the look in the log, and the record of the last verified
++  // look, read before the first fetch (P3.32). On the lock's sequence, so
++  // every line of the log keeps its order.
++  const base::Time now = clock_->Now();
++  lock_task_runner_->PostTaskAndReplyWithResult(
++      FROM_HERE,
++      base::BindOnce(
++          [](const base::FilePath& folder, base::Time now, const std::string& line) {
++            AppendUpdateLog(folder, line);
++            return LastVerifiedOrStart(folder, now);
++          },
++          config_.download_dir, now,
++          UpdateLogLine(now, "look_started",
++                        {{"asked", asked_ ? "yes" : "no", UpdateLogKind::kCode},
++                         {"installed", ToString(config_.installed), UpdateLogKind::kNumber}})),
++      base::BindOnce(&UpdateClient::OnLookBegun, weak_factory_.GetWeakPtr()));
++}
++
++void UpdateClient::OnLookBegun(LastVerified record) {
++  // A look that verified a manifest meanwhile is newer than what was read.
++  if (last_verified_.since.is_null() || record.since > last_verified_.since) {
++    last_verified_ = record;
++  }
 +  Fetch(config_.manifest_url, kMaxManifestBytes + 1,
 +        base::BindOnce(&UpdateClient::OnManifest, weak_factory_.GetWeakPtr()));
 +}
 +
++void UpdateClient::Log(std::string line) {
++  lock_task_runner_->PostTask(
++      FROM_HERE,
++      base::BindOnce([](const base::FilePath& folder,
++                        const std::string& line) { AppendUpdateLog(folder, line); },
++                     config_.download_dir, std::move(line)));
++}
++
++void UpdateClient::EndLook(const Status& status) {
++  const base::Time now = clock_->Now();
++  Log(LogLine(status, now, config_.installed));
++  // A copy whose update address says that no release is published for
++  // updating yet has nothing to verify: the count of days starts again, so it
++  // gives no notice before the first release that it could update to.
++  if (status.reason == kNoReleaseYet && last_verified_.verified.is_null()) {
++    last_verified_.since = now;
++    lock_task_runner_->PostTask(
++        FROM_HERE, base::BindOnce(base::IgnoreResult(&WriteLastVerified), config_.download_dir,
++                                  last_verified_));
++  }
++}
++
 +void UpdateClient::Report(Status status) {
 +  status_ = std::move(status);
++  status_.last_verified = last_verified_.verified;
++  status_.update_overdue = UpdateIsOverdue(last_verified_.since, clock_->Now());
 +  // A callback may call Check() again; it then sees the state it was given.
 +  const std::vector<StatusCallback> callbacks = callbacks_;
 +  for (const StatusCallback& callback : callbacks) {
@@ -43765,6 +43992,11 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +
 +void UpdateClient::Finish(Status status) {
 +  download_check_timer_.Stop();
++  // Only a look that ran is logged: not the answer of a copy that waits for a
++  // relaunch, nor one that has no key.
++  if (running_) {
++    EndLook(status);
++  }
 +  ReleaseUpdateLock();
 +  running_ = false;
 +  install_wanted_ = false;
@@ -43774,10 +44006,11 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +  callbacks_.clear();
 +}
 +
-+void UpdateClient::Fail(State state, std::string detail) {
++void UpdateClient::Fail(State state, std::string detail, std::string_view reason) {
 +  Status failed;
 +  failed.state = state;
 +  failed.detail = std::move(detail);
++  failed.reason = std::string(reason);
 +  if (decision_ && decision_->manifest) {
 +    failed.version = ToString(decision_->manifest->version);
 +    failed.thoron_version = decision_->manifest->thoron_version;
@@ -43823,7 +44056,8 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +          self->loader_.reset();
 +          self->Fail(State::kError,
 +                     "Thoron stopped checking for updates because the update server sent it "
-+                     "to an address that isn't secure.");
++                     "to an address that isn't secure.",
++                     "insecure_redirect");
 +        }
 +      },
 +      weak_factory_.GetWeakPtr()));
@@ -43846,7 +44080,8 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +  if (loader_ && loader_->NetError() == net::ERR_TIMED_OUT) {
 +    Fail(State::kError,
 +         "The update server didn't answer in time. Check your internet "
-+         "connection, then try again.");
++         "connection, then try again.",
++         "timeout");
 +    return;
 +  }
 +  const network::mojom::URLResponseHead* head = loader_ ? loader_->ResponseInfo() : nullptr;
@@ -43864,20 +44099,25 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +      // was there, and a missing one may then be kept from it (THREAT_MODEL,
 +      // the freeze window): that stays an error.
 +      if (local_state_->GetInt64(kLastSerialPref) == 0) {
-+        Fail(State::kUpToDate, "no release published for updating yet (404)");
++        Fail(State::kUpToDate, "no release published for updating yet (404)", kNoReleaseYet);
 +      } else {
 +        Fail(State::kError,
 +             "The update information is missing from the update server (HTTP 404). Try again "
-+             "later.");
++             "later.",
++             "manifest_missing");
 +      }
 +    } else if (last_response_code_ > 0) {
-+      Fail(State::kError, "The update server isn't available right now (HTTP " +
-+                              base::NumberToString(last_response_code_) + "). Try again later.");
++      Fail(State::kError,
++           "The update server isn't available right now (HTTP " +
++               base::NumberToString(last_response_code_) + "). Try again later.",
++           "server_status_" + base::NumberToString(last_response_code_));
 +    } else {
 +      const int error = loader_ ? loader_->NetError() : net::ERR_FAILED;
 +      Fail(State::kError,
 +           "Thoron couldn't check for updates. Check your internet connection, then try again (" +
-+               net::ErrorToShortString(error) + ").");
++               net::ErrorToShortString(error) + ").",
++           // The number of the error: its name may say "http".
++           "network_error_" + base::NumberToString(-error));
 +    }
 +    return;
 +  }
@@ -43931,6 +44171,29 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +  const int64_t now = (clock_->Now() - base::Time::UnixEpoch()).InSeconds();
 +  decision_ = CheckUpdateWithKeys(manifest_, signature_, copy, keys, now);
 +
++  // P3.32: the channel's current manifest was verified (signature, serial,
++  // dates and channel), whatever comes of the download and the install. A
++  // downgrade counts: it is how a halted release (P3.29) looks to the copies
++  // on it. A replay, an expired or not yet valid manifest, another channel, a
++  // bad signature or a damaged file never does: they may carry a good
++  // signature and still keep the copy from its updates.
++  const bool verified =
++      decision_->manifest.has_value() &&
++      (!CannotVerify(decision_->outcome) || decision_->outcome == Outcome::kDowngrade);
++  if (verified) {
++    const base::Time verified_at = clock_->Now();
++    last_verified_.verified = verified_at;
++    last_verified_.since = verified_at;
++    Log(UpdateLogLine(verified_at, "manifest_verified",
++                      {{"version", ToString(decision_->manifest->version), UpdateLogKind::kNumber},
++                       {"thoron", decision_->manifest->thoron_version, UpdateLogKind::kNumber},
++                       {"serial", base::NumberToString(decision_->manifest->serial), UpdateLogKind::kNumber},
++                       {"installed", ToString(config_.installed), UpdateLogKind::kNumber}}));
++    lock_task_runner_->PostTask(
++        FROM_HERE, base::BindOnce(base::IgnoreResult(&WriteLastVerified), config_.download_dir,
++                                  last_verified_));
++  }
++
 +  if (decision_->remember_serial && *decision_->remember_serial > copy.last_serial) {
 +    local_state_->SetInt64(kLastSerialPref, *decision_->remember_serial);
 +  }
@@ -43948,7 +44211,7 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +
 +  const State state = StateFor(*decision_);
 +  if (state != State::kAvailable) {
-+    Fail(state, std::string(OutcomeName(decision_->outcome)));
++    Fail(state, std::string(OutcomeName(decision_->outcome)), OutcomeName(decision_->outcome));
 +    return;
 +  }
 +  // On a metered connection only a look the person asked for downloads.
@@ -43964,6 +44227,7 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +    available.version = ToString(decision_->manifest->version);
 +    available.thoron_version = decision_->manifest->thoron_version;
 +    available.outcome = decision_->outcome;
++    available.reason = wait_for_connection ? "metered" : std::string(OutcomeName(decision_->outcome));
 +    Finish(std::move(available));
 +    return;
 +  }
@@ -44005,13 +44269,14 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +  // Held from here, so a look that ends at any step lets go of it (Finish).
 +  update_lock_ = std::move(dir.lock);
 +  if (dir.result == UpdateLock::kBusy) {
-+    Fail(State::kBusy, "another update of this copy is running");
++    Fail(State::kBusy, "another update of this copy is running", "busy");
 +    return;
 +  }
 +  if (dir.result == UpdateLock::kNoFolder || config_.download_dir.empty()) {
 +    Fail(State::kError,
 +         "Thoron couldn't download the update because it couldn't make its download folder. "
-+         "Check that the disk has free space.");
++         "Check that the disk has free space.",
++         "no_download_folder");
 +    return;
 +  }
 +  DownloadNext();
@@ -44036,7 +44301,8 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +  if (next_step_ >= plan_.size()) {
 +    Fail(State::kError,
 +         "The downloaded update didn't pass Thoron's security check, so it wasn't installed. "
-+         "Try again later.");
++         "Try again later.",
++         "download_not_verified");
 +    return;
 +  }
 +  const DownloadStep& step = plan_[next_step_];
@@ -44091,7 +44357,8 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +          self->loader_.reset();
 +          self->Fail(State::kError,
 +                     "Thoron stopped the download because it was sent to an address that isn't "
-+                     "secure.");
++                     "secure.",
++                     "insecure_redirect");
 +        }
 +      },
 +      weak_factory_.GetWeakPtr()));
@@ -44130,7 +44397,8 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +    loader_.reset();
 +    Fail(State::kError,
 +         "The update download was too slow or stopped, so Thoron gave up for "
-+         "now. Check your internet connection; Thoron tries again later.");
++         "now. Check your internet connection; Thoron tries again later.",
++         "download_too_slow");
 +    return;
 +  }
 +  received_at_last_check_ = received_;
@@ -44224,6 +44492,10 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +    DownloadNext();
 +    return;
 +  }
++  Log(UpdateLogLine(clock_->Now(), "download_done",
++                    {{"version", ToString(decision_->manifest->version), UpdateLogKind::kNumber},
++                     {"package", plan_[next_step_].delta ? "delta" : "full", UpdateLogKind::kCode},
++                     {"installed", ToString(config_.installed), UpdateLogKind::kNumber}}));
 +  Status installing = status_;
 +  installing.state = State::kInstalling;
 +  installing.progress = 100;
@@ -44260,7 +44532,8 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +    }
 +    Fail(State::kError,
 +         "The update couldn't be installed. Try again, or download the installer from "
-+         "Thoron's releases page on GitHub.");
++         "Thoron's releases page on GitHub.",
++         "install_failed");
 +    return;
 +  }
 +  Status ready;
@@ -44269,6 +44542,7 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +  ready.version = ToString(decision_->manifest->version);
 +  ready.thoron_version = decision_->manifest->thoron_version;
 +  ready.outcome = decision_->outcome;
++  ready.reason = std::string(OutcomeName(decision_->outcome));
 +  const bool critical = decision_->manifest->critical;
 +  Finish(ready);
 +  if (config_.on_installed) {
@@ -44279,10 +44553,10 @@ index 0000000000000000000000000000000000000000..3570b1216b03a86b0dbbf197b638d927
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..34e31fa0dfe619c6d495c088d8094e5e4d480f33
+index 0000000000000000000000000000000000000000..1a621d5a0cdaf4d36b53e3990fc30f40386040c0
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,287 @@
+@@ -0,0 +1,316 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44294,6 +44568,7 @@ index 0000000000000000000000000000000000000000..34e31fa0dfe619c6d495c088d8094e5e
 +#include <memory>
 +#include <optional>
 +#include <string>
++#include <string_view>
 +#include <vector>
 +
 +#include "base/files/file.h"
@@ -44307,6 +44582,7 @@ index 0000000000000000000000000000000000000000..34e31fa0dfe619c6d495c088d8094e5e
 +#include "base/timer/timer.h"
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/package.h"
++#include "components/thoron_update/update_log.h"
 +#include "url/gurl.h"
 +
 +class PrefRegistrySimple;
@@ -44377,6 +44653,18 @@ index 0000000000000000000000000000000000000000..34e31fa0dfe619c6d495c088d8094e5e
 +    // Why, in a few words (ASCII), for the page and the log.
 +    std::string detail;
 +    std::optional<Outcome> outcome;
++    // P3.32: why the look ended as it did, as a fixed code for update.log
++    // (update_log.h): an outcome's name, or a code of the step that failed.
++    // Never a sentence, an address or a path.
++    std::string reason;
++    // When a look last verified a manifest (update_log.h, last-verified);
++    // null when none has on this copy yet, or before the first look of this
++    // run has read it.
++    base::Time last_verified;
++    // No look has verified a manifest for kUpdateOverdueAfter (14 days),
++    // counted from the last one that did or else from this copy's first
++    // look: the browser gives a notice.
++    bool update_overdue = false;
 +  };
 +  using StatusCallback = base::RepeatingCallback<void(const Status&)>;
 +
@@ -44463,6 +44751,11 @@ index 0000000000000000000000000000000000000000..34e31fa0dfe619c6d495c088d8094e5e
 +  };
 +  static Page ForAboutPage(const Status& status);
 +
++  // The line update.log gets for the end of a look (P3.32): the event the
++  // state names, the release's version and Thoron's version of it, the fixed
++  // reason, and `installed`, this copy's build version. `detail` is never in it.
++  static std::string LogLine(const Status& status, base::Time when, const BuildVersion& installed);
++
 +  // Looks for a newer release and, when `install`, installs it. `callback`
 +  // gets every state from now on, the last being the answer. A look while one
 +  // runs joins it; `install` then also installs what it finds. After an
@@ -44495,7 +44788,14 @@ index 0000000000000000000000000000000000000000..34e31fa0dfe619c6d495c088d8094e5e
 + private:
 +  void Report(Status status);
 +  void Finish(Status status);
-+  void Fail(State state, std::string detail);
++  // `reason` is the fixed code for update.log (Status::reason).
++  void Fail(State state, std::string detail, std::string_view reason);
++  // Writes the end of a look to update.log. (Decide writes last-verified when
++  // the look verified a manifest.)
++  void EndLook(const Status& status);
++  // Appends `line` to update.log, after what was posted before it.
++  void Log(std::string line);
++  void OnLookBegun(LastVerified record);
 +
 +  void Fetch(const GURL& url,
 +             size_t most_bytes,
@@ -44531,6 +44831,9 @@ index 0000000000000000000000000000000000000000..34e31fa0dfe619c6d495c088d8094e5e
 +  bool running_ = false;
 +  bool install_wanted_ = false;
 +  bool asked_ = false;
++  // What last-verified holds, as read at the start of the first look and kept
++  // up to date since; null until then.
++  LastVerified last_verified_;
 +  int attempts_ = 0;
 +  // The part of the download that had arrived when this attempt began.
 +  int64_t had_ = 0;
@@ -44862,10 +45165,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..22124f5c5dff818344678a7cf3e5765d5e8f1b1d
+index 0000000000000000000000000000000000000000..f55b0c6bbb49b3dce41669cc22b55c188384669e
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,873 @@
+@@ -0,0 +1,1078 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44893,6 +45196,7 @@ index 0000000000000000000000000000000000000000..22124f5c5dff818344678a7cf3e5765d
 +#include "crypto/hash.h"
 +#include "components/prefs/testing_pref_service.h"
 +#include "components/thoron_update/update_client_test_data.h"
++#include "components/thoron_update/update_log.h"
 +#include "net/base/load_flags.h"
 +#include "net/http/http_request_headers.h"
 +#include "net/http/http_status_code.h"
@@ -44935,6 +45239,35 @@ index 0000000000000000000000000000000000000000..22124f5c5dff818344678a7cf3e5765d
 +    config_.updater = *ParseBuildVersion(data::kInstalled);
 +    config_.download_dir = dir_.GetPath().AppendASCII("Update");
 +    config_.install = base::BindRepeating(&ThoronUpdateClientTest::Install, base::Unretained(this));
++  }
++
++  // What is still to be written to the update folder is written before the
++  // folder goes.
++  void TearDown() override { task_environment_.RunUntilIdle(); }
++
++  // The files every look keeps in the update folder: the lock (P3.36), the
++  // log and the record of the last verified look (P3.32).
++  static bool IsKeptFile(const base::FilePath& path) {
++    const std::string name = path.BaseName().MaybeAsASCII();
++    return name == kUpdateLockFile || name == kUpdateLogFile || name == kLastVerifiedFile;
++  }
++
++  std::string ReadLog() {
++    task_environment_.RunUntilIdle();
++    std::string log;
++    base::ReadFileToString(config_.download_dir.AppendASCII(kUpdateLogFile), &log);
++    return log;
++  }
++
++  std::optional<LastVerified> ReadRecord() {
++    task_environment_.RunUntilIdle();
++    return ReadLastVerified(config_.download_dir, clock_.Now());
++  }
++
++  void FailTheNetwork() {
++    network_.ClearResponses();
++    network_.AddResponse(GURL(data::kManifestUrl), network::mojom::URLResponseHead::New(), "",
++                         network::URLLoaderCompletionStatus(net::ERR_NAME_NOT_RESOLVED));
 +  }
 +
 +  // The release as it is published.
@@ -45002,12 +45335,14 @@ index 0000000000000000000000000000000000000000..22124f5c5dff818344678a7cf3e5765d
 +        &prefs_, &clock_);
 +  }
 +
-+  // Empty but for the folder's lock (P3.36), which stays for the next holder.
++  // Empty but for the folder's lock (P3.36), which stays for the next holder,
++  // and the log and the record (P3.32).
 +  bool DownloadFolderIsEmpty() {
++    task_environment_.RunUntilIdle();
 +    base::FileEnumerator left(config_.download_dir, /*recursive=*/false,
 +                              base::FileEnumerator::FILES | base::FileEnumerator::DIRECTORIES);
 +    for (base::FilePath path = left.Next(); !path.empty(); path = left.Next()) {
-+      if (path.BaseName().MaybeAsASCII() != kUpdateLockFile) {
++      if (!IsKeptFile(path)) {
 +        return false;
 +      }
 +    }
@@ -45289,7 +45624,7 @@ index 0000000000000000000000000000000000000000..22124f5c5dff818344678a7cf3e5765d
 +  // on from.
 +  base::FileEnumerator left(config_.download_dir, false, base::FileEnumerator::FILES);
 +  for (base::FilePath path = left.Next(); !path.empty(); path = left.Next()) {
-+    if (path.BaseName().MaybeAsASCII() != kUpdateLockFile) {
++    if (!IsKeptFile(path)) {
 +      EXPECT_EQ(path.Extension(), FILE_PATH_LITERAL(".part")) << path;
 +    }
 +  }
@@ -45629,6 +45964,179 @@ index 0000000000000000000000000000000000000000..22124f5c5dff818344678a7cf3e5765d
 +  EXPECT_TRUE(installed_.empty());
 +}
 +
++// --- P3.32: a look that fails is not silent --------------------------------
++
++TEST_F(ThoronUpdateClientTest, LastVerifiedIsWrittenAfterAVerifiedLookAndNotAfterAFailedFetch) {
++  FailTheNetwork();
++  auto client = Client();
++  const base::Time first = clock_.Now();
++  UpdateClient::Status status = Look(*client, /*install=*/false);
++  EXPECT_EQ(status.state, State::kError);
++  EXPECT_TRUE(status.last_verified.is_null());
++  EXPECT_FALSE(status.update_overdue);
++  // The first look starts the count, and verifies nothing.
++  std::optional<LastVerified> record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_TRUE(record->verified.is_null());
++  EXPECT_EQ(record->since, first);
++
++  network_.ClearResponses();
++  Publish();
++  clock_.Advance(base::Hours(1));
++  const base::Time verified = clock_.Now();
++  status = Look(*client, /*install=*/false);
++  EXPECT_EQ(status.state, State::kAvailable);
++  EXPECT_EQ(status.last_verified, verified);
++  EXPECT_FALSE(status.update_overdue);
++  record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_EQ(record->verified, verified);
++
++  // A failed fetch later moves nothing.
++  FailTheNetwork();
++  clock_.Advance(base::Days(2));
++  status = Look(*client, /*install=*/false);
++  EXPECT_EQ(status.state, State::kError);
++  EXPECT_EQ(status.last_verified, verified);
++  record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_EQ(record->verified, verified);
++}
++
++TEST_F(ThoronUpdateClientTest, AManifestThatCannotBeVerifiedDoesNotCountAsVerified) {
++  // A replay carries a good signature and still keeps the copy from its
++  // updates.
++  Publish();
++  prefs_.SetInt64("thoron_update.last_serial", data::kSerial + 1);
++  const UpdateClient::Status status = Look(*Client(), /*install=*/false);
++  EXPECT_EQ(status.state, State::kCannotVerify);
++  EXPECT_TRUE(status.last_verified.is_null());
++  const std::optional<LastVerified> record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_TRUE(record->verified.is_null());
++  EXPECT_NE(ReadLog().find(" cannot_verify reason=replayed "), std::string::npos);
++}
++
++TEST_F(ThoronUpdateClientTest, AnExpiredManifestDoesNotCountAsVerified) {
++  Publish();
++  clock_.Advance(base::Days(200));
++  const UpdateClient::Status status = Look(*Client(), /*install=*/false);
++  EXPECT_EQ(status.outcome, Outcome::kExpired);
++  EXPECT_TRUE(status.last_verified.is_null());
++  const std::optional<LastVerified> record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_TRUE(record->verified.is_null());
++}
++
++TEST_F(ThoronUpdateClientTest, AManifestOfAnotherChannelDoesNotCountAsVerified) {
++  Publish();
++  config_.channel = "beta";
++  const UpdateClient::Status status = Look(*Client(), /*install=*/false);
++  EXPECT_EQ(status.outcome, Outcome::kWrongChannel);
++  EXPECT_TRUE(status.last_verified.is_null());
++  const std::optional<LastVerified> record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_TRUE(record->verified.is_null());
++}
++
++// A halted release (P3.29) looks like a downgrade to the copies on it: the
++// manifest is the channel's current, signed and in date, so the look counts.
++TEST_F(ThoronUpdateClientTest, ADowngradeCountsAsVerified) {
++  Publish();
++  config_.installed = *ParseBuildVersion("158.0.8127.5000");
++  config_.updater = config_.installed;
++  const base::Time now = clock_.Now();
++  const UpdateClient::Status status = Look(*Client(), /*install=*/false);
++  EXPECT_EQ(status.state, State::kCannotVerify);
++  EXPECT_EQ(status.outcome, Outcome::kDowngrade);
++  EXPECT_EQ(status.last_verified, now);
++  EXPECT_FALSE(status.update_overdue);
++  const std::optional<LastVerified> record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_EQ(record->verified, now);
++  EXPECT_NE(ReadLog().find(" manifest_verified version=" + std::string(data::kNewest)),
++            std::string::npos);
++}
++
++TEST_F(ThoronUpdateClientTest, AfterFourteenDaysWithoutAVerifiedLookTheStatusIsOverdue) {
++  Publish();
++  auto client = Client();
++  EXPECT_EQ(Look(*client, /*install=*/false).state, State::kAvailable);
++  FailTheNetwork();
++  clock_.Advance(base::Days(13));
++  UpdateClient::Status status = Look(*client, /*install=*/false);
++  EXPECT_EQ(status.state, State::kError);
++  EXPECT_FALSE(status.update_overdue);
++  clock_.Advance(base::Days(2));
++  status = Look(*client, /*install=*/false);
++  EXPECT_TRUE(status.update_overdue);
++  // A browser started again reads it from the record.
++  status = Look(*Client(), /*install=*/false);
++  EXPECT_TRUE(status.update_overdue);
++  // The next look that verifies ends it.
++  network_.ClearResponses();
++  Publish();
++  status = Look(*client, /*install=*/false);
++  EXPECT_EQ(status.state, State::kAvailable);
++  EXPECT_FALSE(status.update_overdue);
++}
++
++TEST_F(ThoronUpdateClientTest, ANewCopyIsNotOverdueAtOnce) {
++  FailTheNetwork();
++  auto client = Client();
++  EXPECT_FALSE(Look(*client, /*install=*/false).update_overdue);
++  clock_.Advance(base::Days(13));
++  EXPECT_FALSE(Look(*client, /*install=*/false).update_overdue);
++  clock_.Advance(base::Days(2));
++  EXPECT_TRUE(Look(*client, /*install=*/false).update_overdue);
++}
++
++TEST_F(ThoronUpdateClientTest, NoReleasePublishedYetStartsTheCountAgain) {
++  network_.AddResponse(data::kManifestUrl, "", net::HTTP_NOT_FOUND);
++  auto client = Client();
++  EXPECT_EQ(Look(*client, /*install=*/false).state, State::kUpToDate);
++  clock_.Advance(base::Days(15));
++  const UpdateClient::Status status = Look(*client, /*install=*/false);
++  EXPECT_EQ(status.state, State::kUpToDate);
++  EXPECT_FALSE(status.update_overdue);
++  EXPECT_TRUE(status.last_verified.is_null());
++  EXPECT_NE(ReadLog().find(" up_to_date reason=no_release_yet "), std::string::npos);
++}
++
++TEST_F(ThoronUpdateClientTest, EachLookAndEachInstallIsInTheLog) {
++  Publish();
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  FailTheNetwork();
++  EXPECT_EQ(Look(*Client(), /*install=*/false).state, State::kError);
++  const std::string log = ReadLog();
++  const std::string newest = std::string(data::kNewest);
++  const std::string installed = std::string(data::kInstalled);
++  EXPECT_NE(log.find(" look_started asked=yes installed=" + installed + "\n"), std::string::npos)
++      << log;
++  EXPECT_NE(log.find(" manifest_verified version=" + newest + " thoron=0.1.2 serial=" +
++                     base::NumberToString(data::kSerial) + " installed=" + installed + "\n"),
++            std::string::npos)
++      << log;
++  EXPECT_NE(log.find(" download_done version=" + newest + " package=delta installed=" +
++                     installed + "\n"),
++            std::string::npos)
++      << log;
++  EXPECT_NE(log.find(" installed version=" + newest + " thoron=0.1.2 reason=update installed=" +
++                     installed + "\n"),
++            std::string::npos)
++      << log;
++  EXPECT_NE(log.find(" failed reason=network_error_105 installed=" + installed +
++                     "\n"),
++            std::string::npos)
++      << log;
++  // Every line is whole and names no address or path.
++  EXPECT_EQ(log.back(), '\n');
++  EXPECT_EQ(log.find("http"), std::string::npos);
++  EXPECT_EQ(log.find('/'), std::string::npos);
++  EXPECT_EQ(log.find('\\'), std::string::npos);
++  EXPECT_EQ(log.find(':'), std::string::npos);
++}
++
 +TEST(ThoronUpdateClientStateTest, EachOutcomeHasItsState) {
 +  Decision decision;
 +  decision.outcome = Outcome::kUpToDate;
@@ -45735,6 +46243,643 @@ index 0000000000000000000000000000000000000000..22124f5c5dff818344678a7cf3e5765d
 +            "https://github.com/KuchiSofts/thoron/releases/latest/download/update.json.sig");
 +  EXPECT_EQ(UpdateClient::KeyStatementsUrl(manifest).spec(),
 +            "https://github.com/KuchiSofts/thoron/releases/latest/download/update.key");
++}
++
++}  // namespace
++}  // namespace thoron_update
+diff --git a/components/thoron_update/update_log.cc b/components/thoron_update/update_log.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..a81ebd298abdad15690192af3bd73b4c0e0be127
+--- /dev/null
++++ b/components/thoron_update/update_log.cc
+@@ -0,0 +1,194 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/thoron_update/update_log.h"
++
++#include <algorithm>
++#include <vector>
++
++#include "base/containers/span.h"
++#include "base/files/file.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++#include "base/strings/stringprintf.h"
++
++namespace thoron_update {
++
++namespace {
++
++constexpr size_t kMostWordBytes = 64;
++constexpr int64_t kMostRecordBytes = 64;
++constexpr char kVerifiedWord[] = "verified";
++constexpr char kStartWord[] = "start";
++
++// Whether `word` is of `kind`. A path has a separator, an address a ':' or a
++// '/', a name an upper case letter or a '-', and none of them passes.
++bool IsLogWord(std::string_view word, UpdateLogKind kind) {
++  if (word.empty() || word.size() > kMostWordBytes) {
++    return false;
++  }
++  return std::all_of(word.begin(), word.end(), [kind](char c) {
++    switch (kind) {
++      case UpdateLogKind::kNumber:
++        return base::IsAsciiDigit(c) || c == '.';
++      case UpdateLogKind::kCode:
++        return base::IsAsciiLower(c) || base::IsAsciiDigit(c) || c == '_';
++    }
++    return false;
++  });
++}
++
++std::string_view LogWord(std::string_view word, UpdateLogKind kind) {
++  return IsLogWord(word, kind) ? word : std::string_view("invalid");
++}
++
++}  // namespace
++
++std::string UpdateLogLine(base::Time when,
++                          std::string_view event,
++                          std::initializer_list<UpdateLogField> fields) {
++  base::Time::Exploded utc;
++  when.UTCExplode(&utc);
++  std::string line = base::StringPrintf("%04d%02d%02dT%02d%02d%02dZ ", utc.year, utc.month,
++                                        utc.day_of_month, utc.hour, utc.minute, utc.second);
++  line += LogWord(event, UpdateLogKind::kCode);
++  for (const UpdateLogField& field : fields) {
++    if (field.value.empty()) {
++      continue;
++    }
++    line += ' ';
++    line += LogWord(field.name, UpdateLogKind::kCode);
++    line += '=';
++    line += LogWord(field.value, field.kind);
++  }
++  line += '\n';
++  return line;
++}
++
++bool AppendUpdateLog(const base::FilePath& folder, std::string_view line) {
++  if (folder.empty() || line.empty() || !base::CreateDirectory(folder)) {
++    return false;
++  }
++  const base::FilePath path = folder.AppendASCII(kUpdateLogFile);
++  const int64_t size = base::GetFileSize(path).value_or(0);
++  if (size + static_cast<int64_t>(line.size()) > kMostUpdateLogBytes) {
++    // The newest half, from the first whole line in it, then the new line;
++    // the file is replaced at once, so it is never left half cut. Only when
++    // that half was read whole: a file that cannot be read is never replaced
++    // by the new line alone.
++    const int64_t keep = kMostUpdateLogBytes / 2;
++    std::optional<std::string> kept;
++    base::File old(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
++    if (old.IsValid()) {
++      std::vector<uint8_t> tail(static_cast<size_t>(std::min(keep, size)));
++      const std::optional<size_t> read =
++          old.Read(size - static_cast<int64_t>(tail.size()), tail);
++      if (read && *read == tail.size()) {
++        std::string text(tail.begin(), tail.end());
++        const size_t start = text.find('\n');
++        text = start == std::string::npos ? std::string() : text.substr(start + 1);
++        // A last line a crash cut short is ended, as below.
++        if (!text.empty() && text.back() != '\n') {
++          text += '\n';
++        }
++        kept = std::move(text);
++      }
++      old.Close();
++    }
++    if (kept) {
++      kept->append(line);
++      if (base::ImportantFileWriter::WriteFileAtomically(path, *kept)) {
++        return true;
++      }
++    }
++    // When the file cannot be read or replaced (another process has it
++    // open), the line is still appended; the next one tries again.
++  }
++  base::File log(path, base::File::FLAG_OPEN_ALWAYS | base::File::FLAG_APPEND);
++  if (!log.IsValid()) {
++    return false;
++  }
++  std::string data;
++  // A line a crash cut short is ended, so the next one starts on its own.
++  const int64_t length = log.GetLength();
++  if (length > 0) {
++    base::File read(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
++    uint8_t last = '\n';
++    if (read.IsValid() &&
++        read.Read(length - 1, base::span_from_ref(last)).value_or(0) == 1 && last != '\n') {
++      data = "\n";
++    }
++  }
++  data.append(line);
++  // One write: the line is there whole, or a piece of it that the next line
++  // ends as above.
++  return log.WriteAtCurrentPosAndCheck(base::as_byte_span(data));
++}
++
++std::optional<LastVerified> ReadLastVerified(const base::FilePath& folder, base::Time now) {
++  if (folder.empty()) {
++    return std::nullopt;
++  }
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(folder.AppendASCII(kLastVerifiedFile), &text,
++                                         kMostRecordBytes)) {
++    return std::nullopt;
++  }
++  const std::string_view trimmed = base::TrimWhitespaceASCII(text, base::TRIM_ALL);
++  const size_t space = trimmed.find(' ');
++  if (space == std::string_view::npos) {
++    return std::nullopt;
++  }
++  const std::string_view word = trimmed.substr(0, space);
++  int64_t seconds = 0;
++  if ((word != kVerifiedWord && word != kStartWord) ||
++      !base::StringToInt64(trimmed.substr(space + 1), &seconds) || seconds <= 0) {
++    return std::nullopt;
++  }
++  const base::Time when = base::Time::UnixEpoch() + base::Seconds(seconds);
++  if (when > now + base::Days(1)) {
++    return std::nullopt;
++  }
++  LastVerified record;
++  record.since = when;
++  if (word == kVerifiedWord) {
++    record.verified = when;
++  }
++  return record;
++}
++
++bool WriteLastVerified(const base::FilePath& folder, const LastVerified& record) {
++  if (folder.empty() || !base::CreateDirectory(folder)) {
++    return false;
++  }
++  const bool verified = !record.verified.is_null();
++  const base::Time when = verified ? record.verified : record.since;
++  const int64_t seconds = (when - base::Time::UnixEpoch()).InSeconds();
++  return base::ImportantFileWriter::WriteFileAtomically(
++      folder.AppendASCII(kLastVerifiedFile),
++      std::string(verified ? kVerifiedWord : kStartWord) + " " + base::NumberToString(seconds) +
++          "\n");
++}
++
++LastVerified LastVerifiedOrStart(const base::FilePath& folder, base::Time now) {
++  if (std::optional<LastVerified> record = ReadLastVerified(folder, now)) {
++    return *record;
++  }
++  LastVerified start;
++  start.since = now;
++  // Only a missing file is written: one that cannot be read, or is dated
++  // ahead, is left as it is, and counts as a start for this run only.
++  if (!folder.empty() && !base::PathExists(folder.AppendASCII(kLastVerifiedFile))) {
++    WriteLastVerified(folder, start);
++  }
++  return start;
++}
++
++bool UpdateIsOverdue(base::Time since, base::Time now) {
++  return !since.is_null() && now - since > kUpdateOverdueAfter;
++}
++
++}  // namespace thoron_update
+diff --git a/components/thoron_update/update_log.h b/components/thoron_update/update_log.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..fcb61255aaf2104c06981a2e238cfab7c2f89e34
+--- /dev/null
++++ b/components/thoron_update/update_log.h
+@@ -0,0 +1,109 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef COMPONENTS_THORON_UPDATE_UPDATE_LOG_H_
++#define COMPONENTS_THORON_UPDATE_UPDATE_LOG_H_
++
++#include <stdint.h>
++
++#include <initializer_list>
++#include <optional>
++#include <string>
++#include <string_view>
++
++#include "base/time/time.h"
++
++namespace base {
++class FilePath;
++}  // namespace base
++
++// A look that fails is not silent (ROADMAP P3.32). Two small files in a copy's
++// update folder (package.h, beside update.lock), never in a profile:
++//
++// update.log: one line per event of a look or an install, as
++//   20261218T093600Z failed state=error reason=timeout installed=158.0.8127.3000
++// The words are fixed and the values are versions, serials and fixed codes
++// only. Each value has a kind (UpdateLogKind) and is checked here against it:
++// a number is digits and '.', a code is lowercase letters, digits and '_'
++// (the event and every field name are codes), at most 64 characters each.
++// What breaks its kind is written as "invalid", so no address, path, user or
++// computer name can reach the file whatever a caller passes.
++//
++// last-verified: when a look last verified a manifest, or when the count of
++// days started on a copy that has not verified one yet. After
++// kUpdateOverdueAfter without a verified look the copy gives a notice.
++//
++// Every function here may block: call them on a sequence that may.
++
++namespace thoron_update {
++
++inline constexpr char kUpdateLogFile[] = "update.log";
++inline constexpr char kLastVerifiedFile[] = "last-verified";
++
++// When the log grows past this, it keeps its newest half.
++inline constexpr int64_t kMostUpdateLogBytes = 64 * 1024;
++
++// How long a copy may go without a look that verified a manifest.
++inline constexpr base::TimeDelta kUpdateOverdueAfter = base::Days(14);
++
++enum class UpdateLogKind {
++  // A version, a serial or an exit code: digits and '.'.
++  kNumber,
++  // A fixed word: lowercase ASCII letters, digits and '_'.
++  kCode,
++};
++
++struct UpdateLogField {
++  std::string_view name;
++  std::string_view value;
++  UpdateLogKind kind;
++};
++
++// One line of the log, with its newline: the time in UTC (ISO 8601, basic
++// form), the event, then `name=value` for each field with a value. The event
++// and the names are checked as the values are.
++std::string UpdateLogLine(base::Time when,
++                          std::string_view event,
++                          std::initializer_list<UpdateLogField> fields);
++
++// Appends `line` to update.log in `folder`, which is made when missing, in one
++// write. A line a crash cut short is ended first, so it never runs into the
++// next. Past kMostUpdateLogBytes the newest half is kept, from a line's start,
++// and replaces the file at once; when the old file cannot be read, or cannot be
++// replaced, the line is only appended and the next one tries again. Two
++// writers (the browser and the command line) are not kept from each other:
++// when one trims while the other appends, the other's line may be lost.
++// Nothing happens for an empty `folder`.
++bool AppendUpdateLog(const base::FilePath& folder, std::string_view line);
++
++struct LastVerified {
++  // The last look that verified a manifest; null when none has yet.
++  base::Time verified;
++  // Where the count of days starts: `verified`, or the first look of a copy
++  // that has not verified a manifest yet.
++  base::Time since;
++};
++
++// The record in `folder`, or nothing when it is missing, cannot be read, or is
++// dated more than a day after `now` (a clock that was ahead, which would
++// otherwise hold the notice back).
++std::optional<LastVerified> ReadLastVerified(const base::FilePath& folder, base::Time now);
++
++// Writes `verified <seconds>` when `record.verified` is set, else
++// `start <seconds>` of `record.since`, replacing the file at once.
++bool WriteLastVerified(const base::FilePath& folder, const LastVerified& record);
++
++// The record in `folder`. When there is no file, `now` is written as the
++// start, so a new copy (or one updated from a version without the record) does
++// not give the notice at once. A file that cannot be read or is dated ahead
++// gives `now` as the start too, but is left as it is on disk. An empty
++// `folder` gives `now` as the start.
++LastVerified LastVerifiedOrStart(const base::FilePath& folder, base::Time now);
++
++// True when more than kUpdateOverdueAfter has passed from `since` to `now`.
++// False for a null `since` and for a clock set back before it.
++bool UpdateIsOverdue(base::Time since, base::Time now);
++
++}  // namespace thoron_update
++
++#endif  // COMPONENTS_THORON_UPDATE_UPDATE_LOG_H_
+diff --git a/components/thoron_update/update_log_unittest.cc b/components/thoron_update/update_log_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b9891fc7099aec896b3e7fc4cac0f6d99ee495c
+--- /dev/null
++++ b/components/thoron_update/update_log_unittest.cc
+@@ -0,0 +1,316 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/thoron_update/update_log.h"
++
++#include <string>
++#include <vector>
++
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
++#include "base/time/time.h"
++#include "base/files/file.h"
++#include "build/build_config.h"
++#include "components/thoron_update/update_client.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace thoron_update {
++namespace {
++
++constexpr UpdateLogKind kNumber = UpdateLogKind::kNumber;
++constexpr UpdateLogKind kCode = UpdateLogKind::kCode;
++
++// 2026-12-18 09:36:00 UTC.
++base::Time When() {
++  return base::Time::UnixEpoch() + base::Seconds(1797586560);
++}
++
++// Whether `text` holds a drive letter followed by ':' and a separator.
++bool HasDrive(const std::string& text) {
++  for (size_t at = 1; at + 1 < text.size(); ++at) {
++    if (text[at] == ':' && base::IsAsciiAlpha(text[at - 1]) &&
++        (text[at + 1] == '\\' || text[at + 1] == '/')) {
++      return true;
++    }
++  }
++  return false;
++}
++
++void ExpectNoPathOrAddress(const std::string& line) {
++  EXPECT_EQ(line.find('\\'), std::string::npos) << line;
++  EXPECT_EQ(line.find('/'), std::string::npos) << line;
++  EXPECT_EQ(line.find("http"), std::string::npos) << line;
++  EXPECT_FALSE(HasDrive(line)) << line;
++  // The time is written without ':', so none is anywhere.
++  EXPECT_EQ(line.find(':'), std::string::npos) << line;
++  EXPECT_EQ(line.find("someone"), std::string::npos) << line;
++  EXPECT_EQ(line.find("github"), std::string::npos) << line;
++}
++
++class ThoronUpdateLogTest : public testing::Test {
++ protected:
++  void SetUp() override { ASSERT_TRUE(dir_.CreateUniqueTempDir()); }
++
++  base::FilePath Folder() { return dir_.GetPath().AppendASCII("Update"); }
++
++  std::string Log() {
++    std::string log;
++    base::ReadFileToString(Folder().AppendASCII(kUpdateLogFile), &log);
++    return log;
++  }
++
++  base::ScopedTempDir dir_;
++};
++
++TEST(ThoronUpdateLogLineTest, ALineHasTheTimeTheEventAndItsFields) {
++  EXPECT_EQ(UpdateLogLine(When(), "look_started",
++                          {{"asked", "yes", kCode},
++                           {"skipped", "", kCode},
++                           {"installed", "158.0.8127.3000", kNumber}}),
++            "20261218T093600Z look_started asked=yes installed=158.0.8127.3000\n");
++}
++
++TEST(ThoronUpdateLogLineTest, ALineHoldsNoPathOrAddress) {
++  // A status whose words name a path and an address, as a sentence of a
++  // failed step could.
++  UpdateClient::Status status;
++  status.state = UpdateClient::State::kError;
++  status.detail =
++      "Thoron couldn't write C:\\Users\\someone\\AppData\\Local\\Thoron\\Update\\x.exe from "
++      "https://github.com/KuchiSofts/thoron/releases/latest/download/update.json";
++  status.reason = "C:\\Users\\someone";
++  status.version = "/home/someone/.config";
++  status.thoron_version = "https://github.com";
++  const std::string line =
++      UpdateClient::LogLine(status, When(), *ParseBuildVersion("158.0.8127.3000"));
++  EXPECT_EQ(line,
++            "20261218T093600Z failed version=invalid thoron=invalid reason=invalid "
++            "installed=158.0.8127.3000\n");
++  ExpectNoPathOrAddress(line);
++
++  // Fields given straight to the writer are checked the same way.
++  const std::string direct =
++      UpdateLogLine(When(), "event with spaces",
++                    {{"path", "C:/Thoron/Update", kCode},
++                     {"host", "github.com:443", kCode},
++                     {"a b", "1", kNumber}});
++  EXPECT_EQ(direct, "20261218T093600Z invalid path=invalid host=invalid invalid=1\n");
++  ExpectNoPathOrAddress(direct);
++}
++
++TEST(ThoronUpdateLogLineTest, AValueThatLooksLikeANameIsRefused) {
++  // A computer's or a person's name: upper case, '-', or letters where a
++  // number belongs.
++  for (const char* name : {"DESKTOP-7Q2M", "Jsmith", "my-pc", "JSMITH"}) {
++    EXPECT_EQ(UpdateLogLine(When(), "e", {{"reason", name, kCode}}),
++              "20261218T093600Z e reason=invalid\n")
++        << name;
++  }
++  for (const char* name : {"jsmith", "158.0.8127.3000a", "1-2", "0x10"}) {
++    EXPECT_EQ(UpdateLogLine(When(), "e", {{"version", name, kNumber}}),
++              "20261218T093600Z e version=invalid\n")
++        << name;
++  }
++  // An event or a field name in another case is refused the same way.
++  EXPECT_EQ(UpdateLogLine(When(), "Look_Started", {{"Version", "1.2", kNumber}}),
++            "20261218T093600Z invalid invalid=1.2\n");
++  // What fits its kind passes.
++  EXPECT_EQ(UpdateLogLine(When(), "e",
++                          {{"reason", "server_status_503", kCode}, {"serial", "2026120100", kNumber}}),
++            "20261218T093600Z e reason=server_status_503 serial=2026120100\n");
++}
++
++TEST(ThoronUpdateLogLineTest, ControlCharactersOtherBytesAndLongValuesAreRefused) {
++  const std::string bad[] = {
++      std::string("a\nb"),
++      std::string("a\rb"),
++      std::string("a=b"),
++      std::string("a\0b", 3),
++      std::string("caf\xc3\xa9"),
++      std::string("\xff"),
++      std::string(65, 'a'),
++      std::string(100, '1'),
++  };
++  for (const std::string& value : bad) {
++    for (UpdateLogKind kind : {kCode, kNumber}) {
++      const std::string line = UpdateLogLine(When(), "e", {{"field", value, kind}});
++      EXPECT_EQ(line, "20261218T093600Z e field=invalid\n");
++      // One line, and nothing but printable ASCII in it.
++      EXPECT_EQ(line.find('\n'), line.size() - 1);
++      for (size_t i = 0; i + 1 < line.size(); ++i) {
++        EXPECT_TRUE(line[i] >= 0x20 && line[i] < 0x7f) << i;
++      }
++    }
++  }
++  // 64 characters still pass.
++  EXPECT_EQ(UpdateLogLine(When(), "e", {{"field", std::string(64, 'a'), kCode}}),
++            "20261218T093600Z e field=" + std::string(64, 'a') + "\n");
++}
++
++TEST_F(ThoronUpdateLogTest, LinesAreAppendedAndTheFolderIsMade) {
++  ASSERT_TRUE(AppendUpdateLog(Folder(), UpdateLogLine(When(), "one", {})));
++  ASSERT_TRUE(AppendUpdateLog(Folder(), UpdateLogLine(When(), "two", {})));
++  EXPECT_EQ(Log(), "20261218T093600Z one\n20261218T093600Z two\n");
++}
++
++TEST_F(ThoronUpdateLogTest, ALineACrashCutShortIsEndedBeforeTheNext) {
++  ASSERT_TRUE(base::CreateDirectory(Folder()));
++  ASSERT_TRUE(base::WriteFile(Folder().AppendASCII(kUpdateLogFile), "20261218T0936"));
++  ASSERT_TRUE(AppendUpdateLog(Folder(), UpdateLogLine(When(), "next", {})));
++  EXPECT_EQ(Log(), "20261218T0936\n20261218T093600Z next\n");
++}
++
++TEST_F(ThoronUpdateLogTest, NothingIsWrittenWithoutAFolder) {
++  EXPECT_FALSE(AppendUpdateLog(base::FilePath(), UpdateLogLine(When(), "one", {})));
++  EXPECT_FALSE(WriteLastVerified(base::FilePath(), {When(), When()}));
++  EXPECT_FALSE(ReadLastVerified(base::FilePath(), When()));
++}
++
++TEST_F(ThoronUpdateLogTest, TheCapKeepsTheNewestLines) {
++  const std::string pad(64, 'p');
++  auto line = [&](int n) {
++    return UpdateLogLine(When(), "line",
++                         {{"n", base::NumberToString(n), kNumber}, {"pad", pad, kCode}});
++  };
++  // A log just below the cap, written at once to keep the test short; then
++  // lines one by one, past the cap and on.
++  ASSERT_TRUE(base::CreateDirectory(Folder()));
++  std::string start;
++  int next = 0;
++  while (static_cast<int64_t>(start.size() + line(next).size()) <= kMostUpdateLogBytes) {
++    start += line(next++);
++  }
++  ASSERT_TRUE(base::WriteFile(Folder().AppendASCII(kUpdateLogFile), start));
++  const int last = next + 400;
++  for (; next < last; ++next) {
++    ASSERT_TRUE(AppendUpdateLog(Folder(), line(next)));
++    ASSERT_LE(base::GetFileSize(Folder().AppendASCII(kUpdateLogFile)).value_or(0),
++              kMostUpdateLogBytes);
++  }
++  const std::string log = Log();
++  const std::vector<std::string> lines =
++      base::SplitString(log, "\n", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
++  ASSERT_FALSE(lines.empty());
++  // Every line is whole, and they are the newest ones, in order.
++  EXPECT_EQ(log.back(), '\n');
++  for (size_t i = 0; i < lines.size(); ++i) {
++    EXPECT_EQ(lines[i] + "\n", line(last - static_cast<int>(lines.size()) + static_cast<int>(i)))
++        << i;
++  }
++  EXPECT_EQ(lines.back() + "\n", line(last - 1));
++  // The oldest are gone.
++  EXPECT_EQ(log.find(line(0)), std::string::npos);
++  EXPECT_GT(static_cast<int64_t>(log.size()), kMostUpdateLogBytes / 2);
++}
++
++TEST_F(ThoronUpdateLogTest, ACutLineAtTheCapIsEndedToo) {
++  ASSERT_TRUE(base::CreateDirectory(Folder()));
++  std::string full;
++  while (static_cast<int64_t>(full.size()) < kMostUpdateLogBytes) {
++    full += "20261218T093600Z old\n";
++  }
++  full += "20261218T09";  // cut by a crash
++  ASSERT_TRUE(base::WriteFile(Folder().AppendASCII(kUpdateLogFile), full));
++  ASSERT_TRUE(AppendUpdateLog(Folder(), UpdateLogLine(When(), "next", {})));
++  const std::string log = Log();
++  EXPECT_LE(static_cast<int64_t>(log.size()), kMostUpdateLogBytes);
++  EXPECT_TRUE(log.starts_with("20261218T093600Z old\n"));
++  EXPECT_TRUE(log.ends_with("\n20261218T09\n20261218T093600Z next\n"));
++}
++
++#if BUILDFLAG(IS_WIN)
++// A log that cannot be read (another process holds it so that nobody may read
++// it) is never replaced by the new line alone: the line is appended.
++TEST_F(ThoronUpdateLogTest, ALogThatCannotBeReadIsNotReplacedWhenItIsTrimmed) {
++  ASSERT_TRUE(base::CreateDirectory(Folder()));
++  const base::FilePath path = Folder().AppendASCII(kUpdateLogFile);
++  std::string full;
++  while (static_cast<int64_t>(full.size()) < kMostUpdateLogBytes) {
++    full += "20261218T093600Z old\n";
++  }
++  ASSERT_TRUE(base::WriteFile(path, full));
++  {
++    base::File holder(path, base::File::FLAG_OPEN | base::File::FLAG_READ |
++                                base::File::FLAG_WIN_EXCLUSIVE_READ);
++    ASSERT_TRUE(holder.IsValid());
++    ASSERT_FALSE(base::File(path, base::File::FLAG_OPEN | base::File::FLAG_READ).IsValid());
++    AppendUpdateLog(Folder(), UpdateLogLine(When(), "next", {}));
++  }
++  const std::string log = Log();
++  EXPECT_TRUE(log.starts_with(full)) << log.size();
++  EXPECT_TRUE(log.ends_with("20261218T093600Z next\n"));
++}
++#endif
++
++TEST(ThoronUpdateOverdueTest, OverdueAfterFourteenDays) {
++  const base::Time since = When();
++  EXPECT_FALSE(UpdateIsOverdue(since, since));
++  EXPECT_FALSE(UpdateIsOverdue(since, since + base::Days(13)));
++  EXPECT_FALSE(UpdateIsOverdue(since, since + base::Days(14)));
++  EXPECT_TRUE(UpdateIsOverdue(since, since + base::Days(15)));
++  // A clock set back, and no start at all, give no notice.
++  EXPECT_FALSE(UpdateIsOverdue(since, since - base::Days(30)));
++  EXPECT_FALSE(UpdateIsOverdue(base::Time(), since));
++}
++
++TEST_F(ThoronUpdateLogTest, AMissingRecordDoesNotMakeANewCopyOverdue) {
++  const base::Time first = When();
++  EXPECT_FALSE(ReadLastVerified(Folder(), first));
++  const LastVerified start = LastVerifiedOrStart(Folder(), first);
++  EXPECT_TRUE(start.verified.is_null());
++  EXPECT_EQ(start.since, first);
++  EXPECT_FALSE(UpdateIsOverdue(start.since, first));
++  // The start is kept: a later look counts from it.
++  const base::Time later = first + base::Days(15);
++  const LastVerified kept = LastVerifiedOrStart(Folder(), later);
++  EXPECT_EQ(kept.since, first);
++  EXPECT_TRUE(UpdateIsOverdue(kept.since, later));
++}
++
++TEST_F(ThoronUpdateLogTest, AVerifiedLookIsReadBack) {
++  LastVerified record;
++  record.verified = When();
++  record.since = When();
++  ASSERT_TRUE(WriteLastVerified(Folder(), record));
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(Folder().AppendASCII(kLastVerifiedFile), &text));
++  EXPECT_EQ(text, "verified 1797586560\n");
++  const std::optional<LastVerified> read = ReadLastVerified(Folder(), When() + base::Days(1));
++  ASSERT_TRUE(read);
++  EXPECT_EQ(read->verified, When());
++  EXPECT_EQ(read->since, When());
++}
++
++TEST_F(ThoronUpdateLogTest, ARecordThatCannotBeReadIsAStartInMemoryAndKeptOnDisk) {
++  ASSERT_TRUE(base::CreateDirectory(Folder()));
++  const base::FilePath file = Folder().AppendASCII(kLastVerifiedFile);
++  // A record dated well after now (a clock that was ahead) would hold the
++  // notice back for ever: it is not taken.
++  const std::string ahead = "verified " + base::NumberToString(1797586560 + 2 * 24 * 3600);
++  for (const std::string& bad :
++       {std::string(), std::string("verified"), std::string("verified x"),
++        std::string("verified -5"), std::string("later 1797586560"),
++        std::string("verified 1797586560 1797586560 1797586560 1797586560 1797586560"), ahead}) {
++    ASSERT_TRUE(base::WriteFile(file, bad));
++    EXPECT_FALSE(ReadLastVerified(Folder(), When())) << bad;
++    const LastVerified start = LastVerifiedOrStart(Folder(), When());
++    EXPECT_TRUE(start.verified.is_null()) << bad;
++    EXPECT_EQ(start.since, When()) << bad;
++    // The file is left as it was.
++    std::string kept;
++    ASSERT_TRUE(base::ReadFileToString(file, &kept));
++    EXPECT_EQ(kept, bad);
++  }
++  // Once the clock has caught up with it, the record dated ahead is read.
++  const base::Time later = When() + base::Days(2);
++  const std::optional<LastVerified> read = ReadLastVerified(Folder(), later);
++  ASSERT_TRUE(read);
++  EXPECT_EQ(read->verified, later);
 +}
 +
 +}  // namespace

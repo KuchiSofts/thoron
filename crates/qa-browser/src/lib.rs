@@ -9,6 +9,7 @@
 //! - [`soak`]: hours of opening and closing tabs, and a limit on memory growth (Q.4);
 //! - [`sandbox_check`]: the sandbox of the running browser, three witnesses and a negative control (S.5);
 //! - [`codec_check`] and [`video_check`]: video plays, with a picture and smoothly (P5.7, Q.8);
+//! - [`rust_readers_check`]: the Rust JPEG, ICO and Brotli readers show what the C++ readers show;
 //! - [`safe_browsing_check`]: phishing and malware test pages are blocked, and by what (S.14);
 //! - [`credits_check`], [`glic_check`], [`language_detect_check`]: chrome://credits, no Gemini plumbing, the
 //!   built-in language detector (P2.5, S.16, S.15);
@@ -26,6 +27,7 @@ pub mod language_detect_check;
 pub mod online_bench;
 pub mod page_load;
 pub mod password_check;
+pub mod rust_readers_check;
 pub mod safe_browsing_check;
 pub mod sandbox_check;
 pub mod site_crash_check;

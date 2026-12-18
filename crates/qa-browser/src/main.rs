@@ -11,7 +11,8 @@ use std::process::ExitCode;
 use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa_browser::{
     codec_check, cookie_persistence_check, credits_check, glic_check, language_detect_check, online_bench, page_load,
-    password_check, safe_browsing_check, sandbox_check, site_crash_check, soak, update_perf, video_check,
+    password_check, rust_readers_check, safe_browsing_check, sandbox_check, site_crash_check, soak, update_perf,
+    video_check,
 };
 
 const PROGRAM: &str = "thoron-qa-browser";
@@ -34,6 +35,7 @@ Thoron's checks of browser features and performance (tools/qa), 1:1 with the Pyt
     cookie-persistence-check  sign-ins survive restarts and updates
     site-crash-check          does a site crash the browser's page, online
     password-check            passwords are saved, kept and filled in again
+    rust-readers-check        the Rust JPEG, ICO and Brotli readers match the C++ ones
 
 thoron-qa-browser <command> -h shows a command's own help.";
 
@@ -352,6 +354,27 @@ fn video_check_main(argv: &[String]) -> ExitCode {
     finish(video_check::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
 
+fn rust_readers_check_main(argv: &[String]) -> ExitCode {
+    let opts = [
+        Opt::new("--browser", Kind::Text).required(),
+        Opt::new("--work", Kind::Text)
+            .required()
+            .help("scratch folder for the throwaway profiles"),
+        Opt::new("--samples", Kind::Text)
+            .required()
+            .help("the folder of sample pictures, sample.br and sample.txt"),
+        Opt::new("--json", Kind::Text),
+    ];
+    let a = parse!("rust-readers-check", rust_readers_check::DOC, opts, argv);
+    let options = rust_readers_check::Options {
+        browser: path(&a, "--browser"),
+        work: path(&a, "--work"),
+        samples: path(&a, "--samples"),
+        json: a.get("--json").map(PathBuf::from),
+    };
+    finish(rust_readers_check::main(&options, &mut io::stdout(), &mut io::stderr()))
+}
+
 fn safe_browsing_check_main(argv: &[String]) -> ExitCode {
     let opts = [
         Opt::new("--browser", Kind::Text).required(),
@@ -638,6 +661,7 @@ fn main() -> ExitCode {
         "cookie-persistence-check" => cookie_persistence_check_main(rest),
         "site-crash-check" => site_crash_check_main(rest),
         "password-check" => password_check_main(rest),
+        "rust-readers-check" => rust_readers_check_main(rest),
         "-h" | "--help" => {
             println!("{USAGE}");
             ExitCode::SUCCESS

@@ -7,7 +7,7 @@ change. **Windows** comes first; **Ubuntu Linux** and **ARM64** follow once Wind
 - Updated quickly and safely, with signed full and delta updates.
 - Never touches your data.
 
-**Last updated:** 2026-12-17 · **Legend:** ⬜ todo · 🔄 in progress · ✅ done · ⛔ blocked ·
+**Last updated:** 2026-12-18 · **Legend:** ⬜ todo · 🔄 in progress · ✅ done · ⛔ blocked ·
 **Progress at a glance:** [README](README.md#roadmap)
 
 Design: [`docs/design/2026-11-07-thoron-design.md`](docs/design/2026-11-07-thoron-design.md) ·

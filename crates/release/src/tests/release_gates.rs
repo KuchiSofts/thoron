@@ -1340,7 +1340,16 @@ mod portable_step_tests {
         let elsewhere = f.root().join("staging").join("Chrome-bin");
         fs::create_dir(elsewhere.parent().unwrap()).unwrap();
         fs::rename(f.out.join(rel::CHROME_BIN), &elsewhere).unwrap();
-        assert_eq!(f.prepare(&argv!["--chrome-bin", elsewhere]).0, 0);
+        // the evidence names the binary of the folder that is packaged (the fixture reads it from the out dir's
+        // Chrome-bin: the same bytes are left there for it)
+        fs::create_dir_all(f.out.join(rel::CHROME_BIN).join(BUILD)).unwrap();
+        fs::copy(
+            elsewhere.join(BUILD).join("chrome.dll"),
+            f.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll"),
+        )
+        .unwrap();
+        let (code, out, err) = f.prepare(&argv!["--chrome-bin", elsewhere]);
+        assert_eq!(code, 0, "{out}{err}");
         assert!(names(&f.dist).contains(&portable_zip()));
     }
 
@@ -1526,7 +1535,397 @@ mod other_versions_tests {
 }
 
 /// One build number serves a release, so a build that is made again after a fix keeps its number: what is held
-/// against the build is its time. A check of times and nothing more.
+/// against the build is the SHA-256 of the browser binary each evidence ran (ROADMAP Q.16).
+mod build_binary_tests {
+    use super::*;
+
+    const ONE: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+    const TWO: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+
+    #[test]
+    fn test_a_report_names_its_binary_as_json_or_as_a_line() {
+        assert_eq!(
+            rel::evidence_binary(&format!("{{\"build\": \"1.2.3.4\", \"binary_sha256\": \"{ONE}\"}}")),
+            Some(ONE.to_string())
+        );
+        assert_eq!(
+            rel::evidence_binary(&format!("Build: 1.2.3.4\r\nbinary_sha256: {ONE}\r\nSOAK: PASSED\r\n")),
+            Some(ONE.to_string())
+        );
+        // none, an empty one, an unknown one, one of another form: none that counts
+        for text in [
+            "Build: 1.2.3.4\nSOAK: PASSED\n".to_string(),
+            "{\"build\": \"1.2.3.4\"}".to_string(),
+            "{\"binary_sha256\": \"\"}".to_string(),
+            "binary_sha256: unknown\n".to_string(),
+            format!("binary_sha256: {}\n", "AB".repeat(32)),
+            format!("binary_sha256: {}\n", &ONE[1..]),
+            format!("{{\"binary_sha256\": 1, \"x\": \"binary_sha256: {ONE}\"}}"),
+            // a second line (the captured browser's text above the tool's own) leaves it unsure
+            format!("binary_sha256: {TWO}\nSANDBOX: on\n\nbinary_sha256: {ONE}\nSANDBOX CHECK: PASSED\n"),
+        ] {
+            assert_eq!(rel::evidence_binary(&text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn test_evidence_is_held_against_the_build_s_binary() {
+        let tmp = Temp::new("build-binary");
+        let file = |name: &str, text: &str| {
+            let path = tmp.join(name);
+            fs::write(&path, text).unwrap();
+            path
+        };
+        let same = file(
+            "network.json",
+            &format!("{{\"binary_sha256\": \"{ONE}\", \"runs\": []}}"),
+        );
+        let other = file(
+            "soak.txt",
+            &format!("Soak: 8.00 h,\nbinary_sha256: {TWO}\nSOAK: PASSED\n"),
+        );
+        let old = file("sandbox.txt", "Sandbox on (x/1.2.3.4)\nSANDBOX CHECK: PASSED\n");
+        let missing = tmp.join("update-check.txt");
+        // the captured text of the browser names one, the tool's own line another: which it ran cannot be told
+        let twice = file(
+            "apparmor.txt",
+            &format!("captured: binary_sha256: no\nbinary_sha256: {ONE}\n\nbinary_sha256: {ONE}\nAPPARMOR: PASSED\n"),
+        );
+        assert_eq!(
+            rel::evidence_binary_problems(
+                ONE,
+                None,
+                &[
+                    ("--network-report", Some(&same)),
+                    ("--soak", Some(&other)),
+                    ("--sandbox-evidence", Some(&old)),
+                    ("--bench", None),
+                    ("--update-check", Some(&missing)), // its own gate says that it is not there
+                    ("--apparmor", Some(&twice)),
+                ]
+            ),
+            [
+                "--soak soak.txt was taken on another build (its binary_sha256 is not this build's): run it again on \
+                 this build (on Windows, on the Chrome-bin copy that ships, not the out dir's)",
+                "--sandbox-evidence sandbox.txt names no binary_sha256 of the browser binary it ran (a tool older \
+                 than ROADMAP Q.16, or one that could not read the binary): run it again on this build",
+                "--apparmor apparmor.txt has more than one binary_sha256 line (one may be the text it captured), so \
+                 the binary it ran cannot be told: run it again on this build",
+            ]
+        );
+        // the out dir's unsigned copy is named as such
+        assert_eq!(
+            rel::evidence_binary_problems(ONE, Some(TWO), &[("--soak", Some(&other))]),
+            [
+                "--soak soak.txt ran the out dir's unsigned copy of the browser (its binary_sha256 is the out dir's \
+              chrome.dll, not the signed one that ships): run it again on <out>\\Chrome-bin\\thoron.exe"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_the_build_s_binary_is_the_one_it_packages() {
+        let tmp = Temp::new("build-binary-of");
+        let out = tmp.join("out");
+        let chrome_bin = out.join(rel::CHROME_BIN);
+        let hex = |data: &[u8]| thoron_common::sha256::hex(&thoron_common::sha256::digest(data));
+        // Windows: the packaged browser folder's chrome.dll, the copy that is signed; never the out folder's
+        let none = Err(format!(
+            "the build's browser binary ({BUILD}/chrome.dll of the browser folder) cannot be read, so no evidence can \
+             be tied to this build"
+        ));
+        assert_eq!(rel::build_binary(&out, Some(&chrome_bin), BUILD, "win"), none);
+        put(&out.join("chrome.dll"), b"built");
+        assert_eq!(rel::build_binary(&out, Some(&chrome_bin), BUILD, "win"), none);
+        assert_eq!(rel::out_dir_binary(&out), Some(hex(b"built")));
+        put(&chrome_bin.join(BUILD).join("chrome.dll"), b"packaged and signed");
+        assert_eq!(
+            rel::build_binary(&out, Some(&chrome_bin), BUILD, "win"),
+            Ok(hex(b"packaged and signed"))
+        );
+        // Linux: the program the built .deb installs (the stripped copy that ships), else the out folder's chrome
+        assert!(rel::build_binary(&out, None, BUILD, "linux").is_err());
+        put(&out.join("chrome"), b"unstripped");
+        assert_eq!(rel::build_binary(&out, None, BUILD, "linux"), Ok(hex(b"unstripped")));
+        let files = the_deb();
+        let shipped = files
+            .iter()
+            .find(|(n, _)| n == "opt/kuchisofts/thoron/thoron")
+            .unwrap()
+            .1
+            .clone();
+        put(
+            &out.join(format!("thoron-browser_{BUILD}-1_amd64.deb")),
+            &deb_with(&files, BUILD, &[], &[]),
+        );
+        assert_eq!(rel::build_binary(&out, None, BUILD, "linux"), Ok(hex(&shipped)));
+        let without: Vec<(String, Vec<u8>)> = files.into_iter().filter(|(n, _)| !n.ends_with("/thoron")).collect();
+        put(
+            &out.join(format!("thoron-browser_{BUILD}-1_amd64.deb")),
+            &deb_with(&without, BUILD, &[], &[]),
+        );
+        assert_eq!(
+            rel::build_binary(&out, None, BUILD, "linux"),
+            Err(format!(
+                "thoron-browser_{BUILD}-1_amd64.deb holds no /opt/kuchisofts/thoron/thoron, so no evidence can be tied \
+                 to this build"
+            ))
+        );
+    }
+
+    #[test]
+    fn test_evidence_of_another_binary_is_refused_by_name() {
+        let f = ReleaseFixture::new();
+        let options = [
+            ("--sandbox-evidence", "sandbox.txt"),
+            ("--network-report", "network.json"),
+            ("--update-check", "update-check.txt"),
+            ("--installed-update-check", "installed-update-check.txt"),
+            ("--soak", "soak.txt"),
+            ("--bench", "bench.json"),
+        ];
+        // the build was made again after its evidence was taken: same number, another binary
+        let built = f.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll");
+        let taken = f.binary();
+        let (code, out, err) = f.prepare_with(&[], Prep::default(), |_| {
+            let mut data = fs::read(&built).unwrap();
+            data.extend(b"made again");
+            fs::write(&built, data).unwrap();
+        });
+        assert_ne!(f.binary(), taken);
+        assert_eq!(code, 1, "{out}{err}");
+        for (option, file) in options {
+            let line = format!(
+                "release: evidence: {option} {file} was taken on another build (its binary_sha256 is not this \
+                 build's): run it again on this build (on Windows, on the Chrome-bin copy that ships, not the out \
+                 dir's)\n"
+            );
+            assert!(err.contains(&line), "{line} in {err}");
+        }
+        assert_eq!(out, "release: 6 problem(s); nothing was packaged\n");
+        f.assert_nothing_packaged(None);
+        // taken again on this build, it passes; the time of the binary says nothing
+        set_written(&built, 3600);
+        f.passes(&[]);
+    }
+
+    #[test]
+    fn test_evidence_of_the_out_dir_s_unsigned_copy_says_so() {
+        let f = ReleaseFixture::new();
+        // the evidence ran <out>\thoron.exe, whose chrome.dll is the out dir's; the packaged copy is then signed
+        let built = f.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll");
+        fs::copy(&built, f.out.join("chrome.dll")).unwrap();
+        let (code, out, err) = f.prepare_with(&[], Prep::default(), |_| {
+            let mut data = fs::read(&built).unwrap();
+            data.extend(b"signed");
+            fs::write(&built, data).unwrap();
+        });
+        assert_eq!(code, 1, "{out}{err}");
+        for (option, file) in [("--soak", "soak.txt"), ("--bench", "bench.json")] {
+            let line = format!(
+                "release: evidence: {option} {file} ran the out dir's unsigned copy of the browser (its \
+                 binary_sha256 is the out dir's chrome.dll, not the signed one that ships): run it again on \
+                 <out>\\Chrome-bin\\thoron.exe\n"
+            );
+            assert!(err.contains(&line), "{line} in {err}");
+        }
+        assert!(!err.contains("another build"), "{err}");
+        assert_eq!(out, "release: 6 problem(s); nothing was packaged\n");
+        f.assert_nothing_packaged(None);
+    }
+
+    #[test]
+    fn test_one_report_without_a_binary_is_refused_alone() {
+        let f = ReleaseFixture::new();
+        let old = f.root().join("soak-of-an-older-tool.txt");
+        fs::write(&old, SOAK_REPORT).unwrap();
+        let (code, out, err) = f.prepare_with(
+            &argv!["--soak", old],
+            Prep {
+                without: vec!["--soak"],
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains(
+                "release: evidence: --soak soak-of-an-older-tool.txt names no binary_sha256 of the browser binary it \
+                 ran (a tool older than ROADMAP Q.16, or one that could not read the binary): run it again on this \
+                 build\n"
+            ),
+            "{err}"
+        );
+        assert_eq!(out, "release: 1 problem(s); nothing was packaged\n");
+        f.assert_nothing_packaged(None);
+        // with the build's binary it passes
+        fs::write(&old, stamped(SOAK_REPORT, &f.binary())).unwrap();
+        let (code, out, err) = f.prepare_with(
+            &argv!["--soak", old],
+            Prep {
+                without: vec!["--soak"],
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+    }
+
+    #[test]
+    fn test_a_build_whose_binary_cannot_be_read_holds_no_evidence() {
+        let f = ReleaseFixture::new();
+        let (code, _, err) = f.prepare_with(&[], Prep::default(), |_| {
+            fs::remove_file(f.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll")).unwrap();
+        });
+        assert_eq!(code, 1);
+        assert!(
+            err.contains(
+                "release: evidence: the build's browser binary (158.0.8127.3000/chrome.dll of the browser folder) \
+                 cannot be read, so no evidence can be tied to this build\n"
+            ),
+            "{err}"
+        );
+    }
+}
+
+/// A PE program whose version resource names `version` (VS_VERSIONINFO with its fixed part), as a build writes it.
+pub fn with_version(version: &str) -> Vec<u8> {
+    let mut data = make_pe(0x8664, &[], &[]);
+    data.resize(data.len().next_multiple_of(4), 0);
+    data.extend(version_block(version));
+    data
+}
+
+/// The version resource of a program of `version`: VS_VERSIONINFO, its key and its fixed part.
+pub fn version_block(version: &str) -> Vec<u8> {
+    let numbers: Vec<u32> = version.split('.').map(|n| n.parse().unwrap()).collect();
+    let mut block = Vec::new();
+    for word in [0x5Cu16, 52, 0] {
+        block.extend(word.to_le_bytes());
+    }
+    block.extend("VS_VERSION_INFO\0".encode_utf16().flat_map(u16::to_le_bytes));
+    block.extend([0, 0]); // to the next 32-bit boundary
+    for dword in [
+        0xFEEF_04BDu32,
+        0x0001_0000,
+        (numbers[0] << 16) | numbers[1],
+        (numbers[2] << 16) | numbers[3],
+        (numbers[0] << 16) | numbers[1],
+        (numbers[2] << 16) | numbers[3],
+    ] {
+        block.extend(dword.to_le_bytes());
+    }
+    block.extend([0u8; 28]);
+    block
+}
+
+/// ROADMAP Q.16: ThoronSetup.exe, built beside the browser, holds the version of chrome/VERSION.
+mod setup_version_tests {
+    use super::*;
+
+    #[test]
+    fn test_the_file_version_is_read_from_the_version_resource() {
+        assert_eq!(
+            crate::pe_check::file_version(&with_version("158.0.8127.3000")),
+            Some("158.0.8127.3000".to_string())
+        );
+        // a structure that is not on a 32-bit boundary in the file
+        let mut shifted = vec![0u8; 2];
+        shifted.extend(&with_version("1.2.3.4")[make_pe(0x8664, &[], &[]).len().next_multiple_of(4)..]);
+        assert_eq!(crate::pe_check::file_version(&shifted), Some("1.2.3.4".to_string()));
+        // a key that no fixed part follows is passed over; a program without one has none
+        let mut decoy: Vec<u8> = "VS_VERSION_INFO\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        decoy.extend([0u8; 64]);
+        decoy.extend(with_version("5.6.7.8"));
+        assert_eq!(crate::pe_check::file_version(&decoy), Some("5.6.7.8".to_string()));
+        assert_eq!(crate::pe_check::file_version(&make_pe(0x8664, &[], &[])), None);
+        assert_eq!(crate::pe_check::file_version(b"VS"), None);
+    }
+
+    #[test]
+    fn test_a_program_without_a_version_resource_holds_its_version_as_text() {
+        // ThoronSetup.exe is built on //base/version_info and has no version resource: the version of
+        // chrome/VERSION is a string in it, as in each one built so far
+        let held = [make_pe(0x8664, &[], &[]), b"\0https://x\x00160.0.8195.1901\0".to_vec()].concat();
+        assert_eq!(crate::pe_check::file_version(&held), None);
+        assert_eq!(crate::pe_check::text_versions(&held), ["160.0.8195.1901"]);
+        // each once, in their order; a part of a longer number, an address or a short version is none
+        let text =
+            b"x 159.0.8154.3405 127.0.0.1 1.2.3.4 9160.0.8195.1901 160.0.8195.1901.5 159.0.8154.3405 158.0.8127.6503";
+        assert_eq!(
+            crate::pe_check::text_versions(text),
+            ["159.0.8154.3405", "158.0.8127.6503"]
+        );
+    }
+
+    #[test]
+    fn test_a_setup_program_of_another_version_is_refused() {
+        let tmp = Temp::new("setup-version");
+        let setup = tmp.join("ThoronSetup.exe");
+        assert_eq!(
+            rel::setup_version_problems(&setup, BUILD),
+            ["ThoronSetup.exe could not be read (FileNotFoundError)"]
+        );
+        put(&setup, &with_version(BUILD));
+        assert_eq!(rel::setup_version_problems(&setup, BUILD), Vec::<String>::new());
+        put(&setup, &with_version("158.0.8127.2900"));
+        assert_eq!(
+            rel::setup_version_problems(&setup, BUILD),
+            [format!(
+                "ThoronSetup.exe is version 158.0.8127.2900, not {BUILD} of chrome/VERSION: build it again in this \
+                 out dir (or give --without-setup)"
+            )]
+        );
+        put(&setup, &make_pe(0x8664, &[], &[]));
+        assert_eq!(
+            rel::setup_version_problems(&setup, BUILD),
+            [format!(
+                "ThoronSetup.exe holds no version, so it cannot be shown to be {BUILD} of chrome/VERSION"
+            )]
+        );
+        // without a version resource: the version it holds as text, as ThoronSetup.exe is built
+        let text = |versions: &str| [make_pe(0x8664, &[], &[]), versions.as_bytes().to_vec()].concat();
+        put(&setup, &text(&format!("\0{BUILD}\0")));
+        assert_eq!(rel::setup_version_problems(&setup, BUILD), Vec::<String>::new());
+        put(&setup, &text("\x00158.0.8127.2900\0"));
+        assert_eq!(
+            rel::setup_version_problems(&setup, BUILD),
+            [format!(
+                "ThoronSetup.exe is version 158.0.8127.2900, not {BUILD} of chrome/VERSION: build it again in this \
+                 out dir (or give --without-setup)"
+            )]
+        );
+        put(&setup, &text(&format!("\0{BUILD}\x00158.0.8127.2900\0")));
+        assert_eq!(
+            rel::setup_version_problems(&setup, BUILD),
+            [format!(
+                "ThoronSetup.exe is version {BUILD} and 158.0.8127.2900, not {BUILD} of chrome/VERSION: build it \
+                 again in this out dir (or give --without-setup)"
+            )]
+        );
+    }
+
+    #[test]
+    fn test_prepare_refuses_a_setup_program_of_the_version_before() {
+        let f = ReleaseFixture::new();
+        let setup = f.out.join(rel::SETUP);
+        put(&setup, &with_version("158.0.8127.2900"));
+        f.refused(
+            &format!(
+                "programs: ThoronSetup.exe is version 158.0.8127.2900, not {BUILD} of chrome/VERSION: build it again \
+                 in this out dir (or give --without-setup)"
+            ),
+            &[],
+        );
+        // a variant without it does not look at it
+        f.passes(&argv!["--without-setup"]);
+        put(&setup, &with_version(BUILD));
+        f.passes(&[]);
+    }
+}
+
+/// The programs of the portable package are build targets of their own, which hold no version: their time says
+/// they were built after the version was raised.
 mod build_time_tests {
     use super::*;
 
@@ -1546,155 +1945,6 @@ mod build_time_tests {
     }
 
     #[test]
-    fn test_evidence_is_held_against_the_newest_program_of_the_build() {
-        let tmp = Temp::new("build-times");
-        let programs = vec![
-            file(tmp.path(), "chrome.dll", -900),
-            file(tmp.path(), "thoron_update.exe", -300),
-            file(tmp.path(), "mini_installer.exe", -600),
-            tmp.join("ThoronSetup.exe"), // not built
-        ];
-        let before = file(tmp.path(), "soak.txt", -360);
-        let after = file(tmp.path(), "network.json", -10);
-        // taken in the same instant as the build ended: not before it
-        let same = file(tmp.path(), "sandbox.txt", 0);
-        fs::File::options()
-            .write(true)
-            .open(&same)
-            .unwrap()
-            .set_modified(fs::metadata(&programs[1]).unwrap().modified().unwrap())
-            .unwrap();
-        let missing = tmp.join("update-check.txt");
-        assert_eq!(
-            rel::evidence_age_problems(
-                &programs,
-                &[
-                    ("--soak", Some(&before)),
-                    ("--sandbox-evidence", Some(&same)),
-                    ("--network-report", Some(&after)),
-                    ("--bench", None),
-                    ("--update-check", Some(&missing)), // its own gate says that it is not there
-                ]
-            ),
-            [
-                "--soak soak.txt was taken before this build was made (thoron_update.exe is newer): run it again on \
-              this build"
-            ]
-        );
-        // a build none of whose programs is there has no time to hold anything against
-        assert_eq!(
-            rel::evidence_age_problems(&[tmp.join("ThoronSetup.exe")], &[("--soak", Some(&after))]),
-            [
-                "the time this build was made cannot be read (none of its programs is in the out folder), so its \
-              evidence cannot be placed after it"
-            ]
-        );
-    }
-
-    #[test]
-    fn test_evidence_taken_before_the_build_was_made_again_is_refused_by_name() {
-        let f = ReleaseFixture::new();
-        f.repo_file(
-            "docs/perf/report.md",
-            "# Thoron 0.1.2 against Thoron 0.1.1 (ROADMAP Q.9), 2026-12-17\n\n- Faster.\n",
-        );
-        let report = argv!["--perf-report", "docs/perf/report.md"];
-        // every program the build ships counts, each from the out folder's root: the browser, the installer, the
-        // launcher, the updater and the setup program
-        fs::write(f.out.join("chrome.dll"), b"dll").unwrap();
-        let programs = [
-            "chrome.dll",
-            "mini_installer.exe",
-            "thoron_launcher.exe",
-            "thoron_update.exe",
-        ];
-        for newest in programs {
-            // the build was made again after its evidence was taken: one program is newer than every report
-            built(
-                &f,
-                &programs.map(|name| (name, if name == newest { 3600 } else { -600 })),
-            );
-            let (code, out, err) = f.prepare(&report);
-            assert_eq!(code, 1, "{newest}: {out}{err}");
-            for evidence in [
-                "--sandbox-evidence sandbox.txt",
-                "--network-report network.json",
-                "--update-check update-check.txt",
-                "--installed-update-check installed-update-check.txt",
-                "--soak soak.txt",
-                "--bench bench.json",
-                "--perf-report report.md",
-            ] {
-                let line = format!(
-                    "release: evidence: {evidence} was taken before this build was made ({newest} is newer): run it \
-                     again on this build\n"
-                );
-                assert!(err.contains(&line), "{line} in {err}");
-            }
-            assert_eq!(out, "release: 7 problem(s); nothing was packaged\n", "{newest}");
-            f.assert_nothing_packaged(None);
-        }
-        // the setup program too, when the release has one
-        built(&f, &programs.map(|name| (name, -600)));
-        let setup = f.out.join(rel::SETUP);
-        fs::write(&setup, b"setup").unwrap();
-        set_written(&setup, 3600);
-        let (code, _, err) = f.prepare(&report);
-        assert_eq!(code, 1);
-        assert!(
-            err.contains(
-                "release: evidence: --soak soak.txt was taken before this build was made (ThoronSetup.exe is newer): \
-                 run it again on this build\n"
-            ),
-            "{err}"
-        );
-        // a release without it does not count it
-        f.passes(&argv!["--without-setup"]);
-        fs::remove_file(&setup).unwrap();
-        // the times of the staged browser folder and of the installer's archive are fixed by the build, for a
-        // build that can be made again byte for byte: they say nothing, in either direction
-        set_written(&f.out.join("chrome.7z"), 3600);
-        set_written(&f.out.join(rel::CHROME_BIN).join("thoron.exe"), 3600);
-        set_written(&f.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll"), 3600);
-        // evidence taken after the newest program passes
-        f.passes(&report);
-    }
-
-    #[test]
-    fn test_one_report_of_the_build_before_is_refused_alone() {
-        let f = ReleaseFixture::new();
-        built(
-            &f,
-            &[
-                ("mini_installer.exe", -300),
-                ("thoron_launcher.exe", -500),
-                ("thoron_update.exe", -400),
-            ],
-        );
-        let old = file(&f.root(), "soak-of-the-first-build.txt", -360);
-        fs::write(&old, SOAK_REPORT).unwrap();
-        set_written(&old, -360);
-        let (code, out, err) = f.prepare_with(
-            &argv!["--soak", old],
-            Prep {
-                without: vec!["--soak"],
-                ..Prep::default()
-            },
-            |_| {},
-        );
-        assert_eq!(code, 1, "{out}{err}");
-        assert!(
-            err.contains(
-                "release: evidence: --soak soak-of-the-first-build.txt was taken before this build was made \
-                 (mini_installer.exe is newer): run it again on this build\n"
-            ),
-            "{err}"
-        );
-        assert_eq!(out, "release: 1 problem(s); nothing was packaged\n");
-        f.assert_nothing_packaged(None);
-    }
-
-    #[test]
     fn test_a_launcher_or_an_updater_built_before_the_version_was_raised_is_refused() {
         let tmp = Temp::new("build-times");
         fs::create_dir_all(tmp.join("src/chrome")).unwrap();
@@ -1709,7 +1959,7 @@ mod build_time_tests {
             [
                 "thoron_launcher.exe was built before the version was raised (chrome/VERSION is newer): delete the built one \
               from the out dir, then build thoron_launcher and thoron_update_cli (a build that finds nothing \
-              changed leaves the old file), and take the reports again (each must be newer than both programs)"
+              changed leaves the old file), and take the reports again with them"
             ]
         );
         // through prepare: the fixture's version was raised an hour before its programs were built
@@ -1720,8 +1970,7 @@ mod build_time_tests {
                 &format!(
                     "programs: {name} was built before the version was raised (chrome/VERSION is newer): delete the built one \
                      from the out dir, then build thoron_launcher and thoron_update_cli (a build that finds \
-                     nothing changed leaves the old file), and take the reports again (each must be newer than \
-                     both programs)"
+                     nothing changed leaves the old file), and take the reports again with them"
                 ),
                 &[],
             );

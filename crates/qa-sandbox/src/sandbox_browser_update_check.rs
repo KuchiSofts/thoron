@@ -411,7 +411,20 @@ fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
     mark(system, r, "relaunch");
     r.set("second_closed", Ps::Bool(stop_thoron(system)?));
     r.set("third_start", Ps::Bool(start_thoron(system, &exe, &flags)?));
-    r.set("running_version", version_of(system, &exe));
+    let running = version_of(system, &exe);
+    // the binary the copy updated to and now runs (ROADMAP Q.16): the release takes the report only for its own
+    let binary = match &running {
+        Ps::Str(version) if !version.is_empty() => system
+            .read(&logon::join(
+                &logon::join(&app, version),
+                thoron_qa::binary::WINDOWS_BINARY,
+            ))
+            .map(|data| thoron_qa::binary::bytes_sha256(&data))
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+    r.set("running_version", running);
+    r.set(thoron_qa::binary::FIELD, Ps::Str(binary));
     r.set("new_exe_left", Ps::Bool(system.exists(&new_exe)));
     let d = drive(system, "after", 90)?;
     // if ($d -and $d.texts) { [string]@($d.texts)[-1] } else { '' }
@@ -768,11 +781,19 @@ pub fn run(
 
 /// `report_text()`: for `thoron-release release prepare --installed-update-check` (THREAT_MODEL U14): which build the
 /// installed copy of which release updated itself to, and whether every step passed.
-pub fn report_text(installer_name: &str, older: &str, newer: &str, ntlm_proxy: bool, found: &[String]) -> String {
+pub fn report_text(
+    installer_name: &str,
+    older: &str,
+    newer: &str,
+    binary_sha256: &str,
+    ntlm_proxy: bool,
+    found: &[String],
+) -> String {
     let mut lines = vec![
         "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)".to_string(),
         format!("Build: {newer}"),
         format!("From: {older}"),
+        thoron_qa::binary::line(binary_sha256),
         format!("Previous installer: {installer_name}"),
         format!(
             "Route: {}",
@@ -806,8 +827,10 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--manifest-key", Kind::Text).help("sign with this private key (a release build trusts Thoron's)"),
         Opt::new("--through-ntlm-proxy", Kind::Flag)
             .help("every request through a proxy that asks for a Windows (NTLM) sign-in (ROADMAP P4.3)"),
-        Opt::new("--report", Kind::Text)
-            .help("write the result for thoron-release release prepare --installed-update-check"),
+        Opt::new("--report", Kind::Text).help(
+            "write the result for thoron-release release prepare --installed-update-check, with the SHA-256 of \
+                 the chrome.dll it updated to (binary_sha256)",
+        ),
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
@@ -887,7 +910,13 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let text = report_text(&name, &older, &newer, ntlm_proxy, &found);
+        // the hash the Sandbox read of the binary it updated to
+        let binary = r
+            .get(thoron_qa::binary::FIELD)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let text = report_text(&name, &older, &newer, &binary, ntlm_proxy, &found);
         if let Err(e) = files::write_text(Path::new(report), &text) {
             let _ = writeln!(err, "OSError: {}", thoron_qa::error::os_text(&e));
             return 1;

@@ -1112,7 +1112,11 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
     results.insert("browser".into(), json!(browser_name));
     // the build that was measured, read from the browser itself and never from the label: the release gate takes
     // a result only for the build it names
-    results.insert("version".into(), json!(build_of(&a.browser)));
+    let build = build_of(&a.browser);
+    // the binary that was measured (ROADMAP Q.16): a build made again under the same number is another one
+    let binary = crate::binary::binary_sha256(&a.browser, Some(&build));
+    results.insert("version".into(), json!(build));
+    results.insert(crate::binary::FIELD.into(), json!(binary));
     results.insert("warmup".into(), json!(a.warmup));
     if a.profile_windows {
         let measured = (env.run_startup_profile_windows)(env, &a.browser, &a.work, a.runs + a.warmup)

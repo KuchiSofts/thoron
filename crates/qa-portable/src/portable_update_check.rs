@@ -91,15 +91,22 @@ pub fn unpack_previous(package: &Path, place: &Path) -> Result<String> {
 }
 
 /// What `thoron-release release prepare` reads (--update-check): which build was installed over which, by whose
-/// updater.
-pub fn report_text(problems: &[String], newer: &str, older: &str, previous: Option<&Path>) -> String {
+/// updater, and the SHA-256 of the binary it updated to (ROADMAP Q.16: the release takes it only for its own).
+pub fn report_text(
+    problems: &[String],
+    newer: &str,
+    older: &str,
+    binary_sha256: &str,
+    previous: Option<&Path>,
+) -> String {
     let previous = previous.map_or("none (the same package, one version older)".to_string(), |p| {
         p.file_name()
             .map_or(String::new(), |n| n.to_string_lossy().into_owned())
     });
     format!(
-        "Portable update check (thoron-qa-portable portable-update-check)\nBuild: {newer}\nFrom: {older}\nPrevious package: \
+        "Portable update check (thoron-qa-portable portable-update-check)\nBuild: {newer}\nFrom: {older}\n{}\nPrevious package: \
          {previous}\nPORTABLE UPDATE CHECK: {}\n",
+        thoron_qa::binary::line(binary_sha256),
         if problems.is_empty() { "PASSED" } else { "FAILED" }
     )
 }
@@ -360,7 +367,10 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             .help("a scratch folder; `portable-update` is made in it"),
         Opt::new("--previous", Kind::Text)
             .help("the last release's portable package (.zip): its own updater installs this build (THREAT_MODEL U14)"),
-        Opt::new("--report", Kind::Text).help("write the result for thoron-release release prepare --update-check"),
+        Opt::new("--report", Kind::Text).help(
+            "write the result for thoron-release release prepare --update-check, with the SHA-256 of the chrome.dll it \
+             updated to (binary_sha256)",
+        ),
     ];
     let a = match crate::parse(PROG, crate::texts::PORTABLE_UPDATE_CHECK, &opts, argv, out, err) {
         Ok(a) => a,
@@ -381,7 +391,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(e) => return crate::crashed(&e, err),
     };
     if let Some(report) = a.get("--report") {
-        let text = report_text(&problems, &newer, &older, previous.as_deref());
+        // the binary it updated to, the one being released (ROADMAP Q.16)
+        let binary = thoron_qa::binary::binary_sha256_on(&path("--chrome-bin").join("thoron.exe"), true, Some(&newer));
+        let text = report_text(&problems, &newer, &older, &binary, previous.as_deref());
         if let Err(e) = fs::write(report, text) {
             return crate::crashed(&e.into(), err);
         }

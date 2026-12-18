@@ -615,8 +615,16 @@ pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&s
 /// The benchmark gate of one build (ROADMAP Q.3): `performance_problems`, and the result must be of this build.
 /// `thoron-qa bench` writes the build it measured into `version`, read from the browser's own folder or from its
 /// program's file version. A result of another build, or one that names none (its `browser` is a label a person
-/// gives, not a build), is not evidence of this one.
-pub fn benchmark_problems(repo: &Path, bench: &Path, thoron: Option<&str>, build: &str) -> Result<Vec<String>, Error> {
+/// gives, not a build), is not evidence of this one. A result that names no build (a benchmark made on Linux, whose
+/// browser holds no file version) is this build's when it names `binary`, the build's own binary (ROADMAP Q.16);
+/// a result whose binary is another one is refused by `evidence_binary_problems`, not here.
+pub fn benchmark_problems(
+    repo: &Path,
+    bench: &Path,
+    thoron: Option<&str>,
+    build: &str,
+    binary: Option<&str>,
+) -> Result<Vec<String>, Error> {
     let mut out = performance_problems(repo, Some(bench), thoron)?;
     // a result that cannot be read is said above
     let results = crate::py::read_text(bench, false)
@@ -632,6 +640,8 @@ pub fn benchmark_problems(repo: &Path, bench: &Path, thoron: Option<&str>, build
         match named {
             Some(found) if found == build => {}
             Some(found) => out.push(format!("the benchmark is of build {found}, not {build}")),
+            None if binary.is_some_and(follow_up::is_sha256)
+                && results.get(BINARY_FIELD).and_then(Value::as_str) == binary => {}
             None => out.push(format!(
                 "the benchmark names no build (its \"version\" is empty): measure build {build} with this release's \
                  thoron-qa bench, which writes the build it measured"
@@ -756,44 +766,168 @@ pub fn perf_report_problems(repo: &Path, path: &Path, thoron: &str) -> Vec<Strin
     }
 }
 
-// --- the times of the build and of its evidence (a check of times, not of the binary) ---------------------------
+// --- the binary each evidence ran (ROADMAP Q.16) -----------------------------------------------------------------
 
-fn written(path: &Path) -> Option<std::time::SystemTime> {
-    fs::metadata(path).and_then(|m| m.modified()).ok()
+/// The name of the field a JSON report names its binary in, and the head of the line a text report names it on
+/// (`thoron-qa`'s `binary::FIELD`, which every evidence tool writes).
+pub const BINARY_FIELD: &str = "binary_sha256";
+
+/// The SHA-256 of the browser binary a report says it ran: its top-level `binary_sha256` when it is a JSON object,
+/// else its line `binary_sha256: <hex>`. None when it names none, or names something that is no SHA-256 (64
+/// digits of lower-case hex): a report of a tool older than Q.16, or one whose tool could not read the binary. A
+/// text report with more than one such line names none either (`binary_lines`).
+pub fn evidence_binary(text: &str) -> Option<String> {
+    static LINE: OnceLock<Regex> = OnceLock::new();
+    let named = match pyjson::loads(text) {
+        Ok(data @ Value::Map(_)) => data.get(BINARY_FIELD).and_then(Value::as_str).map(str::to_string),
+        _ if binary_lines(text) > 1 => None,
+        _ => search(&LINE, r"(?m)^binary_sha256: (\S*)\r?$", text).map(|c| c[1].to_string()),
+    };
+    named.filter(|hash| follow_up::is_sha256(hash))
 }
 
-/// Why evidence is not of this build by its time. One build number serves a release, so a build that is made again
-/// after a fix keeps its number, and a report that names the number may be of the build before. Each evidence file
-/// must not be older than the newest of the build's shipped programs in the out folder (`programs`; never a file of
-/// the installer's archive or of the staged browser folder: those carry a fixed time, for a reproducible build).
-/// A file that is not there is its own gate's to say. This holds times against each other and nothing more: a
-/// report that was copied or saved again passes it.
-pub fn evidence_age_problems(programs: &[PathBuf], evidence: &[(&str, Option<&Path>)]) -> Vec<String> {
-    let newest = programs
-        .iter()
-        .filter_map(|program| written(program).map(|at| (at, program)))
-        .max_by_key(|(at, _)| *at);
-    let Some((built, program)) = newest else {
-        return vec![
-            "the time this build was made cannot be read (none of its programs is in the out folder), so its \
-             evidence cannot be placed after it"
-                .into(),
-        ];
-    };
+/// How many lines of a text report start with `binary_sha256:`. The sandbox-check and AppArmor evidence put the
+/// text they captured from the browser or the machine above their own line, so a second one may be that text's
+/// and not the tool's: such a report says nothing sure of its binary.
+fn binary_lines(text: &str) -> usize {
+    text.lines().filter(|line| line.starts_with("binary_sha256:")).count()
+}
+
+/// Why evidence is not of this build's binary. One build number serves a release, so a build that is made again
+/// after a fix keeps its number, and a report that names the number may be of the build before: each evidence file
+/// must name the SHA-256 of the binary it ran, and that must be `binary`, the build's own (`build_binary`). On
+/// Windows the one that ships is the signed copy in Chrome-bin, which signing makes another file than the out
+/// dir's: `unsigned` is the SHA-256 of the out dir's chrome.dll (`out_dir_binary`), to say so when the evidence
+/// ran that copy. A file that is not there or cannot be read is its own gate's to say.
+pub fn evidence_binary_problems(
+    binary: &str,
+    unsigned: Option<&str>,
+    evidence: &[(&str, Option<&Path>)],
+) -> Vec<String> {
     evidence
         .iter()
         .filter_map(|(option, path)| {
             let path = (*path)?;
-            let taken = written(path)?;
-            (taken < built).then(|| {
-                format!(
-                    "{option} {} was taken before this build was made ({} is newer): run it again on this build",
-                    name_of(path),
-                    name_of(program)
-                )
-            })
+            let text = py::read_text(path, false).ok()?;
+            let name = name_of(path);
+            if !text.trim_start().starts_with('{') && binary_lines(&text) > 1 {
+                return Some(format!(
+                    "{option} {name} has more than one {BINARY_FIELD} line (one may be the text it captured), so the \
+                     binary it ran cannot be told: run it again on this build"
+                ));
+            }
+            match evidence_binary(&text) {
+                Some(found) if found == binary => None,
+                Some(found) if Some(found.as_str()) == unsigned => Some(format!(
+                    "{option} {name} ran the out dir's unsigned copy of the browser (its {BINARY_FIELD} is the out \
+                     dir's chrome.dll, not the signed one that ships): run it again on <out>\\Chrome-bin\\thoron.exe"
+                )),
+                Some(_) => Some(format!(
+                    "{option} {name} was taken on another build (its {BINARY_FIELD} is not this build's): run it \
+                     again on this build (on Windows, on the Chrome-bin copy that ships, not the out dir's)"
+                )),
+                None => Some(format!(
+                    "{option} {name} names no {BINARY_FIELD} of the browser binary it ran (a tool older than ROADMAP \
+                     Q.16, or one that could not read the binary): run it again on this build"
+                )),
+            }
         })
         .collect()
+}
+
+/// The build's own browser binary, the one its evidence must have run: on Windows `chrome.dll` of the browser
+/// folder that is packaged (`<Chrome-bin>/<version>/chrome.dll`, the copy that is signed and ships; never the out
+/// folder's, which signing leaves another file); on Linux the program the built .deb installs (the stripped copy
+/// that ships, `/opt/kuchisofts/thoron/thoron`), else the out folder's `chrome`. Its SHA-256, or why it cannot be
+/// had (a whole line).
+pub fn build_binary(out: &Path, chrome_bin: Option<&Path>, version: &str, platform: &str) -> Result<String, String> {
+    if platform == "linux" {
+        if let Ok(Some(deb)) = built_installer(out, platform) {
+            // the reason is left out: a reason of the reader names the whole path
+            let files = crate::elf_check::deb_files(&deb).map_err(|_| {
+                format!(
+                    "the browser binary of {} cannot be read, so no evidence can be tied to this build",
+                    name_of(&deb)
+                )
+            })?;
+            return files
+                .into_iter()
+                .find(|(name, _)| name == crate::elf_check::PROGRAM)
+                .map(|(_, data)| thoron_common::sha256::hex(&thoron_common::sha256::digest(&data)))
+                .ok_or_else(|| {
+                    format!(
+                        "{} holds no /{}, so no evidence can be tied to this build",
+                        name_of(&deb),
+                        crate::elf_check::PROGRAM
+                    )
+                });
+        }
+        return binary_of(&out.join("chrome"), "chrome");
+    }
+    match chrome_bin {
+        Some(folder) => binary_of(
+            &folder.join(version).join("chrome.dll"),
+            &format!("{version}/chrome.dll of the browser folder"),
+        ),
+        None => binary_of(&out.join("chrome.dll"), "chrome.dll"),
+    }
+}
+
+/// The SHA-256 of the out dir's own chrome.dll on Windows, the unsigned copy the packaged one is made from: None
+/// when it cannot be read. Evidence that names it ran the out dir's browser, not the one that ships.
+pub fn out_dir_binary(out: &Path) -> Option<String> {
+    thoron_common::sha256::file(&out.join("chrome.dll"))
+        .ok()
+        .map(|digest| thoron_common::sha256::hex(&digest))
+}
+
+fn binary_of(path: &Path, shown: &str) -> Result<String, String> {
+    thoron_common::sha256::file(path)
+        .map(|digest| thoron_common::sha256::hex(&digest))
+        .map_err(|_| {
+            format!("the build's browser binary ({shown}) cannot be read, so no evidence can be tied to this build")
+        })
+}
+
+/// Why the ThoronSetup.exe built beside the browser is not this version's (ROADMAP Q.16): the file version of its
+/// version resource, or without one (as it is built) the version it holds as text, is not `version`, the build of
+/// chrome/VERSION; a program that holds several versions as text is not shown to be one. Of the three programs
+/// built beside the browser it is the one that holds the version; a build that finds nothing to do after a raise
+/// leaves the old one.
+pub fn setup_version_problems(setup: &Path, version: &str) -> Vec<String> {
+    let name = name_of(setup);
+    let data = match fs::read(setup) {
+        Ok(data) => data,
+        Err(e) => {
+            return vec![format!(
+                "{name} could not be read ({})",
+                class_of(&py::os_error(&e, setup))
+            )]
+        }
+    };
+    // its version resource when it has one; ThoronSetup.exe as it is built has none, and holds the version of
+    // //base/version_info as text
+    let found = match pe_check::file_version(&data) {
+        Some(found) => vec![found],
+        None => pe_check::text_versions(&data),
+    };
+    match found.as_slice() {
+        [found] if found == version => Vec::new(),
+        [] => vec![format!(
+            "{name} holds no version, so it cannot be shown to be {version} of chrome/VERSION"
+        )],
+        _ => vec![format!(
+            "{name} is version {}, not {version} of chrome/VERSION: build it again in this out dir (or give \
+             --without-setup)",
+            found.join(" and ")
+        )],
+    }
+}
+
+// --- the times of the build's programs (a check of times, not of the binary) -------------------------------------
+
+fn written(path: &Path) -> Option<std::time::SystemTime> {
+    fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 /// Why programs of the portable package are not this version's by their time: the launcher or the updater was
@@ -811,7 +945,7 @@ pub fn stale_program_problems(src: &Path, programs: &[&Path]) -> Vec<String> {
             format!(
                 "{} was built before the version was raised (chrome/VERSION is newer): delete the built one from the out dir, \
                  then build thoron_launcher and thoron_update_cli (a build that finds nothing changed leaves the old \
-                 file), and take the reports again (each must be newer than both programs)",
+                 file), and take the reports again with them",
                 name_of(program)
             )
         })

@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 82% complete
 
-`████████████████░░░░` **220 of 269** tasks done · 25 in progress · updated 2026-12-18
+`████████████████░░░░` **221 of 269** tasks done · 25 in progress · updated 2026-12-18
 
 #### Phases
 
@@ -244,7 +244,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | | Area | Progress | Done |
 |:-:|---|---|--:|
 | 🔄 | **S** [Security](ROADMAP.md#security-s) | `██████████████░░░░░░` 71% | 17 / 24 |
-| 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `███████████░░░░░░░░░` 56% | 9 / 16 |
+| 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 62% | 10 / 16 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
 | 🔄 | **B** [Branding](ROADMAP.md#branding-b) | `██████████████████░░` 88% | 7 / 8 |
@@ -529,7 +529,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>Q · Quality & performance</b> · 9 / 16</summary>
+<summary>🔄 <b>Q · Quality & performance</b> · 10 / 16</summary>
 
 - ✅ **Q.1** Benchmark suite `tools/qa/bench`: Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU
 - ✅ **Q.2** Baselines: Thorium M156 and Chrome of the same major version
@@ -546,7 +546,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ⬜ **Q.13** Less memory with many tabs: Memory Saver on by default after a measured delay, tabs in the background discarded under memory pressure and restored exactly (scroll position and form input kept), and the renderer process limit tuned
 - ⬜ **Q.14** Video and graphics at the least processor and power: hardware decoding and zero-copy video on every graphics card that can (NVIDIA, AMD, Intel), overlays (MPO) for full-screen and windowed video, and background tabs' animations and timers throttled
 - ⬜ **Q.15** JavaScript and CSS work cut where the browser can: compiled code cached between visits (V8's code cache kept for scripts of sites a person returns to), style and layout of hidden content skipped (`content-visibility`) where Chromium allows it by default, and the build's PGO profile made from Thoron's own runs of Speedometer and JetStream instead of Chromium's
-- ⬜ **Q.16** Release evidence tied to the binary it ran, not to its time: every report a release is held against (the sandbox evidence, the network report, the two update checks, the soak, the benchmark) carries the SHA-256 of the browser binary it ran, and `thoron-release release prepare` and `follow-up record` refuse a report whose hash is not the build's
+- ✅ **Q.16** Release evidence tied to the binary it ran, not to its time: every report a release is held against (the sandbox evidence, the network report, the two update checks, the soak, the benchmark) carries the SHA-256 of the browser binary it ran, and `thoron-release release prepare` and `follow-up record` refuse a report whose hash is not the build's
 
 </details>
 <details>

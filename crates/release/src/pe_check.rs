@@ -255,6 +255,49 @@ impl<'a> Pe<'a> {
     }
 }
 
+/// The file version a Windows program holds in its version resource (`158.0.8127.3000`): the FileVersion of the
+/// fixed part (VS_FIXEDFILEINFO) of its VS_VERSIONINFO, as Explorer shows it. None when it holds none. The
+/// resource is found by its key, `VS_VERSION_INFO` in UTF-16, which the fixed part follows on the next 32-bit
+/// boundary; a key that no fixed part follows is passed over.
+pub fn file_version(data: &[u8]) -> Option<String> {
+    const SIGNATURE: [u8; 4] = 0xFEEF_04BDu32.to_le_bytes();
+    let key: Vec<u8> = "VS_VERSION_INFO\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut from = 0;
+    while let Some(found) = data.get(from..)?.windows(key.len()).position(|w| w == key.as_slice()) {
+        // the structure starts 6 bytes before its key (wLength, wValueLength, wType): 38 bytes with the key, padded
+        // to 40 from its start; a file whose structure is not on a 32-bit boundary is read both ways
+        let at = from + found;
+        for place in [at + 34, (at + key.len()).next_multiple_of(4)] {
+            if data.get(place..place + 4) == Some(&SIGNATURE[..]) && place + 16 <= data.len() {
+                let (ms, ls) = (dword(data, place + 8), dword(data, place + 12));
+                return Some(format!("{}.{}.{}.{}", ms >> 16, ms & 0xFFFF, ls >> 16, ls & 0xFFFF));
+            }
+        }
+        from = at + 2;
+    }
+    None
+}
+
+/// The Chromium versions a program holds as text (`160.0.8195.1901`: three digits, 0, a build of four or five
+/// digits, a patch), each once, in the order they first appear. A program built on `//base/version_info` without
+/// a version resource (ThoronSetup.exe) holds the version of chrome/VERSION it was built with this way. A run of
+/// digits and dots is read whole, so a version is never a part of a longer number.
+pub fn text_versions(data: &[u8]) -> Vec<String> {
+    static RUN: std::sync::OnceLock<regex::bytes::Regex> = std::sync::OnceLock::new();
+    static VERSION: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let run = RUN.get_or_init(|| regex::bytes::Regex::new(r"[0-9][0-9.]*[0-9]").expect("a valid pattern"));
+    let version =
+        VERSION.get_or_init(|| Regex::new(r"^[0-9]{3}\.0\.[0-9]{4,5}\.[0-9]{1,5}$").expect("a valid pattern"));
+    let mut found: Vec<String> = Vec::new();
+    for m in run.find_iter(data) {
+        let text = String::from_utf8_lossy(m.as_bytes());
+        if version.is_match(&text) && !found.iter().any(|f| *f == text) {
+            found.push(text.into_owned());
+        }
+    }
+    found
+}
+
 /// The processor a PE file is built for (its COFF header's machine), read without the rest.
 pub fn file_machine(data: &[u8]) -> Result<u16, PeError> {
     if data.len() < 64 || &data[..2] != b"MZ" {

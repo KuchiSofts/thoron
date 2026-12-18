@@ -54,10 +54,14 @@ test), and when there are fewer than 20 settled samples; a run too short to take
 starts (an hour takes them with --interval 2m, not with the default). The shorter the run, the less it can see: over minutes
 only a gross leak rises above the noise, and the limit in MB per hour is what decides over hours.
 
-    thoron-qa-browser soak --browser <out>\thoron.exe --work <scratch dir> [--duration 8h] [--interval 5m]
+    thoron-qa-browser soak --browser <out>\Chrome-bin\thoron.exe --work <scratch dir> [--duration 8h] [--interval 5m]
         [--threshold 10] [--tabs 6] [--settle 10s] [--csv <file>] [--report <file>]
 Exit status 0 only when the run passes. Run nothing heavy beside it. The run is headless, like the other checks:
-a leak that needs a visible window is outside it.
+a leak that needs a visible window is outside it. The report names the build and, on the line "binary_sha256:",
+the SHA-256 of the browser binary that ran (chrome.dll of the version folder on Windows, the program itself on
+Linux): thoron-release takes it only for the build's own binary (ROADMAP Q.16). On Windows start the copy that
+ships, <out>\Chrome-bin\thoron.exe (or the installed Application\thoron.exe): the out dir's thoron.exe runs the
+unsigned chrome.dll, which is not the release's.
 "#;
 
 pub const KINDS: [&str; 3] = ["dom", "images", "script"];
@@ -401,6 +405,8 @@ pub struct SoakResult {
     pub unforced: Vec<String>,
     pub crash_dumps: Vec<String>,
     pub build: String,
+    /// The SHA-256 of the browser binary that ran (ROADMAP Q.16); empty when it could not be read.
+    pub binary: String,
     pub verdict: Verdict,
     /// The trend of each process type over the second half, MB per hour, in the order of [`TYPES`].
     pub slopes: [f64; 5],
@@ -469,6 +475,7 @@ pub fn report(result: &SoakResult) -> String {
                 &result.build
             }
         ),
+        thoron_qa::binary::line(&result.binary),
         "Private memory of the browser's process tree, in MB:".to_string(),
         format!("  with the tabs open: at most {:.1}", result.peak),
     ];
@@ -1239,6 +1246,7 @@ pub fn run(s: &Setup, say: &mut dyn FnMut(&str)) -> Result<SoakResult> {
         build: build_of(s.browser),
         ..SoakResult::default()
     };
+    result.binary = thoron_qa::binary::binary_sha256(s.browser, Some(&result.build));
     let pages = Pages::new()?;
     let mut rows = File::create(s.csv)?;
     rows.write_all(csv_line(&csv_header()).as_bytes())?;

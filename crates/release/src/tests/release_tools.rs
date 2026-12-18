@@ -686,7 +686,12 @@ mod combine_tests {
         let machine = crate::pe_check::machine_of(variant).unwrap();
         put(
             &f.out.join(rel::SETUP),
-            &[make_pe(machine, &[], &[]), format!("setup of {variant}").into_bytes()].concat(),
+            &[
+                make_pe(machine, &[], &[]),
+                crate::tests::release_gates::version_block(BUILD), // it holds the version (ROADMAP Q.16)
+                format!("setup of {variant}").into_bytes(),
+            ]
+            .concat(),
         );
     }
 

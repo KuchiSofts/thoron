@@ -131,8 +131,9 @@ pub fn problems(found: &Map) -> Steps {
     out
 }
 
-/// The release's sandbox evidence (thoron-release's `sandbox_evidence_problems`, platform linux).
-pub fn evidence_text(found: &Map, version: &str, failed: usize) -> String {
+/// The release's sandbox evidence (thoron-release's `sandbox_evidence_problems`, platform linux), with the
+/// SHA-256 of the browser binary the .deb installs (ROADMAP Q.16).
+pub fn evidence_text(found: &Map, version: &str, binary_sha256: &str, failed: usize) -> String {
     let part = |title: &str, name: &str, lines: usize| -> String {
         let kept: Vec<&str> = py::splitlines(text(found, name)).into_iter().take(lines).collect();
         format!("== {title}\n{}\n", kept.join("\n"))
@@ -155,6 +156,7 @@ pub fn evidence_text(found: &Map, version: &str, failed: usize) -> String {
             "sandbox-readme.txt",
             40,
         )
+        + &format!("{}\n", thoron_qa::binary::line(binary_sha256))
         + &format!("LINUX SANDBOX CHECK: {verdict}\n")
 }
 
@@ -272,8 +274,14 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     }
     let code = machine::verdict(out, "LINUX APPARMOR VM CHECK", failed);
     if let (Some(evidence), false) = (&a.evidence, found.is_empty()) {
-        let written = deb_version(&a.deb)
-            .and_then(|version| Ok(files::write_text(evidence, &evidence_text(&found, &version, failed))?));
+        // the binary that ran in the VM is the one the .deb installs (ROADMAP Q.16)
+        let binary = thoron_qa::binary::deb_binary_sha256(&machine::resolve(&a.deb));
+        let written = deb_version(&a.deb).and_then(|version| {
+            Ok(files::write_text(
+                evidence,
+                &evidence_text(&found, &version, &binary, failed),
+            )?)
+        });
         if let Err(e) = written {
             return machine::stopped(err, &e);
         }

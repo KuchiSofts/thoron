@@ -84,12 +84,15 @@ fn test_the_report_passes_release_prepares_gate() {
         &format!("thoron_{OLDER}_AVX2_mini_installer.exe"),
         OLDER,
         NEWER,
+        &"ef".repeat(32),
         false,
         &[],
     );
+    // ROADMAP Q.16: the hash of the binary it updated to, which prepare holds against the build's own
+    assert!(text.contains(&format!("\nFrom: {OLDER}\nbinary_sha256: {}\n", "ef".repeat(32))));
     thoron_qa::files::write_text(&report, &text).unwrap();
     assert_eq!(release_gate(&report, NEWER, OLDER), Vec::<String>::new());
-    let failed = report_text("x.exe", OLDER, NEWER, true, &["update: no relaunch".to_string()]);
+    let failed = report_text("x.exe", OLDER, NEWER, "", true, &["update: no relaunch".to_string()]);
     thoron_qa::files::write_text(&report, &failed).unwrap();
     assert_eq!(
         release_gate(&report, NEWER, OLDER),
@@ -98,7 +101,7 @@ fn test_the_report_passes_release_prepares_gate() {
     assert_eq!(
         failed,
         "Installed update check (thoron-qa-sandbox sandbox-browser-update-check)\nBuild: 159.0.8154.1301\n\
-         From: 159.0.8154.1300\nPrevious installer: x.exe\nRoute: a proxy that asks for a Windows (NTLM) sign-in\n\
+         From: 159.0.8154.1300\nbinary_sha256: unknown\nPrevious installer: x.exe\nRoute: a proxy that asks for a Windows (NTLM) sign-in\n\
          Problem: update: no relaunch\nSANDBOX BROWSER UPDATE CHECK: FAILED\n"
     );
 }
@@ -504,6 +507,8 @@ fn starts(s: &FakeSystem) -> Vec<String> {
 #[test]
 fn test_the_installed_thoron_updates_itself_and_the_check_passes_what_the_steps_found() {
     let s = updater(false);
+    // the browser the copy updated to (ROADMAP Q.16)
+    s.put(&format!(r"{}\{NEWER}\chrome.dll", app(&s)), b"the updated browser");
     let mut out = Vec::new();
     assert_eq!(logon(&s, Some("direct"), &mut out), 0);
     let found = results(&s);
@@ -526,6 +531,7 @@ fn test_the_installed_thoron_updates_itself_and_the_check_passes_what_the_steps_
         "second_closed",
         "third_start",
         "running_version",
+        "binary_sha256",
         "new_exe_left",
         "text_after",
         "after_errors",
@@ -543,6 +549,10 @@ fn test_the_installed_thoron_updates_itself_and_the_check_passes_what_the_steps_
         .collect();
     assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
     assert_eq!(found["reached"], json!("profile"));
+    assert_eq!(
+        found["binary_sha256"],
+        json!(thoron_qa::binary::bytes_sha256(b"the updated browser"))
+    );
     assert_eq!(found["install_exit"], json!(0));
     assert_eq!(found["texts"], json!(TEXTS));
     assert_eq!(found["update_errors"], json!([]));
@@ -684,6 +694,8 @@ fn test_a_program_without_a_version_resource_has_no_version() {
     let found = results(&s);
     assert_eq!(found["installed_version"], json!(""));
     assert_eq!(found["running_version"], json!(null));
+    // no version that runs, so no binary of it
+    assert_eq!(found["binary_sha256"], json!(""));
 }
 
 #[test]

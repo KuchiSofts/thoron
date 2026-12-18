@@ -217,8 +217,9 @@ Commands are run from the repository root in the build window of
     (`--soak`; no option leaves it out; run it as `thoron-qa-browser soak --duration 1h --interval 2m`, since
     a run is judged on 20 settled samples and the default of one each 5 minutes gives an hour too few), and it stops while the release before, or any release below this
     one that has a record in `docs/perf/follow-up/`, still owes one of its long measurements (section 4.3).
-    It also refuses evidence that is older than the build, a launcher or an updater that is older than the
-    version, and an installer or a browser folder with files of another version (the notes below).
+    It also refuses evidence that did not run the build's own browser binary, a launcher or an updater that
+    is older than the version, a `ThoronSetup.exe` of another version, and an installer or a browser folder
+    with files of another version (the notes below).
     `--security` and `--highlights` put the fixes and the
     hand-written opening into `NOTES.md` (section 5), and `--perf-report` links the before-and-after
     speed report from `docs/perf/` (ROADMAP Q.9).
@@ -264,22 +265,37 @@ Commands are run from the repository root in the build window of
     - `--bench` (the result of `thoron-qa bench --series 3` for this build) may be left out: the release
       then owes the benchmark. One that is given must be of this build: `thoron-qa bench` reads the build
       number from the browser it measured and writes it into the result (`version`), and a result of
-      another build, or one that names none, is refused. It is compared with `docs/perf/baseline.json` as
+      another build is refused. A result that names no build (a benchmark made on Linux, whose browser holds
+      no file version) is this build's only by its binary (the next note). It is compared with `docs/perf/baseline.json` as
       before, and a regression that `docs/perf/EXPLAINED.md` does not explain stops `prepare`. A `--soak`
       report of 8 hours or more settles the full soak at once.
-    - Evidence is held against the time of the build. One build number serves a release, so a build that
-      is made again after a fix keeps its number, and a report of the build before names it too. Every
-      evidence file (`--sandbox-evidence`, `--network-report`, `--update-check`,
-      `--installed-update-check`, `--soak`, `--bench`, `--perf-report`) must be newer than the newest
-      program the build ships, in the out dir: `chrome.dll`, the installer, `thoron_launcher.exe`,
-      `thoron_update.exe` and `ThoronSetup.exe`. `prepare` names each older file ("taken before this build
-      was made: run it again"). This is a check of times and nothing more: a report that was copied or
-      saved again passes it. Nor is a report tied to its variant: the variants of a release share one build
-      number, so a report of one variant would pass the other's `prepare` when it is new enough. Give each
-      variant its own reports. The full answer, each report carrying the hash of the binary it ran, is a
-      task of its own (ROADMAP **Q.16**). The files inside the installer's archive and in the staged
-      browser folder carry a fixed time, for a build that can be made again byte for byte, so their times
-      are never used.
+    - Evidence is held against the binary it ran (ROADMAP **Q.16**). One build number serves a release, so a
+      build that is made again after a fix keeps its number, and a report of the build before names it too.
+      Each evidence tool writes `binary_sha256`, the SHA-256 of the browser binary it measured: a field of a
+      JSON report (`thoron-qa bench`, `thoron-qa-linux netlog-hosts --json`) or a line
+      `binary_sha256: <hex>` of a text one (`thoron-qa-browser soak` and `sandbox-check`,
+      `thoron-qa-linux linux-apparmor-vm-check`, `thoron-qa-portable portable-update-check`,
+      `thoron-qa-sandbox sandbox-browser-update-check`). The binary is `chrome.dll` of the version folder
+      beside the started `thoron.exe` on Windows (an update check hashes the version it updated to, the one
+      being released; the installed one reads it inside the Sandbox), and the started program itself on
+      Linux (for the AppArmor check, the program the `.deb` installs). `prepare` computes the build's own:
+      `chrome.dll` of the browser folder it packages (`Chrome-bin/<version>/chrome.dll`, the copy that is
+      signed; never the out dir's, and a build without it ties no evidence) on Windows, and on Linux the program the built `.deb` installs (`opt/kuchisofts/thoron/thoron`: the
+      installer ships a stripped copy, so the out dir's `chrome` is only the fall-back when no `.deb` is
+      built). Every evidence file (`--sandbox-evidence`, `--network-report`, `--update-check`,
+      `--installed-update-check`, `--soak`, `--bench`) must name it; a report of another binary ("taken on
+      another build") or of none (a tool older than Q.16) is refused by name. So the evidence is taken on
+      the build as it ships, signed when it is signed: on Windows the tools start `<out>\Chrome-bin\thoron.exe`
+      (or the installed `Application\thoron.exe`), never `<out>\thoron.exe`, whose `chrome.dll` is the
+      unsigned copy; a report that ran it is refused with "ran the out dir's unsigned copy". A text report with
+      more than one `binary_sha256:` line (the captured text of the browser or the machine above the tool's
+      own) is refused too, since which binary it ran cannot be told. A copied or saved-again report of the
+      build before does not pass. The variants of a release are different binaries, so a report of one variant
+      does not pass the other's `prepare` either. The speed report (`--perf-report`) runs no binary and is
+      not held against one. File times are no longer used for evidence.
+    - `ThoronSetup.exe`, built beside the browser, holds the version: `prepare` reads the file version of
+      its version resource, or (it has none as it is built) the version `//base/version_info` builds into it
+      as text, and refuses it when that is not the build of `chrome/VERSION` (unless `--without-setup`). A build that finds nothing to do after the version is raised leaves the old one.
     - Files of another version stop `prepare`: a browser folder or an installer archive (`chrome.7z`) with
       a second version folder, with a version folder that is not the build's, or with a
       `<four numbers>.manifest` of another version. An out dir that is used for one release after the
@@ -389,7 +405,7 @@ stopped without a new build:
 | The build starts, the sandbox is in force, nothing crashes | `thoron-browser-checks smoke` | `SMOKE: PASSED` |
 | Memory, the short soak (ROADMAP **Q.4**) | `thoron-qa-browser soak` on the build for at least 1 hour, given to `thoron-release release prepare --soak` | `SOAK: PASSED`, of this build, at least 1 hour; no option of `prepare` leaves it out. The full soak follows the release (section 4.3) |
 | The release before owes nothing (section 4.3) | `thoron-release follow-up check --repo .` (also run by `thoron-release release prepare` for the newest release tag and for every record of a version below the one it prepares) | Its record in `docs/perf/follow-up/` has no owed item and no failed item without a note |
-| The evidence is of this build, by its time | `thoron-release release prepare` | Every evidence file is newer than the newest program the build ships, in the out dir; the launcher and the updater are newer than `chrome/VERSION`. A check of times only (ROADMAP **Q.16**) |
+| The evidence is of this build, by its binary (ROADMAP **Q.16**) | `thoron-release release prepare` | Every evidence file names the SHA-256 of the build's own browser binary (`binary_sha256`); `ThoronSetup.exe` holds the version of `chrome/VERSION`; the launcher and the updater are newer than `chrome/VERSION` |
 | No file of another version | `thoron-release release prepare`, for the browser folder and the installer's `chrome.7z` | One version folder, the build's, and no `<four numbers>.manifest` of another version |
 | The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `thoron-release release prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a release after the first without it |
 | The last release, installed, updates itself to this one (THREAT_MODEL U14) | `thoron-qa-sandbox sandbox-browser-update-check --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `thoron-release release prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; `prepare` refuses a Windows release after the first without it |
@@ -467,10 +483,14 @@ held every release back. Nothing is left out, it is only moved, and the release 
   cannot be read, or (for the tag) is missing. The records count whatever the tags say: a release that was
   published from its draft has its tag on GitHub, and in a clone only after the tags are fetched. Releases
   before 0.1.10 passed every gate before they were published and owe nothing.
-- A soak report names its build and not its variant: give each variant the report of a run of its own
-  package. The tools refuse one file as the evidence of two items.
-- `follow-up record` does not see the out dir, so it cannot hold a report's time against the build's as
-  `prepare` does: give it reports of the build that was published (ROADMAP **Q.16**).
+- `prepare` writes the SHA-256 of the build's binary of each variant into the record (`binaries`), and
+  `follow-up record` refuses a soak or a benchmark of that variant that names another binary or none
+  (ROADMAP **Q.16**): a report of one variant does not pass for the other, and the tools refuse one file as
+  the evidence of two items. A record names the binary of every variant it holds or of none, and one that
+  leaves a variant out does not read. A record of this build whose variant already has results of another
+  binary (the build was made again under its number), or results and no binary (a record made before Q.16),
+  is refused by `prepare`. A record made before Q.16 holds no binaries: `follow-up record` then holds nothing
+  against the binary and says so in a note, and `prepare` writes no binary into one that holds other variants.
 
 ## 5. How the release notes name the fixes
 

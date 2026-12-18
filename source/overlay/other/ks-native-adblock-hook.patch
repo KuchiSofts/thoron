@@ -30174,10 +30174,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..7e0f7f957293d11ee2cef4805d99f79dc9ece819
+index 0000000000000000000000000000000000000000..ae3d18bdf16f6d19212e8c3da9f81997704eb8e3
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,249 @@
+@@ -0,0 +1,255 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -30349,16 +30349,22 @@ index 0000000000000000000000000000000000000000..7e0f7f957293d11ee2cef4805d99f79d
 +is a lock the system keeps on the open file (`LockFileEx` on Windows, `flock` on Linux, its handle not
 +passed on to programs it starts) and never waits, so a holder that exits or crashes lets go of it, and the
 +file is never removed. Another process of the copy (a second profile, or this command) then ends its look
-+with the state `kBusy`, a plain line on the About page ("Another update of this copy is running; Thoron
-+looks again later."), not a failure, and the next look runs as usual; this command says so in one line and
-+exits with 19. Only a lock another holder has counts as busy: on a file system that keeps no locks the
++with the state `kBusy` and the next look runs as usual. The About page shows it as a disabled updater, which
++ends the look without the marks of a failure but shows no status line at all: the words of `kBusy`
++("Another update of this copy is running; Thoron looks again later.") are not seen there. This command
++prints its own sentence for it in one line and exits with 19. Only a lock another holder has counts as busy (on Linux `EWOULDBLOCK`, `EAGAIN` and `EACCES`, which
++a network drive gives for a lock conflict; on Windows a lock violation): on a file system that keeps no locks the
 +update goes on without one, as before, and a warning is logged. The arguments are checked first, so a
 +usage error makes nothing. The browser holds the lock through its install and runs this command with
 +`--update-lock-held`, and when it stops a command that takes too long it waits for it to end before it
-+lets go. The updater handed an apply (`--handed-off`) runs under its caller's lock the same way; on
-+Windows it runs in a job that ends with its caller, so it never outlives the lock. On Linux nothing ends it
++lets go. `--rollback --confirm` takes the lock before it reads which versions are current and previous.
++The updater handed an apply (`--handed-off`) runs under its caller's lock the same way; on Windows it runs
++in a job that ends with its caller, so it never outlives the lock (when this process is in a job that lets
++it make no other, it runs once more without one, and a warning is logged). On Linux nothing ends it
 +with its caller yet: if the caller is killed during an apply, the handed-off updater finishes the swap
-+without the lock (the swap stays whole at any moment, see swap.h). The launcher only reads `current` and
++without the lock (the swap stays whole at any moment, see swap.h). On Windows, the browser of an
++installed copy that stops an install for taking too long stops `mini_installer`, but the `setup.exe` it
++started is in no job and may still run after the lock is let go. The launcher only reads `current` and
 +never swaps, so it takes no lock.
 +
 +| Exit code | Meaning |
@@ -30429,10 +30435,10 @@ index 0000000000000000000000000000000000000000..7e0f7f957293d11ee2cef4805d99f79d
 +of the spec ("A signature to test against") is among them, under its own throwaway key.
 diff --git a/components/thoron_update/cli.cc b/components/thoron_update/cli.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7cd70de02a55a68110c566983149633611d383db
+index 0000000000000000000000000000000000000000..7f4c5af63a5d3957da173995b12f8d8d4bd1d778
 --- /dev/null
 +++ b/components/thoron_update/cli.cc
-@@ -0,0 +1,644 @@
+@@ -0,0 +1,660 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -30440,6 +30446,7 @@ index 0000000000000000000000000000000000000000..7cd70de02a55a68110c5669831496336
 +
 +#include <optional>
 +#include <string>
++#include <string_view>
 +#include <vector>
 +
 +#include "base/base64.h"
@@ -30450,7 +30457,10 @@ index 0000000000000000000000000000000000000000..7cd70de02a55a68110c5669831496336
 +#include "base/files/important_file_writer.h"
 +#include "base/json/json_reader.h"
 +#include "base/json/json_writer.h"
++#include "base/logging.h"
++#include "base/process/kill.h"
 +#include "base/process/launch.h"
++#include "base/process/process.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
 +#include "base/time/time.h"
@@ -30565,6 +30575,14 @@ index 0000000000000000000000000000000000000000..7cd70de02a55a68110c5669831496336
 +// --restore-profile the profile is first put back from the snapshot taken
 +// before the current version, all or nothing; then the version is switched.
 +int RollBackCommand(const base::CommandLine& command, const base::FilePath& root, std::string* out) {
++  // With --confirm the lock comes first, so what is read below is not changed
++  // by another update meanwhile (P3.36).
++  base::File lock;
++  if (command.HasSwitch("confirm")) {
++    if (const std::optional<int> code = TakeLock(command, UpdateFolder(root), &lock, out)) {
++      return *code;
++    }
++  }
 +  const std::optional<BuildVersion> current = CurrentVersion(root);
 +  const std::optional<BuildVersion> previous = PreviousVersion(root);
 +  if (!current || !previous) {
@@ -30589,10 +30607,6 @@ index 0000000000000000000000000000000000000000..7cd70de02a55a68110c5669831496336
 +    }
 +    *out += "close Thoron first, then run this again with --confirm.\n";
 +    return kExitNeedsConfirmation;
-+  }
-+  base::File lock;
-+  if (const std::optional<int> code = TakeLock(command, UpdateFolder(root), &lock, out)) {
-+    return *code;
 +  }
 +  if (!user_data.empty()) {
 +    std::vector<std::string> problems;
@@ -30724,9 +30738,17 @@ index 0000000000000000000000000000000000000000..7cd70de02a55a68110c5669831496336
 +        base::SetJobObjectLimitFlags(job.get(), JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)) {
 +      options.job_handle = job.get();
 +    }
-+    const bool ran = base::GetAppOutputWithExitCodeAndTimeout(
++    base::TerminationStatus status = base::TERMINATION_STATUS_NORMAL_TERMINATION;
++    bool ran = base::GetAppOutputWithExitCodeAndTimeout(
 +        next.GetCommandLineString(), /*include_stderr=*/false, &said, &code,
-+        base::TimeDelta::Max(), options);
++        base::TimeDelta::Max(), options, [](const base::Process&, std::string_view) {}, &status);
++    if (!ran && status == base::TERMINATION_STATUS_LAUNCH_FAILED && options.job_handle) {
++      // A process that cannot join the job (this one is in a job that allows
++      // no other) is ended by base before it runs: once more without the job.
++      LOG(WARNING) << "The handed-off updater could not be put in a job; it runs without one.";
++      said.clear();
++      ran = base::GetAppOutputWithExitCode(next, &said, &code);
++    }
 +#else
 +    const bool ran = base::GetAppOutputWithExitCode(next, &said, &code);
 +#endif
@@ -31262,7 +31284,7 @@ index 0000000000000000000000000000000000000000..cba5f110a4048b3b56ed2d92c09e2f81
 +}
 diff --git a/components/thoron_update/cli_unittest.cc b/components/thoron_update/cli_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..511e424c04d44ab1f19009f9a36fc06a8266071e
+index 0000000000000000000000000000000000000000..72bec0ff7c30ee208a0c4727ab47450221f28be2
 --- /dev/null
 +++ b/components/thoron_update/cli_unittest.cc
 @@ -0,0 +1,322 @@
@@ -31426,7 +31448,7 @@ index 0000000000000000000000000000000000000000..511e424c04d44ab1f19009f9a36fc06a
 +TEST_F(ThoronUpdateCliTest, AUsageErrorMakesNoLock) {
 +  EXPECT_EQ(Run({"--root=" + Root(), "--apply=x", "--version=158.0.8127"}), kExitUsage);
 +  EXPECT_EQ(Run({"--root=" + Root(), "--apply-package=x.zip"}), kExitUsage);
-+  EXPECT_EQ(Run({"--root=" + Root(), "--rollback", "--confirm"}), kExitNothingToRollBack);
++  EXPECT_EQ(Run({"--root=" + Root(), "--rollback"}), kExitNothingToRollBack);
 +  EXPECT_FALSE(base::PathExists(UpdateFolder(dir_.GetPath())));
 +}
 +
@@ -39288,10 +39310,10 @@ index 0000000000000000000000000000000000000000..750d4e09f63d37834aa6e3af9c6067cb
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/package.cc b/components/thoron_update/package.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..52b02e7ef131a1e12a18c932287326253f401ca1
+index 0000000000000000000000000000000000000000..5b9418827eb2814fbf69b237f93cb29a4c4e09cf
 --- /dev/null
 +++ b/components/thoron_update/package.cc
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,362 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -39589,7 +39611,17 @@ index 0000000000000000000000000000000000000000..52b02e7ef131a1e12a18c93228732625
 +}
 +#else
 +UpdateLock UpdateLockForError(int error) {
-+  return error == EWOULDBLOCK ? UpdateLock::kBusy : UpdateLock::kNotSupported;
++  // A network drive (CIFS) says EACCES for a lock another holder has; when in
++  // doubt, busy is the safe answer.
++  if (error == EWOULDBLOCK || error == EACCES) {
++    return UpdateLock::kBusy;
++  }
++#if EAGAIN != EWOULDBLOCK
++  if (error == EAGAIN) {
++    return UpdateLock::kBusy;
++  }
++#endif
++  return UpdateLock::kNotSupported;
 +}
 +#endif
 +
@@ -39837,10 +39869,10 @@ index 0000000000000000000000000000000000000000..bfd2ca4fd2db3fccdf3a903640ca32f4
 +#endif  // COMPONENTS_THORON_UPDATE_PACKAGE_H_
 diff --git a/components/thoron_update/package_unittest.cc b/components/thoron_update/package_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..700a702dca975b7442e02b2bf389bfe2ec1b7fb3
+index 0000000000000000000000000000000000000000..3e546c6949298b42e121263b47cb18d64d3916c3
 --- /dev/null
 +++ b/components/thoron_update/package_unittest.cc
-@@ -0,0 +1,418 @@
+@@ -0,0 +1,421 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -39999,6 +40031,9 @@ index 0000000000000000000000000000000000000000..700a702dca975b7442e02b2bf389bfe2
 +  EXPECT_EQ(UpdateLockForError(base::File::FILE_ERROR_FAILED), UpdateLock::kNotSupported);
 +#else
 +  EXPECT_EQ(UpdateLockForError(EWOULDBLOCK), UpdateLock::kBusy);
++  EXPECT_EQ(UpdateLockForError(EAGAIN), UpdateLock::kBusy);
++  // How a network drive (CIFS) reports a lock another holder has.
++  EXPECT_EQ(UpdateLockForError(EACCES), UpdateLock::kBusy);
 +  EXPECT_EQ(UpdateLockForError(ENOLCK), UpdateLock::kNotSupported);
 +  EXPECT_EQ(UpdateLockForError(EOPNOTSUPP), UpdateLock::kNotSupported);
 +  EXPECT_EQ(UpdateLockForError(EINVAL), UpdateLock::kNotSupported);

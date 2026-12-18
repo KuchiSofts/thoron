@@ -321,7 +321,7 @@ pub const I18N_READ: &str = r#"(() => {
 
 /// The help of `thoron-qa-adblock-lists adblock-icon-check` (the Python check's docstring).
 pub const ICON_DOC: &str = r#"Thoron adblock, its shield in the address bar and in the toolbar, checked end to end and offline (ROADMAP
-P5.52, P5.71, P5.72). Windows only.
+P5.52, P5.71, P5.72, P5.88). Windows only.
 
 The toolbar holds the blocker's own shield, with the count of what it blocked on the page; chrome://adblock
 puts it in the address bar instead, or in both. A click on it opens the blocker's menu
@@ -349,6 +349,10 @@ rules; every other name fails, so nothing leaves the PC). Steps:
     position chrome://adblock sets where in the toolbar (right after the address bar, next to the menu, after the
             extensions) and where in the address bar (at the far end, before the other icons, with them); the
             order of the buttons shows it (P5.73)
+    pop-up  with the shield in the toolbar only, a pop-up the page opens, which has no toolbar, has one shield,
+            the address bar's, and a click on it opens the menu (P5.88)
+    app window  the same in the window of the page installed as an app (its manifest, installed and opened by
+            DevTools), whose shield is in its title bar; shields are told apart by the window that holds them
 
     thoron-qa-adblock-lists adblock-icon-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 when every step passes (or the check does not apply, on another system).

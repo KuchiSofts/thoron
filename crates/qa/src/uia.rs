@@ -427,7 +427,16 @@ pub const SHIELD: &str = "Thoron adblock:";
 /// left to right, asked up to `tries` times 250 ms apart until there is one: `{name, x, y, w}` each, x and y the
 /// middle of the button.
 pub fn shields<D: Desktop>(desktop: &D, pid: u32, tries: u32) -> Vec<Value> {
-    let root = desktop.root();
+    shields_under(desktop, desktop.root(), pid, tries)
+}
+
+/// [`shields`], but only those in window `window`'s own tree (`AutomationElement.FromHandle`), so that a shield of
+/// another window of the browser, over or under it on the screen, never counts for it (ROADMAP P5.88).
+pub fn window_shields<D: Desktop>(desktop: &D, window: isize, pid: u32, tries: u32) -> Vec<Value> {
+    shields_under(desktop, desktop.window_element(window), pid, tries)
+}
+
+fn shields_under<D: Desktop>(desktop: &D, root: Result<D::Element, Failure>, pid: u32, tries: u32) -> Vec<Value> {
     let mut found: Vec<D::Element> = Vec::new();
     let mut i = 0;
     while i < tries && found.is_empty() {

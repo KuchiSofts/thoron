@@ -421,6 +421,12 @@ pub fn shields(pid: u32, tries: u32) -> Result<Vec<Value>> {
     with_desktop(60.0, move |desktop| uia::shields(desktop, pid, tries))
 }
 
+/// The shields of Thoron adblock in window `hwnd` only, by its own UI Automation tree, left to right, asked for up to
+/// `tries` times ([`uia::window_shields`]).
+pub fn window_shields(pid: u32, hwnd: Hwnd, tries: u32) -> Result<Vec<Value>> {
+    with_desktop(60.0, move |desktop| uia::window_shields(desktop, hwnd, pid, tries))
+}
+
 /// The menu item whose name starts with `prefix` chosen by UI Automation (Invoke), looked for up to 6 s
 /// ([`uia::choose_menu_item`]): "chosen", or "no item".
 pub fn choose_menu_item(pid: u32, prefix: &str) -> Result<String> {

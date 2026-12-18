@@ -254,3 +254,65 @@ fn test_buttons_are_read_and_sorted_as_ui_automation_gives_them() {
     let names: Vec<&str> = buttons.iter().map(|b| b["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["a", "b", "c"]);
 }
+
+// P5.88: windows without a toolbar
+
+#[test]
+fn test_a_toolbarless_window_keeps_the_address_bars_shield() {
+    assert!(ic::toolbarless_problems("pop-up", true, 1, 120).is_empty());
+    assert_eq!(
+        ic::toolbarless_problems("pop-up", false, 0, -1),
+        ["pop-up: no pop-up opened"]
+    );
+    let none = ic::toolbarless_problems("app window", true, 0, -1);
+    assert_eq!(none.len(), 1);
+    assert!(none[0].contains("0 shield(s)"));
+    let two = ic::toolbarless_problems("pop-up", true, 2, 90);
+    assert!(two[0].contains("2 shield(s)"));
+}
+
+#[test]
+fn test_a_toolbarless_windows_menu_must_open_in_time() {
+    assert!(ic::toolbarless_problems("pop-up", true, 1, -1)[0].contains("did not open"));
+    assert!(ic::toolbarless_problems("app window", true, 1, ic::SLOW_MS + 1)[0].contains("ms to open"));
+    assert!(ic::toolbarless_problems("app window", true, 1, ic::SLOW_MS).is_empty());
+}
+
+#[test]
+fn test_the_popup_is_opened_wider_than_the_menu() {
+    let script = ic::open_popup();
+    assert!(script.contains(&format!("http://{}/page.html", ic::PAGE_HOST)));
+    assert!(script.contains("popup,width=560,height=460"));
+    // the menu's window is under 450 px wide (`menu_window`), so the pop-up is never taken for it
+    assert!(ic::POPUP_SIZE.0 > 450);
+}
+
+#[test]
+fn test_the_app_is_installable_from_its_own_files_on_a_secure_origin() {
+    // 127.0.0.1 is a secure origin as it is: no switch loosens that for the rest of the check
+    assert_eq!(ic::app_page(4321), "http://127.0.0.1:4321/page.html");
+    let manifest = thoron_common::pyjson::loads(&ic::app_manifest()).unwrap();
+    assert_eq!(manifest.get("id"), Some(&json!("/page.html")));
+    assert_eq!(manifest.get("display"), Some(&json!("standalone")));
+    let files = ic::app_files();
+    let paths: Vec<&str> = files.iter().map(|(path, _, _)| path.as_str()).collect();
+    assert_eq!(paths, [ic::MANIFEST_PATH, ic::APP_ICON_PATH]);
+    // an app is installed only with an icon of at least 144 px, and the one served is a PNG
+    const { assert!(ic::APP_ICON_SIZE >= 144) };
+    assert!(files[1].2.starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert!(ic::app_manifest().contains(&format!("{0}x{0}", ic::APP_ICON_SIZE)));
+    assert!(ic::link_manifest().contains(ic::MANIFEST_PATH));
+}
+
+#[test]
+fn test_a_window_without_a_toolbar_counts_what_its_own_page_blocked() {
+    let kind = ic::TOOLBARLESS[0];
+    assert!(ic::toolbarless_count_problems(kind, "Thoron adblock: 1 blocked on this page").is_empty());
+    assert!(ic::toolbarless_count_problems(kind, "Thoron adblock: 0 blocked on this page")[0].contains("count"));
+    assert!(!ic::toolbarless_count_problems(kind, "").is_empty());
+    // the pop-up's own page asks for the image, through the handle its opener keeps
+    assert!(ic::open_popup().contains("window.thoronPopup = window.open("));
+    let script = ic::popup_ad_image(ic::PAGE_HOST);
+    assert!(script.contains("window.thoronPopup") && script.contains("new w.Image()"));
+    assert!(script.contains(&format!("http://{}/ad.png", ic::PAGE_HOST)));
+}

@@ -35,7 +35,7 @@ fn test_the_paths_are_looked_for_with_forward_slashes_and_once() {
         Some("someone"),
         Some("BUILDPC"),
     );
-    assert_eq!(paths, [without, "/Users/someone/", "/home/someone/", "//BUILDPC/"]);
+    assert_eq!(paths, [without, "/Users/someone/", "/home/someone/", "//BUILDPC/"]); // privacy-check: allow
     assert!(rel::build_paths(&[], Some(""), None).is_empty());
 }
 
@@ -51,11 +51,11 @@ fn test_a_relative_folder_is_looked_for_as_the_folder_it_names() {
 
 #[test]
 fn test_a_path_is_found_with_either_slash_in_any_case_and_as_utf16() {
-    let paths = ["C:/work/src", "/Users/someone/"];
+    let paths = ["C:/work/src", "/Users/someone/"]; // privacy-check: allow
     assert_eq!(found(&paths, br"panicked at C:\Work\SRC\lib.rs"), 1);
     assert_eq!(found(&paths, b"c:/work/src/lib.rs"), 1);
-    assert_eq!(found(&paths, &utf16(r"C:\Users\someone\x")), 1);
-    // the name alone is no path; another folder is not this one
+    assert_eq!(found(&paths, &utf16(r"C:\Users\someone\x")), 1); // privacy-check: allow
+                                                                 // the name alone is no path; another folder is not this one
     assert_eq!(found(&paths, b"someone wrote this"), 0);
     assert_eq!(found(&paths, b"C:/work/srd"), 0);
     assert_eq!(found(&paths, b""), 0);
@@ -80,9 +80,9 @@ fn test_what_was_found_is_counted_and_never_shown() {
 
 #[test]
 fn test_a_name_with_letters_outside_ascii_is_found_too() {
-    let paths = ["/Users/J\u{f6}rg/"];
-    assert_eq!(found(&paths, "C:\\Users\\J\u{f6}rg\\x".as_bytes()), 1);
-    assert_eq!(found(&paths, &utf16("C:/Users/J\u{f6}rg/x")), 1);
+    let paths = ["/Users/J\u{f6}rg/"]; // privacy-check: allow
+    assert_eq!(found(&paths, "C:\\Users\\J\u{f6}rg\\x".as_bytes()), 1); // privacy-check: allow
+    assert_eq!(found(&paths, &utf16("C:/Users/J\u{f6}rg/x")), 1); // privacy-check: allow
 }
 
 #[test]
@@ -127,11 +127,11 @@ fn test_every_file_the_linux_package_installs_is_read() {
         ("opt/kuchisofts/thoron/thoron".to_string(), b"ELF".to_vec()),
         (
             "opt/kuchisofts/thoron/libEGL.so".to_string(),
-            b"built in /home/someone/src".to_vec(),
+            b"built in /home/someone/src".to_vec(), // privacy-check: allow
         ),
     ];
     fs::write(&deb, deb_with(&files, "160.0.8195.4500", &[], &[])).unwrap();
-    let paths = vec!["/home/someone/".to_string()];
+    let paths = vec!["/home/someone/".to_string()]; // privacy-check: allow
     assert_eq!(
         rel::shipped_path_problems(&[], Some(&deb), &paths),
         ["thoron.deb: opt/kuchisofts/thoron/libEGL.so holds a path of the build PC in 1 place(s); build it with its \

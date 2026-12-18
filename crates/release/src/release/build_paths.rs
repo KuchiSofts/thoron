@@ -36,7 +36,7 @@ pub fn build_paths(folders: &[&Path], user: Option<&str>, computer: Option<&str>
     }
     if let Some(user) = user.filter(|u| !u.is_empty()) {
         push(format!("/Users/{user}/"));
-        push(format!("/home/{user}/"));
+        push(format!("/home/{user}/")); // privacy-check: allow
     }
     if let Some(computer) = computer.filter(|c| !c.is_empty()) {
         push(format!("//{computer}/"));

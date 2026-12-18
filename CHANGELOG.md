@@ -8,6 +8,7 @@ Explanations live in the design docs under `docs/design/`.
 
 ### Added
 
+- **Thoron's own address for internal pages (Thoron 0.1.11):** `thoron://settings` opens the settings like `chrome://settings`, and with the flag "Use thoron:// for internal URLs" on, the address bar, the tab search and copied addresses show `thoron://`. An address with the older alias, typed or saved, still opens its page. Extensions and incognito treat `thoron://` as they treat `chrome://` (ROADMAP P5.89).
 - **Updates (Thoron 0.1.11):** a portable copy whose new version crashes at start three times in a row goes back to the version before by itself, and skips that release until a newer one comes. Only a start that left a crash report counts; a start you close, or one ended by a kill or a power cut, does not (P3.30).
 - **Updates (Thoron 0.1.11):** after an update to a new major version, the new version takes a snapshot of the profiles at its first start, before it opens them, so the profile the version before left can be put back (P3.27).
 - **Updates (Thoron 0.1.11):** a look that fails is no longer silent. Each look and each install writes one line into `update.log` in the update folder, with a time, a short reason and version numbers but no address or path, and the time of the last verified look is kept, so updates count as overdue after 14 days without one (P3.32).

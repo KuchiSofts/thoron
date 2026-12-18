@@ -23,8 +23,8 @@ Thoron turns a part on when three things are true:
 | PNG decoder (`SkPngRustDecoder`) | images on pages | on, the only PNG decoder | - | on (Chromium's default) |
 | CBOR reader and writer | security keys (WebAuthn) data | on | - | on (Chromium's default) |
 | OpenH264 encoding glue | video calls | on | - | on (Chromium's default) |
-| JPEG decoder (`RustyJpegFeature`) | images on pages; the switch also moves the browser's own JPEG encoding and decoding (`ui/gfx/codec`) | off | all platforms | **on** (`ks-rust-readers-on.patch`) |
-| ICO decoder (`RustyIcoFeature`) | site icons | off | all platforms | **on** (`ks-rust-readers-on.patch`) |
+| JPEG decoder (`RustyJpegFeature`) | images on pages; the switch also moves the browser's own JPEG encoding and decoding (`ui/gfx/codec`) | off | all platforms | off: refuses a CMYK picture the C++ reader shows and shifts the colours of another (the reader check below) |
+| ICO decoder (`RustyIcoFeature`) | site icons | off | all platforms | off: draws two damaged icons differently from the C++ reader (the reader check below) |
 | Brotli decoder in the network stack (`RustBrotliInNet`) | compressed responses, and compressed TLS certificates | off | all platforms | **on** (`ks-rust-readers-on.patch`) |
 | HTTP chunked decoder (`HttpChunkedDecoderInRust`) | responses of every HTTP/1.1 server | off | desktop and Android | off: start-up measured 11.6 % slower, not repeatably; measured again before a decision |
 | ORB sniffers (`OrbSniffersInRust`) | responses checked before a page may read them | off | desktop and Android | off: start-up measured 6.0 % slower, not repeatably; measured again before a decision |
@@ -69,7 +69,26 @@ What these numbers show, and what they do not:
   repeatable), so that column decides nothing by itself. The two parts that read slowest there stay off until
   they are measured again, side by side with the build without them.
 
-Thoron 0.1.11 is the first release with the JPEG, ICO and Brotli readers on. Before it is published the three are
-checked on its build against the C++ readers, picture by picture (JPEG baseline, progressive and CMYK, and ICO) and
-byte by byte (Brotli). Its Speedometer 3, JetStream 2 and page loads are measured against 0.1.10 after it is out.
-The results are added here.
+## The reader check (2026-12-18)
+
+`thoron-qa-browser rust-readers-check` runs one build twice on throwaway profiles, once with the three readers on
+(`--enable-features`) and once with them off (`--disable-features`), and checks from the browser's own command
+line that each run had its switch and that the other switch names none of the three. Every sample picture is
+drawn at its own size on a page from a local server and read back pixel by pixel; the two runs must give every
+sample, the same size, and no channel of any pixel may differ by more than 2 of 255. A Brotli response must
+decode to the same bytes in both runs. The samples are Chromium's own test files: JPEG and ICO pictures from
+`third_party/blink/web_tests/images/resources` (baseline, progressive and CMYK JPEGs, photos up to 3024 by 4032,
+damaged files), and `net/http/transport_security_state_static.json` (10.8 MB) packed with Chromium's `brotli`
+at quality 11 and window 24 (661 KB).
+
+On Thoron 0.1.10 (AVX2, 160.0.8195.1901), 37 pictures and the Brotli pair:
+
+| Reader | Result |
+|---|---|
+| Brotli | the same 10,782,759 bytes in both runs |
+| JPEG | 18 of 21 pictures pass (15 the same pixel for pixel, baseline and progressive, and 3 CMYK within 1), and one damaged file both refuse; `cs-uma-cmyk-unknown-transform.jpg` is refused by Rust and shown by C++ (Chromium's own JPEG test expects it shown); `cmyk-jpeg.jpg` differs by 4 in 4,080 of its 4,096 pixels. Large photos decode slower: 51 ms against 32 ms for 3024 by 4032 |
+| ICO | 14 of 16 icons the same pixel for pixel; two damaged test icons differ entirely: `wrong-frame-dimensions.ico` (C++ draws nothing, Rust a picture) and `bug653075.ico` (199 of 289 pixels) |
+
+So Thoron 0.1.11 turns on the Brotli reader only. The JPEG and ICO readers stay at Chromium's default, off, and
+the check runs again on each Chromium version; a reader is turned on when it passes. Speedometer 3, JetStream 2
+and the page loads of 0.1.11 are measured against 0.1.10 after it is out, and the results are added here.

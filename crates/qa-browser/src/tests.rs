@@ -16,6 +16,7 @@ mod test_language_detect_check;
 mod test_online_bench;
 mod test_page_load;
 mod test_password_check;
+mod test_rust_readers_check;
 mod test_safe_browsing_check;
 mod test_sandbox_check;
 mod test_site_crash_check;

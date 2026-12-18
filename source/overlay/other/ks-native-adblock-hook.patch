@@ -30428,10 +30428,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..e15149161ac02756bb49871754233f2e37b9d445
+index 0000000000000000000000000000000000000000..3d9a5ec1b50ff96c9d8b7147ba0fe420ce11a7ea
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,333 @@
+@@ -0,0 +1,337 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -30516,7 +30516,7 @@ index 0000000000000000000000000000000000000000..e15149161ac02756bb49871754233f2e
 +  profile): the version, the crashed starts in a row, the phase, and the time of the newest crash report.
 +  It is written after the process lock is held and before any profile is opened (`GuardStart`, right after
 +  `TakePendingSnapshot`), only for the copy's own profile folder. The browser's first idle moment
-+  (`OnFirstIdle`: the first window shown, the session restored, the start's tasks run; for a start in the
++  (`OnFirstIdle`: the first window shown, though not always painted yet, the session restored, the start's tasks run; for a start in the
 +  background, the whole start) marks the version good, and from then on a start costs one small read and
 +  writes nothing. An ordinary end before that (a close, an early return) writes `ended`: it does not count,
 +  and the count is kept. A start found still `starting` counts as crashed only when the crash handler
@@ -30537,7 +30537,11 @@ index 0000000000000000000000000000000000000000..e15149161ac02756bb49871754233f2e
 +  - a profile error that ends the start in an ordinary way: it is an ordinary end, not a crash;
 +  - a crash that writes no report: a copy locked with a passphrase has no crash handler (P4.9), so on it
 +    nothing counts and nothing falls back. A report written by another process of the browser (a page, the
-+    GPU) during a start that then ends from outside is taken for a crash of that start;
++    GPU) during a start that then ends from outside is taken for a crash of that start. A crash Windows ends
++    at once (a fast-fail: /GS, CFG, a damaged heap) writes a report only through the WER helper, which only
++    the installer registers, so on a portable copy it is not counted. On a FAT drive, file times are local and
++    have 2-second steps, so a crash in the same 2 seconds as the start, or across a clock change, can be
++    missed. Each of these errs the safe way: a crash missed, never a working version left;
 +  - an installed copy: it has no version before to go back to yet (the installer removes it), so after three
 +    crashed starts it only logs `start_no_way_back`, once;
 +  - telling the person at the fall-back is still to do: today only the About page's line says that the

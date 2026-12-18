@@ -30,12 +30,14 @@ use crate::{changelog, package_audit, portable, py, run, version};
 use thoron_common::pyargs::{Command, Namespace, Opt, Parser};
 use thoron_common::pyjson::Value;
 
+mod build_paths;
 pub mod follow_up;
 mod gates;
 mod package;
 mod publish;
 mod tools;
 
+pub use build_paths::*;
 pub use gates::*;
 pub use package::*;
 pub use publish::*;
@@ -1302,6 +1304,49 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     if let Ok(Some(installer)) = built_installer(&a.out, &a.platform) {
         programs.push(installer);
     }
+    // P2.31: no path of this PC in a file the release ships (build_paths.rs)
+    let mut shipped: Vec<(String, PathBuf)> = programs.iter().map(|p| (name_of(p), p.clone())).collect();
+    // the launcher and the updater that are packaged, which may be copies from elsewhere
+    for program in [&launcher, &updater] {
+        shipped.push((name_of(program), program.clone()));
+    }
+    if let Some(folder) = &a.tools {
+        for (name, _) in tool_programs(&a.variant) {
+            let file = tool_file(name, &a.variant);
+            shipped.push((file.clone(), folder.join(file)));
+        }
+    }
+    // every file of the browser folder the installer and the portable copy are made from
+    if let Some(folder) = chrome_bin.as_deref().filter(|f| f.is_dir()) {
+        shipped.extend(files_under(folder, folder));
+    }
+    let deb = match a.platform.as_str() {
+        "linux" => built_installer(&a.out, &a.platform).ok().flatten(),
+        _ => None,
+    };
+    let env_path = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let (home, cargo_home, cargo_target) = (
+        env_path(if cfg!(windows) { "USERPROFILE" } else { "HOME" }),
+        env_path("CARGO_HOME"),
+        env_path("CARGO_TARGET_DIR"),
+    );
+    let mut folders: Vec<&Path> = vec![&a.repo, &a.src, &a.out];
+    folders.extend(a.tools.as_deref());
+    folders.extend(home.as_deref());
+    folders.extend(cargo_home.as_deref());
+    folders.extend(cargo_target.as_deref());
+    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).ok();
+    let computer = std::env::var(if cfg!(windows) { "COMPUTERNAME" } else { "HOSTNAME" })
+        .ok()
+        .or_else(|| fs::read_to_string("/etc/hostname").ok().map(|h| h.trim().to_string()));
+    add(
+        "build paths",
+        shipped_path_problems(
+            &shipped,
+            deb.as_deref(),
+            &build_paths(&folders, user.as_deref(), computer.as_deref()),
+        ),
+    );
     let speed_report = a.perf_report.as_deref().map(|p| evidence_file(&a.repo, p));
     add(
         "evidence",

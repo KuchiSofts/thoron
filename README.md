@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-81%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-82%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 81% complete
+### 82% complete
 
-`████████████████░░░░` **219 of 269** tasks done · 24 in progress · updated 2026-12-18
+`████████████████░░░░` **220 of 269** tasks done · 24 in progress · updated 2026-12-18
 
 #### Phases
 
@@ -233,7 +233,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
-| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 88% | 28 / 32 |
+| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 91% | 29 / 32 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████░░░░░░░` 65% | 24 / 37 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
@@ -261,9 +261,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 #### Up next
 
-- ⬜ **P2.31** No local path in a shipped file
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
 - ⬜ **P3.25** An update keeps every Google sign-in
+- ⬜ **P3.26** The update mode in Settings
 
 #### Every task
 
@@ -301,7 +301,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P2 · First release</b> · 28 / 32</summary>
+<summary>🔄 <b>P2 · First release</b> · 29 / 32</summary>
 
 - ✅ **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
 - ✅ **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
@@ -333,7 +333,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.28** Chromium 159 for the first release: Chrome 159 went stable on 2026-11-18 (159.0.8154.13), and Chrome 158 has no more security fixes once a newer major is out, so the first release is built on 159 (G2: 14 days from a new major)
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
 - ✅ **P2.30** Chromium 160 for the security release 0.1.9 (issue #133, Class B, 14 days from 2026-12-09)
-- ⬜ **P2.31** No local path in a shipped file: the seven Rust tools of the tools file carry the folder of the package cache they were built from, in the messages of the libraries they use (found 2026-12-17 by searching every file of 0.1.10; no user name, computer name or personal folder is in any shipped file, and the browser's own programs carry no such path)
+- ✅ **P2.31** No local path in a shipped file: the seven Rust tools of the tools file carry the folder of the package cache they were built from, in the messages of the libraries they use (found 2026-12-17 by searching every file of 0.1.10; no user name, computer name or personal folder is in any shipped file, and the browser's own programs carry no such path)
 - 🔄 **P2.32** Chromium 160.0.8195.45 for the security release 0.1.11 (issue #160, Class C, 14 days from 2026-12-15)
 
 </details>

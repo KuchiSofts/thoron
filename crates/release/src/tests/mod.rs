@@ -5,6 +5,7 @@
 
 mod apt_repo;
 mod authenticode;
+mod build_paths;
 mod changelog;
 mod delta;
 mod elf_check;

@@ -455,6 +455,33 @@ mod archive_tests {
     }
 
     #[test]
+    fn test_a_program_holding_a_path_of_the_build_pc_stops_prepare() {
+        let f = ReleaseFixture::new();
+        let folder = tools_folder(&f.root(), VARIANT);
+        // a library's message as rustc leaves it: the source folder, here with the other slash, upper case and as
+        // UTF-16, as a Windows program may hold it
+        let planted: Vec<u8> = f
+            .src
+            .join("vendor/lib.rs")
+            .to_string_lossy()
+            .to_uppercase()
+            .replace('\\', "/")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let mut program = program_for(VARIANT, "thoron-detect");
+        program.extend(planted);
+        put(&folder.join("thoron-detect.exe"), &program);
+        refused(
+            &f,
+            "build paths: thoron-detect.exe holds a path of the build PC in 1 place(s); build it with its paths \
+             remapped (docs/release/TOOLS.md)",
+            &folder,
+            0,
+        );
+    }
+
+    #[test]
     fn test_the_same_programs_give_the_same_archive() {
         let f = Fixture::new();
         let folder = tools_folder(&f.root(), "win-x64-avx2");

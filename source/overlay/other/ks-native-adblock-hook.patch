@@ -340,7 +340,7 @@ index 6e7068454ca0c473b88c54f89431e92895748aec..9e6e0a2592a678b9731775c4c9889096
    // On other POSIX systems, this is the only key provider. On Linux, it is used
    // as a fallback.
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index d49298a9645b4698d84cffd3bf126702ff2ebbf1..6820fd48b6d4a133494c5db803883e321a7b04d3 100644
+index d49298a9645b4698d84cffd3bf126702ff2ebbf1..6b1084c6bcccfab19a7c1f7b0fd91b8de0f4743e 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -29,6 +29,17 @@
@@ -398,6 +398,21 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..6820fd48b6d4a133494c5db803883e32
  
  #if BUILDFLAG(ENABLE_PROCESS_SINGLETON)
    // Allow ProcessSingleton to process messages.
+@@ -1947,6 +1981,14 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+   }
+ #endif
+ 
++#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++  // Thoron (P3.27): at the first start of a new major version, the snapshot of
++  // the profiles as the version before left them, before any is opened.
++  thoron_update_win::TakePendingSnapshot(user_data_dir_);
++#elif BUILDFLAG(IS_LINUX) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++  thoron_update_linux::TakePendingSnapshot(user_data_dir_);
++#endif
++
+   // Desktop construction occurs here, (required before profile creation).
+   PreProfileInit();
+ 
 diff --git a/chrome/browser/chrome_browser_main_linux.cc b/chrome/browser/chrome_browser_main_linux.cc
 index 889199f7bdc71ccb98fd08f851e8d8f681465c26..a4d54cc229197e019d4ca5601cc9d9e4529302b5 100644
 --- a/chrome/browser/chrome_browser_main_linux.cc
@@ -4019,10 +4034,10 @@ index 0000000000000000000000000000000000000000..4a52e89eaa320a0965c67a4fdb246ffe
 +}
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.cc b/chrome/browser/thoron_update/thoron_update_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..50571442dcf33d184aeae8e1ef4fc5d262a5c7e8
+index 0000000000000000000000000000000000000000..5c6f1efefecabb6acc7333ab4369916382f7571f
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.cc
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,224 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4219,6 +4234,17 @@ index 0000000000000000000000000000000000000000..50571442dcf33d184aeae8e1ef4fc5d2
 +  return client->get();
 +}
 +
++thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir) {
++  const std::optional<thoron_update::BuildVersion> running =
++      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
++  if (!running) {
++    return {};
++  }
++  // The marker is in the update folder the version before downloaded into.
++  return thoron_update::TakePendingSnapshot(ConfigForThisCopy().download_dir, user_data_dir,
++                                            *running);
++}
++
 +void StartScheduledChecks() {
 +  const base::CommandLine& command = *base::CommandLine::ForCurrentProcess();
 +  if (command.HasSwitch(kScheduledUpdateSwitch)) {
@@ -4238,10 +4264,10 @@ index 0000000000000000000000000000000000000000..50571442dcf33d184aeae8e1ef4fc5d2
 +}  // namespace thoron_update_linux
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.h b/chrome/browser/thoron_update/thoron_update_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..ca44afe6fa9f725f57e3e04fbdf05bd183cf8857
+index 0000000000000000000000000000000000000000..c12830b7960b5eceda07f8b65423fec729a42e2a
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.h
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,55 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4250,6 +4276,7 @@ index 0000000000000000000000000000000000000000..ca44afe6fa9f725f57e3e04fbdf05bd1
 +
 +#include <string>
 +
++#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/update_client.h"
 +
 +namespace base {
@@ -4276,6 +4303,12 @@ index 0000000000000000000000000000000000000000..ca44afe6fa9f725f57e3e04fbdf05bd1
 +// for a copy the package manager installed.
 +base::FilePath SelfUpdatingFolder();
 +
++// P3.27: at the first start of a new major version, before any profile is
++// loaded, the snapshot of the profiles in `user_data_dir` as the version before
++// left them, when its updater asked for one (snapshot.h, TakePendingSnapshot).
++// Blocks; never stops the start.
++thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir);
++
 +// The looks the copy takes on its own: a few minutes after the start, then
 +// every few hours, in the update mode `auto` only; none for a copy the package
 +// manager installed.
@@ -4292,10 +4325,10 @@ index 0000000000000000000000000000000000000000..ca44afe6fa9f725f57e3e04fbdf05bd1
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..30c45a953e5e4d55a0855d5235dfdc6a4a83fa9f
+index 0000000000000000000000000000000000000000..e553f51090d62f9d42e8d438e807c8171b22305b
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,250 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4523,6 +4556,17 @@ index 0000000000000000000000000000000000000000..30c45a953e5e4d55a0855d5235dfdc6a
 +  return client->get();
 +}
 +
++thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir) {
++  const std::optional<thoron_update::BuildVersion> running =
++      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
++  if (!running) {
++    return {};
++  }
++  // The marker is in the update folder the version before downloaded into.
++  return thoron_update::TakePendingSnapshot(ConfigForThisCopy().download_dir, user_data_dir,
++                                            *running);
++}
++
 +void StartScheduledChecks() {
 +  // The switch that keeps the browser from contacting anything on its own
 +  // (tests, and people who use it) keeps the updater quiet too; the About page
@@ -4537,10 +4581,10 @@ index 0000000000000000000000000000000000000000..30c45a953e5e4d55a0855d5235dfdc6a
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2f3557941fca5d63befe44eb2ef8d94e303683c1
+index 0000000000000000000000000000000000000000..6a7cade1146f9eac71d6034901ee834ad4249beb
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,56 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4549,6 +4593,7 @@ index 0000000000000000000000000000000000000000..2f3557941fca5d63befe44eb2ef8d94e
 +
 +#include <string>
 +
++#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/update_client.h"
 +
 +namespace base {
@@ -4567,6 +4612,12 @@ index 0000000000000000000000000000000000000000..2f3557941fca5d63befe44eb2ef8d94e
 +// variant, the installed version, installed or portable, where packages are
 +// downloaded. Exposed for tests.
 +thoron_update::UpdateClient::Config ConfigForThisCopy();
++
++// P3.27: at the first start of a new major version, before any profile is
++// loaded, the snapshot of the profiles in `user_data_dir` as the version before
++// left them, when its updater asked for one (snapshot.h, TakePendingSnapshot).
++// Blocks; never stops the start.
++thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir);
 +
 +// Starts the looks the copy takes on its own: a few minutes after the start,
 +// then every few hours, in the update mode `auto` only (cli.h). In `notify` and
@@ -30177,10 +30228,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..80720fd0820af9316708cd0683de49fa000f7c4f
+index 0000000000000000000000000000000000000000..16411dc383c2809925959f1fd596db76de5a01c2
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,294 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -30244,7 +30295,17 @@ index 0000000000000000000000000000000000000000..80720fd0820af9316708cd0683de49fa
 +  file `current`, which names the version that starts and the one before it; a kill at any step leaves a
 +  version that starts (P3.5); a rollback switches back (P3.8).
 +- `snapshot.h`: a verified copy of what matters in every profile, checked by SQLite, the last two kept, and
-+  its restore (P3.7, P3.8).
++  its restore (P3.7, P3.8). `TakePendingSnapshot` is the browser's own (P3.27): at the first start of a new
++  major version, before any profile is opened (`chrome_browser_main.cc`, before `PreProfileInit`), it
++  reads the marker `pending-snapshot` the updater left, removes it first (a failure or a crash never
++  repeats at every start), and takes the snapshot of the profiles as the version before left them, closed:
++  named `before-<running version>` as the command line's rollback looks for it, in `Snapshots` beside
++  `User Data` (`<name>-snapshots` beside any other folder, such as `~/.config/thoron-snapshots`), the last
++  two kept. One that does not verify is removed. A whole snapshot of the same version already there is kept,
++  never taken over (a rollback may need it); one without its record, as a crash leaves it, is replaced.
++  A marker that names a version not older than the running one (after a rollback) is removed and nothing
++  is taken. `update.log` gets `snapshot_taken` or `snapshot_failed` (`not_verified` or `exists`) with
++  counts only. It never stops the start; its result is for the page that tells the person.
 +- `cli.h`: the command line, `thoron_update.exe`, and the update modes (P3.11).
 +- `launcher/`: `Thoron.exe` of the portable package (P3.12).
 +- `setup/`: `ThoronSetup.exe`, the one installer for good (P3.19): it fetches the channel's signed manifest
@@ -30270,7 +30331,10 @@ index 0000000000000000000000000000000000000000..80720fd0820af9316708cd0683de49fa
 +  Nothing waits for ever (P3.31): each of the three small files has 30 seconds, and a package download that
 +  receives less than 256 KiB in a minute is stopped; the look ends in an error and the next look runs.
 +  A look on a schedule downloads nothing on a metered connection; one the person asked for does. Once a
-+  version is installed it tells the browser (`on_installed`), which shows the relaunch badge (P3.6). Each
++  version is installed it tells the browser (`on_installed`), which shows the relaunch badge (P3.6).
++  After it installed a release with a higher major version (159 to 160), it writes `pending-snapshot` in
++  the update folder, holding the version it ran (a number only); the install itself never opens a
++  profile, and nothing about a snapshot can stop it (P3.27). Each
 +  step is a state for the About page (`chrome/browser/ui/webui/help/version_updater_thoron_win.cc`; the
 +  copy's values are in `chrome/browser/thoron_update/`). Without a key it asks nothing. Its tests serve a
 +  release through Chromium's fake network (`update_client_test_data.h`, made by
@@ -30279,7 +30343,9 @@ index 0000000000000000000000000000000000000000..80720fd0820af9316708cd0683de49fa
 +  `update.lock`, never in a profile. `update.log` gets one line for each look's start, a verified manifest
 +  (its version and serial), a finished download, and each look's end (up to date, update available,
 +  installed, busy, or failed with a fixed reason code such as `timeout`, `server_status_503`,
-+  `network_error_105` (the network error's number), `install_failed` or an outcome name), and `thoron_update` adds one for
++  `network_error_105` (the network error's number), `install_failed` or an outcome name), the
++  snapshot at the first start of a new major version (`snapshot_taken`, `snapshot_failed`,
++  `snapshot_dropped`, counts only), and `thoron_update` adds one for
 +  each apply and each `--rollback --confirm` with its result; the updater handed an apply writes none, its
 +  caller does. A line is the UTC time (`20261218T093600Z`), the event and `name=value` fields; every value
 +  has a kind: versions, serials and exit codes are digits and `.`, and the event, the field names and the
@@ -42194,10 +42260,10 @@ index 0000000000000000000000000000000000000000..091e1fb3fe630076547b04adbac171ac
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..fbe92ef53f49c7c8338957d94a9a1308f62964d6
+index 0000000000000000000000000000000000000000..b21276142ddff3c18ad97c6971639fe906cd96c0
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,314 @@
+@@ -0,0 +1,400 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -42218,8 +42284,11 @@ index 0000000000000000000000000000000000000000..fbe92ef53f49c7c8338957d94a9a1308
 +#include "base/json/json_writer.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
++#include "base/time/time.h"
 +#include "base/values.h"
++#include "components/thoron_update/cli.h"
 +#include "components/thoron_update/package.h"
++#include "components/thoron_update/update_log.h"
 +#include "crypto/hash.h"
 +#include "third_party/sqlite/sqlite3.h"
 +
@@ -42511,13 +42580,96 @@ index 0000000000000000000000000000000000000000..fbe92ef53f49c7c8338957d94a9a1308
 +  return problems->empty();
 +}
 +
++base::FilePath SnapshotsFolder(const base::FilePath& user_data) {
++  const base::FilePath folder = user_data.StripTrailingSeparators();
++  const base::FilePath name = folder.BaseName();
++  if (name.value() == FILE_PATH_LITERAL("User Data")) {
++    return folder.DirName().AppendASCII("Snapshots");
++  }
++  return folder.DirName().Append(name.value() + FILE_PATH_LITERAL("-snapshots"));
++}
++
++bool WritePendingSnapshot(const base::FilePath& update_folder, const BuildVersion& version) {
++  return base::CreateDirectory(update_folder) &&
++         base::ImportantFileWriter::WriteFileAtomically(
++             update_folder.AppendASCII(kPendingSnapshotFile), ToString(version));
++}
++
++PendingSnapshotResult TakePendingSnapshot(const base::FilePath& update_folder,
++                                          const base::FilePath& user_data,
++                                          const BuildVersion& running) {
++  using Outcome = PendingSnapshotResult::Outcome;
++  PendingSnapshotResult result;
++  const base::FilePath marker = update_folder.AppendASCII(kPendingSnapshotFile);
++  if (update_folder.empty() || !base::PathExists(marker)) {
++    return result;
++  }
++  std::string text;
++  const bool read = base::ReadFileToStringWithMaxSize(marker, &text, 64);
++  // First of all, so nothing here runs at every start.
++  base::DeleteFile(marker);
++  const std::optional<BuildVersion> before =
++      read ? ParseBuildVersion(base::TrimWhitespaceASCII(text, base::TRIM_ALL))
++           : std::nullopt;
++  const std::string running_text = ToString(running);
++  if (!before || !(*before < running) || user_data.empty()) {
++    result.outcome = Outcome::kDropped;
++    AppendUpdateLog(update_folder,
++                    UpdateLogLine(base::Time::Now(), "snapshot_dropped",
++                                  {{"running", running_text, UpdateLogKind::kNumber}}));
++    return result;
++  }
++  const std::string label = SnapshotLabel(running);
++  const base::FilePath snapshots = SnapshotsFolder(user_data);
++  const base::FilePath folder = snapshots.AppendASCII(label);
++  result.outcome = Outcome::kFailed;
++  result.reason = "not_verified";
++  if (base::PathExists(folder.AppendASCII(kRecord))) {
++    // A whole snapshot of this version, from an earlier update to it: a
++    // rollback may still need it, so it is kept and none is taken over it.
++    result.reason = "exists";
++  } else {
++    // What a crash in an earlier try left, without its record: no rollback
++    // can use it.
++    if (base::PathExists(folder)) {
++      base::DeletePathRecursively(folder);
++    }
++    const SnapshotReport report = TakeSnapshot(user_data, snapshots, label);
++    if (report.ok) {
++      result.outcome = Outcome::kTaken;
++      result.reason.clear();
++      result.profiles = report.profiles;
++      result.files = report.files;
++    } else if (!report.folder.empty()) {
++      // This call's (no whole one was there before), and not verified: no
++      // rollback may put it back.
++      base::DeletePathRecursively(report.folder);
++    }
++  }
++  const std::string before_text = ToString(*before);
++  const std::string profiles = base::NumberToString(result.profiles);
++  const std::string files = base::NumberToString(result.files);
++  AppendUpdateLog(
++      update_folder,
++      UpdateLogLine(base::Time::Now(),
++                    result.outcome == Outcome::kTaken ? "snapshot_taken" : "snapshot_failed",
++                    {{"before", before_text, UpdateLogKind::kNumber},
++                     {"running", running_text, UpdateLogKind::kNumber},
++                     {"reason", result.reason, UpdateLogKind::kCode},
++                     {"profiles", result.outcome == Outcome::kTaken ? profiles : std::string(),
++                      UpdateLogKind::kNumber},
++                     {"files", result.outcome == Outcome::kTaken ? files : std::string(),
++                      UpdateLogKind::kNumber}}));
++  return result;
++}
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.h b/components/thoron_update/snapshot.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e84d873bb1b7cdb45833c66f3e7511cd69fe54f
+index 0000000000000000000000000000000000000000..79c30b309b07efa51d94fa6b90fc16fde29996c9
 --- /dev/null
 +++ b/components/thoron_update/snapshot.h
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,110 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -42531,6 +42683,7 @@ index 0000000000000000000000000000000000000000..0e84d873bb1b7cdb45833c66f3e7511c
 +#include <vector>
 +
 +#include "base/files/file_path.h"
++#include "components/thoron_update/manifest.h"
 +
 +// A copy of what matters most in every profile, taken before an update that
 +// changes the major version (ROADMAP P3.7), and put back by a rollback (P3.8):
@@ -42575,15 +42728,64 @@ index 0000000000000000000000000000000000000000..0e84d873bb1b7cdb45833c66f3e7511c
 +                     const base::FilePath& user_data,
 +                     std::vector<std::string>* problems);
 +
++// P3.27: the snapshot the browser takes by itself, at the first start of a new
++// major version, before any profile is opened. The updater that installed the
++// release left the marker kPendingSnapshotFile in its update folder, holding
++// the version it ran (as a number only); the profiles are then exactly as that
++// version left them, and none of their files is open.
++inline constexpr char kPendingSnapshotFile[] = "pending-snapshot";
++
++// Where the snapshots of `user_data` are kept: beside it, never in it.
++// "Snapshots" beside a folder named "User Data" (Windows, and a portable copy),
++// else "<name>-snapshots" beside it (~/.config/thoron-snapshots).
++base::FilePath SnapshotsFolder(const base::FilePath& user_data);
++
++// Writes the marker for the next start into `update_folder`: the version that
++// installed the newer one. May block. True when written.
++bool WritePendingSnapshot(const base::FilePath& update_folder, const BuildVersion& version);
++
++struct PendingSnapshotResult {
++  enum class Outcome {
++    // There was no marker: nothing was done.
++    kNone,
++    // The marker named a version that is not older than the running one (a
++    // rollback, or the update did not start), or none at all: it was removed
++    // and nothing was taken.
++    kDropped,
++    // A snapshot was taken and every file of it verified.
++    kTaken,
++    // No snapshot was taken: see `reason`. The person should hear of it.
++    kFailed,
++  };
++  Outcome outcome = Outcome::kNone;
++  // For kFailed, a fixed code: "not_verified" (a file or a database did not
++  // verify; what was written is removed), or "exists" (a whole snapshot of
++  // this version is already there and is kept, since a rollback may need it).
++  std::string reason;
++  int profiles = 0;
++  int files = 0;
++};
++
++// Takes the snapshot the marker in `update_folder` asks for, of the profiles
++// in `user_data`, labelled SnapshotLabel(running) as the command line's
++// rollback looks for it, the last 2 kept. The marker is removed before
++// anything else, so a snapshot that fails, or a crash in it, never repeats at
++// every start. update.log gets snapshot_taken or snapshot_failed, with counts
++// and a fixed code only. Never stops the start. Blocks: call it before any
++// profile is loaded, where the start may block.
++PendingSnapshotResult TakePendingSnapshot(const base::FilePath& update_folder,
++                                          const base::FilePath& user_data,
++                                          const BuildVersion& running);
++
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2f5b859dac4db51d0df2007646fa94d7a8b96aba
+index 0000000000000000000000000000000000000000..f252cbf74e015dcaf4c6547c650f9bc918f79531
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,336 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -42601,6 +42803,8 @@ index 0000000000000000000000000000000000000000..2f5b859dac4db51d0df2007646fa94d7
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/strings/string_number_conversions.h"
++#include "base/time/time.h"
++#include "components/thoron_update/update_log.h"
 +#include "testing/gtest/include/gtest/gtest.h"
 +#include "third_party/sqlite/sqlite3.h"
 +
@@ -42709,6 +42913,149 @@ index 0000000000000000000000000000000000000000..2f5b859dac4db51d0df2007646fa94d7
 +  }
 +  ASSERT_TRUE(TakeSnapshot(user_data_, snapshots_, "same").ok);
 +  EXPECT_FALSE(TakeSnapshot(user_data_, snapshots_, "same").ok);
++}
++
++// P3.27: the snapshot at the first start of a new major version.
++class ThoronUpdatePendingSnapshotTest : public ThoronUpdateSnapshotTest {
++ protected:
++  void SetUp() override {
++    ThoronUpdateSnapshotTest::SetUp();
++    update_ = dir_.GetPath().AppendASCII("Update");
++    marker_ = update_.AppendASCII(kPendingSnapshotFile);
++    taken_ = SnapshotsFolder(user_data_).AppendASCII("before-" + std::string(kRunning));
++  }
++
++  PendingSnapshotResult TakeIt() {
++    return TakePendingSnapshot(update_, user_data_, *ParseBuildVersion(kRunning));
++  }
++
++  std::string Log() {
++    std::string log;
++    base::ReadFileToString(update_.AppendASCII(kUpdateLogFile), &log);
++    return log;
++  }
++
++  static constexpr char kBefore[] = "159.0.7000.100";
++  static constexpr char kRunning[] = "160.0.7100.10";
++  base::FilePath update_;
++  base::FilePath marker_;
++  base::FilePath taken_;
++};
++
++TEST_F(ThoronUpdatePendingSnapshotTest, TheMarkerAsksForAVerifiedSnapshotAndGoes) {
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  const PendingSnapshotResult result = TakeIt();
++  EXPECT_EQ(result.outcome, PendingSnapshotResult::Outcome::kTaken);
++  EXPECT_EQ(result.profiles, 2);
++  EXPECT_EQ(result.files, 11);
++  EXPECT_FALSE(base::PathExists(marker_));
++  // Beside User Data, named as the rollback looks for it, and every file of
++  // it verifies.
++  EXPECT_EQ(taken_.DirName(), dir_.GetPath().AppendASCII("Snapshots"));
++  std::vector<std::string> problems;
++  EXPECT_TRUE(RestoreSnapshot(taken_, user_data_, &problems));
++  EXPECT_TRUE(problems.empty());
++  // Counts only, never a name or a path.
++  const std::string log = Log();
++  EXPECT_NE(log.find(" snapshot_taken before=" + std::string(kBefore) + " running=" + kRunning +
++                     " profiles=2 files=11\n"),
++            std::string::npos)
++      << log;
++  EXPECT_EQ(log.find("Default"), std::string::npos);
++  EXPECT_EQ(log.find('/'), std::string::npos);
++  EXPECT_EQ(log.find('\\'), std::string::npos);
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AFailedSnapshotRemovesTheMarkerAndSaysSo) {
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  // A header that is no kind of page is damage SQLite's check finds.
++  const base::FilePath history = user_data_.AppendASCII("Default").AppendASCII("History");
++  std::string bytes;
++  ASSERT_TRUE(base::ReadFileToString(history, &bytes));
++  const size_t page = static_cast<uint8_t>(bytes[16]) * 256 + static_cast<uint8_t>(bytes[17]);
++  ASSERT_GE(bytes.size(), 2 * page);
++  for (size_t i = page; i < page + 12; ++i) {
++    bytes[i] = static_cast<char>(0xff);
++  }
++  ASSERT_TRUE(base::WriteFile(history, bytes));
++  const PendingSnapshotResult result = TakeIt();
++  EXPECT_EQ(result.outcome, PendingSnapshotResult::Outcome::kFailed);
++  EXPECT_EQ(result.reason, "not_verified");
++  EXPECT_FALSE(base::PathExists(marker_));
++  // What did not verify is not left for a rollback to find.
++  EXPECT_FALSE(base::PathExists(taken_));
++  EXPECT_NE(Log().find(" snapshot_failed before=" + std::string(kBefore) + " running=" + kRunning +
++                       " reason=not_verified\n"),
++            std::string::npos)
++      << Log();
++  // The next start does nothing again.
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kNone);
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AMarkerNotOlderThanTheRunningVersionTakesNothing) {
++  // After a rollback the older version runs with the newer one's marker; and
++  // a marker of the running version itself, or one that is no version.
++  for (const char* before : {"161.0.1.0", kRunning}) {
++    ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(before)));
++    EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kDropped) << before;
++    EXPECT_FALSE(base::PathExists(marker_));
++  }
++  ASSERT_TRUE(base::WriteFile(marker_, "C:\\made\\up"));
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kDropped);
++  EXPECT_FALSE(base::PathExists(marker_));
++  EXPECT_FALSE(base::PathExists(SnapshotsFolder(user_data_)));
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, WithoutAMarkerNothingHappens) {
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kNone);
++  EXPECT_FALSE(base::PathExists(SnapshotsFolder(user_data_)));
++  EXPECT_FALSE(base::PathExists(update_));
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AWholeSnapshotOfThisVersionIsKeptAndALeftOverOneReplaced) {
++  // One without its record, as a crash leaves it: no rollback can use it.
++  ASSERT_TRUE(base::CreateDirectory(taken_));
++  ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("left over"), "x"));
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kTaken);
++  EXPECT_FALSE(base::PathExists(taken_.AppendASCII("left over")));
++  // A whole one, from an earlier update to this version: a rollback may need
++  // it, so nothing is taken over it.
++  std::string record;
++  ASSERT_TRUE(base::ReadFileToString(taken_.AppendASCII("snapshot.json"), &record));
++  ASSERT_TRUE(base::WriteFile(user_data_.AppendASCII("Local State"), "{\"changed\":1}"));
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  const PendingSnapshotResult result = TakeIt();
++  EXPECT_EQ(result.outcome, PendingSnapshotResult::Outcome::kFailed);
++  EXPECT_EQ(result.reason, "exists");
++  EXPECT_FALSE(base::PathExists(marker_));
++  std::string now;
++  ASSERT_TRUE(base::ReadFileToString(taken_.AppendASCII("snapshot.json"), &now));
++  EXPECT_EQ(now, record);
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, TheLastTwoAreKept) {
++  const base::FilePath snapshots = SnapshotsFolder(user_data_);
++  const base::Time now = base::Time::Now();
++  int age = 2;
++  for (const char* label : {"before-158.0.1.0", "before-159.0.1.0"}) {
++    const base::FilePath older = snapshots.AppendASCII(label);
++    ASSERT_TRUE(base::CreateDirectory(older));
++    ASSERT_TRUE(base::WriteFile(older.AppendASCII("snapshot.json"), "{}"));
++    ASSERT_TRUE(base::TouchFile(older, now - base::Days(age), now - base::Days(age)));
++    --age;
++  }
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kTaken);
++  EXPECT_FALSE(base::PathExists(snapshots.AppendASCII("before-158.0.1.0")));
++  EXPECT_TRUE(base::PathExists(snapshots.AppendASCII("before-159.0.1.0")));
++  EXPECT_TRUE(base::PathExists(taken_));
++}
++
++TEST(ThoronUpdateSnapshotFolderTest, TheSnapshotsAreBesideTheProfilesFolder) {
++  const base::FilePath parent = base::FilePath(FILE_PATH_LITERAL("C:")).AppendASCII("Thoron");
++  EXPECT_EQ(SnapshotsFolder(parent.AppendASCII("User Data")), parent.AppendASCII("Snapshots"));
++  EXPECT_EQ(SnapshotsFolder(parent.AppendASCII("thoron")), parent.AppendASCII("thoron-snapshots"));
 +}
 +
 +// P3.8, the profile's half: changed after the snapshot, put back byte for byte.
@@ -43579,10 +43926,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a690e1b61892f698008cfdc47423141b10880d31
+index 0000000000000000000000000000000000000000..c19f74853d75ecda0df38bc137133002487fd49d
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,968 @@
+@@ -0,0 +1,983 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43606,6 +43953,7 @@ index 0000000000000000000000000000000000000000..a690e1b61892f698008cfdc47423141b
 +#include "components/prefs/pref_registry_simple.h"
 +#include "components/prefs/pref_service.h"
 +#include "components/prefs/scoped_user_pref_update.h"
++#include "components/thoron_update/snapshot.h"
 +#include "net/base/load_flags.h"
 +#include "net/base/net_errors.h"
 +#include "net/http/http_request_headers.h"
@@ -43759,6 +44107,11 @@ index 0000000000000000000000000000000000000000..a690e1b61892f698008cfdc47423141b
 +// static
 +GURL UpdateClient::KeyStatementsUrl(const GURL& manifest) {
 +  return manifest.Resolve("update.key");
++}
++
++// static
++bool UpdateClient::NeedsSnapshot(const BuildVersion& installed, const BuildVersion& release) {
++  return release.parts[0] > installed.parts[0];
 +}
 +
 +// static
@@ -44505,7 +44858,7 @@ index 0000000000000000000000000000000000000000..a690e1b61892f698008cfdc47423141b
 +      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
 +      base::BindOnce(
 +          [](Installer install, base::FilePath package, PackageFile expected, bool delta,
-+             std::string version) {
++             std::string version, std::optional<BuildVersion> snapshot_of) {
 +            bool installed = false;
 +            {
 +              // Checked once more and held open until the installer is done:
@@ -44515,10 +44868,19 @@ index 0000000000000000000000000000000000000000..a690e1b61892f698008cfdc47423141b
 +              installed = held.IsValid() && install && install.Run(package, delta, version);
 +            }
 +            base::DeleteFile(package);
++            // A new major version: its first start takes the snapshot of the
++            // profiles as this version leaves them (P3.27). The profiles are
++            // not opened here.
++            if (installed && snapshot_of) {
++              WritePendingSnapshot(package.DirName(), *snapshot_of);
++            }
 +            return installed;
 +          },
 +          config_.install, placed, plan_[next_step_].file, delta,
-+          ToString(decision_->manifest->version)),
++          ToString(decision_->manifest->version),
++          NeedsSnapshot(config_.installed, decision_->manifest->version)
++              ? std::optional<BuildVersion>(config_.installed)
++              : std::nullopt),
 +      base::BindOnce(&UpdateClient::OnInstalled, weak_factory_.GetWeakPtr()));
 +}
 +
@@ -44553,10 +44915,10 @@ index 0000000000000000000000000000000000000000..a690e1b61892f698008cfdc47423141b
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..1a621d5a0cdaf4d36b53e3990fc30f40386040c0
+index 0000000000000000000000000000000000000000..65ce8f142f520c9a5d9a869d73c6dc0719be933a
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,324 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44609,7 +44971,10 @@ index 0000000000000000000000000000000000000000..1a621d5a0cdaf4d36b53e3990fc30f40
 +// only over https, redirects included. What it keeps is in the browser's Local
 +// State, outside every profile: the highest serial accepted on the channel
 +// (P4.5) and the key statements that led to a key it trusts (P4.7). It never
-+// opens a profile.
++// opens a profile. After it installed a release with a higher major version,
++// it leaves the marker pending-snapshot in the update folder, and the new
++// version's first start takes the snapshot of the profiles (snapshot.h,
++// TakePendingSnapshot, P3.27).
 +namespace thoron_update {
 +
 +class UpdateClient {
@@ -44728,6 +45093,11 @@ index 0000000000000000000000000000000000000000..1a621d5a0cdaf4d36b53e3990fc30f40
 +  // The User-Agent of every request the updater makes: it does not name the
 +  // browser's version (THREAT_MODEL U12).
 +  static constexpr char kUserAgent[] = "Thoron-Update";
++
++  // Whether installing `release` over `installed` leaves the marker for a
++  // snapshot of the profiles at the next start: the release's major version
++  // is higher (P3.27).
++  static bool NeedsSnapshot(const BuildVersion& installed, const BuildVersion& release);
 +
 +  // What a decision means for the page, before anything is downloaded.
 +  static State StateFor(const Decision& decision);
@@ -45165,10 +45535,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..f55b0c6bbb49b3dce41669cc22b55c188384669e
+index 0000000000000000000000000000000000000000..c171f80e7dce5f75d049109a2cdf122cea498fc4
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1078 @@
+@@ -0,0 +1,1115 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45195,6 +45565,7 @@ index 0000000000000000000000000000000000000000..f55b0c6bbb49b3dce41669cc22b55c18
 +#include "build/build_config.h"
 +#include "crypto/hash.h"
 +#include "components/prefs/testing_pref_service.h"
++#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/update_client_test_data.h"
 +#include "components/thoron_update/update_log.h"
 +#include "net/base/load_flags.h"
@@ -46135,6 +46506,42 @@ index 0000000000000000000000000000000000000000..f55b0c6bbb49b3dce41669cc22b55c18
 +  EXPECT_EQ(log.find('/'), std::string::npos);
 +  EXPECT_EQ(log.find('\\'), std::string::npos);
 +  EXPECT_EQ(log.find(':'), std::string::npos);
++}
++
++// P3.27: after a major update, the marker for a snapshot at the next start;
++// the install itself never opens a profile.
++TEST_F(ThoronUpdateClientTest, AMajorInstallLeavesTheMarkerForASnapshotAndAMinorOneDoesNot) {
++  Publish();
++  const base::FilePath marker = config_.download_dir.AppendASCII(kPendingSnapshotFile);
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  task_environment_.RunUntilIdle();
++  EXPECT_FALSE(base::PathExists(marker));
++
++  constexpr char kOlderMajor[] = "157.0.8127.3000";
++  config_.installed = *ParseBuildVersion(kOlderMajor);
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  task_environment_.RunUntilIdle();
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(marker, &text));
++  // The version that installed it, a number only.
++  EXPECT_EQ(text, kOlderMajor);
++}
++
++TEST_F(ThoronUpdateClientTest, AMajorUpdateThatDoesNotInstallLeavesNoMarker) {
++  Publish();
++  config_.installed = *ParseBuildVersion("157.0.8127.3000");
++  install_works_ = false;
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kError);
++  task_environment_.RunUntilIdle();
++  EXPECT_FALSE(base::PathExists(config_.download_dir.AppendASCII(kPendingSnapshotFile)));
++}
++
++TEST(ThoronUpdateClientStateTest, OnlyAHigherMajorVersionAsksForASnapshot) {
++  const BuildVersion installed = *ParseBuildVersion("159.0.7000.100");
++  EXPECT_TRUE(UpdateClient::NeedsSnapshot(installed, *ParseBuildVersion("160.0.7100.10")));
++  EXPECT_FALSE(UpdateClient::NeedsSnapshot(installed, *ParseBuildVersion("159.0.7000.200")));
++  EXPECT_FALSE(UpdateClient::NeedsSnapshot(installed, *ParseBuildVersion("159.1.7000.100")));
++  EXPECT_FALSE(UpdateClient::NeedsSnapshot(installed, *ParseBuildVersion("158.0.7000.100")));
 +}
 +
 +TEST(ThoronUpdateClientStateTest, EachOutcomeHasItsState) {

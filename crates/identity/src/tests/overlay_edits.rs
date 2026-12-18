@@ -26,6 +26,15 @@ mod overlay_edit_tests {
     }
 
     #[test]
+    fn test_the_internal_address_flag_names_thoron_and_keeps_its_saved_name() {
+        let out = edit_overlay(FLAGS, FLAG_ENTRIES).unwrap();
+        assert!(out.contains("\"Use thoron:// for internal URLs\""));
+        assert!(out.contains("internal browser URLs using the thoron:// alias. \""));
+        assert!(out.contains("\"The canonical internal scheme remains chrome://; it and the older alias are also \""));
+        assert_eq!(out.matches("thoron://").count(), 2);
+    }
+
+    #[test]
     fn test_extensions_from_other_sites_carry_a_warning() {
         let out = edit_overlay(FLAGS, FLAG_ENTRIES).unwrap();
         let line = out

@@ -2,6 +2,7 @@ Origin: Thorium (Alex313031, gz83)
 Author: Alex313031, gz83
 License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
+Changed: Thoron's own alias, thoron://, beside the inherited one, which stays accepted (ROADMAP P5.89)
 
 diff --git a/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabHoverCardView.java b/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabHoverCardView.java
 index 6c4aad8861bef2ac4b2dd1c65b9efd7179ae3cdd..4a483bf1a6eb0a892d447252744de567fcf4ffd7 100644
@@ -28,7 +29,7 @@ index 6c4aad8861bef2ac4b2dd1c65b9efd7179ae3cdd..4a483bf1a6eb0a892d447252744de567
          mUrlView.setText(url);
      }
 diff --git a/chrome/browser/autocomplete/chrome_autocomplete_provider_client.cc b/chrome/browser/autocomplete/chrome_autocomplete_provider_client.cc
-index 89a050c458aea331ca36387c4fd1303efdd96f45..b9f1aac6617ae2b2a4ebde29e9d0d397384f6b6a 100644
+index 89a050c458aea331ca36387c4fd1303efdd96f45..9cead11f681f2bc2e906618b928df3486dd81f89 100644
 --- a/chrome/browser/autocomplete/chrome_autocomplete_provider_client.cc
 +++ b/chrome/browser/autocomplete/chrome_autocomplete_provider_client.cc
 @@ -49,6 +49,7 @@
@@ -45,7 +46,7 @@ index 89a050c458aea331ca36387c4fd1303efdd96f45..b9f1aac6617ae2b2a4ebde29e9d0d397
      const {
 -  return content::kChromeUIScheme;
 +  return thorium::IsInternalURLSchemeBrandingEnabled()
-+             ? content::kThoriumUIScheme
++             ? content::kThoronUIScheme
 +             : content::kChromeUIScheme;
  }
  
@@ -87,10 +88,10 @@ index 150679f62966d711957f293818d4241f93b63ceb..18d6bdb2e24055ed1ed2541d4672c49b
      public static final String THREE_DOT_MENU_BACK_BUTTON = "ThreeDotMenuBackButton";
      public static final String TIPS_SELF_SERVICE = "TipsSelfService";
 diff --git a/chrome/browser/resources/tab_search/tab_search_item.ts b/chrome/browser/resources/tab_search/tab_search_item.ts
-index 6aa623eadbbe6b2113c99f22ec8d9c02943d74f7..c68f8b482b651ef49cefb876f086dc881a502b16 100644
+index 6aa623eadbbe6b2113c99f22ec8d9c02943d74f7..eeeaa3b8ae07703f5c2bb21110626f37e3d80064 100644
 --- a/chrome/browser/resources/tab_search/tab_search_item.ts
 +++ b/chrome/browser/resources/tab_search/tab_search_item.ts
-@@ -211,10 +211,14 @@ export class TabSearchItemElement extends TabSearchItemBase {
+@@ -211,10 +211,15 @@ export class TabSearchItemElement extends TabSearchItemBase {
            }
          });
  
@@ -99,20 +100,21 @@ index 6aa623eadbbe6b2113c99f22ec8d9c02943d74f7..c68f8b482b651ef49cefb876f086dc88
      const protocol = new URL(normalizeURL(data.tab.url)).protocol;
 -    if (protocol === 'chrome:') {
 -      this.$.secondaryTextInner.prepend(document.createTextNode('chrome://'));
-+    if (protocol === 'chrome:' || protocol === 'thorium:') {
++    if (protocol === 'chrome:' || protocol === 'thoron:' ||
++        protocol === 'thorium:') {
 +      const scheme =
 +          loadTimeData.getBoolean('thoriumInternalUrlSchemeBranding') ?
-+          'thorium://' :
++          'thoron://' :
 +          'chrome://';
 +      this.$.secondaryTextInner.prepend(document.createTextNode(scheme));
      }
    }
  
 diff --git a/chrome/browser/thorium_url_utils.cc b/chrome/browser/thorium_url_utils.cc
-index b4b3f12c97d14906def73a3fafbdece7fa1dba16..08b14d3e49f994ca604db1a2840fe4e66cbfce1d 100644
+index b4b3f12c97d14906def73a3fafbdece7fa1dba16..b4f2a72b6bbec6afecfd518db8bf9ab12ed5527d 100644
 --- a/chrome/browser/thorium_url_utils.cc
 +++ b/chrome/browser/thorium_url_utils.cc
-@@ -4,6 +4,9 @@
+@@ -4,13 +4,26 @@
  
  #include "chrome/browser/thorium_url_utils.h"
  
@@ -122,7 +124,25 @@ index b4b3f12c97d14906def73a3fafbdece7fa1dba16..08b14d3e49f994ca604db1a2840fe4e6
  #include "content/public/common/url_constants.h"
  #include "url/gurl.h"
  
-@@ -23,4 +26,47 @@ void RewriteInternalURLAlias(GURL* url, content::BrowserContext*) {
+ namespace thorium {
+ 
++namespace {
++
++// Thoron's alias of chrome:, or the inherited one a saved link may use.
++bool HasAliasScheme(const GURL& url) {
++  return url.SchemeIs(content::kThoronUIScheme) ||
++         url.SchemeIs(content::kThoriumUIScheme);
++}
++
++}  // namespace
++
+ GURL CanonicalizeInternalURL(const GURL& url) {
+-  if (!url.SchemeIs(content::kThoriumUIScheme)) {
++  if (!HasAliasScheme(url)) {
+     return url;
+   }
+ 
+@@ -23,4 +36,50 @@ void RewriteInternalURLAlias(GURL* url, content::BrowserContext*) {
    *url = CanonicalizeInternalURL(*url);
  }
  
@@ -134,16 +154,16 @@ index b4b3f12c97d14906def73a3fafbdece7fa1dba16..08b14d3e49f994ca604db1a2840fe4e6
 +  }
 +
 +  GURL::Replacements replacements;
-+  replacements.SetSchemeStr(content::kThoriumUIScheme);
++  replacements.SetSchemeStr(content::kThoronUIScheme);
 +  return canonical_url.ReplaceComponents(replacements);
 +}
 +
 +std::u16string GetInternalURLTextForDisplay(const GURL& url,
 +                                            std::u16string_view formatted_url) {
 +  constexpr std::u16string_view kChromeScheme = u"chrome:";
-+  constexpr std::u16string_view kThoriumScheme = u"thorium:";
-+  if (!url.SchemeIs(content::kChromeUIScheme) &&
-+      !url.SchemeIs(content::kThoriumUIScheme)) {
++  constexpr std::u16string_view kThoronScheme = u"thoron:";
++  constexpr std::u16string_view kInheritedScheme = u"thorium:";
++  if (!url.SchemeIs(content::kChromeUIScheme) && !HasAliasScheme(url)) {
 +    return std::u16string(formatted_url);
 +  }
 +
@@ -151,15 +171,18 @@ index b4b3f12c97d14906def73a3fafbdece7fa1dba16..08b14d3e49f994ca604db1a2840fe4e6
 +  if (base::StartsWith(formatted_url, kChromeScheme,
 +                       base::CompareCase::INSENSITIVE_ASCII)) {
 +    source_scheme = kChromeScheme;
-+  } else if (base::StartsWith(formatted_url, kThoriumScheme,
++  } else if (base::StartsWith(formatted_url, kThoronScheme,
 +                              base::CompareCase::INSENSITIVE_ASCII)) {
-+    source_scheme = kThoriumScheme;
++    source_scheme = kThoronScheme;
++  } else if (base::StartsWith(formatted_url, kInheritedScheme,
++                              base::CompareCase::INSENSITIVE_ASCII)) {
++    source_scheme = kInheritedScheme;
 +  } else {
 +    return std::u16string(formatted_url);
 +  }
 +
 +  std::u16string result =
-+      IsInternalURLSchemeBrandingEnabled() ? u"thorium" : u"chrome";
++      IsInternalURLSchemeBrandingEnabled() ? u"thoron" : u"chrome";
 +  result.append(formatted_url.substr(source_scheme.size() - 1));
 +  return result;
 +}

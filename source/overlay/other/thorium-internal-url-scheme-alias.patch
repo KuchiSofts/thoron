@@ -2,9 +2,10 @@ Origin: Thorium (Alex313031, gz83)
 Author: Alex313031, gz83
 License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
+Changed: Thoron's own alias, thoron://, beside the inherited one, which stays accepted (ROADMAP P5.89)
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 04c468cfb02a98b87acb4f17467051a153c3be63..978cb7b6e1ccb7e15d54d3a885f88f546e40a7ed 100644
+index 8edf4c1c1281fafc72c67d05c6a055d8e9990b3b..7d9933c714563e65ce632cf9bed84ff93b31b949 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
 @@ -1034,6 +1034,8 @@ source_set("core") {
@@ -17,7 +18,7 @@ index 04c468cfb02a98b87acb4f17467051a153c3be63..978cb7b6e1ccb7e15d54d3a885f88f54
      "unexpire_flags.h",
      "universal_web_contents_observers.cc",
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 3e90c02af7d76a1e24a8214ff2ec73f1eaafa316..fbb310934c3f7f808ce84ba13394a5fac9ef272c 100644
+index 9bf9d5297157a811d2017119d00dc119a33e4b60..63ec2ee1677cbd71c461b047fd61eb458e58ef6c 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -206,6 +206,7 @@
@@ -28,7 +29,7 @@ index 3e90c02af7d76a1e24a8214ff2ec73f1eaafa316..fbb310934c3f7f808ce84ba13394a5fa
  #include "chrome/browser/tracing/chrome_tracing_delegate.h"
  #include "chrome/browser/translate/translate_service.h"
  #include "chrome/browser/ui/blocked_content/blocked_window_params.h"
-@@ -5352,6 +5353,8 @@ ChromeContentBrowserClient::GetForcedColorsForWebContents(
+@@ -5353,6 +5354,8 @@ ChromeContentBrowserClient::GetForcedColorsForWebContents(
  
  void ChromeContentBrowserClient::BrowserURLHandlerCreated(
      BrowserURLHandler* handler) {
@@ -38,39 +39,42 @@ index 3e90c02af7d76a1e24a8214ff2ec73f1eaafa316..fbb310934c3f7f808ce84ba13394a5fa
    // URL handlers below. Also register it before the "parts" handlers, so the
    // NTP policy takes precedence over extensions that override the NTP.
 diff --git a/chrome/browser/extensions/extension_tab_util.cc b/chrome/browser/extensions/extension_tab_util.cc
-index 263c9d4d7442d337c217310dc8f1c0bee843608d..932b099f4be3dd5c0faa2ef810d27b6cee96ed9f 100644
+index 263c9d4d7442d337c217310dc8f1c0bee843608d..5d450cfc465ce18213ceefcc47e92cf1374d21f1 100644
 --- a/chrome/browser/extensions/extension_tab_util.cc
 +++ b/chrome/browser/extensions/extension_tab_util.cc
-@@ -1109,7 +1109,8 @@ bool ExtensionTabUtil::IsKillURL(const GURL& url) {
+@@ -1109,7 +1109,9 @@ bool ExtensionTabUtil::IsKillURL(const GURL& url) {
      return true;
    }
  
 -  if (!url.SchemeIs(content::kChromeUIScheme)) {
 +  if (!url.SchemeIs(content::kChromeUIScheme) &&
++      !url.SchemeIs(content::kThoronUIScheme) &&
 +      !url.SchemeIs(content::kThoriumUIScheme)) {
      return false;
    }
  
 diff --git a/chrome/browser/history/history_utils.cc b/chrome/browser/history/history_utils.cc
-index e52cc4e0cba3be0083b00fe4b44483c46f388e3c..3f47463fef7bd5114c0e368826910572c884a780 100644
+index e52cc4e0cba3be0083b00fe4b44483c46f388e3c..092fdd80ccf40b7e56d5cccfa4e034fd2e7cf7a5 100644
 --- a/chrome/browser/history/history_utils.cc
 +++ b/chrome/browser/history/history_utils.cc
-@@ -25,6 +25,7 @@ bool CanAddURLToHistory(const GURL& url) {
+@@ -25,6 +25,8 @@ bool CanAddURLToHistory(const GURL& url) {
        url.SchemeIs(url::kContentScheme) ||
        url.SchemeIs(content::kChromeDevToolsScheme) ||
        url.SchemeIs(content::kChromeUIScheme) ||
++      url.SchemeIs(content::kThoronUIScheme) ||
 +      url.SchemeIs(content::kThoriumUIScheme) ||
        url.SchemeIs(content::kChromeUIUntrustedScheme) ||
        url.SchemeIs(content::kViewSourceScheme) ||
        url.SchemeIs(chrome::kChromeNativeScheme) ||
 diff --git a/chrome/browser/profiles/profile_io_data.cc b/chrome/browser/profiles/profile_io_data.cc
-index bc36eda8edc4df53bc4bed34bbf744b3cb7fabe2..fdce7329412de6eca2da6d3c189c173c95f0c560 100644
+index bc36eda8edc4df53bc4bed34bbf744b3cb7fabe2..c0ca55f5e6e11419183d9f25b59deeefe7bb7e05 100644
 --- a/chrome/browser/profiles/profile_io_data.cc
 +++ b/chrome/browser/profiles/profile_io_data.cc
-@@ -44,6 +44,7 @@ bool ProfileIOData::IsHandledProtocol(std::string_view scheme) {
+@@ -44,6 +44,8 @@ bool ProfileIOData::IsHandledProtocol(std::string_view scheme) {
        extensions::kExtensionScheme,
  #endif
        content::kChromeUIScheme,
++      content::kThoronUIScheme,
 +      content::kThoriumUIScheme,
        content::kChromeUIUntrustedScheme,
        url::kDataScheme,
@@ -140,56 +144,64 @@ index 0000000000000000000000000000000000000000..5b32f2d6254d497368ecb24cdbf5796e
 +
 +#endif  // CHROME_BROWSER_THORIUM_URL_UTILS_H_
 diff --git a/chrome/browser/ui/incognito_allowed_url.cc b/chrome/browser/ui/incognito_allowed_url.cc
-index 90cbf265af08d0e667c96b2c62d70f01ed4c078f..1db9738f74b52a091954bb01f94aaff923880587 100644
+index 90cbf265af08d0e667c96b2c62d70f01ed4c078f..ef9af77a6b2ba5da67b96208bafffcfece12d0b9 100644
 --- a/chrome/browser/ui/incognito_allowed_url.cc
 +++ b/chrome/browser/ui/incognito_allowed_url.cc
-@@ -23,7 +23,8 @@ namespace {
+@@ -23,7 +23,9 @@ namespace {
  bool IsHostAllowedInIncognito(const GURL& url) {
    std::string_view scheme = url.scheme();
    std::string_view host = url.host();
 -  if (scheme != content::kChromeUIScheme) {
 +  if (scheme != content::kChromeUIScheme &&
++      scheme != content::kThoronUIScheme &&
 +      scheme != content::kThoriumUIScheme) {
      return true;
    }
  
 diff --git a/components/url_formatter/url_fixer.cc b/components/url_formatter/url_fixer.cc
-index c3e9422938e9333655180f3aab8ef8fa87a600d5..bb44fca74c00a27515a47e95b64c52f7dedba245 100644
+index c3e9422938e9333655180f3aab8ef8fa87a600d5..2949c9848d654ac616f45ed9efe1b96df569ff56 100644
 --- a/components/url_formatter/url_fixer.cc
 +++ b/components/url_formatter/url_fixer.cc
-@@ -39,6 +39,7 @@ namespace {
+@@ -39,7 +39,14 @@ namespace {
  
  // Hardcode these constants to avoid dependences on //chrome and //content.
  const char kChromeUIScheme[] = "chrome";
-+const char kThoriumUIScheme[] = "thorium";
++const char kInheritedUIScheme[] = "thorium";
++const char kThoronUIScheme[] = "thoron";
  const char kDevToolsScheme[] = "devtools";
++
++// The aliases of chrome: (Thoron's, and the inherited one a saved link may use).
++bool IsInternalAliasScheme(std::string_view scheme) {
++  return scheme == kThoronUIScheme || scheme == kInheritedUIScheme;
++}
  const char kChromeUIDefaultHost[] = "version";
  const char kViewSourceScheme[] = "view-source";
-@@ -446,7 +447,8 @@ std::string SegmentURLInternal(std::string* text, url::Parsed* parts) {
+ const size_t kMaxFixupURLDepth = 16;
+@@ -446,7 +453,8 @@ std::string SegmentURLInternal(std::string* text, url::Parsed* parts) {
        (*text)[semicolon] = ':';
        if (GetValidScheme(*text, &parts->scheme, &scheme) &&
            (url::IsStandard(scheme) || scheme == url::kAboutScheme ||
 -           scheme == kChromeUIScheme || scheme == url::kFileScheme)) {
-+           scheme == kChromeUIScheme || scheme == kThoriumUIScheme ||
++           scheme == kChromeUIScheme || IsInternalAliasScheme(scheme) ||
 +           scheme == url::kFileScheme)) {
          found_scheme = true;
        } else {
          (*text)[semicolon] = ';';
-@@ -459,10 +461,11 @@ std::string SegmentURLInternal(std::string* text, url::Parsed* parts) {
+@@ -459,10 +467,11 @@ std::string SegmentURLInternal(std::string* text, url::Parsed* parts) {
      }
    }
  
 -  // Proceed with about, chrome, and devtools schemes,
-+  // Proceed with about, chrome, thorium, and devtools schemes,
++  // Proceed with about, chrome, its aliases, and devtools schemes,
    // but not file or nonstandard schemes.
    if ((scheme != url::kAboutScheme) && (scheme != kChromeUIScheme) &&
 -      (scheme != kDevToolsScheme) && !url::IsStandard(scheme)) {
-+      (scheme != kThoriumUIScheme) && (scheme != kDevToolsScheme) &&
++      !IsInternalAliasScheme(scheme) && (scheme != kDevToolsScheme) &&
 +      !url::IsStandard(scheme)) {
      return scheme;
    }
  
-@@ -614,12 +617,15 @@ GURL FixupURLInternal(const std::string& text,
+@@ -614,12 +623,15 @@ GURL FixupURLInternal(const std::string& text,
    }
  
    // For some schemes whose layouts we understand, we rebuild the URL.
@@ -198,28 +210,30 @@ index c3e9422938e9333655180f3aab8ef8fa87a600d5..bb44fca74c00a27515a47e95b64c52f7
 -  bool devtools_url = (scheme == kDevToolsScheme);
 +  const bool chrome_url = (scheme == url::kAboutScheme) ||
 +                          (scheme == kChromeUIScheme) ||
-+                          (scheme == kThoriumUIScheme);
++                          IsInternalAliasScheme(scheme);
 +  const bool devtools_url = (scheme == kDevToolsScheme);
    if (chrome_url || devtools_url || url::IsStandard(scheme)) {
 -    // Replace the about: scheme with the chrome: scheme.
 -    std::string url(scheme == url::kAboutScheme ? kChromeUIScheme : scheme);
 +    // Canonicalize the internal URL aliases to the chrome: scheme.
 +    const bool canonicalize_internal_scheme =
-+        scheme == url::kAboutScheme || scheme == kThoriumUIScheme;
++        scheme == url::kAboutScheme || IsInternalAliasScheme(scheme);
 +    std::string url(canonicalize_internal_scheme ? kChromeUIScheme : scheme);
      url.append(url::kStandardSchemeSeparator);
  
      // We need to check whether the |username| is valid because it is our
-@@ -742,7 +748,11 @@ bool IsEquivalentScheme(std::string_view scheme1,
+@@ -740,9 +752,11 @@ void OffsetComponent(int offset, url::Component* part) {
+ 
+ bool IsEquivalentScheme(std::string_view scheme1,
                          std::string_view scheme2) {
-   return scheme1 == scheme2 ||
-          (scheme1 == url::kAboutScheme && scheme2 == kChromeUIScheme) ||
+-  return scheme1 == scheme2 ||
+-         (scheme1 == url::kAboutScheme && scheme2 == kChromeUIScheme) ||
 -         (scheme1 == kChromeUIScheme && scheme2 == url::kAboutScheme);
-+         (scheme1 == kChromeUIScheme && scheme2 == url::kAboutScheme) ||
-+         (scheme1 == kThoriumUIScheme && scheme2 == url::kAboutScheme) ||
-+         (scheme1 == url::kAboutScheme && scheme2 == kThoriumUIScheme) ||
-+         (scheme1 == kThoriumUIScheme && scheme2 == kChromeUIScheme) ||
-+         (scheme1 == kChromeUIScheme && scheme2 == kThoriumUIScheme);
++  const auto internal = [](std::string_view scheme) {
++    return scheme == url::kAboutScheme || scheme == kChromeUIScheme ||
++           IsInternalAliasScheme(scheme);
++  };
++  return scheme1 == scheme2 || (internal(scheme1) && internal(scheme2));
  }
  
  }  // namespace url_formatter
@@ -371,10 +385,10 @@ index d1c01e0bada6d02f223809cd6c89fbe50447e242..ae426f648dab2bbcbb74d3128d1a5b0c
    typedef std::pair<URLHandler, URLHandler> HandlerPair;
    std::vector<HandlerPair> url_handlers_;
 diff --git a/content/browser/renderer_host/navigation_controller_impl.cc b/content/browser/renderer_host/navigation_controller_impl.cc
-index 4193219d0ba8a8326135d6a1c4ea6325731a58b0..dcaa2cb1566866f81a6c2ee25c7d53b7caee897d 100644
+index 9691b8f23fd279167ccdea2328658abfa0577c30..271cacde9df4a92e71e5059a79206de617ec06b9 100644
 --- a/content/browser/renderer_host/navigation_controller_impl.cc
 +++ b/content/browser/renderer_host/navigation_controller_impl.cc
-@@ -458,9 +458,9 @@ void RewriteUrlForNavigation(const GURL& original_url,
+@@ -459,9 +459,9 @@ void RewriteUrlForNavigation(const GURL& original_url,
    // remove "view-source:" from the beginning of the URL to get the URL that
    // will actually be loaded. This real URL won't be shown to the user, just
    // used internally.
@@ -388,14 +402,15 @@ index 4193219d0ba8a8326135d6a1c4ea6325731a58b0..dcaa2cb1566866f81a6c2ee25c7d53b7
  
  #if DCHECK_IS_ON()
 diff --git a/content/common/url_schemes.cc b/content/common/url_schemes.cc
-index 072f185a1341bbd709ae4f0a3f8df781468e7cce..184abbc127ddc81605878192d52242a3dd4b914d 100644
+index 072f185a1341bbd709ae4f0a3f8df781468e7cce..7f4dfc1368817557c12dce26e693c0683925090f 100644
 --- a/content/common/url_schemes.cc
 +++ b/content/common/url_schemes.cc
-@@ -70,6 +70,7 @@ void RegisterContentSchemes(bool should_lock_registry) {
+@@ -70,6 +70,8 @@ void RegisterContentSchemes(bool should_lock_registry) {
  
    url::AddStandardScheme(kChromeDevToolsScheme, url::SCHEME_WITH_HOST);
    url::AddStandardScheme(kChromeUIScheme, url::SCHEME_WITH_HOST);
 +  url::AddStandardScheme(kThoriumUIScheme, url::SCHEME_WITH_HOST);
++  url::AddStandardScheme(kThoronUIScheme, url::SCHEME_WITH_HOST);
    url::AddStandardScheme(kChromeUIUntrustedScheme, url::SCHEME_WITH_HOST);
    url::AddStandardScheme(kChromeErrorScheme, url::SCHEME_WITH_HOST);
    for (auto& scheme : schemes.standard_schemes)
@@ -436,16 +451,19 @@ index 1fe986b72eee6e6a2972e6d3f173675729f92bb7..c3658c907649c6bd982f0310c6350eeb
    //
    // Note that normally, the reverse handler is only used if the modified URL is
 diff --git a/content/public/common/url_constants.h b/content/public/common/url_constants.h
-index 75eb817c98106200261571b2420173f21cd60e6b..629a0eaee1c1a5f651d2d7df1343f1f3d6b7a229 100644
+index 75eb817c98106200261571b2420173f21cd60e6b..5f741380f13faa74af633921cb9169daeaa3130f 100644
 --- a/content/public/common/url_constants.h
 +++ b/content/public/common/url_constants.h
-@@ -19,6 +19,9 @@ namespace content {
+@@ -19,6 +19,12 @@ namespace content {
  inline constexpr char kChromeDevToolsScheme[] = "devtools";
  inline constexpr char kChromeErrorScheme[] = "chrome-error";
  inline constexpr char kChromeUIScheme[] = "chrome";  // Used for WebUIs.
 +// User-facing Thorium alias for `kChromeUIScheme`. Navigations are
 +// canonicalized to `chrome://` before WebUI loading.
 +inline constexpr char kThoriumUIScheme[] = "thorium";
++// Thoron's own alias of chrome://, shown in the address bar; the inherited one
++// above stays accepted, so that a link saved with it keeps working.
++inline constexpr char kThoronUIScheme[] = "thoron";
  inline constexpr char kChromeNativeScheme[] = "chrome-native";
  inline constexpr char kChromeUIUntrustedScheme[] = "chrome-untrusted";
  inline constexpr char kViewSourceScheme[] = "view-source";

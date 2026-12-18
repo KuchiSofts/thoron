@@ -622,6 +622,18 @@ pub static OVERLAY_EDITS: LazyLock<Specs> = LazyLock::new(|| {
                         ),
                         1,
                     ),
+                    // the internal pages' own address is thoron:// (P5.89; the scheme itself is in the alias patch)
+                    r("\"Use thorium:// for internal URLs\"", "\"Use thoron:// for internal URLs\"", 1),
+                    r(
+                        "internal browser URLs using the thorium:// alias. \"",
+                        "internal browser URLs using the thoron:// alias. \"",
+                        1,
+                    ),
+                    r(
+                        "\"The canonical internal scheme remains chrome://, and both schemes are \"",
+                        "\"The canonical internal scheme remains chrome://; it and the older alias are also \"",
+                        1,
+                    ),
                     r(
                         "\"By default, file:// URIs cannot read other file:// URIs.",
                         format!(
@@ -866,6 +878,19 @@ pub static SURFACE_EDITS: LazyLock<Specs> = LazyLock::new(|| {
             rep(vec![
                 r("'app_name': 'Thorium',", "'app_name': 'Thoron',", 1),
                 r("'frame_name': 'Thorium Frame',", "'frame_name': 'Thoron Frame',", 1),
+                // the other products the templates name: Google's operating system and Thoron's WebView (P5.89)
+                r("'os_name': 'ThoriumOS',", "'os_name': 'ChromeOS',", 1),
+                r(
+                    "'webview_name': 'Thorium WebView',",
+                    "'webview_name': 'Thoron WebView',",
+                    1,
+                ),
+                r("'chromium_os': 'ThoriumOS',", "'chromium_os': 'ChromeOS',", 1),
+                r(
+                    "'chromium_os_recommended': 'ThoriumOS - {doc_recommended}',",
+                    "'chromium_os_recommended': 'ChromeOS - {doc_recommended}',",
+                    1,
+                ),
                 r("'chromium': 'Thorium',", "'chromium': 'Thoron',", 1),
                 r(
                     "'chromium_recommended': 'Thorium - {doc_recommended}',",

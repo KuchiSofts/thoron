@@ -150,7 +150,10 @@ mod policy_template_tests {
         assert!(out.contains("                    'chromium': 'Thoron',\n"));
         assert!(out.contains("                    'chromium_recommended': 'Thoron - {doc_recommended}',\n"));
         // the rest of the file is as it was
-        assert_eq!(out.replace("Thoron", "Thorium"), fixture(&SURFACE_FIXTURES, POLICY));
+        assert_eq!(
+            out.replace("ChromeOS", "ThoriumOS").replace("Thoron", "Thorium"),
+            fixture(&SURFACE_FIXTURES, POLICY)
+        );
     }
 }
 
@@ -234,5 +237,19 @@ mod every_file_tests {
             let name = rel.rsplit('/').next().unwrap();
             assert_refused(edit_surface(rel, &changed), name);
         }
+    }
+}
+
+mod policy_product_tests {
+    use super::*;
+
+    #[test]
+    fn test_the_templates_name_chromeos_and_thorons_webview() {
+        let out = edited(POLICY);
+        assert!(out.contains("'os_name': 'ChromeOS',"));
+        assert!(out.contains("'webview_name': 'Thoron WebView',"));
+        assert!(out.contains("'chromium_os': 'ChromeOS',"));
+        assert!(out.contains("'chromium_os_recommended': 'ChromeOS - {doc_recommended}',"));
+        assert_eq!(out.matches("ChromeOS").count(), 3);
     }
 }

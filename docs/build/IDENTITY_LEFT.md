@@ -75,9 +75,9 @@ texts under them. Their internal names stay (section 3), so a saved choice is ke
   renaming one drops the choice a person saved for it;
 - resource and file names inside the program (`thorium_version.txt`, `*_thorium.svg`, `IDR_THORIUM_*`),
   the style name `thorium-2024` and the environment variable `THORIUM_DEBUG`;
-- the address alias `thorium://`: a typed `thorium://flags` still opens the page. Internal pages are
-  shown as `chrome://` again, as in Chromium; the flag "Use thorium:// for internal URLs" turns upstream's
-  display back on;
+- the inherited address alias: a typed or saved `thorium://flags` still opens the page. Internal pages
+  are shown as `chrome://`, as in Chromium; the flag "Use thoron:// for internal URLs" shows them as
+  `thoron://`, Thoron's own alias since 0.1.11 (section 4);
 - texts about ChromeOS that only a ChromeOS build shows ("ThoriumOS", "ThoriumVox", upstream's name for
   its ChromeOS build): packed with every language. Thoron has no ChromeOS build, and there is no
   "ThoronOS" to rename them to.
@@ -89,14 +89,19 @@ Chromium's own word, ChromeOS, so they use Chromium's translations again. Seven 
 file a second time, for ChromeOS Flex: that half is not built here and stays as upstream has it. In
 Persian, the Windows sign-in prompt before payment settings change named upstream's ChromeOS build where
 the browser is meant: it starts with Thoron. The policy templates name the product, its frame and its
-group in the Windows policy editor Thoron; the registry key, the namespace and the Linux folder they name
-are not renamed: that is a migration, as in section 1.
+group in the Windows policy editor Thoron, the operating system ChromeOS and the WebView Thoron WebView
+(ROADMAP P5.89); the registry key, the namespace and the Linux folder they name are not renamed: that is a
+migration, as in section 1. Open (P5.89): the templates a build makes do not use these names yet. The build
+passes `_google_chrome=false` to the template writer and never `_chromium`, and the writer picks its Chromium
+names only when `_chromium` is defined, so the generated templates take Google Chrome's names and registry
+key (`components/policy/tools/template_writers/writer_configuration.py`, seen in the 0.1.11 build).
 
 ## 4. Open choices
 
-- `thoron://` as the alias. Possible as a patch on upstream's two alias patches (the scheme's name
-  in `content/public/common/url_constants.h` and the few places that spell it out), with `thorium://`
-  still accepted. It is new behaviour, not a text, so it was not done in the identity step.
+- Done in 0.1.11 (ROADMAP P5.89): `thoron://` is an alias of `chrome://` beside the inherited one, in
+  upstream's two alias patches: registered as a scheme, handled where the inherited alias is (navigation,
+  history, incognito, extensions, the URL fixer), and shown by the flag, the address bar and the tab
+  search. The inherited alias stays accepted, so that a saved link keeps working.
 - The version in the installer's dialog title. It shows the build version ("Thoron 158.0.8127.x").
   The template can also use `@THORON_VERSION@` from `chrome/VERSION` ("Thoron 0.1.1").
 

@@ -336,11 +336,26 @@ fn vectors(a: &Namespace, env: &mut Env) -> Result<i32, Error> {
             let _ = env.out.write_all(&made);
             return Ok(0);
         };
-        if !write_new(&out, &made, env.out)? {
+        if out.exists() {
+            let _ = writeln!(
+                env.err,
+                "vectors: {} exists; a file is never overwritten",
+                path_text(&out)
+            );
+            return Ok(1);
+        }
+        if !write_new(&out, &made, env.err)? {
             return Ok(1);
         }
         let _ = writeln!(env.out, "vectors: wrote {} bytes to {}", made.len(), path_name(&out));
         return Ok(0);
+    }
+    if out.is_some() && a.get("--patch").is_some() {
+        let _ = writeln!(
+            env.err,
+            "vectors: --check compares with --out or with --patch, not both"
+        );
+        return Ok(1);
     }
     let (place, found) = match out {
         Some(out) => (path_name(&out), Ok(read(&out)?)),
@@ -355,7 +370,7 @@ fn vectors(a: &Namespace, env: &mut Env) -> Result<i32, Error> {
     let found = match found {
         Ok(found) => found,
         Err(text) => {
-            let _ = writeln!(env.out, "vectors: {text}");
+            let _ = writeln!(env.err, "vectors: {text}");
             return Ok(1);
         }
     };

@@ -286,3 +286,16 @@ fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
         assert!(err.is_empty());
     }
 }
+
+#[test]
+fn the_vectors_sign_the_ad_blockers_message_as_it_does() {
+    // the updater's test vectors write this crate's signed text themselves (P3.37): a change here must reach them
+    use thoron_update_manifest::vectors::{adblock_resources_message, ADBLOCK_SERIAL};
+    assert_eq!(
+        message(ADBLOCK_SERIAL, RESOURCES),
+        adblock_resources_message(ADBLOCK_SERIAL, RESOURCES)
+    );
+    let (private, public) = key_pair("vectors");
+    let signed = sign(RESOURCES, ADBLOCK_SERIAL, &private).unwrap();
+    assert_eq!(verify(&signed, &public).as_deref(), Some(ADBLOCK_SERIAL));
+}

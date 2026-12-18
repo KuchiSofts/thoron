@@ -842,7 +842,7 @@ impl Vectors {
             "[{{\"name\": \"noop.js\", \"kind\": {{\"mime\": \"application/javascript\"}}, \"content\": \"{}\"}}]",
             base64::encode(b"(function() {})();")
         );
-        let message = format!("thoron-adblock-resources 1\nserial: 2026120100\n\n{resources}").into_bytes();
+        let message = adblock_resources_message(ADBLOCK_SERIAL, &resources);
         let theirs = ed25519::sign(&self.private, &message).to_vec();
         self.add(
             "a signature of the ad blocker's resources",
@@ -1657,6 +1657,15 @@ pub fn header(spec: &str) -> Result<Vec<u8>, String> {
 
 /// The content of a file that a patch adds (`new file`), every line of its one hunk without the `+`. A CR before
 /// each LF (a patch checked out with CRLF) is not part of the file.
+/// The serial the ad blocker's resources of the vectors carry.
+pub const ADBLOCK_SERIAL: &str = "2026120100";
+
+/// What thoron-adblock-resources signs: written here because that crate depends on this one; its tests hold the
+/// two the same (`the_vectors_sign_the_ad_blockers_message_as_it_does`).
+pub fn adblock_resources_message(serial: &str, resources: &str) -> Vec<u8> {
+    format!("thoron-adblock-resources 1\nserial: {serial}\n\n{resources}").into_bytes()
+}
+
 pub fn from_patch(patch: &[u8], path: &str) -> Result<Vec<u8>, String> {
     let text = String::from_utf8_lossy(patch);
     let lines: Vec<&str> = text
@@ -1694,11 +1703,26 @@ pub fn from_patch(patch: &[u8], path: &str) -> Result<Vec<u8>, String> {
         out.extend_from_slice(line.as_bytes());
         out.push(b'\n');
     }
+    let mut after = i + 1 + count;
     if lines
-        .get(i + 1 + count)
+        .get(after)
         .is_some_and(|line| line.starts_with("\\ No newline at end of file"))
     {
         out.pop();
+        after += 1;
+    }
+    // what the C++ tests read is the whole file: no more lines of this hunk, and no later section for the same
+    // file that would change it
+    if lines
+        .get(after)
+        .is_some_and(|line| line.starts_with(['+', '-', ' ']) || line.starts_with("@@ "))
+    {
+        return Err(format!(
+            "{path} has more lines in the patch than its hunk counts ({count})"
+        ));
+    }
+    if lines[after.min(lines.len())..].iter().any(|line| *line == start) {
+        return Err(format!("the patch changes {path} in more than one section"));
     }
     Ok(out)
 }
@@ -1863,6 +1887,18 @@ new file mode 100644
         // a change to a file that was there is no new file
         let old = patch.replace("@@ -0,0 +1,2 @@", "@@ -1,2 +1,2 @@");
         assert!(from_patch(old.as_bytes(), "a.txt").unwrap_err().contains("no new file"));
+        // more lines than the hunk counts: the file the C++ tests read is longer than the one compared
+        let long = patch.replace("@@ -0,0 +1,2 @@", "@@ -0,0 +1,1 @@");
+        assert!(from_patch(long.as_bytes(), "a.txt")
+            .unwrap_err()
+            .contains("more lines in the patch than its hunk counts"));
+        // a later section that changes the same file
+        let again = format!("{patch}diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+uno\n");
+        assert!(from_patch(again.as_bytes(), "a.txt")
+            .unwrap_err()
+            .contains("more than one section"));
+        // the last file of a patch, with no newline at its end, is read as before
+        assert_eq!(from_patch(again.as_bytes(), "d.txt").unwrap(), b"no end");
     }
 
     #[test]

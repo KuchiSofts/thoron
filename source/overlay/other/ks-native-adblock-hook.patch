@@ -234,10 +234,10 @@ index 0000000000000000000000000000000000000000..b6eb09dc754d5fb775a343c383e29f91
 +  </message>
 +</grit-part>
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 14931acd89895d2cf9600033f5d6a86586608efb..4296ae4a6b424ed575030e6321b2402c1dc1a46f 100644
+index d61ebdb994f36aef57f88ce4d93fff7f724bdd16..759c8ed68203789314560740e6bfd3135866bd40 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -2776,6 +2776,10 @@ source_set("browser") {
+@@ -2777,6 +2777,10 @@ source_set("browser") {
      "//components/sync",
      "//components/sync_preferences",
      "//components/tab_groups",
@@ -249,7 +249,7 @@ index 14931acd89895d2cf9600033f5d6a86586608efb..4296ae4a6b424ed575030e6321b2402c
      "//components/tracing:tracing_config",
      "//components/tracing:tracing_metrics",
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index d10d3915a0c83272fd95cb3e471339b11d14a49c..43e16794f40311e6964e8f6bad369284bd937919 100644
+index 173754b3f946823c254530b01a97e963d04f0fd7..ba9d6f5d7e1303038a71ca118714d24b761c8ae7 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
 @@ -190,6 +190,8 @@
@@ -261,7 +261,7 @@ index d10d3915a0c83272fd95cb3e471339b11d14a49c..43e16794f40311e6964e8f6bad369284
  #include "components/themes/cross_device/features.h"
  #include "components/touch_to_search/core/browser/contextual_search_field_trial.h"
  #include "components/touch_to_search/core/browser/public.h"
-@@ -5127,6 +5129,24 @@ const FeatureEntry kFeatureEntries[] = {
+@@ -5144,6 +5146,24 @@ const FeatureEntry kFeatureEntries[] = {
  #include "build/chromeos_buildflags.h"
  #include "chrome/browser/unexpire_flags_gen.inc"
  #include "chrome/browser/thorium_flag_entries.h"
@@ -463,7 +463,7 @@ index 8d24e9a11854f0f964a779c029e87d6bafc8e508..749e02a93bcb5da865d0523505c7fe30
    bool os_crypt_init = os_crypt_async::Init(local_state);
    // TODO(crbug.com/574803658): CHECK-exclusion: Convert to a CHECK once we are
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 681b12841df0e14c8b8e8441f14d30c655ce0c8c..5eaf85d2a4268467512c209a9c199b8d71a9334e 100644
+index fbff68a08dc5f1161342f429bb9bf72a4b6524d7..df2d2d904ad8bad5ed844ad3f6c11625dfa50f3c 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -353,6 +353,15 @@
@@ -482,7 +482,7 @@ index 681b12841df0e14c8b8e8441f14d30c655ce0c8c..5eaf85d2a4268467512c209a9c199b8d
  #include "components/translate/core/common/translate_switches.h"
  #include "components/user_prefs/user_prefs.h"
  #include "components/variations/variations_associated_data.h"
-@@ -4753,6 +4762,15 @@ bool ChromeContentBrowserClient::CanCreateWindow(
+@@ -4754,6 +4763,15 @@ bool ChromeContentBrowserClient::CanCreateWindow(
      }
    }
  
@@ -498,7 +498,7 @@ index 681b12841df0e14c8b8e8441f14d30c655ce0c8c..5eaf85d2a4268467512c209a9c199b8d
    if (disposition == ui::mojom::WindowOpenDisposition::kNewSplitView &&
        !user_gesture) {
      disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
-@@ -6447,6 +6465,25 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
+@@ -6448,6 +6466,25 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
              GetNoStatePrefetchCanceler(wc_getter)));
    }
  
@@ -524,7 +524,7 @@ index 681b12841df0e14c8b8e8441f14d30c655ce0c8c..5eaf85d2a4268467512c209a9c199b8d
  #if BUILDFLAG(IS_ANDROID)
    auto [client_data_header, is_custom_tab] =
        GetClientDataHeader(frame_tree_node_id);
-@@ -7089,6 +7126,27 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
+@@ -7090,6 +7127,27 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
      network::mojom::URLLoaderFactoryOverridePtr* factory_override,
      scoped_refptr<base::SequencedTaskRunner> navigation_response_task_runner,
      bool is_for_network_service) {
@@ -552,7 +552,7 @@ index 681b12841df0e14c8b8e8441f14d30c655ce0c8c..5eaf85d2a4268467512c209a9c199b8d
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    auto* web_request_api =
        extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(
-@@ -7234,6 +7292,21 @@ ChromeContentBrowserClient::WillCreateURLLoaderRequestInterceptors(
+@@ -7235,6 +7293,21 @@ ChromeContentBrowserClient::WillCreateURLLoaderRequestInterceptors(
      }
    }
  
@@ -574,7 +574,7 @@ index 681b12841df0e14c8b8e8441f14d30c655ce0c8c..5eaf85d2a4268467512c209a9c199b8d
    return interceptors;
  }
  
-@@ -7265,6 +7338,12 @@ ChromeContentBrowserClient::
+@@ -7266,6 +7339,12 @@ ChromeContentBrowserClient::
  bool ChromeContentBrowserClient::WillInterceptWebSocket(
      content::RenderFrameHost* frame,
      content::BrowserContext* browser_context) {
@@ -587,7 +587,7 @@ index 681b12841df0e14c8b8e8441f14d30c655ce0c8c..5eaf85d2a4268467512c209a9c199b8d
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    if (!frame) {
      return false;
-@@ -7307,6 +7386,33 @@ void ChromeContentBrowserClient::CreateWebSocket(
+@@ -7308,6 +7387,33 @@ void ChromeContentBrowserClient::CreateWebSocket(
      mojo::PendingRemote<network::mojom::WebSocketHandshakeClient>
          handshake_client,
      content::ContentBrowserClient::WebSocketOptions options) {
@@ -621,7 +621,7 @@ index 681b12841df0e14c8b8e8441f14d30c655ce0c8c..5eaf85d2a4268467512c209a9c199b8d
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    // TODO(crbug.com/40195467): Request w/o a frame also should be proxied.
    if (!frame) {
-@@ -7739,6 +7845,33 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
+@@ -7740,6 +7846,33 @@ bool ChromeContentBrowserClient::HandleExternalProtocol(
      mojo::PendingRemote<network::mojom::URLLoaderFactory>* out_factory) {
    CHECK(content::BrowserThread::CurrentlyOn(content::BrowserThread::UI));
  
@@ -5238,7 +5238,7 @@ index f95796def37da2251099b4d232170d73b0eed69a..893de49f7b5e6694a332dab1435f01f8
                            /*edge_padding=*/trailing_decorations_edge_padding);
  
 diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
-index b44852269b4ee2ff2d4f2ce8f843706e0b5f43da..cb26e449d82d2e071ae6c6478ba616005841a12f 100644
+index e1a6add6d63c5841d5a08bb7e05c2fdf951f6d9f..1fbe327d1939f56602bb78a9cd4b8dbdb2fecc45 100644
 --- a/chrome/browser/ui/views/toolbar/BUILD.gn
 +++ b/chrome/browser/ui/views/toolbar/BUILD.gn
 @@ -32,6 +32,10 @@ source_set("toolbar") {
@@ -15965,7 +15965,7 @@ index 2f227010443cb10c9f38515846f5b2c1e2b6a3fd..259996466662b860979ae5e01d07021f
            input.current_page_classification()) &&
        !omnibox_feature_configs::ContextualSearch::Get()
 diff --git a/components/optimization_guide/core/optimization_guide_features.cc b/components/optimization_guide/core/optimization_guide_features.cc
-index cffb99d3e6a80cba76d355496703676e62aad87c..43b42219425d004ab11d2b3edf7c5e78481001fd 100644
+index 91f5bfbf7a68f6c2560e9aa18f720449e5ba52f6..598fcf4b72ab987adbb83b62e6ed92e06b471d52 100644
 --- a/components/optimization_guide/core/optimization_guide_features.cc
 +++ b/components/optimization_guide/core/optimization_guide_features.cc
 @@ -45,7 +45,9 @@ constexpr auto enabled_by_default_mobile_only =
@@ -16533,10 +16533,10 @@ index 3c83a547a011e52349b52c70ef4f4fa34699f19e..f4ca61ad2700b6b84eab0075fe9139e0
      }
  
 diff --git a/components/signin/public/base/signin_switches.cc b/components/signin/public/base/signin_switches.cc
-index 28ba1f1582e7b30e85e43f8e8ad3f3e4e3710c8d..36f6d23a30a421121f3549b2b60776ce615c3607 100644
+index 3b3e943d1b54ca9bc52a6d387903877c2c77c7cd..25ab118307d340250222d0105227d24ef0016a97 100644
 --- a/components/signin/public/base/signin_switches.cc
 +++ b/components/signin/public/base/signin_switches.cc
-@@ -903,7 +903,7 @@ bool IsSigninWindows10DepreciationState() {
+@@ -911,7 +911,7 @@ bool IsSigninWindows10DepreciationState() {
  }
  
  BASE_FEATURE(kSkipListAccountsWithoutGaiaCookies,
@@ -16765,7 +16765,7 @@ index 3981e3705f1e691cc36ebdcca6e32d9c146c3a9f..f3488f21cd637ea376275f05b98b1bdc
  <translation id="100957008357583611">Quer utilizar a sua localização?</translation>
  <translation id="1010148478459329879">A sua Conta Google pode ter outras formas do histórico de navegação em <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" />, como o seu <ph name="BEGIN_LINK_GAA" />Histórico do Gemini<ph name="END_LINK_GAA" /></translation>
 diff --git a/components/strings/components_strings_ru.xtb b/components/strings/components_strings_ru.xtb
-index fc46db415a24cbfa13c02b30dd62e9ccc43415cb..439e962c04a2c42d71d9ed6146a2ce05b7181ef8 100644
+index 4fce66da342cb1b814fcabfa8c06580f8c6fc2d2..4c6a6a15683a2484826d1957c2c06e92f4d8b9d0 100644
 --- a/components/strings/components_strings_ru.xtb
 +++ b/components/strings/components_strings_ru.xtb
 @@ -1,6 +1,24 @@
@@ -30162,10 +30162,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..35d8d4d6e1b99357d973bdac332fbba4c22f656c
+index 0000000000000000000000000000000000000000..20a0d938a40e408ecf8be1813db83c894c85d450
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,226 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -30235,8 +30235,12 @@ index 0000000000000000000000000000000000000000..35d8d4d6e1b99357d973bdac332fbba4
 +- `setup/`: `ThoronSetup.exe`, the one installer for good (P3.19): it fetches the channel's signed manifest
 +  with Windows' own HTTP client (https only, no cookies, the system's proxy), checks it as every updater does,
 +  picks the fastest build the processor runs (`setup_plan.h`: AVX2, then SSE4; a release whose
-+  `min_updater_version` is above its own build stops it), downloads that release's full installer, checks it
-+  on the disk against the signed manifest and runs it. The same file serves every release. Its build for
++  `min_updater_version` is above its own build stops it), downloads that release's full installer
++  to disk in pieces into a new folder with a random name, checks it on the disk against the signed manifest
++  and holds it open, so that nobody can change it, until the installer has run (P3.35). Its small files and
++  its download have the browser's limits (P3.31). It keeps the highest serial it accepted (`update-serial`
++  in the program folder) and refuses an older manifest, and when the installer finds this version or a newer
++  one already there it says so. The same file serves every release. Its build for
 +  tests (`thoron_setup_for_tests`, never shipped) trusts only the published test key and takes the release
 +  from a folder; `tools/qa/thoron_setup_check.py` runs it, and `release.py` ships `ThoronSetup.exe` only when
 +  it holds none of the test build's switches.
@@ -30248,6 +30252,8 @@ index 0000000000000000000000000000000000000000..35d8d4d6e1b99357d973bdac332fbba4
 +  download that breaks keeps what arrived (`<sha256>.part`, also across restarts) and goes on with an HTTP
 +  range for the rest, up to 3 attempts; a server that sends it all again is fine, a range that starts
 +  elsewhere is never appended, and a resumed file that does not verify is fetched once more whole (P4.3).
++  Nothing waits for ever (P3.31): each of the three small files has 30 seconds, and a package download that
++  receives less than 256 KiB in a minute is stopped; the look ends in an error and the next look runs.
 +  A look on a schedule downloads nothing on a metered connection; one the person asked for does. Once a
 +  version is installed it tells the browser (`on_installed`), which shows the relaunch badge (P3.6). Each
 +  step is a state for the About page (`chrome/browser/ui/webui/help/version_updater_thoron_win.cc`; the
@@ -40437,10 +40443,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1172130cf
+index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f7060750e7f
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,529 @@
+@@ -0,0 +1,761 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -40477,8 +40483,10 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +// a folder instead of the network), --now <seconds>, --assume-cpu
 +// avx2|sse4|old, --message-file <path> (the message is written there
 +// instead of shown), --program-folder <dir> (the installed copy the daily
-+// look looks at), --assume-metered and --fail-first-looks <n> (the first n
-+// looks fail, as a network that is still coming up).
++// look looks at and where its serial is kept), --assume-metered,
++// --fail-first-looks <n> (the first n looks fail, as a network that is still
++// coming up) and --pause-before-launch <file> (wait until that file exists,
++// after the installer is checked and before it runs).
 +
 +#include <windows.h>
 +
@@ -40487,6 +40495,7 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +#include <winhttp.h>
 +#include <wrl/client.h>
 +
++#include <algorithm>
 +#include <optional>
 +#include <string>
 +#include <vector>
@@ -40494,6 +40503,7 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +#include "base/at_exit.h"
 +#include "base/base64.h"
 +#include "base/command_line.h"
++#include "base/containers/span.h"
 +#include "base/files/file.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_enumerator.h"
@@ -40519,6 +40529,21 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +constexpr char kManifestUrl[] = THORON_SETUP_MANIFEST_URL;
 +constexpr char kChannel[] = "stable";
 +
++// The browser's update client has the same value and must keep it: each of
++// the three small files gets 30 seconds.
++constexpr base::TimeDelta kSmallFileTimeLimit = base::Seconds(30);
++// The browser's update client has the same value and must keep it: the
++// installer download is checked for progress this often.
++constexpr base::TimeDelta kDownloadCheckEvery = base::Seconds(60);
++// The browser's update client has the same value and must keep it: at least
++// this much must arrive between progress checks.
++constexpr int64_t kLeastBytesPerCheck = 256 * 1024;
++// One buffer of the installer download lives in memory at a time.
++constexpr size_t kDownloadChunkBytes = 64 * 1024;
++// The temporary folder of one download; base adds a random suffix.
++constexpr base::FilePath::CharType kTempFolderPrefix[] =
++    FILE_PATH_LITERAL("ThoronSetup");
++
 +enum ExitCode {
 +  kInstalled = 0,
 +  kCannotVerify = 2,
@@ -40530,6 +40555,12 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +  kUpToDate = 8,
 +  kNotAutomatic = 9,
 +  kMetered = 10,
++};
++
++enum class DownloadResult {
++  kOk,
++  kFailed,
++  kTooSlow,
 +};
 +
 +constexpr UINT kProgressMessage = WM_APP + 1;
@@ -40573,6 +40604,7 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +  if (!url.is_valid() || !url.SchemeIs("https")) {
 +    return std::nullopt;
 +  }
++  const base::TimeTicks started = base::TimeTicks::Now();
 +  HINTERNET session = ::WinHttpOpen(L"Thoron Setup", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
 +                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 +  if (!session) {
@@ -40586,11 +40618,11 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +  ::WinHttpSetTimeouts(session, 10000, 10000, 15000, 30000);
 +  std::optional<std::string> body;
 +  const std::wstring host = base::UTF8ToWide(url.host());
-+  const std::wstring path = base::UTF8ToWide(url.PathForRequest());
++  const std::wstring request_path = base::UTF8ToWide(url.PathForRequest());
 +  HINTERNET connection = ::WinHttpConnect(session, host.c_str(),
 +                                          static_cast<INTERNET_PORT>(url.EffectiveIntPort()), 0);
 +  HINTERNET request = connection
-+                          ? ::WinHttpOpenRequest(connection, L"GET", path.c_str(), nullptr,
++                          ? ::WinHttpOpenRequest(connection, L"GET", request_path.c_str(), nullptr,
 +                                                 WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
 +                                                 WINHTTP_FLAG_SECURE)
 +                          : nullptr;
@@ -40636,6 +40668,10 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +          ::PostMessageW(g_state.window, kProgressMessage,
 +                         static_cast<WPARAM>(data.size() * 100 / std::max<int64_t>(1, most - 1)), 0);
 +        }
++        if (base::TimeTicks::Now() - started > kSmallFileTimeLimit) {
++          ok = false;
++          break;
++        }
 +      }
 +      if (ok) {
 +        body = std::move(data);
@@ -40650,6 +40686,158 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +  }
 +  ::WinHttpCloseHandle(session);
 +  return body;
++}
++
++DownloadResult FetchToFile(const std::string& url_text,
++                           int64_t most,
++                           const base::FilePath& path,
++                           bool report_progress) {
++  const GURL url(url_text);
++  if (!url.is_valid() || !url.SchemeIs("https")) {
++    return DownloadResult::kFailed;
++  }
++  base::File file(path, base::File::FLAG_CREATE_ALWAYS | base::File::FLAG_WRITE);
++  if (!file.IsValid()) {
++    return DownloadResult::kFailed;
++  }
++  HINTERNET session = ::WinHttpOpen(L"Thoron Setup", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
++                                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
++  if (!session) {
++    return DownloadResult::kFailed;
++  }
++  DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
++  ::WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));
++  ::WinHttpSetTimeouts(session, 10000, 10000, 15000, 30000);
++  DownloadResult result = DownloadResult::kFailed;
++  const std::wstring host = base::UTF8ToWide(url.host());
++  const std::wstring request_path = base::UTF8ToWide(url.PathForRequest());
++  HINTERNET connection = ::WinHttpConnect(session, host.c_str(),
++                                          static_cast<INTERNET_PORT>(url.EffectiveIntPort()), 0);
++  HINTERNET request = connection
++                          ? ::WinHttpOpenRequest(connection, L"GET", request_path.c_str(), nullptr,
++                                                 WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
++                                                 WINHTTP_FLAG_SECURE)
++                          : nullptr;
++  // Redirects stay on https (the default policy refuses https to http); no
++  // cookies are kept or sent.
++  DWORD no_cookies = WINHTTP_DISABLE_COOKIES;
++  if (request) {
++    ::WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &no_cookies, sizeof(no_cookies));
++  }
++  if (request &&
++      ::WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0,
++                           0) &&
++      ::WinHttpReceiveResponse(request, nullptr)) {
++    DWORD status = 0;
++    DWORD size = sizeof(status);
++    ::WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
++                          WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
++    if (status == 200) {
++      std::vector<uint8_t> buffer(kDownloadChunkBytes);
++      int64_t total = 0;
++      int64_t since_check = 0;
++      base::TimeTicks last_check = base::TimeTicks::Now();
++      bool ok = true;
++      bool too_slow = false;
++      while (ok) {
++        DWORD available = 0;
++        if (!::WinHttpQueryDataAvailable(request, &available)) {
++          ok = false;
++          break;
++        }
++        if (available == 0) {
++          break;
++        }
++        const DWORD want = static_cast<DWORD>(
++            std::min<size_t>(available, kDownloadChunkBytes));
++        DWORD read = 0;
++        if (!::WinHttpReadData(request, buffer.data(), want, &read)) {
++          ok = false;
++          break;
++        }
++        if (read == 0) {
++          break;
++        }
++        if (total + static_cast<int64_t>(read) > most) {
++          ok = false;
++          break;
++        }
++        if (!file.WriteAtCurrentPosAndCheck(base::span(buffer).first(read))) {
++          ok = false;
++          break;
++        }
++        total += static_cast<int64_t>(read);
++        since_check += static_cast<int64_t>(read);
++        if (report_progress && g_state.window) {
++          ::PostMessageW(g_state.window, kProgressMessage,
++                         static_cast<WPARAM>(total * 100 / std::max<int64_t>(1, most - 1)), 0);
++        }
++        const base::TimeTicks now = base::TimeTicks::Now();
++        if (now - last_check >= kDownloadCheckEvery) {
++          if (since_check < kLeastBytesPerCheck) {
++            too_slow = true;
++            ok = false;
++            break;
++          }
++          last_check = now;
++          since_check = 0;
++        }
++      }
++      if (ok) {
++        result = DownloadResult::kOk;
++      } else if (too_slow) {
++        result = DownloadResult::kTooSlow;
++      }
++    }
++  }
++  if (request) {
++    ::WinHttpCloseHandle(request);
++  }
++  if (connection) {
++    ::WinHttpCloseHandle(connection);
++  }
++  ::WinHttpCloseHandle(session);
++  return result;
++}
++
++DownloadResult ReleaseFileToPath(const std::string& url,
++                                 int64_t most,
++                                 const base::FilePath& path,
++                                 bool progress) {
++  if (ForTests() && Command().HasSwitch("from-folder")) {
++    const base::FilePath source =
++        Command().GetSwitchValuePath("from-folder").AppendASCII(
++            GURL(url).ExtractFileName());
++    base::File in(source, base::File::FLAG_OPEN | base::File::FLAG_READ);
++    base::File out(path, base::File::FLAG_CREATE_ALWAYS | base::File::FLAG_WRITE);
++    if (!in.IsValid() || !out.IsValid()) {
++      return DownloadResult::kFailed;
++    }
++    std::vector<uint8_t> buffer(kDownloadChunkBytes);
++    int64_t total = 0;
++    while (true) {
++      const std::optional<size_t> read = in.ReadAtCurrentPos(buffer);
++      if (!read) {
++        return DownloadResult::kFailed;
++      }
++      if (*read == 0) {
++        break;
++      }
++      if (total + static_cast<int64_t>(*read) > most) {
++        return DownloadResult::kFailed;
++      }
++      if (!out.WriteAtCurrentPosAndCheck(base::span(buffer).first(*read))) {
++        return DownloadResult::kFailed;
++      }
++      total += static_cast<int64_t>(*read);
++      if (progress && g_state.window) {
++        ::PostMessageW(g_state.window, kProgressMessage,
++                       static_cast<WPARAM>(total * 100 / std::max<int64_t>(1, most - 1)), 0);
++      }
++    }
++    return DownloadResult::kOk;
++  }
++  return FetchToFile(url, most, path, progress);
 +}
 +
 +// The release's files: from the network, or (tests) from a folder. The build for tests
@@ -40715,6 +40903,28 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +    return base::FilePath();
 +  }
 +  return exe.DirName().DirName();
++}
++
++// Where Setup keeps the serial it accepted: the folder named by the tests, the
++// installed copy's Application folder when Setup runs from it, else the
++// per-user install's Application folder.
++base::FilePath SerialFolder() {
++  if (ForTests() && Command().HasSwitch("program-folder")) {
++    return Command().GetSwitchValuePath("program-folder");
++  }
++  base::FilePath exe;
++  if (base::PathService::Get(base::FILE_EXE, &exe)) {
++    const base::FilePath application = exe.DirName().DirName();
++    if (!application.empty() &&
++        base::PathExists(application.AppendASCII("thoron.exe"))) {
++      return application;
++    }
++  }
++  base::FilePath local;
++  if (!base::PathService::Get(base::DIR_LOCAL_APP_DATA, &local)) {
++    return base::FilePath();
++  }
++  return local.AppendASCII("Thoron").AppendASCII("Application");
 +}
 +
 +// A system install lives under Program Files.
@@ -40824,12 +41034,21 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +  if (base::Base64Decode(kPublicKey, &key) && key.size() == built_in.size()) {
 +    std::copy(key.begin(), key.end(), built_in.begin());
 +  }
++  const base::FilePath serial_folder = SerialFolder();
++  const int64_t last_serial =
++      serial_folder.empty() ? 0 : thoron_update::ReadSetupSerial(serial_folder);
 +  const std::optional<thoron_update::BuildVersion> own =
 +      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
 +  const thoron_update::SetupPlan plan = thoron_update::PlanSetup(
 +      *manifest, signature, thoron_update::TrustedKeys(built_in, statements), {"github.com"},
 +      kChannel, own.value_or(thoron_update::BuildVersion()), TheProcessor(), Now(),
-+      ScheduledVariant());
++      ScheduledVariant(), last_serial);
++  bool serial_written = false;
++  if (plan.remember_serial && *plan.remember_serial > last_serial &&
++      !serial_folder.empty() && base::DirectoryExists(serial_folder)) {
++    serial_written = thoron_update::WriteSetupSerial(
++        serial_folder, *plan.remember_serial);
++  }
 +  if (plan.outcome != thoron_update::Outcome::kUpdate || !plan.file) {
 +    const int code = plan.outcome == thoron_update::Outcome::kNoPackage ? kNoInstaller
 +                     : plan.outcome == thoron_update::Outcome::kUpdaterTooOld
@@ -40852,26 +41071,40 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +  }
 +
 +  SetLabel(base::UTF8ToWide("Downloading Thoron " + plan.thoron_version + "..."));
-+  const std::optional<std::string> installer = ReleaseFile(plan.file->url, plan.file->size + 1, true);
-+  if (!installer) {
++  base::FilePath folder;
++  if (!base::CreateNewTempDirectory(kTempFolderPrefix, &folder)) {
++    return Finish(kBadDownload, "Thoron Setup cannot write its download.");
++  }
++  const base::FilePath file = folder.AppendASCII(
++      plan.file->sha256.substr(0, 16) + ".exe");
++  const DownloadResult downloaded =
++      ReleaseFileToPath(plan.file->url, plan.file->size + 1, file, true);
++  if (downloaded != DownloadResult::kOk) {
++    base::DeletePathRecursively(folder);
++    if (downloaded == DownloadResult::kTooSlow) {
++      return Finish(kNetwork,
++                    "The download was too slow or stopped, so Thoron's setup gave up. Check "
++                    "your internet connection and start it again.");
++    }
 +    return Finish(kNetwork, "Thoron Setup could not download Thoron " + plan.thoron_version +
 +                                ". Check the connection and try again.");
 +  }
-+  base::FilePath folder;
-+  if (!base::GetTempDir(&folder)) {
-+    return Finish(kBadDownload, "Thoron Setup cannot write its download.");
-+  }
-+  folder = folder.AppendASCII("ThoronSetup");
-+  const base::FilePath file = folder.AppendASCII(plan.file->sha256.substr(0, 16) + ".exe");
-+  base::DeleteFile(file);
-+  if (!base::CreateDirectory(folder) || !base::WriteFile(file, *installer)) {
-+    return Finish(kBadDownload, "Thoron Setup cannot write its download.");
-+  }
 +  // What runs is the file as it lies on the disk, so that is what is checked.
-+  if (thoron_update::CheckFile(file, *plan.file) != thoron_update::FileCheck::kOk) {
-+    base::DeleteFile(file);
++  thoron_update::FileCheck check = thoron_update::FileCheck::kMissing;
++  base::File held = thoron_update::HoldVerifiedFile(file, *plan.file, &check);
++  if (!held.IsValid() || check != thoron_update::FileCheck::kOk) {
++    base::DeletePathRecursively(folder);
 +    return Finish(kBadDownload, "The download is not the installer Thoron's signed release names, so "
 +                                "it was deleted and nothing was installed.");
++  }
++  if (ForTests() && Command().HasSwitch("pause-before-launch")) {
++    const base::FilePath ready =
++        Command().GetSwitchValuePath("pause-before-launch");
++    const base::TimeTicks until =
++        base::TimeTicks::Now() + base::Seconds(60);
++    while (!base::PathExists(ready) && base::TimeTicks::Now() < until) {
++      base::PlatformThread::Sleep(base::Milliseconds(500));
++    }
 +  }
 +
 +  SetLabel(base::UTF8ToWide("Installing Thoron " + plan.thoron_version + "..."));
@@ -40884,17 +41117,22 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +  }
 +  base::Process process = base::LaunchProcess(command, base::LaunchOptions());
 +  int code = -1;
-+  if (!process.IsValid() || !process.WaitForExit(&code)) {
-+    base::DeleteFile(file);
++  const bool ran = process.IsValid() && process.WaitForExit(&code);
++  held.Close();
++  base::DeletePathRecursively(folder);
++  if (!ran) {
 +    return Finish(kInstallerFailed, "The installer of Thoron could not be started.");
 +  }
-+  base::DeleteFile(file);
-+  // chrome/installer/util/util_constants.h: installed, repaired, updated, the
-+  // version already there, a newer one already there, updated while in use.
-+  for (int fine : {0, 1, 2, 3, 4, 30}) {
-+    if (code == fine) {
-+      return Finish(kInstalled, "Thoron " + plan.thoron_version + " is installed.");
++  const std::string message =
++      thoron_update::SetupInstallerMessage(plan.thoron_version, code);
++  if (!message.empty()) {
++    if (plan.remember_serial && *plan.remember_serial > last_serial &&
++        !serial_written && !serial_folder.empty() &&
++        base::DirectoryExists(serial_folder)) {
++      thoron_update::WriteSetupSerial(serial_folder,
++                                      *plan.remember_serial);
 +    }
++    return Finish(kInstalled, message);
 +  }
 +  Finish(kInstallerFailed,
 +         "The installer of Thoron stopped with code " + base::NumberToString(code) + ".");
@@ -40972,16 +41210,41 @@ index 0000000000000000000000000000000000000000..6dab570872726c2ff03ec38be3a2ade1
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..9c2eb27b2602f37a8afd0a2ee0e277fbc4a7c394
+index 0000000000000000000000000000000000000000..5b27002f83fd9cd47bf8333f1f39f9c21f37794a
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,150 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/setup_plan.h"
 +
++#include <string>
++
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++
 +namespace thoron_update {
++
++namespace {
++
++constexpr char kUpdateSerialFile[] = "update-serial";
++// A serial is at most ten digits; the extra room allows a line end or spaces.
++constexpr size_t kMostSerialBytes = 32;
++
++// The installer's exit codes (chrome/installer/util/util_constants.h), as the
++// success list in the Setup program names them.
++constexpr int kInstallerFirstInstall = 0;
++constexpr int kInstallerRepaired = 1;
++constexpr int kInstallerUpdated = 2;
++constexpr int kInstallerSameVersion = 3;
++constexpr int kInstallerNewerVersion = 4;
++constexpr int kInstallerInUseUpdated = 30;
++
++}  // namespace
 +
 +SetupPlan PlanSetup(std::string_view manifest,
 +                    std::string_view signature,
@@ -40991,7 +41254,8 @@ index 0000000000000000000000000000000000000000..9c2eb27b2602f37a8afd0a2ee0e277fb
 +                    const BuildVersion& own_build,
 +                    const Processor& cpu,
 +                    int64_t now,
-+                    std::optional<Variant> only) {
++                    std::optional<Variant> only,
++                    int64_t last_serial) {
 +  SetupPlan plan;
 +  std::vector<Variant> variants = VariantsFor(Os::kWindows, cpu);
 +  if (only) {
@@ -41009,9 +41273,13 @@ index 0000000000000000000000000000000000000000..9c2eb27b2602f37a8afd0a2ee0e277fb
 +    copy.updater = own_build;
 +    copy.variant = variant;
 +    copy.kind = Kind::kInstalled;
++    copy.last_serial = last_serial;
 +    const Decision decision = CheckUpdateWithKeys(manifest, signature, copy, keys, now);
 +    plan.outcome = decision.outcome;
 +    plan.variant = variant;
++    if (decision.remember_serial) {
++      plan.remember_serial = decision.remember_serial;
++    }
 +    if (decision.manifest) {
 +      plan.version = ToString(decision.manifest->version);
 +      plan.thoron_version = decision.manifest->thoron_version;
@@ -41051,13 +41319,57 @@ index 0000000000000000000000000000000000000000..9c2eb27b2602f37a8afd0a2ee0e277fb
 +  }
 +}
 +
++int64_t ReadSetupSerial(const base::FilePath& root) {
++  if (root.empty()) {
++    return 0;
++  }
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(root.AppendASCII(kUpdateSerialFile),
++                                         &text, kMostSerialBytes)) {
++    return 0;
++  }
++  const std::string_view number =
++      base::TrimWhitespaceASCII(text, base::TRIM_ALL);
++  int64_t serial = 0;
++  if (!base::StringToInt64(std::string(number), &serial) || serial <= 0) {
++    return 0;
++  }
++  return serial;
++}
++
++bool WriteSetupSerial(const base::FilePath& root, int64_t serial) {
++  if (serial <= 0 || root.empty() || !base::DirectoryExists(root)) {
++    return false;
++  }
++  return base::ImportantFileWriter::WriteFileAtomically(
++      root.AppendASCII(kUpdateSerialFile),
++      base::NumberToString(serial) + "\n");
++}
++
++std::string SetupInstallerMessage(const std::string& thoron_version,
++                                  int installer_code) {
++  switch (installer_code) {
++    case kInstallerFirstInstall:
++    case kInstallerRepaired:
++    case kInstallerUpdated:
++    case kInstallerInUseUpdated:
++      return "Thoron " + thoron_version + " is installed.";
++    case kInstallerSameVersion:
++      return "Thoron " + thoron_version + " is already installed.";
++    case kInstallerNewerVersion:
++      return "A newer version of Thoron is already installed.";
++    default:
++      return std::string();
++  }
++}
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2822065a5320559a03d4def5d63039dfbc45b2a2
+index 0000000000000000000000000000000000000000..568214020298760df7ba94d39e4348122f92bbb1
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,75 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -41074,6 +41386,10 @@ index 0000000000000000000000000000000000000000..2822065a5320559a03d4def5d63039df
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/package.h"
 +
++namespace base {
++class FilePath;
++}  // namespace base
++
 +// What the one installer for good, ThoronSetup.exe (ROADMAP P3.19), downloads:
 +// the newest release's full installer for the fastest build this processor
 +// runs. It is an updater too, from nothing installed (0.0.0.0): the manifest is
@@ -41088,13 +41404,17 @@ index 0000000000000000000000000000000000000000..2822065a5320559a03d4def5d63039df
 +  Variant variant = Variant::kWinX64Sse4;
 +  std::string version;         // the release's build version
 +  std::string thoron_version;  // and Thoron's own, for people
++  // The serial to store as the highest accepted on the channel, when the
++  // manifest was the channel's current word.
++  std::optional<int64_t> remember_serial;
 +};
 +
 +// The plan for the manifest and signature as fetched, under `keys`, on this
 +// processor (`cpu`, Windows). The variants that run on it are tried fastest
 +// first; one without an installer gives way to the next (AVX2, then SSE4).
 +// With `only`, that build alone is tried (the daily look of an installed copy
-+// keeps its build, P3.10).
++// keeps its build, P3.10). `last_serial` is the highest serial Setup accepted
++// before; 0 when it has none.
 +SetupPlan PlanSetup(std::string_view manifest,
 +                    std::string_view signature,
 +                    const std::vector<PublicKey>& keys,
@@ -41103,27 +41423,46 @@ index 0000000000000000000000000000000000000000..2822065a5320559a03d4def5d63039df
 +                    const BuildVersion& own_build,
 +                    const Processor& cpu,
 +                    int64_t now,
-+                    std::optional<Variant> only = std::nullopt);
++                    std::optional<Variant> only = std::nullopt,
++                    int64_t last_serial = 0);
 +
 +// A sentence for the person about a plan that is not kUpdate.
 +std::string SetupMessage(const SetupPlan& plan);
++
++// The highest serial Setup accepted, kept in the program folder (the file
++// `update-serial`); 0 when none is kept or the file is not one.
++int64_t ReadSetupSerial(const base::FilePath& root);
++
++// Stores `serial` in the program folder (the file `update-serial`). False,
++// and nothing written, when the folder is missing or the write fails.
++bool WriteSetupSerial(const base::FilePath& root, int64_t serial);
++
++// A sentence for the installer's exit code: installed, this version already
++// installed, or a newer version already installed. Empty for other codes.
++std::string SetupInstallerMessage(const std::string& thoron_version,
++                                  int installer_code);
 +
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..78e3db6b5690224ec235a8af17757658d9505961
+index 0000000000000000000000000000000000000000..091e1fb3fe630076547b04adbac171ac34f7efc6
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,204 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/setup_plan.h"
 +
++#include <stdint.h>
++
 +#include <string>
 +
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
 +#include "components/thoron_update/update_client_test_data.h"
 +#include "testing/gtest/include/gtest/gtest.h"
 +
@@ -41221,6 +41560,97 @@ index 0000000000000000000000000000000000000000..78e3db6b5690224ec235a8af17757658
 +  const SetupPlan expired = Plan(Cpu(true, true), data::kInstalled, data::kNow + 200 * 86400);
 +  EXPECT_EQ(expired.outcome, Outcome::kExpired);
 +  EXPECT_NE(SetupMessage(expired).find("date and time"), std::string::npos);
++}
++
++TEST(ThoronUpdateSetupPlanTest, AManifestOlderThanTheLastSerialSetupSawIsAReplay) {
++  const SetupPlan replay = PlanSetup(
++      data::kManifest, Bytes(data::kSignature, sizeof(data::kSignature)),
++      {TestKey()}, {"github.com"}, "stable",
++      *ParseBuildVersion(data::kInstalled), Cpu(true, true), data::kNow,
++      std::nullopt, data::kSerial + 1);
++  EXPECT_EQ(replay.outcome, Outcome::kReplayed);
++  EXPECT_FALSE(replay.file);
++  EXPECT_FALSE(replay.remember_serial);
++  const std::string message = SetupMessage(replay);
++  EXPECT_NE(message.find("replayed"), std::string::npos);
++  EXPECT_NE(message.find("installs nothing"), std::string::npos);
++}
++
++TEST(ThoronUpdateSetupPlanTest,
++     TheSameSerialIsAcceptedAndTheCurrentSerialIsHandedBack) {
++  const std::string signature =
++      Bytes(data::kSignature, sizeof(data::kSignature));
++  const SetupPlan fresh = PlanSetup(
++      data::kManifest, signature, {TestKey()}, {"github.com"}, "stable",
++      *ParseBuildVersion(data::kInstalled), Cpu(true, true), data::kNow,
++      std::nullopt, 0);
++  EXPECT_EQ(fresh.outcome, Outcome::kUpdate);
++  ASSERT_TRUE(fresh.file);
++  EXPECT_EQ(fresh.remember_serial, data::kSerial);
++
++  const SetupPlan same = PlanSetup(
++      data::kManifest, signature, {TestKey()}, {"github.com"}, "stable",
++      *ParseBuildVersion(data::kInstalled), Cpu(true, true), data::kNow,
++      std::nullopt, data::kSerial);
++  EXPECT_EQ(same.outcome, Outcome::kUpdate);
++  EXPECT_EQ(same.remember_serial, data::kSerial);
++
++  const SetupPlan lower = PlanSetup(
++      data::kManifest, signature, {TestKey()}, {"github.com"}, "stable",
++      *ParseBuildVersion(data::kInstalled), Cpu(true, true), data::kNow,
++      std::nullopt, data::kSerial - 1);
++  EXPECT_EQ(lower.outcome, Outcome::kUpdate);
++
++  std::string forged = signature;
++  forged[3] ^= 1;
++  const SetupPlan bad = PlanSetup(
++      data::kManifest, forged, {TestKey()}, {"github.com"}, "stable",
++      *ParseBuildVersion(data::kInstalled), Cpu(true, true), data::kNow,
++      std::nullopt, 0);
++  EXPECT_EQ(bad.outcome, Outcome::kBadSignature);
++  EXPECT_FALSE(bad.remember_serial);
++
++  const SetupPlan expired = PlanSetup(
++      data::kManifest, signature, {TestKey()}, {"github.com"}, "stable",
++      *ParseBuildVersion(data::kInstalled), Cpu(true, true),
++      data::kNow + 200 * 86400, std::nullopt, 0);
++  EXPECT_EQ(expired.outcome, Outcome::kExpired);
++  EXPECT_FALSE(expired.remember_serial);
++}
++
++TEST(ThoronUpdateSetupPlanTest, TheSerialFileIsReadBackAndABadFileIsZero) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath root = temp.GetPath();
++  const base::FilePath missing_folder = root.AppendASCII("not-there");
++
++  EXPECT_EQ(ReadSetupSerial(root), 0);
++  EXPECT_EQ(ReadSetupSerial(missing_folder), 0);
++  EXPECT_FALSE(WriteSetupSerial(missing_folder, data::kSerial));
++  EXPECT_FALSE(base::PathExists(missing_folder));
++
++  EXPECT_TRUE(WriteSetupSerial(root, data::kSerial));
++  EXPECT_EQ(ReadSetupSerial(root), data::kSerial);
++  const base::FilePath file = root.AppendASCII("update-serial");
++  const std::string bad_values[] = {"nonsense", "-1", "0",
++                                    std::string(33, '9')};
++  for (const std::string& bad : bad_values) {
++    ASSERT_TRUE(base::WriteFile(file, bad));
++    EXPECT_EQ(ReadSetupSerial(root), 0) << bad;
++  }
++}
++
++TEST(ThoronUpdateSetupPlanTest,
++     TheInstallerSaysWhenThisVersionOrANewerOneIsAlreadyThere) {
++  for (int code : {0, 1, 2, 30}) {
++    EXPECT_EQ(SetupInstallerMessage("0.1.2", code),
++              "Thoron 0.1.2 is installed.");
++  }
++  EXPECT_EQ(SetupInstallerMessage("0.1.2", 3),
++            "Thoron 0.1.2 is already installed.");
++  EXPECT_EQ(SetupInstallerMessage("0.1.2", 4),
++            "A newer version of Thoron is already installed.");
++  EXPECT_TRUE(SetupInstallerMessage("0.1.2", 5).empty());
 +}
 +
 +}  // namespace
@@ -42612,10 +43042,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3dafaf1ff285436ac227bcc73ebe1b0f0cca680d
+index 0000000000000000000000000000000000000000..61c5669a1389e538c7f6113d2d2341ae1e6efc9e
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,738 @@
+@@ -0,0 +1,771 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -42896,6 +43326,7 @@ index 0000000000000000000000000000000000000000..3dafaf1ff285436ac227bcc73ebe1b0f
 +}
 +
 +void UpdateClient::Finish(Status status) {
++  download_check_timer_.Stop();
 +  running_ = false;
 +  install_wanted_ = false;
 +  asked_ = false;
@@ -42942,6 +43373,9 @@ index 0000000000000000000000000000000000000000..3dafaf1ff285436ac227bcc73ebe1b0f
 +  last_response_code_ = 0;
 +  std::unique_ptr<network::ResourceRequest> request = UpdateRequest(url);
 +  loader_ = network::SimpleURLLoader::Create(std::move(request), kTrafficAnnotation);
++  // Each small file has its own fixed limit, so a server that accepts the
++  // connection and never answers cannot hold the look.
++  loader_->SetTimeoutDuration(kSmallFileTimeLimit);
 +  loader_->SetOnRedirectCallback(base::BindRepeating(
 +      [](base::WeakPtr<UpdateClient> self, const GURL&, const net::RedirectInfo& info,
 +         const network::mojom::URLResponseHead&, std::vector<std::string>*) {
@@ -42970,6 +43404,12 @@ index 0000000000000000000000000000000000000000..3dafaf1ff285436ac227bcc73ebe1b0f
 +
 +void UpdateClient::OnFetched(base::OnceCallback<void(std::optional<std::string>)> done,
 +                             std::optional<std::string> body) {
++  if (loader_ && loader_->NetError() == net::ERR_TIMED_OUT) {
++    Fail(State::kError,
++         "The update server didn't answer in time. Check your internet "
++         "connection, then try again.");
++    return;
++  }
 +  const network::mojom::URLResponseHead* head = loader_ ? loader_->ResponseInfo() : nullptr;
 +  const int code = head && head->headers ? head->headers->response_code() : 0;
 +  last_response_code_ = code;
@@ -43200,6 +43640,10 @@ index 0000000000000000000000000000000000000000..3dafaf1ff285436ac227bcc73ebe1b0f
 +  // One byte more than the manifest names is enough to tell a longer file. The
 +  // whole size, not the rest: a server may send it all again for a range, and
 +  // a part that grows too long is told by the check (PlaceVerifiedFile).
++  received_ = 0;
++  received_at_last_check_ = 0;
++  download_check_timer_.Start(FROM_HERE, kDownloadCheckEvery, this,
++                              &UpdateClient::OnDownloadCheck);
 +  loader_->DownloadToFile(
 +      loader_factory_.get(),
 +      base::BindOnce(&UpdateClient::OnDownloaded, weak_factory_.GetWeakPtr(), had),
@@ -43207,6 +43651,7 @@ index 0000000000000000000000000000000000000000..3dafaf1ff285436ac227bcc73ebe1b0f
 +}
 +
 +void UpdateClient::OnProgress(uint64_t current) {
++  received_ = current;
 +  if (step_size_ <= 0) {
 +    return;
 +  }
@@ -43219,7 +43664,25 @@ index 0000000000000000000000000000000000000000..3dafaf1ff285436ac227bcc73ebe1b0f
 +  }
 +}
 +
++void UpdateClient::OnDownloadCheck() {
++  if (received_ - received_at_last_check_ < kLeastBytesPerCheck) {
++    download_check_timer_.Stop();
++    loader_.reset();
++    Fail(State::kError,
++         "The update download was too slow or stopped, so Thoron gave up for "
++         "now. Check your internet connection; Thoron tries again later.");
++    return;
++  }
++  received_at_last_check_ = received_;
++}
++
++void UpdateClient::CheckDownloadSpeedForTest(uint64_t received) {
++  received_ = received;
++  OnDownloadCheck();
++}
++
 +void UpdateClient::OnDownloaded(int64_t had, base::FilePath path) {
++  download_check_timer_.Stop();
 +  const net::HttpResponseHeaders* headers =
 +      loader_ && loader_->ResponseInfo() ? loader_->ResponseInfo()->headers.get() : nullptr;
 +  const int code = headers ? headers->response_code() : 0;
@@ -43356,10 +43819,10 @@ index 0000000000000000000000000000000000000000..3dafaf1ff285436ac227bcc73ebe1b0f
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a3d2f76d2091c7bd2b586906ff3fb6a177ae627b
+index 0000000000000000000000000000000000000000..56ea17ad33e1b7ef8537316ea5ef268e65f58cc4
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,271 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43378,6 +43841,8 @@ index 0000000000000000000000000000000000000000..a3d2f76d2091c7bd2b586906ff3fb6a1
 +#include "base/memory/raw_ptr.h"
 +#include "base/memory/scoped_refptr.h"
 +#include "base/memory/weak_ptr.h"
++#include "base/time/time.h"
++#include "base/timer/timer.h"
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/package.h"
 +#include "url/gurl.h"
@@ -43543,6 +44008,22 @@ index 0000000000000000000000000000000000000000..a3d2f76d2091c7bd2b586906ff3fb6a1
 +  // How often one download is tried before the next step of the plan.
 +  static constexpr int kMostAttempts = 3;
 +
++  // How long each of the three small files of a look may take: enough for the
++  // 256 KiB manifest on an ordinary connection, and the same limit Setup
++  // gives each answer.
++  static constexpr base::TimeDelta kSmallFileTimeLimit = base::Seconds(30);
++
++  // A package download must receive at least kLeastBytesPerCheck every
++  // kDownloadCheckEvery: about 4 KiB a second, which a 56k modem line passes.
++  // At that floor the largest package of a release (about 350 MB) ends within
++  // a day at the worst, where before it could take for ever.
++  static constexpr base::TimeDelta kDownloadCheckEvery = base::Seconds(60);
++  static constexpr uint64_t kLeastBytesPerCheck = 256 * 1024;
++
++  // For tests: records the bytes received and runs the download check as the
++  // repeating timer would.
++  void CheckDownloadSpeedForTest(uint64_t received);
++
 +  const Status& status() const { return status_; }
 +
 + private:
@@ -43568,6 +44049,7 @@ index 0000000000000000000000000000000000000000..a3d2f76d2091c7bd2b586906ff3fb6a1
 +  void OnTakenIn(int64_t size);
 +  base::FilePath PartPath() const;
 +  void OnProgress(uint64_t current);
++  void OnDownloadCheck();
 +  void OnPlaced(base::FilePath placed, FileCheck check);
 +  void OnInstalled(bool installed);
 +
@@ -43583,6 +44065,10 @@ index 0000000000000000000000000000000000000000..a3d2f76d2091c7bd2b586906ff3fb6a1
 +  int attempts_ = 0;
 +  // The part of the download that had arrived when this attempt began.
 +  int64_t had_ = 0;
++  // Bytes received in this attempt, and at the last speed check. Both are
++  // reset where the check timer starts for a new attempt.
++  uint64_t received_ = 0;
++  uint64_t received_at_last_check_ = 0;
 +  // The step was resumed from a part: if it does not verify, it is fetched once
 +  // more from the start.
 +  bool resumed_ = false;
@@ -43590,6 +44076,7 @@ index 0000000000000000000000000000000000000000..a3d2f76d2091c7bd2b586906ff3fb6a1
 +  std::vector<StatusCallback> callbacks_;
 +
 +  std::unique_ptr<network::SimpleURLLoader> loader_;
++  base::RepeatingTimer download_check_timer_;
 +  // The HTTP status of the last fetch (0 when no answer came): a 404 for the
 +  // manifest means no release has been published there.
 +  int last_response_code_ = 0;
@@ -43899,10 +44386,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..53ac7c92c1a2b4597ba6bdf7e54d7f21e3a9b13a
+index 0000000000000000000000000000000000000000..f502a8ba9153e133b79b4a11e1888599af7e7d14
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,677 @@
+@@ -0,0 +1,793 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44017,6 +44504,22 @@ index 0000000000000000000000000000000000000000..53ac7c92c1a2b4597ba6bdf7e54d7f21
 +    return last;
 +  }
 +
++  // Starts a look without waiting for it to end, recording its states in
++  // `states_` and its last status in `last`; the caller drives time.
++  void StartLook(UpdateClient& client,
++                 bool install,
++                 UpdateClient::Status* last) {
++    states_.clear();
++    client.Check(install, base::BindLambdaForTesting(
++                              [this, last](const UpdateClient::Status& status) {
++                                if (states_.empty() ||
++                                    states_.back() != status.state) {
++                                  states_.push_back(status.state);
++                                }
++                                *last = status;
++                              }));
++  }
++
 +  std::unique_ptr<UpdateClient> Client() {
 +    return std::make_unique<UpdateClient>(
 +        config_, base::MakeRefCounted<network::WeakWrapperSharedURLLoaderFactory>(&network_),
@@ -44027,7 +44530,8 @@ index 0000000000000000000000000000000000000000..53ac7c92c1a2b4597ba6bdf7e54d7f21
 +    return base::IsDirectoryEmpty(config_.download_dir) || !base::PathExists(config_.download_dir);
 +  }
 +
-+  base::test::TaskEnvironment task_environment_;
++  base::test::TaskEnvironment task_environment_{
++      base::test::TaskEnvironment::TimeSource::MOCK_TIME};
 +  base::ScopedTempDir dir_;
 +  TestingPrefServiceSimple prefs_;
 +  base::SimpleTestClock clock_;
@@ -44468,6 +44972,105 @@ index 0000000000000000000000000000000000000000..53ac7c92c1a2b4597ba6bdf7e54d7f21
 +  const UpdateClient::Status status = Look(*Client(), /*install=*/true);
 +  EXPECT_EQ(status.state, State::kError);
 +  EXPECT_NE(status.detail.find("isn't secure"), std::string::npos);
++}
++
++// --- P3.31: no fetch without a time limit ------------------------------
++
++TEST_F(ThoronUpdateClientTest,
++       AManifestThatNeverAnswersFailsAtTheLimitAndTheNextLookRuns) {
++  auto client = Client();
++  UpdateClient::Status last;
++  StartLook(*client, /*install=*/true, &last);
++  task_environment_.RunUntilIdle();
++  EXPECT_EQ(last.state, State::kChecking);
++  task_environment_.FastForwardBy(UpdateClient::kSmallFileTimeLimit +
++                                  base::Milliseconds(1));
++  EXPECT_EQ(last.state, State::kError);
++  EXPECT_NE(last.detail.find("didn't answer in time"), std::string::npos);
++  Publish();
++  EXPECT_EQ(Look(*client, /*install=*/false).state, State::kAvailable);
++}
++
++TEST_F(ThoronUpdateClientTest,
++       ASignatureThatNeverAnswersIsAnErrorNotABadSignature) {
++  network_.AddResponse(data::kManifestUrl, std::string(data::kManifest));
++  auto client = Client();
++  UpdateClient::Status last;
++  StartLook(*client, /*install=*/true, &last);
++  task_environment_.RunUntilIdle();
++  EXPECT_EQ(network_.total_requests(), 2u);
++  task_environment_.FastForwardBy(UpdateClient::kSmallFileTimeLimit +
++                                  base::Milliseconds(1));
++  EXPECT_EQ(last.state, State::kError);
++  EXPECT_NE(last.detail.find("didn't answer in time"), std::string::npos);
++  EXPECT_FALSE(last.outcome.has_value());
++  EXPECT_EQ(network_.total_requests(), 2u);
++}
++
++TEST_F(ThoronUpdateClientTest, AKeyStatementsFileThatNeverAnswersIsAnError) {
++  network_.AddResponse(data::kManifestUrl, std::string(data::kManifest));
++  network_.AddResponse(std::string(data::kManifestUrl) + ".sig",
++                       Bytes(data::kSignature));
++  auto client = Client();
++  UpdateClient::Status last;
++  StartLook(*client, /*install=*/true, &last);
++  task_environment_.RunUntilIdle();
++  EXPECT_EQ(network_.total_requests(), 3u);
++  task_environment_.FastForwardBy(UpdateClient::kSmallFileTimeLimit +
++                                  base::Milliseconds(1));
++  EXPECT_EQ(last.state, State::kError);
++  EXPECT_NE(last.detail.find("didn't answer in time"), std::string::npos);
++  EXPECT_EQ(network_.total_requests(), 3u);
++}
++
++TEST_F(ThoronUpdateClientTest,
++       APackageThatNeverAnswersFailsAtTheCheckAndTheNextLookRuns) {
++  Publish();
++  network_.EraseResponse(GURL(data::kDeltaUrl));
++  network_.EraseResponse(GURL(data::kInstallerUrl));
++  auto client = Client();
++  UpdateClient::Status last;
++  StartLook(*client, /*install=*/true, &last);
++  task_environment_.RunUntilIdle();
++  EXPECT_EQ(last.state, State::kDownloading);
++  task_environment_.FastForwardBy(UpdateClient::kDownloadCheckEvery +
++                                  base::Milliseconds(1));
++  EXPECT_EQ(last.state, State::kError);
++  EXPECT_NE(last.detail.find("too slow or stopped"), std::string::npos);
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_EQ(network_.total_requests(), 4u);
++  network_.ClearResponses();
++  Publish();
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
++}
++
++TEST_F(ThoronUpdateClientTest, AFinishedDownloadIsNotFailedByALaterCheck) {
++  Publish();
++  auto client = Client();
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
++  const size_t requests = network_.total_requests();
++  task_environment_.FastForwardBy(UpdateClient::kDownloadCheckEvery * 3);
++  EXPECT_EQ(client->status().state, State::kReadyToRelaunch);
++  EXPECT_EQ(network_.total_requests(), requests);
++}
++
++TEST_F(ThoronUpdateClientTest, APackageThatTricklesIsStopped) {
++  Publish();
++  network_.EraseResponse(GURL(data::kDeltaUrl));
++  network_.EraseResponse(GURL(data::kInstallerUrl));
++  auto client = Client();
++  UpdateClient::Status last;
++  StartLook(*client, /*install=*/true, &last);
++  task_environment_.RunUntilIdle();
++  ASSERT_EQ(last.state, State::kDownloading);
++  // Enough bytes in the first interval pass; one more byte in the next does
++  // not, which is the slow server the floor stops.
++  client->CheckDownloadSpeedForTest(UpdateClient::kLeastBytesPerCheck);
++  EXPECT_EQ(last.state, State::kDownloading);
++  client->CheckDownloadSpeedForTest(UpdateClient::kLeastBytesPerCheck + 1);
++  EXPECT_EQ(last.state, State::kError);
++  EXPECT_NE(last.detail.find("too slow or stopped"), std::string::npos);
++  EXPECT_TRUE(installed_.empty());
 +}
 +
 +TEST(ThoronUpdateClientStateTest, EachOutcomeHasItsState) {
@@ -53177,7 +53780,7 @@ index 0000000000000000000000000000000000000000..49d88367b4f686ad183b9a4ec3b0a870
 +#endif /* ARGON2_NO_THREADS */
 +#endif
 diff --git a/tools/metrics/histograms/enums.xml b/tools/metrics/histograms/enums.xml
-index 0a468614479124f05548489f14920fafaa6c297f..f7652502ab0542875478c31ffde42c7e889c1218 100644
+index db4634cd6ce2ea474d08aa8615169af1cadfa62e..de76f67034faf04fd291ca0ceaac05cae93b270e 100644
 --- a/tools/metrics/histograms/enums.xml
 +++ b/tools/metrics/histograms/enums.xml
 @@ -5827,6 +5827,9 @@ shown properly on the user-facing crash UI.
@@ -53221,7 +53824,7 @@ index b9332779e5bf5e41179004f155ba6cf143f5f3f6..dabe417ed306b672c9599db3f7a4b4d8
    <variant name="TopSites" summary="TopSites"/>
    <variant name="TrustTokens" summary="TrustTokens"/>
 diff --git a/tools/metrics/histograms/metadata/ui/enums.xml b/tools/metrics/histograms/metadata/ui/enums.xml
-index 1c4004b18713a2ad6548dcb5f097b0c2f7696c48..513bc5b1083a34c9d83ced57168383e29ae3c25a 100644
+index 27b5dec08462ceadbb99276718cca03b2d2a961e..79b24abdd1239e6c24c81ecfb58bab1cc3645699 100644
 --- a/tools/metrics/histograms/metadata/ui/enums.xml
 +++ b/tools/metrics/histograms/metadata/ui/enums.xml
 @@ -502,6 +502,10 @@ chromium-metrics-reviews@google.com.

@@ -50,7 +50,13 @@ file `update.lock` in the update folder is held. When a copy runs twice at once 
 folder), or `thoron_update.exe` runs while the browser updates, the second one leaves the files alone: its
 About page shows no update line and looks again later, and `thoron_update.exe` says that another update
 of this copy is running and exits with code 19. The lock goes with the program that held it,
-also when that program is closed or crashes, so it never needs to be deleted by hand. On a drive that
+also when that program is closed or crashes, so it never needs to be deleted by hand.
+
+**What each look did (from Thoron 0.1.11).** Each look and each install writes one line into `update.log` in
+the update folder: the time (UTC), what happened (looked, found a release, downloaded, installed, or why it
+failed, as a short code such as `network_error_105`) and version numbers. It holds no address, path, user
+or computer name. It keeps its newest 64 KiB. The time of the last look that verified a signed manifest is
+kept beside it in `last-verified`; after 14 days without one, the browser counts its updates as overdue. On a drive that
 keeps no file locks, the update goes on without one.
 
 **Installed for every user of the PC.** Such a copy is in Program Files, and only someone with

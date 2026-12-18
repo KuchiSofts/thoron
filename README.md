@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 83% complete
 
-`█████████████████░░░` **222 of 269** tasks done · 30 in progress · updated 2026-12-18
+`█████████████████░░░` **223 of 269** tasks done · 29 in progress · updated 2026-12-18
 
 #### Phases
 
@@ -243,7 +243,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 | | Area | Progress | Done |
 |:-:|---|---|--:|
-| 🔄 | **S** [Security](ROADMAP.md#security-s) | `██████████████░░░░░░` 71% | 17 / 24 |
+| 🔄 | **S** [Security](ROADMAP.md#security-s) | `███████████████░░░░░` 75% | 18 / 24 |
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 62% | 10 / 16 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
@@ -500,7 +500,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>S · Security</b> · 17 / 24</summary>
+<summary>🔄 <b>S · Security</b> · 18 / 24</summary>
 
 - ✅ **S.1** Audit every upstream merge and release with `tools/audit` (`--strict`, with every finding reviewed by a human)
 - 🔄 **S.2** Threat model for the updater, import and portable encryption (`docs/security/THREAT_MODEL.md`)
@@ -524,7 +524,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **S.20** Exploit mitigations checked on every shipped program: Control Flow Guard, hardware shadow stacks (CET), ASLR with high entropy and DEP, the V8 sandbox, and strict site isolation; `thoron-release` refuses a build in which one is missing
 - ✅ **S.21** HTTPS by default: HTTPS-First mode on, so a page asked for over http is tried over https first and the person is asked before an unencrypted page loads
 - 🔄 **S.22** Thoron's own parsers fuzzed on a schedule: the update manifest, the delta package, the key statements and the adblock filter reader run under their fuzzers (libFuzzer, already in the tree) for an hour each week, with any crash turned into a test
-- 🔄 **S.24** A pull request cannot hide text from its reader: every file a pull request changes, of any type, is checked for invisible characters by the main branch's own copy of the check, so a pull request cannot change the check that judges it
+- ✅ **S.24** A pull request cannot hide text from its reader: every file a pull request changes, of any type, is checked for invisible characters by the main branch's own copy of the check, so a pull request cannot change the check that judges it
 - 🔄 **S.23** Chromium's own Rust parts turned on: where Chromium ships a memory-safe Rust replacement of a C++ part that reads untrusted data (images, fonts, other parsers), Thoron uses it once it is stable
 
 </details>

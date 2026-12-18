@@ -19,6 +19,12 @@ pub struct Server {
 impl Server {
     /// Serving from now on.
     pub fn start() -> Result<Server> {
+        Server::start_with(Vec::new())
+    }
+
+    /// [`Server::start`], but a GET of one of `extra`'s paths gets that file instead: `(path, content type, body)`
+    /// (a check's own files, such as a web app's manifest and icon).
+    pub fn start_with(extra: Vec<(String, String, Vec<u8>)>) -> Result<Server> {
         // do_GET alone, and the body (a GET has none) left unread, as the Python handler leaves it
         let handling = http::Handling {
             protocol: Protocol::Http11,
@@ -26,10 +32,14 @@ impl Server {
             read_body: false,
             ..http::Handling::default()
         };
-        let server = http::Server::start_handling(0, handling, |_, reply| {
-            let body = PAGE.as_bytes();
+        let server = http::Server::start_handling(0, handling, move |request, reply| {
+            let file = extra.iter().find(|(path, _, _)| *path == request.path);
+            let (kind, body) = match file {
+                Some((_, kind, body)) => (kind.as_str(), body.as_slice()),
+                None => ("text/html; charset=utf-8", PAGE.as_bytes()),
+            };
             reply.send_response(200);
-            reply.send_header("Content-Type", "text/html; charset=utf-8");
+            reply.send_header("Content-Type", kind);
             reply.send_header("Content-Length", &body.len().to_string());
             reply.send_header("Cache-Control", "no-store");
             if reply.end_headers().is_ok() {

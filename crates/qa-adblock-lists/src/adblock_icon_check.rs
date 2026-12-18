@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! `thoron-qa-adblock-lists adblock-icon-check`: Thoron adblock, its shield in the address bar and in the toolbar,
-//! checked end to end and offline (ROADMAP P5.52, P5.71, P5.72, P5.73). Windows only. The browser runs with a window,
+//! checked end to end and offline (ROADMAP P5.52, P5.71, P5.72, P5.73, P5.88). Windows only. The browser runs with a window,
 //! off the screen; the shield is found with UI Automation and clicked with the mouse messages a click sends to the
 //! window (the real mouse is not moved); a picture is taken of the browser's own window only. The steps and the
 //! command line: [`crate::texts::ICON_DOC`]. Its [`toolbar_buttons`], [`row`], [`windows`] and [`menu_window`]
@@ -162,6 +162,109 @@ pub fn slow_problems(opened_ms: &[i64]) -> Vec<String> {
     }
 }
 
+/// P5.88: the windows without a toolbar the check opens, as the step names them: a pop-up the page opens, and the
+/// window of the page installed as an app. (A window started with `--app` alone, an app that is not installed, has
+/// neither an address bar nor a title bar with icons: no shield can show there.)
+pub const TOOLBARLESS: [&str; 2] = ["pop-up", "app window"];
+/// The page a window without a toolbar shows, and the size it is opened at (wider than the menu's window, which
+/// is how the menu is told from it).
+pub const POPUP_SIZE: (i32, i32) = (560, 460);
+
+/// Where the check's server answers with the app's manifest and icon (P5.88).
+pub const MANIFEST_PATH: &str = "/app.webmanifest";
+pub const APP_ICON_PATH: &str = "/app-icon.png";
+/// The app's icon is this wide and high: an app is installed only with an icon of at least 144 px.
+pub const APP_ICON_SIZE: u32 = 192;
+
+/// The app's page: on 127.0.0.1, which is a secure origin as it is (an app is installed only from one), so no
+/// switch has to loosen that for the rest of the check.
+pub fn app_page(page_port: u16) -> String {
+    format!("http://127.0.0.1:{page_port}/page.html")
+}
+
+/// The manifest of the test page as an app; its `id` is the page, so the app's ID is [`app_page`].
+pub fn app_manifest() -> String {
+    format!(
+        r#"{{"id": "/page.html", "name": "Thoron check app", "start_url": "/page.html", "scope": "/", "display": "standalone", "icons": [{{"src": "{APP_ICON_PATH}", "sizes": "{APP_ICON_SIZE}x{APP_ICON_SIZE}", "type": "image/png"}}]}}"#
+    )
+}
+
+/// The files the check's server adds to its page: the app's manifest and its icon (one colour).
+pub fn app_files() -> Vec<(String, String, Vec<u8>)> {
+    let pixels = (APP_ICON_SIZE * APP_ICON_SIZE) as usize;
+    let rgb: Vec<u8> = [0x2f, 0x6f, 0xb5].repeat(pixels);
+    vec![
+        (
+            MANIFEST_PATH.to_string(),
+            "application/manifest+json".to_string(),
+            app_manifest().into_bytes(),
+        ),
+        (
+            APP_ICON_PATH.to_string(),
+            "image/png".to_string(),
+            crate::pngfile::encode(APP_ICON_SIZE, APP_ICON_SIZE, &rgb),
+        ),
+    ]
+}
+
+/// The script that links the page to the server's manifest, so that it can be installed as an app.
+pub fn link_manifest() -> String {
+    format!(
+        "(() => {{ const l = document.createElement('link'); l.rel = 'manifest'; l.href = '{MANIFEST_PATH}'; \
+         document.head.append(l); return true; }})()"
+    )
+}
+
+/// The script that opens the pop-up from the page, as a click on a sign-in link does.
+pub fn open_popup() -> String {
+    format!(
+        "(() => !!(window.thoronPopup = window.open('http://{PAGE_HOST}/page.html', 'thoron_popup', \
+         'popup,width={},height={}')))()",
+        POPUP_SIZE.0, POPUP_SIZE.1
+    )
+}
+
+/// The script, run in the page that opened the pop-up, that makes the pop-up's own page ask for the ad image
+/// ([`ad_image`]), so that the pop-up's shield counts it.
+pub fn popup_ad_image(host: &str) -> String {
+    format!(
+        "(() => {{ const w = window.thoronPopup; const i = new w.Image(); \
+         i.src = 'http://{host}/ad.png?' + Date.now(); w.document.body.append(i); return 1; }})()"
+    )
+}
+
+/// `kind`'s shield once its own page asked for the ad image: it says what it blocked there (P5.88).
+pub fn toolbarless_count_problems(kind: &str, said: &str) -> Vec<String> {
+    if said.ends_with("blocked on this page") && !said.starts_with(&format!("{ICON} 0 ")) {
+        return Vec::new();
+    }
+    vec![format!(
+        "{kind} count: its shield says {said:?} once its page's ad image was stopped"
+    )]
+}
+
+/// `kind` is a window without a toolbar (P5.88): whether it opened, how many shields it has (the address bar's
+/// is expected, whatever "Where the shield is" says, here "in the toolbar only"), and how long its menu took to
+/// open after a click on it (-1: it did not).
+pub fn toolbarless_problems(kind: &str, opened: bool, shields: usize, menu_ms: i64) -> Vec<String> {
+    if !opened {
+        return vec![format!("{kind}: no {kind} opened")];
+    }
+    let mut out = Vec::new();
+    if shields != 1 {
+        out.push(format!(
+            "{kind}: {shields} shield(s) in it, one expected: the address bar's, as it has no toolbar"
+        ));
+    }
+    if shields > 0 && menu_ms < 0 {
+        out.push(format!("{kind}: a click on its shield did not open the blocker's menu"));
+    }
+    if menu_ms > SLOW_MS {
+        out.push(format!("{kind}: the menu took {menu_ms} ms to open"));
+    }
+    out
+}
+
 /// `clicks`: for each click, whether the menu's window was open before it, and whether it showed after it. A
 /// click on a closed menu must open it; a click on an open one may close it.
 pub fn menu_problems(clicks: &[(bool, bool)], answered: &[bool]) -> Vec<String> {
@@ -219,6 +322,8 @@ pub fn launch_command(browser: &Path, profile: &Path, port: u16, host: &str) -> 
         "--window-size=1000,700".into(),
         "--remote-debugging-address=127.0.0.1".into(),
         "--remote-debugging-port=0".into(),
+        // PWA.install and PWA.launch, for the app window step (P5.88)
+        "--enable-devtools-pwa-handler".into(),
         "about:blank".into(),
     ]
 }
@@ -595,7 +700,7 @@ mod windows {
         }
     }
 
-    fn steps(port: u16, pid: u32, host: &str, report: &mut Steps) -> Result<()> {
+    fn steps(port: u16, pid: u32, host: &str, page_port: u16, report: &mut Steps) -> Result<()> {
         let b = Browser { pid };
         let target = open(port, &format!("http://{PAGE_HOST}/page.html"))?;
         py::sleep(SETTLE_S);
@@ -677,12 +782,163 @@ mod windows {
             py::sleep(SETTLE_S);
             common::activate(port, &common::target_id(&target)?)?;
             let mut sws = WebSocket::new(&common::ws_url(&settings)?)?;
-            let result = settings_steps(&b, &main, &mut sws, report);
+            let result = settings_steps(&b, &main, &mut sws, report)
+                .and_then(|()| toolbarless_steps(&b, port, page_port, host, &mut ws, &mut sws, report));
             sws.close();
             result
         })();
         ws.close();
         result
+    }
+
+    /// The shields of window `hwnd` itself, by its own UI Automation tree: a shield of another window of the
+    /// browser, over or under it on the screen, never counts for it.
+    fn shields_in(b: &Browser, hwnd: Hwnd) -> Result<Vec<Value>> {
+        win::window_shields(b.pid, hwnd, 12)
+    }
+
+    /// A window of the browser that was not there before (`known`) and is not the menu's, looked for up to 8 s.
+    fn new_window(pid: u32, known: &[Hwnd]) -> Option<Hwnd> {
+        for _ in 0..40 {
+            let found = windows(pid).into_iter().find(|h| {
+                let r = win::window_rect(*h);
+                !known.contains(h) && r.width() >= POPUP_SIZE.0 - 100
+            });
+            if found.is_some() {
+                return found;
+            }
+            py::sleep(0.2);
+        }
+        None
+    }
+
+    /// One window without a toolbar: its shields, and a click on the first.
+    /// `block` makes the window's own page ask for the ad image: afterwards its shield must count it.
+    fn toolbarless_step(
+        b: &Browser,
+        kind: &str,
+        hwnd: Option<Hwnd>,
+        block: &mut dyn FnMut() -> Result<()>,
+        report: &mut Steps,
+    ) -> Result<()> {
+        let Some(hwnd) = hwnd else {
+            report.report(kind, toolbarless_problems(kind, false, 0, -1), "");
+            return Ok(());
+        };
+        py::sleep(SETTLE_S);
+        let inside = shields_in(b, hwnd)?;
+        let menu_ms = match inside.first() {
+            Some(shield) => b.click(hwnd, shield)?.1,
+            None => -1,
+        };
+        let names: Vec<String> = inside.iter().map(|s| name(s).chars().take(30).collect()).collect();
+        report.report(
+            kind,
+            toolbarless_problems(kind, true, inside.len(), menu_ms),
+            &format!("{}, menu in {menu_ms} ms", common::repr_list(&names)),
+        );
+        // the menu closes before the count is looked at
+        if menu_window(b.pid) {
+            win::click(hwnd, need(&inside[0], "x")? as i32, need(&inside[0], "y")? as i32);
+            py::sleep(0.5);
+        }
+        if inside.is_empty() {
+            return Ok(());
+        }
+        block()?;
+        py::sleep(SETTLE_S);
+        let after = shields_in(b, hwnd)?;
+        let said = after.first().map(name).unwrap_or_default();
+        let step = format!("{kind} count");
+        report.report(&step, toolbarless_count_problems(kind, &said), &format!("'{said}'"));
+        Ok(())
+    }
+
+    /// P5.88: with the shield in the toolbar only, a pop-up and an installed app's window, which have no toolbar,
+    /// keep a shield (the pop-up's in its address bar, the app's in its title bar) and its menu.
+    fn toolbarless_steps(
+        b: &Browser,
+        port: u16,
+        page_port: u16,
+        host: &str,
+        ws: &mut WebSocket,
+        sws: &mut WebSocket,
+        report: &mut Steps,
+    ) -> Result<()> {
+        sws.call(
+            "Runtime.evaluate",
+            json!({"expression": set_place("toolbar"), "returnByValue": true}),
+        )?;
+        py::sleep(1.0);
+        let known = windows(b.pid);
+        ws.call(
+            "Runtime.evaluate",
+            json!({"expression": open_popup(), "returnByValue": true, "userGesture": true}),
+        )?;
+        let popup = new_window(b.pid, &known);
+        let mut block_popup = || ws.evaluate(&popup_ad_image(host)).map(|_| ());
+        toolbarless_step(b, TOOLBARLESS[0], popup, &mut block_popup, report)?;
+
+        // the page installed as an app (from its manifest, as DevTools installs one), then its window opened
+        let app = app_page(page_port);
+        let tab = open(port, &app)?;
+        py::sleep(SETTLE_S);
+        let mut aws = WebSocket::new(&common::ws_url(&tab)?)?;
+        let known = windows(b.pid);
+        let installed = aws
+            .evaluate(&link_manifest())
+            .and_then(|_| aws.call("PWA.install", json!({"manifestId": app})));
+        aws.close();
+        // opened in a window of its own, as a person installing it chooses; through the browser's own session, as
+        // the change can move the tab above into the app's window and end its session
+        let installed = installed.and_then(|_| {
+            let version = thoron_qa::http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
+            let mut bws = WebSocket::new(&common::ws_url(&version)?)?;
+            let launched = bws
+                .call(
+                    "PWA.changeAppUserSettings",
+                    json!({"manifestId": app, "displayMode": "standalone"}),
+                )
+                .and_then(|_| bws.call("PWA.launch", json!({"manifestId": app})));
+            bws.close();
+            launched
+        });
+        if let Err(e) = installed {
+            let kind = TOOLBARLESS[1];
+            report.report(
+                kind,
+                vec![format!("{kind}: the page was not installed and opened as an app: {e}")],
+                "",
+            );
+            return Ok(());
+        }
+        let window = new_window(b.pid, &known);
+        // the app window's own page asks for the ad image: every page of the app's address does (the tab it was
+        // installed from too), as the target the launch names is not listed by its id
+        let mut block_app = || -> Result<()> {
+            let targets = thoron_qa::http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
+            let pages: Vec<Value> = targets
+                .as_list()
+                .map(|all| {
+                    all.iter()
+                        .filter(|t| t.get("type").map(py::str).as_deref() == Some("page"))
+                        .filter(|t| t.get("url").map(py::str).as_deref() == Some(app.as_str()))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            if pages.is_empty() {
+                return Err(Error::Runtime(format!("no page of {app} among the targets")));
+            }
+            for page in &pages {
+                let mut pws = WebSocket::new(&common::ws_url(page)?)?;
+                let done = pws.evaluate(&ad_image(host)).map(|_| ());
+                pws.close();
+                done?;
+            }
+            Ok(())
+        };
+        toolbarless_step(b, TOOLBARLESS[1], window, &mut block_app, report)
     }
 
     fn settings_steps(b: &Browser, main: &[Hwnd], sws: &mut WebSocket, report: &mut Steps) -> Result<()> {
@@ -804,14 +1060,14 @@ mod windows {
     pub fn run(browser: &Path, work: &Path, host: &str, out: &mut dyn Write) -> Result<Vec<String>> {
         let profile = common::mkdtemp("icon-", work)?;
         let mut report = Steps::new(out);
-        let server = Server::start()?;
+        let server = Server::start_with(app_files())?;
         let mut proc = thoron_qa::bench::spawn(&launch_command(browser, &profile, server.port, host), false)?;
         let mut port = None;
         let pid = proc.pid();
         let result = (|| -> Result<()> {
             let p = devtools_port(&profile)?;
             port = Some(p);
-            steps(p, pid, host, &mut report)
+            steps(p, pid, host, server.port, &mut report)
         })();
         let caught = |e: &Error| common::caught_key(e) || matches!(e, Error::Expired(_));
         if let Err(e) = &result {

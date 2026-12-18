@@ -5212,7 +5212,7 @@ index 6f9bc518e0b0d5415e4566ee86451ee925dc18c5..5e5f5a1deaeb502c2dbb668a1e7ef2ae
      if (GetPage().IsPrimary()) {
        subresource_filter::ContentSubresourceFilterThrottleManager::FromPage(
 diff --git a/chrome/browser/ui/content_settings/content_setting_image_model.cc b/chrome/browser/ui/content_settings/content_setting_image_model.cc
-index cedbdab91e0f996d40e9435137990a0b9d0a51ac..6e8bccf5d98f58a3616f2fbdff7cf81cfccc5360 100644
+index cedbdab91e0f996d40e9435137990a0b9d0a51ac..92fb58e26933733e912c8835a255281ee07d0454 100644
 --- a/chrome/browser/ui/content_settings/content_setting_image_model.cc
 +++ b/chrome/browser/ui/content_settings/content_setting_image_model.cc
 @@ -47,6 +47,8 @@
@@ -5224,7 +5224,29 @@ index cedbdab91e0f996d40e9435137990a0b9d0a51ac..6e8bccf5d98f58a3616f2fbdff7cf81c
  #include "components/tabs/public/tab_interface.h"
  #include "components/vector_icons/vector_icons.h"
  #include "content/public/browser/page.h"
-@@ -851,6 +853,26 @@ bool ContentSettingBlockedImageModel::UpdateAndGetVisibility(
+@@ -837,6 +839,21 @@ void ContentSettingImageModel::SetFramebustBlockedIcon() {
+ 
+ // Generic blocked content settings --------------------------------------------
+ 
++namespace {
++
++// Thoron (P5.88): whether the window that shows `web_contents` has the toolbar
++// with Thoron adblock's shield in it. Only a normal browser window has: a
++// pop-up and an app window show the icons of the address bar alone.
++bool WindowHasToolbarShield(WebContents* web_contents) {
++  const tabs::TabInterface* const tab =
++      tabs::TabInterface::MaybeGetFromContents(web_contents);
++  const BrowserWindowInterface* const browser =
++      tab ? tab->GetBrowserWindowInterface() : nullptr;
++  return !browser || browser->GetType() == BrowserWindowInterface::TYPE_NORMAL;
++}
++
++}  // namespace
++
+ ContentSettingBlockedImageModel::ContentSettingBlockedImageModel(
+     ImageType image_type,
+     ContentSettingsType content_type)
+@@ -851,6 +868,28 @@ bool ContentSettingBlockedImageModel::UpdateAndGetVisibility(
  
    int tooltip_id = image_details->blocked_tooltip_id;
    int explanation_id = image_details->blocked_explanatory_text_id;
@@ -5238,9 +5260,11 @@ index cedbdab91e0f996d40e9435137990a0b9d0a51ac..6e8bccf5d98f58a3616f2fbdff7cf81c
 +    // P5.71: the blocker's own shield, on every web page, whether it blocked
 +    // anything yet or not and also where it is off, so it is always there to
 +    // open its menu; the view draws the shield and the count. Not where the
-+    // person keeps the shield in the toolbar only (P5.72).
++    // person keeps the shield in the toolbar only (P5.72), unless the window
++    // has no toolbar to keep it in (P5.88).
 +    if (!web_contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS() ||
-+        !thoron_adblock::EngineService::Get().ShieldInAddressBar()) {
++        (!thoron_adblock::EngineService::Get().ShieldInAddressBar() &&
++         WindowHasToolbarShield(web_contents))) {
 +      return false;
 +    }
 +    SetIcon(type, /*blocked=*/true);
@@ -5534,10 +5558,10 @@ index e1a6add6d63c5841d5a08bb7e05c2fdf951f6d9f..1fbe327d1939f56602bb78a9cd4b8dbd
      "//chrome/browser/ui/safety_hub",
 diff --git a/chrome/browser/ui/views/toolbar/thoron_adblock_button.cc b/chrome/browser/ui/views/toolbar/thoron_adblock_button.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..f09f35c7db80d1ecc5840e57cc3a8f01c514208a
+index 0000000000000000000000000000000000000000..169fc25ce88edc1e331fbcf5a60f13d946b1abaf
 --- /dev/null
 +++ b/chrome/browser/ui/views/toolbar/thoron_adblock_button.cc
-@@ -0,0 +1,642 @@
+@@ -0,0 +1,657 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5898,10 +5922,12 @@ index 0000000000000000000000000000000000000000..f09f35c7db80d1ecc5840e57cc3a8f01
 +  return DrawShield(shield, view, size, /*area=*/size, off_color);
 +}
 +
-+ThoronAdblockButton::ThoronAdblockButton(BrowserWindowInterface* browser)
++ThoronAdblockButton::ThoronAdblockButton(BrowserWindowInterface* browser,
++                                         bool in_toolbar)
 +    : ToolbarButton(base::BindRepeating(&ThoronAdblockButton::ButtonPressed,
 +                                        base::Unretained(this))),
-+      browser_(browser) {
++      browser_(browser),
++      in_toolbar_(in_toolbar) {
 +  SetTooltipText(u"Thoron adblock");
 +  GetViewAccessibility().SetName(u"Thoron adblock");
 +  browser_->GetTabStripModel()->AddObserver(this);
@@ -5915,7 +5941,8 @@ index 0000000000000000000000000000000000000000..f09f35c7db80d1ecc5840e57cc3a8f01
 +      thoron_adblock::EngineService::Get().AddBlockingObserver(
 +          base::BindRepeating(&ThoronAdblockButton::OnStateChanged,
 +                              base::Unretained(this)));
-+  SetVisible(thoron_adblock::EngineService::Get().ShieldInToolbar());
++  SetVisible(in_toolbar_ &&
++             thoron_adblock::EngineService::Get().ShieldInToolbar());
 +  // The image is larger than the shield, as an extension's (the count is in
 +  // its corner): the button's insets are smaller by as much, so the button is
 +  // as large as the others.
@@ -5948,7 +5975,9 @@ index 0000000000000000000000000000000000000000..f09f35c7db80d1ecc5840e57cc3a8f01
 +}
 +
 +void ThoronAdblockButton::UpdateIcon() {
-+  if (!GetWidget() || !GetColorProvider()) {
++  // never shown (P5.88): nothing to draw, and no size change for a toolbar
++  // that is still being made (a web app's reads its custom tab bar then)
++  if (!in_toolbar_ || !GetWidget() || !GetColorProvider()) {
 +    return;
 +  }
 +  const Shield shield = ShieldFor(web_contents());
@@ -5999,6 +6028,10 @@ index 0000000000000000000000000000000000000000..f09f35c7db80d1ecc5840e57cc3a8f01
 +}
 +
 +void ThoronAdblockButton::ApplyPosition() {
++  // a window without the full toolbar has no place for it (P5.88)
++  if (!in_toolbar_) {
++    return;
++  }
 +  // with Thoron's other buttons, in their order (P5.78)
 +  thoron::ArrangeToolbar(views::AsViewClass<ToolbarView>(parent()));
 +}
@@ -6038,7 +6071,8 @@ index 0000000000000000000000000000000000000000..f09f35c7db80d1ecc5840e57cc3a8f01
 +
 +void ThoronAdblockButton::OnStateChanged() {
 +  ApplyPosition();
-+  SetVisible(thoron_adblock::EngineService::Get().ShieldInToolbar());
++  SetVisible(in_toolbar_ &&
++             thoron_adblock::EngineService::Get().ShieldInToolbar());
 +  UpdateIcon();
 +  RefreshAddressBar();
 +}
@@ -6079,6 +6113,11 @@ index 0000000000000000000000000000000000000000..f09f35c7db80d1ecc5840e57cc3a8f01
 +}
 +
 +void ThoronAdblockButton::WarmUpMenuFor(content::WebContents* tab) {
++  // A window without a toolbar (a pop-up, an app) keeps no menu page ready: most are never clicked, and
++  // a page made ready and never shown would stay until the window closes. Its menu opens cold instead.
++  if (!in_toolbar_) {
++    return;
++  }
 +  if (warm_up_pending_ || browser_->GetTabStripModel()->GetIndexOfWebContents(
 +                              tab) == TabStripModel::kNoTab) {
 +    return;
@@ -6182,10 +6221,10 @@ index 0000000000000000000000000000000000000000..f09f35c7db80d1ecc5840e57cc3a8f01
 +END_METADATA
 diff --git a/chrome/browser/ui/views/toolbar/thoron_adblock_button.h b/chrome/browser/ui/views/toolbar/thoron_adblock_button.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..56f1169612ca2b0a1bfbc458c4dab99e6e682bb0
+index 0000000000000000000000000000000000000000..71fe0c7542ba807dbbe060dbd098218541cd37c2
 --- /dev/null
 +++ b/chrome/browser/ui/views/toolbar/thoron_adblock_button.h
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,150 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -6244,6 +6283,10 @@ index 0000000000000000000000000000000000000000..56f1169612ca2b0a1bfbc458c4dab99e
 +// (thoron_adblock_popup_ui.h); so does the address bar's shield, through
 +// thoron_adblock::OpenMenuFor. Shown only while the ThoronNativeAdblock
 +// feature is on.
++//
++// A window without the full toolbar (a pop-up, an app window) has the button
++// too, made with `in_toolbar` false: it is never shown there, and only opens
++// the menu for the shield in that window's address bar or title bar (P5.88).
 +class ThoronAdblockButton : public ToolbarButton,
 +                            public TabStripModelObserver,
 +                            public content::WebContentsObserver,
@@ -6252,7 +6295,8 @@ index 0000000000000000000000000000000000000000..56f1169612ca2b0a1bfbc458c4dab99e
 +  METADATA_HEADER(ThoronAdblockButton, ToolbarButton)
 +
 + public:
-+  explicit ThoronAdblockButton(BrowserWindowInterface* browser);
++  explicit ThoronAdblockButton(BrowserWindowInterface* browser,
++                               bool in_toolbar = true);
 +  ThoronAdblockButton(const ThoronAdblockButton&) = delete;
 +  ThoronAdblockButton& operator=(const ThoronAdblockButton&) = delete;
 +  ~ThoronAdblockButton() override;
@@ -6311,6 +6355,8 @@ index 0000000000000000000000000000000000000000..56f1169612ca2b0a1bfbc458c4dab99e
 +  void ShowMenuNow();
 +
 +  const raw_ptr<BrowserWindowInterface> browser_;
++  // false in a window without the full toolbar: never shown (P5.88)
++  const bool in_toolbar_;
 +  std::unique_ptr<ThoronMenuBubbleManager> menu_;
 +  bool warm_up_pending_ = false;
 +  base::OneShotTimer show_anyway_;
@@ -7755,7 +7801,7 @@ index 0000000000000000000000000000000000000000..558496fec9e4a001292ba9cbd6982267
 +
 +#endif  // CHROME_BROWSER_UI_VIEWS_TOOLBAR_THORON_WINDOWS_SECURITY_H_
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-index 78a7f5aca46b6223384e2a5c7d69b40902e45e83..8caf322d24d33e67932421aee26d20fa2dfd2e1a 100644
+index 78a7f5aca46b6223384e2a5c7d69b40902e45e83..e6f5e9924b1e280c9b42b7ef4f7579be17315dce 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
 @@ -106,6 +106,11 @@
@@ -7770,7 +7816,46 @@ index 78a7f5aca46b6223384e2a5c7d69b40902e45e83..8caf322d24d33e67932421aee26d20fa
  #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
  #include "chrome/browser/ui/views/toolbar/toolbar_controller.h"
  #include "chrome/browser/ui/views/toolbar/toolbar_divider.h"
-@@ -522,6 +527,19 @@ void ToolbarView::Init() {
+@@ -330,6 +335,22 @@ void ToolbarView::DestroyWebUIToolbarWebContents() {
+   }
+ }
+ 
++namespace {
++
++// Thoron (P5.88): a pop-up or an app window has no full toolbar, but its
++// address bar or title bar shows Thoron adblock's shield; this button is never
++// shown there and opens the blocker's menu from that shield. Added once the
++// toolbar's own views are there.
++void AddThoronAdblockMenuOpener(views::View* toolbar,
++                                BrowserWindowInterface* browser) {
++  if (base::FeatureList::IsEnabled(thoron_adblock::kThoronNativeAdblock)) {
++    toolbar->AddChildView(
++        std::make_unique<ThoronAdblockButton>(browser, /*in_toolbar=*/false));
++  }
++}
++
++}  // namespace
++
+ void ToolbarView::Init() {
+ #if defined(USE_AURA)
+   // Avoid generating too many occlusion tracking calculation events before this
+@@ -374,6 +395,7 @@ void ToolbarView::Init() {
+     custom_tab_bar_ =
+         AddChildView(std::make_unique<CustomTabBarView>(browser_view_, this));
+     SetLayoutManager(std::make_unique<views::FillLayout>());
++    AddThoronAdblockMenuOpener(this, browser_);
+     initialized_ = true;
+     return;
+   } else if (display_mode_ == DisplayMode::kLocation) {
+@@ -398,6 +420,7 @@ void ToolbarView::Init() {
+                                    views::MinimumFlexSizeRule::kScaleToZero,
+                                    views::MaximumFlexSizeRule::kUnbounded));
+     }
++    AddThoronAdblockMenuOpener(this, browser_);
+     initialized_ = true;
+     return;
+   }
+@@ -522,6 +545,19 @@ void ToolbarView::Init() {
          std::make_unique<ExtensionsToolbarCoordinator>(extensions_container_);
    }
  

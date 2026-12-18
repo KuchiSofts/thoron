@@ -177,6 +177,34 @@ fn test_shields_are_left_to_right_with_their_middles_as_the_icon_check_printed_t
 }
 
 #[test]
+fn test_window_shields_are_only_those_of_that_window() {
+    let shield = |x: f64| {
+        Node::new("shield")
+            .named(&format!("Thoron adblock: {x}"))
+            .pid(PID)
+            .at(x, 10.0, 25.0, 25.0)
+    };
+    // two windows at the same place on the screen: the first one's shield is not the second's
+    let world = browser(vec![
+        Node::new("main")
+            .pid(PID)
+            .handle(11)
+            .at(0.0, 0.0, 800.0, 600.0)
+            .with(vec![shield(100.0)]),
+        Node::new("app")
+            .pid(PID)
+            .handle(22)
+            .at(0.0, 0.0, 800.0, 600.0)
+            .with(vec![]),
+    ]);
+    assert_eq!(window_shields(&world, 11, PID, 1).len(), 1);
+    assert!(window_shields(&world, 22, PID, 2).is_empty());
+    assert_eq!(shields(&world, PID, 1).len(), 1);
+    // a window that is gone has none
+    assert!(window_shields(&world, 33, PID, 1).is_empty());
+}
+
+#[test]
 fn test_a_menu_item_is_chosen_by_the_start_of_its_name_as_invoke_chose_it() {
     let item = |name: &str| Node::new("item").named(name).kind(MENU_ITEM).pid(PID).invokable();
     let world = browser(vec![Node::new("menu")

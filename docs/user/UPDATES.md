@@ -81,8 +81,8 @@ still looks when you open it (in `auto` and `notify`).
 one on a metered connection, a `.deb` copy on Linux and any copy in the mode `notify` still look on their
 own, and when a newer release is out the app menu gets a badge and the item "Thoron `<version>` is
 available", which opens the About page. A release marked critical gets the red badge and the item
-"Important security update: Thoron `<version>`". Nothing is downloaded for it. For now the badge's short label next to the
-menu button reads "Error"; it is to read "Update" (ROADMAP P3.33).
+"Important security update: Thoron `<version>`". Nothing is downloaded for it. The badge's short label next
+to the menu button reads "Update", and the button's tooltip says an update is available.
 
 ## 3. What the About page says
 

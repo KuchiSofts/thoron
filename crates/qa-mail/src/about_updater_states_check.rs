@@ -596,6 +596,8 @@ pub const OFF_TOLD: &str = "updates are off, so it isn't installed";
 pub const CRITICAL: &str = "important security update. thoron 0.1.2";
 /// The app menu's item of a release not installed (P3.33).
 pub const MENU_ITEM: &str = "Thoron 0.1.2 is available";
+/// The app menu button's short label for that release (P3.33).
+pub const MENU_LABEL: &str = "Update";
 
 /// A script's value as text ("" for none).
 fn evaluate(ws: &mut WebSocket, expression: &str) -> Result<String> {
@@ -934,9 +936,8 @@ pub fn mode_cases(
             for pid in browsers_in(copy)? {
                 let Ok(pid32) = u32::try_from(pid) else { continue };
                 let buttons = thoron_qa::win::buttons(pid32).unwrap_or_default();
-                // the app menu's button: "Customize and control Thoron", or its badge's short label ("Error" for
-                // a GlobalError of medium or high severity, app_menu_icon_controller.cc), not Thoron's own
-                // toolbar buttons
+                // the app menu's button: "Customize and control Thoron", or its badge's short label ("Update" for
+                // Thoron's release badge, "Error" for another GlobalError), not Thoron's own toolbar buttons
                 let Some(button) = buttons
                     .iter()
                     .find(|b| b.name.contains("ustomize") || b.name == "Error" || b.name == "Update")
@@ -950,6 +951,17 @@ pub fn mode_cases(
                     continue;
                 };
                 pressed_on.push(button.name.clone());
+                // a click on the button's middle, as a person gives it (UI Automation's Invoke opens no menu
+                // that can be read); the press by UI Automation only when the click showed nothing
+                if let Some(&window) = thoron_qa::win::browser_windows(pid32).first() {
+                    let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
+                    thoron_qa::win::click(window, x, y);
+                    menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
+                    if !menu.is_empty() {
+                        thoron_qa::win::click(window, x, y);
+                        break;
+                    }
+                }
                 if thoron_qa::win::press_button(pid32, &button.name, 4).unwrap_or(false) {
                     menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
                     let _ = thoron_qa::win::press_button(pid32, &button.name, 2);
@@ -986,6 +998,13 @@ pub fn mode_cases(
         }
         if downloaded || current != run.version || newer_made {
             problems.push("schedule: tell me installed or downloaded".into());
+        }
+        // the badge's short label says "Update", not "Error" (browser_app_menu_button.cc)
+        if !pressed_on.iter().any(|b| b == MENU_LABEL) {
+            problems.push(format!(
+                "schedule: the app menu button is not {MENU_LABEL:?} ({})",
+                texts(&pressed_on)
+            ));
         }
         if !menu.iter().any(|m| m == MENU_ITEM) {
             problems.push(format!(

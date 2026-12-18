@@ -275,11 +275,14 @@ pub static EXE_EDITS: LazyLock<Specs> = LazyLock::new(|| {
         ),
         (
             "chrome/installer/mini_installer/mini_installer_constants.cc".into(),
-            rep(vec![r(
-                "kBrowserExe[] = L\"thorium.exe\"",
-                "kBrowserExe[] = L\"thoron.exe\"",
-                1,
-            )]),
+            rep(vec![
+                r("kBrowserExe[] = L\"thorium.exe\"", "kBrowserExe[] = L\"thoron.exe\"", 1),
+                // the keys the setup program writes (ROADMAP P3.28): an installed copy is found again,
+                // so a run with the window tells an update from a first install
+                // (`Software\\...` three times, `...\\Uninstall\\...` once)
+                r(r#"\\Thorium""#, r#"\\Thoron""#, 4),
+                r("written by Thorium's setup.exe", "written by Thoron's setup.exe", 1),
+            ]),
         ),
         (
             "chrome/installer/util/util_constants.h".into(),

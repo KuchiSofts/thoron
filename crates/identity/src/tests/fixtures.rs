@@ -229,7 +229,21 @@ pub const EXE_FIXTURES: [(&str, &str); 13] = [
     ),
     (
         "chrome/installer/mini_installer/mini_installer_constants.cc",
-        "const wchar_t kBrowserExe[] = L\"thorium.exe\";\n",
+        concat!(
+            "const wchar_t kBrowserExe[] = L\"thorium.exe\";\n",
+            r#"const wchar_t kClientsKeyBase[] = L"Software\\Google\\Update\\Clients\\";"#,
+            "\n",
+            r#"const wchar_t kClientsKeyBase[] = L"Software\\Thorium";"#,
+            "\n",
+            r#"const wchar_t kClientStateKeyBase[] = L"Software\\Thorium";"#,
+            "\n",
+            r#"const wchar_t kCleanupRegistryKey[] = L"Software\\Thorium";"#,
+            "\n",
+            "// The Add/Remove Programs entry written by Thorium's setup.exe.\n",
+            "const wchar_t kUninstallRegistryKey[] =\n",
+            r#"    L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Thorium";"#,
+            "\n",
+        ),
     ),
     (
         "chrome/installer/util/util_constants.h",

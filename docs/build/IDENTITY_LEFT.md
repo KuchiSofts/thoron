@@ -23,28 +23,20 @@ Still Thorium's:
 
 | Name | Where | What reads it | Effect today |
 |---|---|---|---|
-| `Software\Microsoft\Windows\CurrentVersion\Uninstall\Thorium` | `mini_installer_constants.cc` (`kUninstallRegistryKey`), from upstream's `mini_installer.patch` | The mini installer reads `InstallLocation` there to tell a first install from an update, and to start the browser after a first install | It never finds Thoron, whose entry is `...\Uninstall\Thoron`. Every run with the dialog counts as a first install: the setup program is told not to start the browser, and the mini installer's own start after the result page finds no folder. So the dialog starts no browser after an install or an update (read from the code, not tried). With Thorium installed too, the run counts as an update and the setup program decides by itself. Read only |
-| `Software\Thorium` | The same file: `kCleanupRegistryKey`, `kClientsKeyBase`, `kClientStateKeyBase` | The first: the value `ChromeInstallerCleanup`, a developer's switch that keeps the unpacked files. The other two are used only in a Google Chrome build | None for a user. Read only |
 | `SOFTWARE\Thorium\NativeMessagingHosts` | `launch_context_win.cc`, from upstream's `thorium-common-branding-paths.patch` | The browser looks there for the helper programs of extensions (native messaging hosts), then under Chrome's key | A helper registered for Thorium is found by Thoron too. Most helpers register under Chrome's key |
 | `Software\Thorium` | `chrome_launcher_support.cc` (`kInstallationRegKey`), from `thorium-install-static-branding.patch` | Two helper libraries Thoron does not ship | In no shipped file |
 | `Thorium/External Extensions`, `/Library/Application Support/Thorium/NativeMessagingHosts` | `chrome_paths.cc` | macOS only | Thoron has no macOS build |
 
 ### Proposal
 
-1. The mini installer's keys: align them, no migration needed. Thoron stores nothing under
-   Thorium's names, so nothing has to move: the setup program already writes `Software\Thoron` and
-   `...\Uninstall\Thoron`, and the mini installer should read the same. Two more lines for the file's
-   entry in `EXE_EDITS`:
-
-   ```python
-   ('L"Software\\\\Thorium"', 'L"Software\\\\Thoron"', 3),
-   ('Uninstall\\\\Thorium"', 'Uninstall\\\\Thoron"', 1),
-   ```
-
-   It is not done yet because it changes what the installer does, not only what it shows: after a
-   first install the browser starts when the result page is closed with OK, and an update no longer
-   counts as a first install. That needs an install test first: a first install, an update, and both
-   again next to an installed Thorium, whose keys must stay untouched. It is ROADMAP **P3.28**.
+1. The mini installer's keys: done in Thoron 0.1.11 (ROADMAP P3.28). The identity step now edits
+   `mini_installer_constants.cc` so the mini installer reads the keys the setup program writes:
+   `Software\Thoron` (`kClientsKeyBase`, `kClientStateKeyBase`, `kCleanupRegistryKey`) and
+   `...\Uninstall\Thoron` (`kUninstallRegistryKey`). Thoron stores nothing under upstream's names, so
+   nothing has to move. A run with the window now finds an installed Thoron, so it tells an update from a
+   first install, and the browser starts after the result page. An installed copy of upstream's browser is no longer taken
+   for Thoron. The install test on a clean Windows (a first install, an update, and both again next to an
+   installed copy of upstream's browser, whose keys must stay untouched) runs with the next installer build.
 2. Native messaging hosts: read Thoron's key first, keep the others. A patch, not a text edit: look
    under `SOFTWARE\Thoron\NativeMessagingHosts`, then under Thorium's key, then under Chrome's. Nothing
    stops working, and a helper can register for Thoron alone. Thorium's key can go in a later release,

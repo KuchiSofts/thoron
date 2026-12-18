@@ -340,7 +340,7 @@ index 6e7068454ca0c473b88c54f89431e92895748aec..9e6e0a2592a678b9731775c4c9889096
    // On other POSIX systems, this is the only key provider. On Linux, it is used
    // as a fallback.
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index d49298a9645b4698d84cffd3bf126702ff2ebbf1..6b1084c6bcccfab19a7c1f7b0fd91b8de0f4743e 100644
+index d49298a9645b4698d84cffd3bf126702ff2ebbf1..dc5c44e90b350364489181813f1697b3101b3281 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -29,6 +29,17 @@
@@ -384,11 +384,14 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..6b1084c6bcccfab19a7c1f7b0fd91b8d
  #if !BUILDFLAG(IS_ANDROID)
    MaybeShowInvalidUserDataDirWarningDialog();
  #endif
-@@ -1777,6 +1804,13 @@ void ChromeBrowserMainParts::PostBrowserStart() {
+@@ -1777,6 +1804,16 @@ void ChromeBrowserMainParts::PostBrowserStart() {
    }
  
    browser_process_->browser_policy_connector()->OnBrowserStarted();
 +#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++  // Thoron (P3.30): the first window is shown (or the start had none to
++  // show): this version starts well and is no longer watched.
++  thoron_update_win::MarkStartGood();
 +  // Thoron (P3.20): the updater's looks on its own.
 +  thoron_update_win::StartScheduledChecks();
 +#elif BUILDFLAG(IS_LINUX) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
@@ -398,7 +401,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..6b1084c6bcccfab19a7c1f7b0fd91b8d
  
  #if BUILDFLAG(ENABLE_PROCESS_SINGLETON)
    // Allow ProcessSingleton to process messages.
-@@ -1947,6 +1981,14 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+@@ -1947,6 +1984,21 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
    }
  #endif
  
@@ -406,6 +409,13 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..6b1084c6bcccfab19a7c1f7b0fd91b8d
 +  // Thoron (P3.27): at the first start of a new major version, the snapshot of
 +  // the profiles as the version before left them, before any is opened.
 +  thoron_update_win::TakePendingSnapshot(user_data_dir_);
++  // Thoron (P3.30): a new version that crashed at start three times in a row
++  // is not kept. When the copy went back to the version before, this start
++  // ends here, before any profile is opened, and PostDestroyThreads()
++  // relaunches the version before.
++  if (thoron_update_win::GuardStart(user_data_dir_)) {
++    return content::RESULT_CODE_NORMAL_EXIT;
++  }
 +#elif BUILDFLAG(IS_LINUX) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
 +  thoron_update_linux::TakePendingSnapshot(user_data_dir_);
 +#endif
@@ -413,6 +423,35 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..6b1084c6bcccfab19a7c1f7b0fd91b8d
    // Desktop construction occurs here, (required before profile creation).
    PreProfileInit();
  
+@@ -2287,6 +2339,12 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
+   // disconnects DBus services in its PostDestroyThreads.
+   UpgradeDetector::GetInstance()->Shutdown();
+ 
++#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++  // Thoron (P3.30): an ordinary end before the first window (an early return
++  // above) is not a crashed start.
++  thoron_update_win::MarkStartEnded();
++#endif
++
+   // Start watching hangs up to the end of the process.
+   StartWatchingForProcessShutdownHangs();
+ 
+@@ -2350,6 +2408,15 @@ void ChromeBrowserMainParts::PostDestroyThreads() {
+ 
+   browser_shutdown::RestartMode restart_mode = restart_mode_;
+ 
++#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++  // Thoron (P3.30): the start ended early because the copy went back to the
++  // version before; the relaunch starts the version `current` now names
++  // (upgrade_util::RelaunchChromeBrowser), as the downgrade relaunch below.
++  if (thoron_update_win::FellBack()) {
++    restart_mode = browser_shutdown::RestartMode::kRestartThisSession;
++  }
++#endif
++
+   if (restart_mode == browser_shutdown::RestartMode::kRestartLastSession) {
+ #if BUILDFLAG(ENABLE_BACKGROUND_MODE)
+     if (BackgroundModeManager::should_restart_in_background()) {
 diff --git a/chrome/browser/chrome_browser_main_linux.cc b/chrome/browser/chrome_browser_main_linux.cc
 index 889199f7bdc71ccb98fd08f851e8d8f681465c26..a4d54cc229197e019d4ca5601cc9d9e4529302b5 100644
 --- a/chrome/browser/chrome_browser_main_linux.cc
@@ -4340,10 +4379,10 @@ index 0000000000000000000000000000000000000000..0e0f650b412c6a17359a5af40b23c4b2
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6df587d2f3c834e20518e3030464c4e759438e92
+index 0000000000000000000000000000000000000000..75e5ed1391702c2a8096d77c6fcbc166f92fbf1e
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,351 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4406,6 +4445,36 @@ index 0000000000000000000000000000000000000000..6df587d2f3c834e20518e3030464c4e7
 +  *portable = base::PathExists(parent.AppendASCII("current")) &&
 +              base::PathExists(parent.DirName().AppendASCII("Thoron.exe"));
 +  return *portable ? parent : exe;
++}
++
++// Whether `user_data_dir` is the copy's own profile folder: the package's User
++// Data of a portable copy, the default one of an installed copy. Another (a
++// --user-data-dir of tests or automation) is left alone by P3.27 and P3.30.
++bool IsOwnUserDataDir(const base::FilePath& user_data_dir) {
++  bool portable = false;
++  const base::FilePath program = ProgramFolder(&portable);
++  base::FilePath own;
++  if (portable) {
++    own = program.DirName().AppendASCII("User Data");
++  } else if (!chrome::GetDefaultUserDataDirectory(&own)) {
++    return false;
++  }
++  return base::FilePath::CompareEqualIgnoreCase(own.StripTrailingSeparators().value(),
++                                                user_data_dir.StripTrailingSeparators().value());
++}
++
++// P3.30: what GuardStart found, for the calls after it. UI thread only.
++struct StartGuardState {
++  bool watched = false;
++  bool fell_back = false;
++  base::FilePath update_folder;
++  std::optional<thoron_update::BuildVersion> running;
++  std::optional<thoron_update::BuildVersion> passed_over;
++};
++
++StartGuardState& GuardState() {
++  static base::NoDestructor<StartGuardState> state;
++  return *state;
 +}
 +
 +void ScheduledLook() {
@@ -4542,6 +4611,8 @@ index 0000000000000000000000000000000000000000..6df587d2f3c834e20518e3030464c4e7
 +    return net::NetworkChangeNotifier::GetConnectionCost() ==
 +           net::NetworkChangeNotifier::CONNECTION_COST_METERED;
 +  });
++  // P3.30: the version this copy went back from, read at the start.
++  config.passed_over = GuardState().passed_over;
 +  bool portable = false;
 +  const base::FilePath program = ProgramFolder(&portable);
 +  config.kind = portable ? thoron_update::Kind::kPortable : thoron_update::Kind::kInstalled;
@@ -4576,16 +4647,7 @@ index 0000000000000000000000000000000000000000..6df587d2f3c834e20518e3030464c4e7
 +  // Only the copy's own profile folder: the package's User Data of a portable
 +  // copy, the default one of an installed copy. Another (a --user-data-dir of
 +  // tests or automation) leaves the marker for the real profile's start.
-+  bool portable = false;
-+  const base::FilePath program = ProgramFolder(&portable);
-+  base::FilePath own;
-+  if (portable) {
-+    own = program.DirName().AppendASCII("User Data");
-+  } else if (!chrome::GetDefaultUserDataDirectory(&own)) {
-+    return {};
-+  }
-+  if (!base::FilePath::CompareEqualIgnoreCase(own.StripTrailingSeparators().value(),
-+                                              user_data_dir.StripTrailingSeparators().value())) {
++  if (!IsOwnUserDataDir(user_data_dir)) {
 +    return {};
 +  }
 +  const std::optional<thoron_update::BuildVersion> running =
@@ -4596,6 +4658,68 @@ index 0000000000000000000000000000000000000000..6df587d2f3c834e20518e3030464c4e7
 +  // The marker is in the update folder the version before downloaded into.
 +  return thoron_update::TakePendingSnapshot(ConfigForThisCopy().download_dir, user_data_dir,
 +                                            *running);
++}
++
++bool GuardStart(const base::FilePath& user_data_dir) {
++  const std::optional<thoron_update::BuildVersion> running =
++      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
++  if (!running) {
++    return false;
++  }
++  StartGuardState& guard = GuardState();
++  // An install for every user has no update folder: nothing is watched.
++  guard.update_folder = ConfigForThisCopy().download_dir;
++  guard.running = running;
++  // Read for every profile folder, so no browser of the copy takes the
++  // passed-over release again.
++  guard.passed_over = thoron_update::ReadPassedOver(guard.update_folder, *running);
++  // Only the copy's own profile folder is watched: a browser of the same copy
++  // on another folder runs beside it, and would take the other's start for a
++  // crash.
++  if (!IsOwnUserDataDir(user_data_dir)) {
++    return false;
++  }
++  bool portable = false;
++  const base::FilePath program = ProgramFolder(&portable);
++  base::FilePath exe;
++  base::PathService::Get(base::FILE_EXE, &exe);
++  // Only a portable copy keeps the version before; an installed one has no way
++  // back yet, so its count ends in a line of the log.
++  const thoron_update::StartGuardResult result =
++      thoron_update::BeginStart(guard.update_folder, *running,
++                                portable ? program : base::FilePath(), exe.BaseName().value());
++  using Decision = thoron_update::StartGuardResult::Decision;
++  guard.watched = result.decision == Decision::kWatched;
++  guard.fell_back = result.decision == Decision::kFellBack;
++  return guard.fell_back;
++}
++
++void MarkStartGood() {
++  StartGuardState& guard = GuardState();
++  if (!guard.watched || !guard.running) {
++    return;
++  }
++  guard.watched = false;
++  // A start without a window (a start in the background) proves nothing of
++  // the first window: it does not count, and the next start is watched.
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch("no-startup-window")) {
++    thoron_update::MarkStartEnded(guard.update_folder, *guard.running);
++    return;
++  }
++  thoron_update::MarkStartGood(guard.update_folder, *guard.running);
++}
++
++void MarkStartEnded() {
++  StartGuardState& guard = GuardState();
++  if (!guard.watched || !guard.running) {
++    return;
++  }
++  guard.watched = false;
++  thoron_update::MarkStartEnded(guard.update_folder, *guard.running);
++}
++
++bool FellBack() {
++  return GuardState().fell_back;
 +}
 +
 +void StartScheduledChecks() {
@@ -4612,10 +4736,10 @@ index 0000000000000000000000000000000000000000..6df587d2f3c834e20518e3030464c4e7
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c185f3ee3f207d0cf7f540d1f260c55ad540d90
+index 0000000000000000000000000000000000000000..3a9ee98b83dbdeea0b9ce019b1455562437be7d0
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,79 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4625,6 +4749,7 @@ index 0000000000000000000000000000000000000000..3c185f3ee3f207d0cf7f540d1f260c55
 +#include <string>
 +
 +#include "components/thoron_update/snapshot.h"
++#include "components/thoron_update/start_guard.h"
 +#include "components/thoron_update/update_client.h"
 +
 +namespace base {
@@ -4650,6 +4775,27 @@ index 0000000000000000000000000000000000000000..3c185f3ee3f207d0cf7f540d1f260c55
 +// Only for the copy's own profile folder; for any other the marker is left for
 +// the start of the real one. Blocks; never stops the start.
 +thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir);
++
++// P3.30: a new version that crashes at start is not kept (start_guard.h). At
++// each start, after TakePendingSnapshot and before any profile is loaded: the
++// start before is counted when it crashed before its first window, and after
++// three in a row a portable copy makes the version before the current one
++// again. True when it did: the caller ends this start without a window, and
++// the shutdown relaunches the version `current` names (FellBack). Only for the
++// copy's own profile folder. Blocks; otherwise never stops the start.
++bool GuardStart(const base::FilePath& user_data_dir);
++
++// P3.30: the start got to its first window: the running version is good and no
++// longer watched. A start in the background (--no-startup-window) only does not
++// count. Blocks, once per watched start.
++void MarkStartGood();
++
++// P3.30: the browser ends in an ordinary way: a watched start that showed no
++// window does not count as crashed. Blocks, once per watched start.
++void MarkStartEnded();
++
++// P3.30: whether GuardStart went back to the version before at this start.
++bool FellBack();
 +
 +// Starts the looks the copy takes on its own: a few minutes after the start,
 +// then every few hours, in the update mode `auto` only (cli.h). In `notify` and
@@ -30067,10 +30213,10 @@ index 0000000000000000000000000000000000000000..a5d57bd2b6a8e9f90241f0ba04f34c4e
 +}
 diff --git a/components/thoron_update/BUILD.gn b/components/thoron_update/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..bb4e9d8ce9dbb2f44f0b0822a80d17afa3125664
+index 0000000000000000000000000000000000000000..30f9bf4f9fb2a762206cf4b504197e3f68e936b9
 --- /dev/null
 +++ b/components/thoron_update/BUILD.gn
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,173 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -30096,6 +30242,8 @@ index 0000000000000000000000000000000000000000..bb4e9d8ce9dbb2f44f0b0822a80d17af
 +    "portable_package.h",
 +    "snapshot.cc",
 +    "snapshot.h",
++    "start_guard.cc",
++    "start_guard.h",
 +    "swap.cc",
 +    "swap.h",
 +    "update_log.cc",
@@ -30144,6 +30292,7 @@ index 0000000000000000000000000000000000000000..bb4e9d8ce9dbb2f44f0b0822a80d17af
 +    "portable_package_unittest.cc",
 +    "setup_plan_unittest.cc",
 +    "snapshot_unittest.cc",
++    "start_guard_unittest.cc",
 +    "swap_unittest.cc",
 +    "test_zip.cc",
 +    "test_zip.h",
@@ -43404,6 +43553,757 @@ index 0000000000000000000000000000000000000000..bffa48dc4e94ea7669156bd8dfd1e2cd
 +
 +}  // namespace
 +}  // namespace thoron_update
+diff --git a/components/thoron_update/start_guard.cc b/components/thoron_update/start_guard.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..7fd12996ad6f0c399dc1fcea4d7c1675b91f3e1b
+--- /dev/null
++++ b/components/thoron_update/start_guard.cc
+@@ -0,0 +1,287 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/thoron_update/start_guard.h"
++
++#include <algorithm>
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/files/file.h"
++#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/strings/string_util.h"
++#include "base/time/time.h"
++#include "components/thoron_update/package.h"
++#include "components/thoron_update/swap.h"
++#include "components/thoron_update/update_log.h"
++
++namespace thoron_update {
++
++namespace {
++
++constexpr int kMostCount = 99;
++constexpr int64_t kMostRecordBytes = 128;
++
++using Phase = StartGuardRecord::Phase;
++using GuardDecision = StartGuardResult::Decision;
++
++constexpr struct {
++  Phase phase;
++  const char* name;
++} kPhases[] = {
++    {Phase::kStarting, "starting"}, {Phase::kEnded, "ended"},
++    {Phase::kGood, "good"},         {Phase::kFellBack, "fell_back"},
++    {Phase::kNoWayBack, "no_way_back"},
++};
++
++const char* PhaseName(Phase phase) {
++  for (const auto& known : kPhases) {
++    if (known.phase == phase) {
++      return known.name;
++    }
++  }
++  return "starting";
++}
++
++// One line of update.log: the event, the running version, and the count.
++void Log(const base::FilePath& update_folder,
++         std::string_view event,
++         const BuildVersion& running,
++         int crashed,
++         const std::optional<BuildVersion>& back = std::nullopt,
++         std::string_view reason = std::string_view()) {
++  const std::string running_text = ToString(running);
++  const std::string crashed_text = base::NumberToString(crashed);
++  const std::string back_text = back ? ToString(*back) : std::string();
++  AppendUpdateLog(update_folder,
++                  UpdateLogLine(base::Time::Now(), event,
++                                {{"running", running_text, UpdateLogKind::kNumber},
++                                 {"crashed", crashed_text, UpdateLogKind::kNumber},
++                                 {"back", back_text, UpdateLogKind::kNumber},
++                                 {"reason", reason, UpdateLogKind::kCode}}));
++}
++
++// The version in kPassedOverFile, as it is on disk.
++std::optional<BuildVersion> ReadPassedOverRecord(const base::FilePath& update_folder) {
++  std::string text;
++  if (update_folder.empty() ||
++      !base::ReadFileToStringWithMaxSize(update_folder.AppendASCII(kPassedOverFile), &text,
++                                         kMostRecordBytes)) {
++    return std::nullopt;
++  }
++  return ParseBuildVersion(base::TrimWhitespaceASCII(text, base::TRIM_ALL));
++}
++
++// The way back: `current` names the version before, and the failed one is
++// recorded as passed over. Under the update folder's lock, as the command
++// line's rollback is. False when nothing was switched; `reason` says why.
++bool GoBack(const base::FilePath& update_folder,
++            const base::FilePath& root,
++            const BuildVersion& running,
++            const BuildVersion& back,
++            std::string* reason) {
++  UpdateLock lock_result = UpdateLock::kNoFolder;
++  base::File lock = TakeUpdateLock(update_folder, &lock_result);
++  if (lock_result == UpdateLock::kBusy || lock_result == UpdateLock::kNoFolder) {
++    *reason = lock_result == UpdateLock::kBusy ? "busy" : "no_folder";
++    return false;
++  }
++  // The pointer is read again under the lock: an update may have changed it.
++  if (CurrentVersion(root) != running || PreviousVersion(root) != back) {
++    *reason = "changed";
++    return false;
++  }
++  const SwapResult swapped = RollBack(root);
++  if (swapped != SwapResult::kDone) {
++    *reason = std::string(SwapResultName(swapped));
++    return false;
++  }
++  // The switch is what matters: a record that cannot be written means only
++  // that the updater may offer the failed version again.
++  base::ImportantFileWriter::WriteFileAtomically(update_folder.AppendASCII(kPassedOverFile),
++                                                 ToString(running));
++  return true;
++}
++
++}  // namespace
++
++std::string StartGuardText(const StartGuardRecord& record) {
++  return ToString(record.version) + " " + base::NumberToString(record.crashed) + " " +
++         PhaseName(record.phase) + "\n";
++}
++
++std::optional<StartGuardRecord> ParseStartGuard(std::string_view text) {
++  const std::vector<std::string_view> parts = base::SplitStringPiece(
++      base::TrimWhitespaceASCII(text, base::TRIM_ALL), " ", base::KEEP_WHITESPACE,
++      base::SPLIT_WANT_ALL);
++  if (parts.size() != 3) {
++    return std::nullopt;
++  }
++  StartGuardRecord record;
++  const std::optional<BuildVersion> version = ParseBuildVersion(parts[0]);
++  int crashed = -1;
++  if (!version || parts[1].empty() || parts[1].size() > 2 ||
++      !base::StringToInt(parts[1], &crashed) || crashed < 0 || crashed > kMostCount ||
++      !base::IsAsciiDigit(parts[1][0])) {
++    return std::nullopt;
++  }
++  record.version = *version;
++  record.crashed = crashed;
++  for (const auto& known : kPhases) {
++    if (parts[2] == known.name) {
++      record.phase = known.phase;
++      return record;
++    }
++  }
++  return std::nullopt;
++}
++
++std::optional<StartGuardRecord> ReadStartGuard(const base::FilePath& update_folder) {
++  std::string text;
++  if (update_folder.empty() ||
++      !base::ReadFileToStringWithMaxSize(update_folder.AppendASCII(kStartGuardFile), &text,
++                                         kMostRecordBytes)) {
++    return std::nullopt;
++  }
++  return ParseStartGuard(text);
++}
++
++bool WriteStartGuard(const base::FilePath& update_folder, const StartGuardRecord& record) {
++  return !update_folder.empty() && base::CreateDirectory(update_folder) &&
++         base::ImportantFileWriter::WriteFileAtomically(
++             update_folder.AppendASCII(kStartGuardFile), StartGuardText(record));
++}
++
++std::optional<BuildVersion> WayBack(const base::FilePath& root,
++                                    const base::FilePath& update_folder,
++                                    const BuildVersion& running,
++                                    const base::FilePath::StringType& browser_name) {
++  if (root.empty() || browser_name.empty()) {
++    return std::nullopt;
++  }
++  const std::optional<BuildVersion> current = CurrentVersion(root);
++  const std::optional<BuildVersion> previous = PreviousVersion(root);
++  if (!current || *current != running || !previous || !(*previous < running) ||
++      !base::PathExists(VersionFolder(root, *previous).Append(browser_name)) ||
++      ReadPassedOverRecord(update_folder) == previous) {
++    return std::nullopt;
++  }
++  return previous;
++}
++
++StartGuardResult BeginStart(const base::FilePath& update_folder,
++                            const BuildVersion& running,
++                            const base::FilePath& root,
++                            const base::FilePath::StringType& browser_name,
++                            LastStartEnd last_end) {
++  StartGuardResult result;
++  if (update_folder.empty()) {
++    return result;
++  }
++  const std::optional<StartGuardRecord> before = ReadStartGuard(update_folder);
++  StartGuardRecord record;
++  record.version = running;
++  if (before && before->version == running) {
++    switch (before->phase) {
++      case Phase::kGood:
++      case Phase::kNoWayBack:
++        // The usual start: one read, nothing written.
++        return result;
++      case Phase::kFellBack:
++        // Started by hand while the version before is current: not watched.
++        // Made current again (by hand, or by an updater that did not pass it
++        // over), it is watched afresh, so it cannot crash at every start.
++        if (root.empty() || CurrentVersion(root) != running) {
++          return result;
++        }
++        break;
++      case Phase::kEnded:
++        record.crashed = before->crashed;
++        break;
++      case Phase::kStarting:
++        record.crashed = before->crashed;
++        if (last_end == LastStartEnd::kEndedFromOutside) {
++          Log(update_folder, "start_ended_outside", running, record.crashed);
++        } else {
++          record.crashed = std::min(record.crashed + 1, kMostCount);
++          Log(update_folder, "start_crashed", running, record.crashed);
++        }
++        break;
++    }
++  }
++  // A record of another version, a damaged one or none: a new version's first
++  // start, with nothing counted.
++  result.crashed = record.crashed;
++
++  if (record.crashed >= kCrashedStartsBeforeFallBack) {
++    const std::optional<BuildVersion> back =
++        WayBack(root, update_folder, running, browser_name);
++    if (!back) {
++      record.phase = Phase::kNoWayBack;
++      WriteStartGuard(update_folder, record);
++      Log(update_folder, "start_no_way_back", running, record.crashed);
++      result.decision = GuardDecision::kNoWayBack;
++      return result;
++    }
++    std::string reason;
++    if (GoBack(update_folder, root, running, *back, &reason)) {
++      record.phase = Phase::kFellBack;
++      WriteStartGuard(update_folder, record);
++      Log(update_folder, "start_fell_back", running, record.crashed, back);
++      result.decision = GuardDecision::kFellBack;
++      return result;
++    }
++    // Not this time: the start goes on, watched, and the next one tries again.
++    Log(update_folder, "start_fall_back_failed", running, record.crashed, back, reason);
++  }
++
++  record.phase = Phase::kStarting;
++  if (!WriteStartGuard(update_folder, record)) {
++    // Without the record nothing can be counted; the start goes on.
++    return result;
++  }
++  result.decision = GuardDecision::kWatched;
++  return result;
++}
++
++void MarkStartGood(const base::FilePath& update_folder, const BuildVersion& running) {
++  const std::optional<StartGuardRecord> record = ReadStartGuard(update_folder);
++  if (!record || record->version != running || record->phase != Phase::kStarting) {
++    return;
++  }
++  WriteStartGuard(update_folder, {running, 0, Phase::kGood});
++  Log(update_folder, "start_good", running, record->crashed);
++}
++
++void MarkStartEnded(const base::FilePath& update_folder, const BuildVersion& running) {
++  const std::optional<StartGuardRecord> record = ReadStartGuard(update_folder);
++  if (!record || record->version != running || record->phase != Phase::kStarting) {
++    return;
++  }
++  WriteStartGuard(update_folder, {running, record->crashed, Phase::kEnded});
++  Log(update_folder, "start_ended", running, record->crashed);
++}
++
++std::optional<BuildVersion> ReadPassedOver(const base::FilePath& update_folder,
++                                           const BuildVersion& running) {
++  const std::optional<BuildVersion> recorded = ReadPassedOverRecord(update_folder);
++  if (!recorded) {
++    return std::nullopt;
++  }
++  if (*recorded < running) {
++    // A newer release came: the record has done its work.
++    base::DeleteFile(update_folder.AppendASCII(kPassedOverFile));
++    return std::nullopt;
++  }
++  if (*recorded == running) {
++    return std::nullopt;
++  }
++  return recorded;
++}
++
++}  // namespace thoron_update
+diff --git a/components/thoron_update/start_guard.h b/components/thoron_update/start_guard.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..701b92fda012d730d565dd177732e6e111dee975
+--- /dev/null
++++ b/components/thoron_update/start_guard.h
+@@ -0,0 +1,148 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef COMPONENTS_THORON_UPDATE_START_GUARD_H_
++#define COMPONENTS_THORON_UPDATE_START_GUARD_H_
++
++#include <optional>
++#include <string>
++#include <string_view>
++
++#include "base/files/file_path.h"
++#include "components/thoron_update/manifest.h"
++
++// A new version that crashes at start is not kept (ROADMAP P3.30).
++//
++// The browser of a copy writes a small record, kStartGuardFile, in the copy's
++// update folder (never in a profile) at each start of a version that has not
++// yet shown its first window: the version, how many of its starts in a row
++// crashed before their first window, and where the start is. A start that finds
++// the record of its own version still "starting" knows the start before it did
++// not get to its first window and did not end in an ordinary way: it counts as
++// a crashed start. The first window marks the version good, and from then on
++// nothing more is written for it: one small read per start.
++//
++// After kCrashedStartsBeforeFallBack crashed starts in a row the copy goes back
++// to the version before, when it has one (a portable copy keeps it, swap.h),
++// and records the failed version in kPassedOverFile: the updater passes over
++// that exact version, and takes the next release as usual. The copy alone
++// decides this from what happened on its own PC: nothing in a manifest is read
++// here (THREAT_MODEL U11).
++//
++// A record alone cannot tell a crash from a start ended from outside (a kill,
++// a power cut) before the first window; BeginStart takes what else is known of
++// the start before as `last_end`, and counts it when nothing is.
++//
++// Every function here may block.
++
++namespace thoron_update {
++
++inline constexpr char kStartGuardFile[] = "start-guard";
++inline constexpr char kPassedOverFile[] = "passed-over";
++inline constexpr int kCrashedStartsBeforeFallBack = 3;
++
++struct StartGuardRecord {
++  enum class Phase {
++    // A start of `version` is under way and has not shown its first window.
++    kStarting,
++    // The last start ended in an ordinary way before its first window: it
++    // did not count, and the count was kept.
++    kEnded,
++    // `version` showed its first window: it is no longer watched.
++    kGood,
++    // The copy went back from `version`: it is no longer watched, unless
++    // `current` names it again (then it is watched afresh).
++    kFellBack,
++    // `version` crashed at start too often and there was no way back: it is
++    // no longer watched, so the log says it once.
++    kNoWayBack,
++  };
++
++  BuildVersion version;
++  // Starts in a row that crashed before their first window.
++  int crashed = 0;
++  Phase phase = Phase::kStarting;
++
++  friend bool operator==(const StartGuardRecord&, const StartGuardRecord&) = default;
++};
++
++// The record's one line, "<version> <crashed> <phase>", and back. Anything
++// else, or a count out of 0 to 99, is no record.
++std::string StartGuardText(const StartGuardRecord& record);
++std::optional<StartGuardRecord> ParseStartGuard(std::string_view text);
++
++// The record in `update_folder`, or nothing when it is missing or unreadable.
++std::optional<StartGuardRecord> ReadStartGuard(const base::FilePath& update_folder);
++// Replaces the record at once; the folder is made when missing.
++bool WriteStartGuard(const base::FilePath& update_folder, const StartGuardRecord& record);
++
++// What else is known of how the start before ended.
++enum class LastStartEnd {
++  // Nothing: a start left "starting" counts as crashed.
++  kUnknown,
++  // It was ended from outside (known from elsewhere): it does not count.
++  kEndedFromOutside,
++};
++
++struct StartGuardResult {
++  enum class Decision {
++    // Nothing to watch: the version is good or was given up, or there is no
++    // update folder. Nothing was written.
++    kNotWatched,
++    // The start is watched: MarkStartGood at the first window, MarkStartEnded
++    // at an ordinary end before it.
++    kWatched,
++    // The copy went back: `current` names the version before, the failed one
++    // is passed over. The caller ends this start without a window and starts
++    // the version `current` names.
++    kFellBack,
++    // Too many crashed starts and no way back: logged, no longer watched.
++    kNoWayBack,
++  };
++  Decision decision = Decision::kNotWatched;
++  // The crashed starts in a row, this start's count included.
++  int crashed = 0;
++};
++
++// The version a portable copy in the program folder `root` (swap.h) would go
++// back to from `running`: the one `current` names second, when `running` is
++// the one it names first, the other is older, its folder holds the browser
++// `browser_name`, and it is not the version recorded as passed over in
++// `update_folder`. Nothing for anything else.
++std::optional<BuildVersion> WayBack(const base::FilePath& root,
++                                    const base::FilePath& update_folder,
++                                    const BuildVersion& running,
++                                    const base::FilePath::StringType& browser_name);
++
++// Called at each start, before any profile is opened, by the browser that
++// holds the copy's process lock, for the copy's own profile folder only.
++// Counts the start before when it was left "starting", and after
++// kCrashedStartsBeforeFallBack in a row goes back to the version before:
++// `root` is a portable copy's program folder, empty for a copy without a way
++// back. Going back takes the update folder's lock (package.h); when another
++// holds it, or the switch fails, this start goes on watched and the next one
++// tries again. Each step is one line in update.log with versions and counts.
++StartGuardResult BeginStart(const base::FilePath& update_folder,
++                            const BuildVersion& running,
++                            const base::FilePath& root,
++                            const base::FilePath::StringType& browser_name,
++                            LastStartEnd last_end = LastStartEnd::kUnknown);
++
++// The first window of `running` was shown: the version is good, the count is
++// cleared. Writes only when the record still says "starting" for it.
++void MarkStartGood(const base::FilePath& update_folder, const BuildVersion& running);
++
++// The start of `running` ended in an ordinary way before its first window (the
++// person or the session ended it, or it had nothing to show): it does not
++// count, and the count is kept. Writes only when the record still says
++// "starting" for it.
++void MarkStartEnded(const base::FilePath& update_folder, const BuildVersion& running);
++
++// The version the copy went back from, while it is newer than `running`; a
++// record of a version `running` has passed (a newer release came) is removed.
++std::optional<BuildVersion> ReadPassedOver(const base::FilePath& update_folder,
++                                           const BuildVersion& running);
++
++}  // namespace thoron_update
++
++#endif  // COMPONENTS_THORON_UPDATE_START_GUARD_H_
+diff --git a/components/thoron_update/start_guard_unittest.cc b/components/thoron_update/start_guard_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..c939b5e1bebb21b33402fe49cf615cd78636384a
+--- /dev/null
++++ b/components/thoron_update/start_guard_unittest.cc
+@@ -0,0 +1,298 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/thoron_update/start_guard.h"
++
++#include <optional>
++#include <string>
++
++#include "base/files/file.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "components/thoron_update/package.h"
++#include "components/thoron_update/swap.h"
++#include "components/thoron_update/update_log.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace thoron_update {
++namespace {
++
++using GuardDecision = StartGuardResult::Decision;
++using Phase = StartGuardRecord::Phase;
++
++constexpr char kOld[] = "159.0.8154.3401";
++constexpr char kNew[] = "160.0.8160.1900";
++constexpr char kNewer[] = "160.0.8160.2100";
++
++constexpr base::FilePath::CharType kBrowser[] = FILE_PATH_LITERAL("thoron.exe");
++
++BuildVersion V(const char* text) {
++  return *ParseBuildVersion(text);
++}
++
++// A portable copy (swap.h): Application\<version>\thoron.exe for each version,
++// Application\current naming the new one, then the old one, and the update
++// folder Application\Update.
++class ThoronUpdateStartGuardTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    ASSERT_TRUE(dir_.CreateUniqueTempDir());
++    root_ = dir_.GetPath().AppendASCII("Application");
++    update_ = root_.AppendASCII("Update");
++    AddVersion(kOld);
++    AddVersion(kNew);
++    WriteCurrent(kNew, kOld);
++  }
++
++  void AddVersion(const char* version) {
++    const base::FilePath folder = root_.AppendASCII(version);
++    ASSERT_TRUE(base::CreateDirectory(folder));
++    ASSERT_TRUE(base::WriteFile(folder.Append(kBrowser), "program"));
++  }
++
++  void WriteCurrent(const char* current, const char* previous) {
++    ASSERT_TRUE(base::CreateDirectory(root_));
++    ASSERT_TRUE(base::WriteFile(root_.AppendASCII("current"),
++                                std::string(current) + "\n" + previous + "\n"));
++  }
++
++  StartGuardResult Start(const char* running,
++                         LastStartEnd last_end = LastStartEnd::kUnknown) {
++    return BeginStart(update_, V(running), root_, kBrowser, last_end);
++  }
++
++  std::string Log() {
++    std::string log;
++    base::ReadFileToString(update_.AppendASCII(kUpdateLogFile), &log);
++    return log;
++  }
++
++  static size_t Count(const std::string& text, const std::string& part) {
++    size_t n = 0;
++    for (size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + 1)) {
++      ++n;
++    }
++    return n;
++  }
++
++  base::ScopedTempDir dir_;
++  base::FilePath root_;
++  base::FilePath update_;
++};
++
++TEST_F(ThoronUpdateStartGuardTest, TheRecordIsOneLineAndADamagedOneIsNoRecord) {
++  const StartGuardRecord record{V(kNew), 2, Phase::kStarting};
++  EXPECT_EQ(StartGuardText(record), std::string(kNew) + " 2 starting\n");
++  EXPECT_EQ(ParseStartGuard(StartGuardText(record)), record);
++  for (Phase phase : {Phase::kEnded, Phase::kGood, Phase::kFellBack, Phase::kNoWayBack}) {
++    const StartGuardRecord other{V(kOld), 0, phase};
++    EXPECT_EQ(ParseStartGuard(StartGuardText(other)), other);
++  }
++  for (const char* damaged :
++       {"", "starting", "160.0.8160.1900 2", "160.0.8160.1900 2 starting more",
++        "160.0.8160.1900  2 starting", "160.0.8160 2 starting", "160.0.8160.1900 -1 starting",
++        "160.0.8160.1900 +1 starting", "160.0.8160.1900 100 starting",
++        "160.0.8160.1900 x starting", "160.0.8160.1900 2 crashed", "160.0.8160.1900 2 Starting"}) {
++    EXPECT_FALSE(ParseStartGuard(damaged)) << damaged;
++  }
++}
++
++TEST_F(ThoronUpdateStartGuardTest, WithoutAnUpdateFolderNothingIsWatched) {
++  const StartGuardResult result = BeginStart(base::FilePath(), V(kNew), root_, kBrowser);
++  EXPECT_EQ(result.decision, GuardDecision::kNotWatched);
++  EXPECT_FALSE(base::PathExists(update_));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, AFirstStartIsWatchedWithNothingCounted) {
++  const StartGuardResult result = Start(kNew);
++  EXPECT_EQ(result.decision, GuardDecision::kWatched);
++  EXPECT_EQ(result.crashed, 0);
++  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 0, Phase::kStarting}));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, AStartLeftStartingCountsAsCrashed) {
++  Start(kNew);
++  const StartGuardResult second = Start(kNew);
++  EXPECT_EQ(second.decision, GuardDecision::kWatched);
++  EXPECT_EQ(second.crashed, 1);
++  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 1, Phase::kStarting}));
++  // Versions and counts only.
++  EXPECT_NE(Log().find(std::string("start_crashed running=") + kNew + " crashed=1\n"),
++            std::string::npos);
++  EXPECT_EQ(Log().find(dir_.GetPath().BaseName().MaybeAsASCII()), std::string::npos);
++}
++
++TEST_F(ThoronUpdateStartGuardTest, TheFirstWindowMarksTheVersionGoodAndClearsTheCount) {
++  Start(kNew);
++  Start(kNew);
++  EXPECT_EQ(Start(kNew).crashed, 2);
++  MarkStartGood(update_, V(kNew));
++  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 0, Phase::kGood}));
++  EXPECT_NE(Log().find("start_good running="), std::string::npos);
++  // From now on a start of the version reads the record and writes nothing.
++  ASSERT_TRUE(base::DeleteFile(update_.AppendASCII(kUpdateLogFile)));
++  for (int i = 0; i < 5; ++i) {
++    EXPECT_EQ(Start(kNew).decision, GuardDecision::kNotWatched);
++  }
++  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 0, Phase::kGood}));
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kUpdateLogFile)));
++  EXPECT_EQ(CurrentVersion(root_), V(kNew));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, MarkingGoodOrEndedTouchesOnlyAStartOfTheSameVersion) {
++  MarkStartGood(update_, V(kNew));
++  EXPECT_FALSE(ReadStartGuard(update_));
++  Start(kNew);
++  MarkStartGood(update_, V(kOld));
++  MarkStartEnded(update_, V(kOld));
++  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 0, Phase::kStarting}));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, AnOrdinaryEndBeforeTheFirstWindowDoesNotCount) {
++  Start(kNew);
++  Start(kNew);
++  MarkStartEnded(update_, V(kNew));
++  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 1, Phase::kEnded}));
++  // Not counted, and not cleared either.
++  for (int i = 0; i < 3; ++i) {
++    const StartGuardResult result = Start(kNew);
++    EXPECT_EQ(result.decision, GuardDecision::kWatched);
++    EXPECT_EQ(result.crashed, 1);
++    MarkStartEnded(update_, V(kNew));
++  }
++  EXPECT_EQ(CurrentVersion(root_), V(kNew));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, AStartKnownToBeEndedFromOutsideDoesNotCount) {
++  Start(kNew);
++  for (int i = 0; i < 4; ++i) {
++    const StartGuardResult result = Start(kNew, LastStartEnd::kEndedFromOutside);
++    EXPECT_EQ(result.decision, GuardDecision::kWatched);
++    EXPECT_EQ(result.crashed, 0);
++  }
++  EXPECT_EQ(Count(Log(), "start_ended_outside"), 4u);
++  EXPECT_EQ(CurrentVersion(root_), V(kNew));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, ANewVersionStartsItsOwnCount) {
++  ASSERT_TRUE(WriteStartGuard(update_, {V(kOld), 2, Phase::kStarting}));
++  const StartGuardResult result = Start(kNew);
++  EXPECT_EQ(result.decision, GuardDecision::kWatched);
++  EXPECT_EQ(result.crashed, 0);
++  // A damaged record is no record: it starts a count, never ends one.
++  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kStartGuardFile), "160.0.8160.1900 99 x"));
++  EXPECT_EQ(Start(kNew).crashed, 0);
++}
++
++TEST_F(ThoronUpdateStartGuardTest, AfterThreeCrashedStartsAPortableCopyGoesBack) {
++  EXPECT_EQ(Start(kNew).crashed, 0);
++  EXPECT_EQ(Start(kNew).crashed, 1);
++  EXPECT_EQ(Start(kNew).crashed, 2);
++  EXPECT_EQ(CurrentVersion(root_), V(kNew));
++  const StartGuardResult fourth = Start(kNew);
++  EXPECT_EQ(fourth.decision, GuardDecision::kFellBack);
++  EXPECT_EQ(fourth.crashed, 3);
++  // The version before is the one that starts, and the failed one is kept
++  // as the previous, so nothing is deleted.
++  EXPECT_EQ(CurrentVersion(root_), V(kOld));
++  EXPECT_EQ(PreviousVersion(root_), V(kNew));
++  EXPECT_EQ(ReadStartGuard(update_), (StartGuardRecord{V(kNew), 3, Phase::kFellBack}));
++  EXPECT_EQ(ReadPassedOver(update_, V(kOld)), V(kNew));
++  EXPECT_NE(Log().find(std::string("start_fell_back running=") + kNew + " crashed=3 back=" +
++                       kOld + "\n"),
++            std::string::npos);
++
++  // The version before starts with its own count, and has no way back to the
++  // failed one: it is newer, and passed over.
++  EXPECT_EQ(Start(kOld).decision, GuardDecision::kWatched);
++  EXPECT_FALSE(WayBack(root_, update_, V(kOld), kBrowser));
++  // The failed version started by hand is not watched again.
++  ASSERT_TRUE(WriteStartGuard(update_, {V(kNew), 3, Phase::kFellBack}));
++  EXPECT_EQ(Start(kNew).decision, GuardDecision::kNotWatched);
++
++  // Made current again (an updater that did not pass it over put it back):
++  // watched afresh, and three more crashed starts go back once more.
++  WriteCurrent(kNew, kOld);
++  const StartGuardResult again = Start(kNew);
++  EXPECT_EQ(again.decision, GuardDecision::kWatched);
++  EXPECT_EQ(again.crashed, 0);
++  Start(kNew);
++  Start(kNew);
++  EXPECT_EQ(Start(kNew).decision, GuardDecision::kFellBack);
++  EXPECT_EQ(CurrentVersion(root_), V(kOld));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, ACopyThatCannotGoBackSaysSoOnceAndStopsCounting) {
++  for (int i = 0; i < 3; ++i) {
++    BeginStart(update_, V(kNew), base::FilePath(), kBrowser);
++  }
++  const StartGuardResult fourth = BeginStart(update_, V(kNew), base::FilePath(), kBrowser);
++  EXPECT_EQ(fourth.decision, GuardDecision::kNoWayBack);
++  EXPECT_EQ(fourth.crashed, 3);
++  EXPECT_EQ(BeginStart(update_, V(kNew), base::FilePath(), kBrowser).decision,
++            GuardDecision::kNotWatched);
++  EXPECT_EQ(Count(Log(), "start_no_way_back"), 1u);
++  EXPECT_EQ(CurrentVersion(root_), V(kNew));
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPassedOverFile)));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, TheWayBackIsOnlyToAnOlderWholeVersionNotPassedOver) {
++  EXPECT_EQ(WayBack(root_, update_, V(kNew), kBrowser), V(kOld));
++  // Not the version `current` names first.
++  EXPECT_FALSE(WayBack(root_, update_, V(kNewer), kBrowser));
++  // No copy, no browser name.
++  EXPECT_FALSE(WayBack(base::FilePath(), update_, V(kNew), kBrowser));
++  EXPECT_FALSE(WayBack(root_, update_, V(kNew), base::FilePath::StringType()));
++  // The previous version's folder without its browser.
++  ASSERT_TRUE(base::DeleteFile(root_.AppendASCII(kOld).Append(kBrowser)));
++  EXPECT_FALSE(WayBack(root_, update_, V(kNew), kBrowser));
++  ASSERT_TRUE(base::WriteFile(root_.AppendASCII(kOld).Append(kBrowser), "program"));
++  // A previous version that is newer (after a rollback).
++  WriteCurrent(kOld, kNew);
++  EXPECT_FALSE(WayBack(root_, update_, V(kOld), kBrowser));
++  // A previous version recorded as passed over.
++  WriteCurrent(kNew, kOld);
++  ASSERT_TRUE(base::CreateDirectory(update_));
++  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPassedOverFile), kOld));
++  EXPECT_FALSE(WayBack(root_, update_, V(kNew), kBrowser));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, AnUpdateHoldingTheLockPutsTheWayBackOffToTheNextStart) {
++  for (int i = 0; i < 3; ++i) {
++    Start(kNew);
++  }
++  {
++    UpdateLock held = UpdateLock::kNoFolder;
++    base::File lock = TakeUpdateLock(update_, &held);
++    ASSERT_EQ(held, UpdateLock::kHeld);
++    const StartGuardResult fourth = Start(kNew);
++    EXPECT_EQ(fourth.decision, GuardDecision::kWatched);
++    EXPECT_EQ(fourth.crashed, 3);
++    EXPECT_EQ(CurrentVersion(root_), V(kNew));
++    EXPECT_NE(Log().find("start_fall_back_failed running=" + std::string(kNew) +
++                         " crashed=3 back=" + kOld + " reason=busy\n"),
++              std::string::npos);
++  }
++  EXPECT_EQ(Start(kNew).decision, GuardDecision::kFellBack);
++  EXPECT_EQ(CurrentVersion(root_), V(kOld));
++}
++
++TEST_F(ThoronUpdateStartGuardTest, APassedOverVersionIsKeptUntilANewerOneRuns) {
++  EXPECT_FALSE(ReadPassedOver(update_, V(kOld)));
++  ASSERT_TRUE(base::CreateDirectory(update_));
++  const base::FilePath record = update_.AppendASCII(kPassedOverFile);
++  ASSERT_TRUE(base::WriteFile(record, kNew));
++  EXPECT_EQ(ReadPassedOver(update_, V(kOld)), V(kNew));
++  // The failed version itself, started by hand: nothing to pass over, kept.
++  EXPECT_FALSE(ReadPassedOver(update_, V(kNew)));
++  EXPECT_TRUE(base::PathExists(record));
++  // A newer release runs: the record is done.
++  EXPECT_FALSE(ReadPassedOver(update_, V(kNewer)));
++  EXPECT_FALSE(base::PathExists(record));
++  ASSERT_TRUE(base::WriteFile(record, "not a version"));
++  EXPECT_FALSE(ReadPassedOver(update_, V(kOld)));
++}
++
++}  // namespace
++}  // namespace thoron_update
 diff --git a/components/thoron_update/swap.cc b/components/thoron_update/swap.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..967927a537600128c6f53db618b5fd2cbf4b695d
@@ -44208,10 +45108,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c19f74853d75ecda0df38bc137133002487fd49d
+index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1a52d763c
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,983 @@
+@@ -0,0 +1,1000 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44849,6 +45749,23 @@ index 0000000000000000000000000000000000000000..c19f74853d75ecda0df38bc137133002
 +    Fail(state, std::string(OutcomeName(decision_->outcome)), OutcomeName(decision_->outcome));
 +    return;
 +  }
++  // P3.30: the release this copy went back from, after it crashed at start
++  // three times, is said and never downloaded, until a newer one comes. The
++  // manifest was verified above, so the copy is not counted as overdue.
++  if (config_.passed_over && decision_->manifest->version == *config_.passed_over) {
++    Log(UpdateLogLine(clock_->Now(), "passed_over",
++                      {{"version", ToString(*config_.passed_over), UpdateLogKind::kNumber},
++                       {"installed", ToString(config_.installed), UpdateLogKind::kNumber}}));
++    Status passed;
++    passed.state = State::kAvailable;
++    passed.detail = kPassedOverDetail;
++    passed.version = ToString(decision_->manifest->version);
++    passed.thoron_version = decision_->manifest->thoron_version;
++    passed.outcome = decision_->outcome;
++    passed.reason = "passed_over";
++    Finish(std::move(passed));
++    return;
++  }
 +  // On a metered connection only a look the person asked for downloads.
 +  const bool wait_for_connection = !asked_ && config_.is_metered && config_.is_metered.Run();
 +  if (!install_wanted_ || wait_for_connection) {
@@ -45197,10 +46114,10 @@ index 0000000000000000000000000000000000000000..c19f74853d75ecda0df38bc137133002
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..65ce8f142f520c9a5d9a869d73c6dc0719be933a
+index 0000000000000000000000000000000000000000..ef619a1b6d7db1c303647ed8c0c2b73a23ad0b8e
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,333 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45356,7 +46273,16 @@ index 0000000000000000000000000000000000000000..65ce8f142f520c9a5d9a869d73c6dc07
 +    // Whether the connection is metered: a look the copy takes on its own then
 +    // downloads nothing (P4.3); a look the person asked for still does.
 +    base::RepeatingCallback<bool()> is_metered;
++    // A version that crashed at start on this copy and that the copy went
++    // back from (start_guard.h, P3.30): a manifest naming exactly it is said,
++    // never downloaded; any other release is taken as usual.
++    std::optional<BuildVersion> passed_over;
 +  };
++
++  // What a look says of a release the copy passed over (P3.30).
++  static constexpr char kPassedOverDetail[] =
++      "it stopped at start on this computer three times in a row, so this copy went back to "
++      "the version before, and it waits for the next release";
 +
 +  UpdateClient(Config config,
 +               scoped_refptr<network::SharedURLLoaderFactory> loader_factory,
@@ -45817,10 +46743,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c171f80e7dce5f75d049109a2cdf122cea498fc4
+index 0000000000000000000000000000000000000000..3c94793714bb1393a95d6b6eb2b57628bfc6d073
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1115 @@
+@@ -0,0 +1,1143 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46807,6 +47733,34 @@ index 0000000000000000000000000000000000000000..c171f80e7dce5f75d049109a2cdf122c
 +  ASSERT_TRUE(base::ReadFileToString(marker, &text));
 +  // The version that installed it, a number only.
 +  EXPECT_EQ(text, kOlderMajor);
++}
++
++// P3.30: the release the copy went back from after it crashed at start is said
++// and never downloaded; the look still counts as verified; another release is
++// taken as usual.
++TEST_F(ThoronUpdateClientTest, AReleaseTheCopyWentBackFromIsPassedOverAndAnotherIsTaken) {
++  Publish();
++  config_.passed_over = *ParseBuildVersion(data::kNewest);
++  const UpdateClient::Status status = Look(*Client(), /*install=*/true);
++  EXPECT_EQ(status.state, State::kAvailable);
++  EXPECT_EQ(status.reason, "passed_over");
++  EXPECT_EQ(status.version, data::kNewest);
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++  EXPECT_EQ(UpdateClient::ForAboutPage(status).message,
++            "Thoron 0.1.2 (" + std::string(data::kNewest) + ") is available: " +
++                UpdateClient::kPassedOverDetail + ".");
++  const std::optional<LastVerified> record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_EQ(record->verified, clock_.Now());
++  EXPECT_NE(ReadLog().find(std::string("passed_over version=") + data::kNewest +
++                           " installed=" + data::kInstalled + "\n"),
++            std::string::npos);
++
++  // A version passed over before is no reason to pass over this one.
++  config_.passed_over = *ParseBuildVersion("158.0.8127.4000");
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  ASSERT_EQ(installed_.size(), 1u);
 +}
 +
 +TEST_F(ThoronUpdateClientTest, AMajorUpdateThatDoesNotInstallLeavesNoMarker) {

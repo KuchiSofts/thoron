@@ -279,14 +279,18 @@ Commands are run from the repository root in the build window of
       beside the started `thoron.exe` on Windows (an update check hashes the version it updated to, the one
       being released; the installed one reads it inside the Sandbox), and the started program itself on
       Linux (for the AppArmor check, the program the `.deb` installs). `prepare` computes the build's own:
-      `chrome.dll` of the browser folder it packages (`Chrome-bin/<version>/chrome.dll`, else the out dir's)
-      on Windows, and on Linux the program the built `.deb` installs (`opt/kuchisofts/thoron/thoron`: the
+      `chrome.dll` of the browser folder it packages (`Chrome-bin/<version>/chrome.dll`, the copy that is
+      signed; never the out dir's, and a build without it ties no evidence) on Windows, and on Linux the program the built `.deb` installs (`opt/kuchisofts/thoron/thoron`: the
       installer ships a stripped copy, so the out dir's `chrome` is only the fall-back when no `.deb` is
       built). Every evidence file (`--sandbox-evidence`, `--network-report`, `--update-check`,
       `--installed-update-check`, `--soak`, `--bench`) must name it; a report of another binary ("taken on
       another build") or of none (a tool older than Q.16) is refused by name. So the evidence is taken on
-      the build as it ships, signed when it is signed, and a copied or saved-again report of the build
-      before does not pass. The variants of a release are different binaries, so a report of one variant
+      the build as it ships, signed when it is signed: on Windows the tools start `<out>\Chrome-bin\thoron.exe`
+      (or the installed `Application\thoron.exe`), never `<out>\thoron.exe`, whose `chrome.dll` is the
+      unsigned copy; a report that ran it is refused with "ran the out dir's unsigned copy". A text report with
+      more than one `binary_sha256:` line (the captured text of the browser or the machine above the tool's
+      own) is refused too, since which binary it ran cannot be told. A copied or saved-again report of the
+      build before does not pass. The variants of a release are different binaries, so a report of one variant
       does not pass the other's `prepare` either. The speed report (`--perf-report`) runs no binary and is
       not held against one. File times are no longer used for evidence.
     - `ThoronSetup.exe`, built beside the browser, holds the version: `prepare` reads the file version of
@@ -482,9 +486,11 @@ held every release back. Nothing is left out, it is only moved, and the release 
 - `prepare` writes the SHA-256 of the build's binary of each variant into the record (`binaries`), and
   `follow-up record` refuses a soak or a benchmark of that variant that names another binary or none
   (ROADMAP **Q.16**): a report of one variant does not pass for the other, and the tools refuse one file as
-  the evidence of two items. A record of this build whose variant already has results of another binary
-  (the build was made again under its number) is refused by `prepare`. A record made before Q.16 holds no
-  binaries: `follow-up record` then holds nothing against the binary and says so in a note.
+  the evidence of two items. A record names the binary of every variant it holds or of none, and one that
+  leaves a variant out does not read. A record of this build whose variant already has results of another
+  binary (the build was made again under its number), or results and no binary (a record made before Q.16),
+  is refused by `prepare`. A record made before Q.16 holds no binaries: `follow-up record` then holds nothing
+  against the binary and says so in a note, and `prepare` writes no binary into one that holds other variants.
 
 ## 5. How the release notes name the fixes
 

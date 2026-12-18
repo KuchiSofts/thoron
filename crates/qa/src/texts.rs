@@ -48,8 +48,9 @@ The result names the build it measured in "version": the one version folder besi
 never from --label, and the release tools take a result only for the build it names. It also names the
 binary it measured in "binary_sha256" (ROADMAP Q.16), on Windows and on Linux: the SHA-256 of chrome.dll of
 that version folder (or beside the program), on Linux of the program itself; the release tools take a result
-only when it is the build's own binary.
-    thoron-qa bench --browser <out>\thoron.exe --work C:\thoron-build\bench --runs 5 --warmup 1
+only when it is the build's own binary, so on Windows start the copy that ships, <out>\Chrome-bin\thoron.exe
+(or the installed Application\thoron.exe), not the out dir's unsigned one.
+    thoron-qa bench --browser <out>\Chrome-bin\thoron.exe --work C:\thoron-build\bench --runs 5 --warmup 1
         --series 3 --out docs/perf/<name>.json --md docs/perf/<name>.md
 "#;
 

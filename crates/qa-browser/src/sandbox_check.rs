@@ -68,9 +68,10 @@ is made), so this witness has no negative control; the GPU process is its compar
 The evidence file holds what chrome://sandbox showed and what Windows reported, for the release checklist, and
 the lines "SITE ISOLATION: PASSED" and "V8 SANDBOX: PASSED" that thoron-release release prepare asks for, and on
 the line "binary_sha256:" the SHA-256 of the chrome.dll that ran: prepare takes the evidence only for the build's
-own binary (ROADMAP Q.16).
+own binary (ROADMAP Q.16), so start the copy that ships, <out>\Chrome-bin\thoron.exe (or the installed
+Application\thoron.exe), not the out dir's unsigned one.
 
-    thoron-qa-browser sandbox-check --browser <out>\thoron.exe --work <scratch dir> [--evidence <file>]
+    thoron-qa-browser sandbox-check --browser <out>\Chrome-bin\thoron.exe --work <scratch dir> [--evidence <file>]
         [--switch=--disable-gpu-sandbox]
 Exit status 0 only when the sandbox, site isolation and the V8 sandbox are on and both negative controls are
 caught; 2 on a system that is not checked yet. --switch starts the checked browser with one more switch, to watch the check fail on a browser

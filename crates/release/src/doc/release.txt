@@ -37,12 +37,14 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                  in its "binary_sha256" (a field of a JSON report, a line "binary_sha256: <hex>" of a
                  text one), or names none: each evidence tool writes the SHA-256 of the binary it ran
                  (ROADMAP Q.16). The build's binary is chrome.dll of the browser folder that is packaged
-                 (Chrome-bin/<version>/chrome.dll, else the out dir's) on Windows, and the program the
-                 built .deb installs (opt/kuchisofts/thoron/thoron, the stripped copy that ships, else the
-                 out dir's chrome) on Linux. One build number serves a release, so a build that is made
-                 again after a fix keeps its number, and a report of the build before names it too; its
-                 binary is another one. So the evidence is taken on the build as it ships: signed, when it
-                 is signed;
+                 (Chrome-bin/<version>/chrome.dll, the signed copy; never the out dir's) on Windows, and
+                 the program the built .deb installs (opt/kuchisofts/thoron/thoron, the stripped copy that
+                 ships, else the out dir's chrome) on Linux. One build number serves a release, so a build
+                 that is made again after a fix keeps its number, and a report of the build before names it
+                 too; its binary is another one. So the evidence is taken on the build as it ships: signed,
+                 when it is signed (on Windows started as <out>\Chrome-bin\thoron.exe, not the out dir's
+                 thoron.exe, whose chrome.dll is unsigned). A text report with more than one
+                 "binary_sha256:" line is refused too;
                - ThoronSetup.exe of the out dir (unless --without-setup) holds another version than
                  chrome/VERSION of --src: in its version resource when it has one, else as the text
                  //base/version_info builds into it (ROADMAP Q.16);

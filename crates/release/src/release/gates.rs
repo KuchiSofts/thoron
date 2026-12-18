@@ -774,32 +774,57 @@ pub const BINARY_FIELD: &str = "binary_sha256";
 
 /// The SHA-256 of the browser binary a report says it ran: its top-level `binary_sha256` when it is a JSON object,
 /// else its line `binary_sha256: <hex>`. None when it names none, or names something that is no SHA-256 (64
-/// digits of lower-case hex): a report of a tool older than Q.16, or one whose tool could not read the binary.
+/// digits of lower-case hex): a report of a tool older than Q.16, or one whose tool could not read the binary. A
+/// text report with more than one such line names none either (`binary_lines`).
 pub fn evidence_binary(text: &str) -> Option<String> {
     static LINE: OnceLock<Regex> = OnceLock::new();
     let named = match pyjson::loads(text) {
         Ok(data @ Value::Map(_)) => data.get(BINARY_FIELD).and_then(Value::as_str).map(str::to_string),
+        _ if binary_lines(text) > 1 => None,
         _ => search(&LINE, r"(?m)^binary_sha256: (\S*)\r?$", text).map(|c| c[1].to_string()),
     };
     named.filter(|hash| follow_up::is_sha256(hash))
 }
 
+/// How many lines of a text report start with `binary_sha256:`. The sandbox-check and AppArmor evidence put the
+/// text they captured from the browser or the machine above their own line, so a second one may be that text's
+/// and not the tool's: such a report says nothing sure of its binary.
+fn binary_lines(text: &str) -> usize {
+    text.lines().filter(|line| line.starts_with("binary_sha256:")).count()
+}
+
 /// Why evidence is not of this build's binary. One build number serves a release, so a build that is made again
 /// after a fix keeps its number, and a report that names the number may be of the build before: each evidence file
-/// must name the SHA-256 of the binary it ran, and that must be `binary`, the build's own (`build_binary`). A file
-/// that is not there or cannot be read is its own gate's to say.
-pub fn evidence_binary_problems(binary: &str, evidence: &[(&str, Option<&Path>)]) -> Vec<String> {
+/// must name the SHA-256 of the binary it ran, and that must be `binary`, the build's own (`build_binary`). On
+/// Windows the one that ships is the signed copy in Chrome-bin, which signing makes another file than the out
+/// dir's: `unsigned` is the SHA-256 of the out dir's chrome.dll (`out_dir_binary`), to say so when the evidence
+/// ran that copy. A file that is not there or cannot be read is its own gate's to say.
+pub fn evidence_binary_problems(
+    binary: &str,
+    unsigned: Option<&str>,
+    evidence: &[(&str, Option<&Path>)],
+) -> Vec<String> {
     evidence
         .iter()
         .filter_map(|(option, path)| {
             let path = (*path)?;
             let text = py::read_text(path, false).ok()?;
             let name = name_of(path);
+            if !text.trim_start().starts_with('{') && binary_lines(&text) > 1 {
+                return Some(format!(
+                    "{option} {name} has more than one {BINARY_FIELD} line (one may be the text it captured), so the \
+                     binary it ran cannot be told: run it again on this build"
+                ));
+            }
             match evidence_binary(&text) {
                 Some(found) if found == binary => None,
+                Some(found) if Some(found.as_str()) == unsigned => Some(format!(
+                    "{option} {name} ran the out dir's unsigned copy of the browser (its {BINARY_FIELD} is the out \
+                     dir's chrome.dll, not the signed one that ships): run it again on <out>\\Chrome-bin\\thoron.exe"
+                )),
                 Some(_) => Some(format!(
                     "{option} {name} was taken on another build (its {BINARY_FIELD} is not this build's): run it \
-                     again on this build"
+                     again on this build (on Windows, on the Chrome-bin copy that ships, not the out dir's)"
                 )),
                 None => Some(format!(
                     "{option} {name} names no {BINARY_FIELD} of the browser binary it ran (a tool older than ROADMAP \
@@ -811,9 +836,10 @@ pub fn evidence_binary_problems(binary: &str, evidence: &[(&str, Option<&Path>)]
 }
 
 /// The build's own browser binary, the one its evidence must have run: on Windows `chrome.dll` of the browser
-/// folder that is packaged (`<Chrome-bin>/<version>/chrome.dll`), else the out folder's; on Linux the program the
-/// built .deb installs (the stripped copy that ships, `/opt/kuchisofts/thoron/thoron`), else the out folder's
-/// `chrome`. Its SHA-256, or why it cannot be had (a whole line).
+/// folder that is packaged (`<Chrome-bin>/<version>/chrome.dll`, the copy that is signed and ships; never the out
+/// folder's, which signing leaves another file); on Linux the program the built .deb installs (the stripped copy
+/// that ships, `/opt/kuchisofts/thoron/thoron`), else the out folder's `chrome`. Its SHA-256, or why it cannot be
+/// had (a whole line).
 pub fn build_binary(out: &Path, chrome_bin: Option<&Path>, version: &str, platform: &str) -> Result<String, String> {
     if platform == "linux" {
         if let Ok(Some(deb)) = built_installer(out, platform) {
@@ -838,11 +864,21 @@ pub fn build_binary(out: &Path, chrome_bin: Option<&Path>, version: &str, platfo
         }
         return binary_of(&out.join("chrome"), "chrome");
     }
-    let packaged = chrome_bin.map(|folder| folder.join(version).join("chrome.dll"));
-    match packaged.filter(|p| p.is_file()) {
-        Some(dll) => binary_of(&dll, &format!("{version}/chrome.dll")),
+    match chrome_bin {
+        Some(folder) => binary_of(
+            &folder.join(version).join("chrome.dll"),
+            &format!("{version}/chrome.dll of the browser folder"),
+        ),
         None => binary_of(&out.join("chrome.dll"), "chrome.dll"),
     }
+}
+
+/// The SHA-256 of the out dir's own chrome.dll on Windows, the unsigned copy the packaged one is made from: None
+/// when it cannot be read. Evidence that names it ran the out dir's browser, not the one that ships.
+pub fn out_dir_binary(out: &Path) -> Option<String> {
+    thoron_common::sha256::file(&out.join("chrome.dll"))
+        .ok()
+        .map(|digest| thoron_common::sha256::hex(&digest))
 }
 
 fn binary_of(path: &Path, shown: &str) -> Result<String, String> {

@@ -2336,6 +2336,75 @@ mod binary_tests {
     }
 
     #[test]
+    fn test_binaries_name_every_variant_or_none() {
+        // a record of two variants whose binaries leave one out: that one's evidence would go in unchecked
+        let items: String = ["soak", "bench"]
+            .iter()
+            .map(|kind| format!("    {{\n      \"item\": \"{kind}\",\n      \"variant\": \"{SSE4}\",\n      \"state\": \"owed\"\n    }},\n"))
+            .collect();
+        let two = OWED.replace("  \"items\": [\n", &format!("  \"items\": [\n{items}"));
+        assert!(fu::parse(&two, FIRST).is_ok());
+        let with = |binaries: &str| {
+            two.replace(
+                "  \"items\": [\n",
+                &format!("  \"binaries\": {binaries},\n  \"items\": [\n"),
+            )
+        };
+        assert_eq!(
+            fu::parse(&with(&format!("{{\"{VARIANT}\": \"{OTHER}\"}}")), FIRST),
+            Err("is not a follow-up record: its binaries name no SHA-256 of win-x64-sse4".into())
+        );
+        let both = with(&format!("{{\"{VARIANT}\": \"{OTHER}\", \"{SSE4}\": \"{OTHER}\"}}"));
+        assert_eq!(fu::parse(&both, FIRST).unwrap().binaries.len(), 2);
+    }
+
+    #[test]
+    fn test_results_a_record_made_before_q16_holds_are_not_carried_over() {
+        let f = owing();
+        recorded(
+            &f,
+            &argv!["--variant", VARIANT, "--soak", evidence(&f, "soak-8h.txt", SOAK_REPORT)],
+        );
+        // the record as a release before Q.16 would hold it: a result, and no binary to say whose it is
+        let mut record = record_of(&f);
+        record.binaries.clear();
+        f.repo_file(RECORD, &record.to_json());
+        refused(
+            &f,
+            short(),
+            "follow-up: docs/perf/follow-up/0.1.10.json holds results of win-x64-avx2 of build 158.0.8127.3000 and \
+             names no binary_sha256 of it (it was made before ROADMAP Q.16), so they cannot be shown to be of this \
+             build's binary",
+        );
+        // with only owed items it takes the build's binary
+        let g = owing();
+        let mut record = record_of(&g);
+        record.binaries.clear();
+        g.repo_file(RECORD, &record.to_json());
+        prepared(&g, short());
+        assert_eq!(record_of(&g).binaries.get(VARIANT), Some(&g.binary()));
+        // one that holds another variant too stays without binaries: a record names every variant's or none
+        let h = owing();
+        let items: String = ["soak", "bench"]
+            .iter()
+            .map(|kind| {
+                format!(
+                    "    {{\n      \"item\": \"{kind}\",\n      \"variant\": \"{SSE4}\",\n      \"state\": \
+                     \"owed\"\n    }},\n"
+                )
+            })
+            .collect();
+        h.repo_file(
+            RECORD,
+            &OWED.replace("  \"items\": [\n", &format!("  \"items\": [\n{items}")),
+        );
+        prepared(&h, short());
+        let record = record_of(&h);
+        assert_eq!(record.variants(), [VARIANT, SSE4]);
+        assert!(record.binaries.is_empty(), "{:?}", record.binaries);
+    }
+
+    #[test]
     fn test_results_of_another_binary_of_the_same_build_are_not_carried_over() {
         let f = owing();
         recorded(

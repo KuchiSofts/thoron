@@ -252,7 +252,7 @@ pub fn page_load_before(repo: &Path, thoron: &str) -> Option<(String, String)> {
 /// evidence of a variant's item must name the build's binary when the record holds it (ROADMAP Q.16).
 pub fn evidence(kind: &Kind, release: &Release, path: &Path) -> Result<Result<State, Vec<String>>, Error> {
     let other_binary = match release.binary.filter(|_| kind.per_variant) {
-        Some(binary) => evidence_binary_problems(binary, &[(kind.option, Some(path))]),
+        Some(binary) => evidence_binary_problems(binary, None, &[(kind.option, Some(path))]),
         None => Vec::new(),
     };
     Ok(match (kind.check)(release, path)? {
@@ -705,6 +705,14 @@ pub fn parse(text: &str, thoron: &str) -> Result<Record, String> {
         return Err(because(format!(
             "its binaries name a variant it has no item of ({other})"
         )));
+    }
+    // binaries name every variant or none (a record made before ROADMAP Q.16): a variant left out would have its
+    // evidence recorded without the check
+    if let Some(missing) = variants
+        .iter()
+        .find(|v| !record.binaries.is_empty() && !record.binaries.contains_key(*v))
+    {
+        return Err(because(format!("its binaries name no SHA-256 of {missing}")));
     }
     for kind in &kinds {
         let needed: Vec<Option<&str>> = if kind.per_variant {

@@ -999,7 +999,7 @@ log does not see; the tool has the browser make them itself, so that they are co
     ahead     connections the browser opened before any request for them (preconnects)
     arrived   the components the profile held at the end (what the downloads were)
 
-    thoron-qa-linux netlog-hosts --browser <out>\thoron.exe --work C:\thoron-build\netlog --seconds 240
+    thoron-qa-linux netlog-hosts --browser <out>\Chrome-bin\thoron.exe --work C:\thoron-build\netlog --seconds 240
         --runs 3 --label "Thoron 158" --md <scratch>\hosts.md --json <scratch>\hosts.json
     thoron-qa-linux netlog-hosts ... --switch=--disable-features=OptimizationHints
         --absent optimizationguide-pa.googleapis.com

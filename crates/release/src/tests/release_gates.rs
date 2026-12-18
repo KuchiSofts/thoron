@@ -1341,8 +1341,13 @@ mod portable_step_tests {
         fs::create_dir(elsewhere.parent().unwrap()).unwrap();
         fs::rename(f.out.join(rel::CHROME_BIN), &elsewhere).unwrap();
         // the evidence names the binary of the folder that is packaged (the fixture reads it from the out dir's
-        // chrome.dll, the same bytes, now that its own folder is gone)
-        fs::copy(elsewhere.join(BUILD).join("chrome.dll"), f.out.join("chrome.dll")).unwrap();
+        // Chrome-bin: the same bytes are left there for it)
+        fs::create_dir_all(f.out.join(rel::CHROME_BIN).join(BUILD)).unwrap();
+        fs::copy(
+            elsewhere.join(BUILD).join("chrome.dll"),
+            f.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll"),
+        )
+        .unwrap();
         let (code, out, err) = f.prepare(&argv!["--chrome-bin", elsewhere]);
         assert_eq!(code, 0, "{out}{err}");
         assert!(names(&f.dist).contains(&portable_zip()));
@@ -1556,6 +1561,8 @@ mod build_binary_tests {
             format!("binary_sha256: {}\n", "AB".repeat(32)),
             format!("binary_sha256: {}\n", &ONE[1..]),
             format!("{{\"binary_sha256\": 1, \"x\": \"binary_sha256: {ONE}\"}}"),
+            // a second line (the captured browser's text above the tool's own) leaves it unsure
+            format!("binary_sha256: {TWO}\nSANDBOX: on\n\nbinary_sha256: {ONE}\nSANDBOX CHECK: PASSED\n"),
         ] {
             assert_eq!(rel::evidence_binary(&text), None, "{text}");
         }
@@ -1579,22 +1586,39 @@ mod build_binary_tests {
         );
         let old = file("sandbox.txt", "Sandbox on (x/1.2.3.4)\nSANDBOX CHECK: PASSED\n");
         let missing = tmp.join("update-check.txt");
+        // the captured text of the browser names one, the tool's own line another: which it ran cannot be told
+        let twice = file(
+            "apparmor.txt",
+            &format!("captured: binary_sha256: no\nbinary_sha256: {ONE}\n\nbinary_sha256: {ONE}\nAPPARMOR: PASSED\n"),
+        );
         assert_eq!(
             rel::evidence_binary_problems(
                 ONE,
+                None,
                 &[
                     ("--network-report", Some(&same)),
                     ("--soak", Some(&other)),
                     ("--sandbox-evidence", Some(&old)),
                     ("--bench", None),
                     ("--update-check", Some(&missing)), // its own gate says that it is not there
+                    ("--apparmor", Some(&twice)),
                 ]
             ),
             [
                 "--soak soak.txt was taken on another build (its binary_sha256 is not this build's): run it again on \
-                 this build",
+                 this build (on Windows, on the Chrome-bin copy that ships, not the out dir's)",
                 "--sandbox-evidence sandbox.txt names no binary_sha256 of the browser binary it ran (a tool older \
                  than ROADMAP Q.16, or one that could not read the binary): run it again on this build",
+                "--apparmor apparmor.txt has more than one binary_sha256 line (one may be the text it captured), so \
+                 the binary it ran cannot be told: run it again on this build",
+            ]
+        );
+        // the out dir's unsigned copy is named as such
+        assert_eq!(
+            rel::evidence_binary_problems(ONE, Some(TWO), &[("--soak", Some(&other))]),
+            [
+                "--soak soak.txt ran the out dir's unsigned copy of the browser (its binary_sha256 is the out dir's \
+              chrome.dll, not the signed one that ships): run it again on <out>\\Chrome-bin\\thoron.exe"
             ]
         );
     }
@@ -1605,19 +1629,15 @@ mod build_binary_tests {
         let out = tmp.join("out");
         let chrome_bin = out.join(rel::CHROME_BIN);
         let hex = |data: &[u8]| thoron_common::sha256::hex(&thoron_common::sha256::digest(data));
-        // Windows: the packaged browser folder's chrome.dll, else the out folder's, else none
-        assert_eq!(
-            rel::build_binary(&out, Some(&chrome_bin), BUILD, "win"),
-            Err(
-                "the build's browser binary (chrome.dll) cannot be read, so no evidence can be tied to this build"
-                    .into()
-            )
-        );
+        // Windows: the packaged browser folder's chrome.dll, the copy that is signed; never the out folder's
+        let none = Err(format!(
+            "the build's browser binary ({BUILD}/chrome.dll of the browser folder) cannot be read, so no evidence can \
+             be tied to this build"
+        ));
+        assert_eq!(rel::build_binary(&out, Some(&chrome_bin), BUILD, "win"), none);
         put(&out.join("chrome.dll"), b"built");
-        assert_eq!(
-            rel::build_binary(&out, Some(&chrome_bin), BUILD, "win"),
-            Ok(hex(b"built"))
-        );
+        assert_eq!(rel::build_binary(&out, Some(&chrome_bin), BUILD, "win"), none);
+        assert_eq!(rel::out_dir_binary(&out), Some(hex(b"built")));
         put(&chrome_bin.join(BUILD).join("chrome.dll"), b"packaged and signed");
         assert_eq!(
             rel::build_binary(&out, Some(&chrome_bin), BUILD, "win"),
@@ -1677,7 +1697,8 @@ mod build_binary_tests {
         for (option, file) in options {
             let line = format!(
                 "release: evidence: {option} {file} was taken on another build (its binary_sha256 is not this \
-                 build's): run it again on this build\n"
+                 build's): run it again on this build (on Windows, on the Chrome-bin copy that ships, not the out \
+                 dir's)\n"
             );
             assert!(err.contains(&line), "{line} in {err}");
         }
@@ -1686,6 +1707,31 @@ mod build_binary_tests {
         // taken again on this build, it passes; the time of the binary says nothing
         set_written(&built, 3600);
         f.passes(&[]);
+    }
+
+    #[test]
+    fn test_evidence_of_the_out_dir_s_unsigned_copy_says_so() {
+        let f = ReleaseFixture::new();
+        // the evidence ran <out>\thoron.exe, whose chrome.dll is the out dir's; the packaged copy is then signed
+        let built = f.out.join(rel::CHROME_BIN).join(BUILD).join("chrome.dll");
+        fs::copy(&built, f.out.join("chrome.dll")).unwrap();
+        let (code, out, err) = f.prepare_with(&[], Prep::default(), |_| {
+            let mut data = fs::read(&built).unwrap();
+            data.extend(b"signed");
+            fs::write(&built, data).unwrap();
+        });
+        assert_eq!(code, 1, "{out}{err}");
+        for (option, file) in [("--soak", "soak.txt"), ("--bench", "bench.json")] {
+            let line = format!(
+                "release: evidence: {option} {file} ran the out dir's unsigned copy of the browser (its \
+                 binary_sha256 is the out dir's chrome.dll, not the signed one that ships): run it again on \
+                 <out>\\Chrome-bin\\thoron.exe\n"
+            );
+            assert!(err.contains(&line), "{line} in {err}");
+        }
+        assert!(!err.contains("another build"), "{err}");
+        assert_eq!(out, "release: 6 problem(s); nothing was packaged\n");
+        f.assert_nothing_packaged(None);
     }
 
     #[test]
@@ -1734,8 +1780,8 @@ mod build_binary_tests {
         assert_eq!(code, 1);
         assert!(
             err.contains(
-                "release: evidence: the build's browser binary (chrome.dll) cannot be read, so no evidence can be tied \
-                 to this build\n"
+                "release: evidence: the build's browser binary (158.0.8127.3000/chrome.dll of the browser folder) \
+                 cannot be read, so no evidence can be tied to this build\n"
             ),
             "{err}"
         );

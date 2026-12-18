@@ -368,7 +368,7 @@ minutes (their setting). A Proton Mail mailbox is read from Proton Mail Bridge o
 ## 8. Measuring again
 
 ```powershell
-thoron-qa-linux netlog-hosts --browser <out dir>\thoron.exe --work <scratch folder> --seconds 240 `
+thoron-qa-linux netlog-hosts --browser <out dir>\Chrome-bin\thoron.exe --work <scratch folder> --seconds 240 `
     --runs 3 --label "Thoron <version>" --md <scratch folder>\hosts.md --json <scratch folder>\hosts.json
 ```
 

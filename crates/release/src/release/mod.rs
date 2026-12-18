@@ -1358,6 +1358,8 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         match &binary {
             Ok(binary) => evidence_binary_problems(
                 binary,
+                // on Windows the out dir's chrome.dll is the unsigned copy, to say so of evidence that ran it
+                chrome_bin.as_ref().and(out_dir_binary(&a.out)).as_deref(),
                 &[
                     ("--sandbox-evidence", a.sandbox_evidence.as_deref()),
                     ("--network-report", a.network_report.as_deref()),
@@ -1399,26 +1401,47 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         match follow_up::begin(&a.repo, thoron, &version) {
             Ok((mut record, restarted)) => {
                 // ROADMAP Q.16: the record names each variant's binary; results of another binary under this build
-                // number are not carried over to this one
+                // number, or of a binary it does not name (a record made before Q.16), are not carried over to this
+                // one
                 if let Ok(binary) = &binary {
-                    let held = record.binaries.get(&a.variant).filter(|held| *held != binary);
+                    let held = record.binaries.get(&a.variant);
                     let results = record.items.iter().any(|item| {
                         item.variant.as_deref() == Some(a.variant.as_str()) && item.state != follow_up::State::Owed
                     });
-                    if held.is_some() && results {
+                    let whose = match held {
+                        Some(held) if held == binary => None,
+                        Some(_) => Some(format!(
+                            "for another binary of build {version} (its binary_sha256 is not this build's): a build \
+                             made again under the same number is not the one they were measured on"
+                        )),
+                        None => Some(format!(
+                            "of build {version} and names no binary_sha256 of it (it was made before ROADMAP Q.16), \
+                             so they cannot be shown to be of this build's binary"
+                        )),
+                    };
+                    if let Some(whose) = whose.filter(|_| results) {
                         add(
                             "follow-up",
                             vec![format!(
-                                "{} holds results of {} for another binary of build {version} (its binary_sha256 is \
-                                 not this build's): a build made again under the same number is not the one they \
-                                 were measured on. If that build was never published, take the variant's results \
-                                 out of the record by hand and prepare again",
+                                "{} holds results of {} {}. If that build was never published, take the variant's \
+                                 results out of the record by hand and prepare again",
                                 follow_up::record_name(thoron),
-                                a.variant
+                                a.variant,
+                                whose
                             )],
                         );
                     }
-                    record.binaries.insert(a.variant.clone(), binary.clone());
+                    // a record names the binary of every variant or of none: one made before Q.16 that holds other
+                    // variants is kept without binaries
+                    let named = record
+                        .binaries
+                        .keys()
+                        .cloned()
+                        .chain([a.variant.clone()])
+                        .collect::<Vec<_>>();
+                    if record.variants().iter().all(|v| named.contains(v)) {
+                        record.binaries.insert(a.variant.clone(), binary.clone());
+                    }
                 }
                 begun = Some((record, restarted));
             }

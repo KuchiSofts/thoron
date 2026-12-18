@@ -10,7 +10,7 @@ write a configuration (networking off, no GPU, one folder it may only read and o
 and what runs at logon (a command of `thoron-qa-sandbox-inside`, the program they copy in, or a PowerShell
 script for the checks not yet moved to it), start the Sandbox and read the findings back. They cover the
 installer, the first start, updates while Thoron runs, ThoronSetup installing one release after another,
-the portable package on exFAT and FAT32 drives, a portable copy's traces, policies, imports and the portable passphrase on a new PC. Dialog buttons are found by their IDs, never by their words, because the
+the portable package on exFAT and FAT32 drives, a portable copy's traces, policies, imports and the portable passphrase on a new PC. Three more are written but not yet run: the mini installer's window beside upstream's browser (`sandbox-mini-installer-check`, ROADMAP P3.28), the profile snapshot at a new major version's first start (`sandbox-start-snapshot-check`, P3.27) and the way back from a new version that crashes at start (`sandbox-start-guard-check`, P3.30). Dialog buttons are found by their IDs, never by their words, because the
 Sandbox shows the host's Windows language.
 
 ### What the build PC cannot test

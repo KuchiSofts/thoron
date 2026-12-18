@@ -26,6 +26,7 @@ mod sandbox_import_chrome_firefox_check;
 mod sandbox_import_extensions_check;
 mod sandbox_import_guide_check;
 mod sandbox_import_tabs_check;
+mod sandbox_mini_installer_check;
 mod sandbox_native_messaging_check;
 mod sandbox_policy_netlog;
 mod sandbox_portable_drive_check;
@@ -33,9 +34,12 @@ mod sandbox_portable_passphrase_check;
 mod sandbox_portable_traces;
 mod sandbox_settings_import_check;
 mod sandbox_smartscreen_check;
+mod sandbox_start_guard_check;
+mod sandbox_start_snapshot_check;
 mod sandbox_thoron_setup_check;
 mod sandbox_vivaldi_opera_check;
 mod shared;
+mod update_checks;
 
 /// A folder for one test, removed afterwards.
 pub struct Temp(pub PathBuf);

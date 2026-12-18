@@ -28,6 +28,7 @@ pub mod sandbox_import_chrome_firefox_check;
 pub mod sandbox_import_extensions_check;
 pub mod sandbox_import_guide_check;
 pub mod sandbox_import_tabs_check;
+pub mod sandbox_mini_installer_check;
 pub mod sandbox_native_messaging_check;
 pub mod sandbox_policy_netlog;
 pub mod sandbox_portable_drive_check;
@@ -35,9 +36,12 @@ pub mod sandbox_portable_passphrase_check;
 pub mod sandbox_portable_traces;
 pub mod sandbox_settings_import_check;
 pub mod sandbox_smartscreen_check;
+pub mod sandbox_start_guard_check;
+pub mod sandbox_start_snapshot_check;
 pub mod sandbox_thoron_setup_check;
 pub mod sandbox_vivaldi_opera_check;
 pub mod shared;
+pub mod update_checks;
 pub mod xml;
 
 /// A check's command line: the arguments after its command, stdout and stderr; the exit status.
@@ -54,6 +58,7 @@ pub const CHECKS: &[(&str, &str, Main)] = &[
     ("sandbox-import-extensions-check", sandbox_import_extensions_check::DOC, sandbox_import_extensions_check::main),
     ("sandbox-import-guide-check", sandbox_import_guide_check::DOC, sandbox_import_guide_check::main),
     ("sandbox-import-tabs-check", sandbox_import_tabs_check::DOC, sandbox_import_tabs_check::main),
+    ("sandbox-mini-installer-check", sandbox_mini_installer_check::DOC, sandbox_mini_installer_check::main),
     ("sandbox-native-messaging-check", sandbox_native_messaging_check::DOC, sandbox_native_messaging_check::main),
     ("sandbox-policy-netlog", sandbox_policy_netlog::DOC, sandbox_policy_netlog::main),
     ("sandbox-portable-drive-check", sandbox_portable_drive_check::DOC, sandbox_portable_drive_check::main),
@@ -61,6 +66,8 @@ pub const CHECKS: &[(&str, &str, Main)] = &[
     ("sandbox-portable-traces", sandbox_portable_traces::DOC, sandbox_portable_traces::main),
     ("sandbox-settings-import-check", sandbox_settings_import_check::DOC, sandbox_settings_import_check::main),
     ("sandbox-smartscreen-check", sandbox_smartscreen_check::DOC, sandbox_smartscreen_check::main),
+    ("sandbox-start-guard-check", sandbox_start_guard_check::DOC, sandbox_start_guard_check::main),
+    ("sandbox-start-snapshot-check", sandbox_start_snapshot_check::DOC, sandbox_start_snapshot_check::main),
     ("sandbox-thoron-setup-check", sandbox_thoron_setup_check::DOC, sandbox_thoron_setup_check::main),
     ("sandbox-vivaldi-opera-check", sandbox_vivaldi_opera_check::DOC, sandbox_vivaldi_opera_check::main),
 ];
@@ -79,6 +86,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_import_chrome_firefox_check::INSIDE,
         sandbox_import_extensions_check::INSIDE,
         sandbox_import_tabs_check::INSIDE,
+        sandbox_mini_installer_check::INSIDE,
         sandbox_native_messaging_check::INSIDE,
         sandbox_policy_netlog::INSIDE_COMMANDS,
         sandbox_portable_drive_check::INSIDE,
@@ -89,6 +97,8 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_settings_import_check::INSIDE,
         sandbox_guides_check::INSIDE,
         sandbox_smartscreen_check::INSIDE,
+        sandbox_start_guard_check::INSIDE,
+        sandbox_start_snapshot_check::INSIDE,
         sandbox_vivaldi_opera_check::INSIDE,
         install_logon::INSIDE,
     ]

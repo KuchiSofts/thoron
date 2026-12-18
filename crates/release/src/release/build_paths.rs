@@ -26,11 +26,13 @@ pub fn build_paths(folders: &[&Path], user: Option<&str>, computer: Option<&str>
         }
     };
     for folder in folders {
-        // a relative folder (`--repo .`) is the folder it names, not the dot
-        let absolute = thoron_common::paths::resolve(folder);
-        let text = absolute.to_string_lossy().replace('\\', "/");
-        let text = text.trim_start_matches("//?/").trim_end_matches('/').to_string();
-        push(text);
+        // a relative folder (`--repo .`) is the folder it names, not the dot; both as it is written and with its
+        // links followed (on Windows that also turns a short 8.3 name into the long one): a build may hold either
+        let written = std::path::absolute(folder).unwrap_or_else(|_| folder.to_path_buf());
+        for absolute in [written, thoron_common::paths::resolve(folder)] {
+            let text = absolute.to_string_lossy().replace('\\', "/");
+            push(text.trim_start_matches("//?/").trim_end_matches('/').to_string());
+        }
     }
     if let Some(user) = user.filter(|u| !u.is_empty()) {
         push(format!("/Users/{user}/"));

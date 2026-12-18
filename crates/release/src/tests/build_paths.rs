@@ -24,25 +24,28 @@ fn found(paths: &[&str], data: &[u8]) -> usize {
 
 #[test]
 fn test_the_paths_are_looked_for_with_forward_slashes_and_once() {
+    // a folder that is not there, absolute on this system, given with a slash at the end and without
+    let (with_end, without) = if cfg!(windows) {
+        (r"C:\thoron-no-such\src\", "C:/thoron-no-such/src")
+    } else {
+        ("/thoron-no-such/src/", "/thoron-no-such/src")
+    };
     let paths = rel::build_paths(
-        &[Path::new(r"C:\work\src\"), Path::new("C:/work/src")],
+        &[Path::new(with_end), Path::new(without)],
         Some("someone"),
         Some("BUILDPC"),
     );
-    assert_eq!(
-        paths,
-        ["C:/work/src", "/Users/someone/", "/home/someone/", "//BUILDPC/"]
-    );
+    assert_eq!(paths, [without, "/Users/someone/", "/home/someone/", "//BUILDPC/"]);
     assert!(rel::build_paths(&[], Some(""), None).is_empty());
 }
 
 #[test]
 fn test_a_relative_folder_is_looked_for_as_the_folder_it_names() {
     // `--repo .` is the folder prepare runs in, never the dot; `src` is never the bare word
-    let here = thoron_common::paths::resolve(Path::new("."));
-    let expected = here.to_string_lossy().replace('\\', "/");
+    // as written, then with links followed: the folder prepare runs in either way, never the dot
+    let written = std::path::absolute(".").unwrap().to_string_lossy().replace('\\', "/");
     let paths = rel::build_paths(&[Path::new("."), Path::new("src")], None, None);
-    assert_eq!(paths[0], expected.trim_start_matches("//?/").trim_end_matches('/'));
+    assert_eq!(paths[0], written.trim_start_matches("//?/").trim_end_matches('/'));
     assert!(paths.iter().all(|p| p.len() > 3 && p != "src"));
 }
 

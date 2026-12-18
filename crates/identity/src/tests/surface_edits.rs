@@ -56,15 +56,36 @@ mod installer_tests {
                 }
             }
         }
-        for rel in [
-            format!("{MI}mini_installer_constants.cc"),
-            "chrome/installer/launcher_support/chrome_launcher_support.cc".to_string(),
-        ] {
-            for (old, _, _) in &spec(&EXE_EDITS, &rel).replace {
-                // only the program file name
-                assert!(old.contains(".exe"), "{rel}");
-            }
+        let rel = "chrome/installer/launcher_support/chrome_launcher_support.cc";
+        for (old, _, _) in &spec(&EXE_EDITS, rel).replace {
+            // only the program file name
+            assert!(old.contains(".exe"), "{rel}");
         }
+        // the mini installer: the program file name, and the keys Thoron's setup program writes (ROADMAP
+        // P3.28); nothing else is a key
+        let rel = format!("{MI}mini_installer_constants.cc");
+        for (old, new, _) in &spec(&EXE_EDITS, &rel).replace {
+            // the key names: only the last part of the path changes, to Thoron's
+            let key = old.starts_with('\\') && new == r#"\\Thoron""#;
+            assert!(old.contains(".exe") || key, "{old}");
+        }
+    }
+
+    #[test]
+    fn test_the_mini_installer_reads_thorons_own_keys() {
+        let rel = format!("{MI}mini_installer_constants.cc");
+        let out = edit_exe_names(&rel, fixture(&EXE_FIXTURES, &rel)).unwrap();
+        assert!(out.contains(r#"kClientsKeyBase[] = L"Software\\Thoron";"#));
+        assert!(out.contains(r#"kClientStateKeyBase[] = L"Software\\Thoron";"#));
+        assert!(out.contains(r#"kCleanupRegistryKey[] = L"Software\\Thoron";"#));
+        assert!(out.contains(r#"CurrentVersion\\Uninstall\\Thoron";"#));
+        assert!(out.contains("written by Thoron's setup.exe"));
+        // Google's keys, used only in a Google Chrome build, are left as they are
+        assert!(out.contains(r#"L"Software\\Google\\Update\\Clients\\";"#));
+        // every name the fixture had of upstream's is now Thoron's: 4 keys and the comment (the program is
+        // `thoron.exe`)
+        assert_eq!(out.matches("Thoron").count(), 5);
+        assert!(out.contains("L\"thoron.exe\""));
     }
 }
 

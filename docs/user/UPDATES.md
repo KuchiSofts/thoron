@@ -282,8 +282,18 @@ last two are kept.
 
 A portable copy's updater takes such a snapshot when you ask for it (`--snapshot-profile` with
 `--apply-package`, section 5) and puts it back with `--rollback --restore-profile`, after saying what is lost
-and waiting for `--confirm` (above). The browser does not take one by itself before a major update yet, and
-has no rollback button (ROADMAP P3.27): until it does, back up yourself before an update.
+and waiting for `--confirm` (above).
+
+From Thoron 0.1.11 the browser also takes one by itself: when it installs a new major version, it notes
+that a snapshot is owed, and the new version takes it at its first start, before it opens any profile. The
+profiles are closed then, so the copy is whole, and it is the profile the version before left. The snapshot
+is named for the new version, which is the name `--rollback --restore-profile` looks for. It is taken only
+for the copy's own profile folder (a start with another `--user-data-dir` leaves it for the next normal
+start), and only when the profiles hold less than 2 GB, so the first start never waits long. A database
+that was already damaged is kept and counted, as the command line does. A snapshot that fails never stops
+Thoron from starting and never costs an older one: the failure goes into `update.log`, and a start that
+was cut off is not tried again. The browser does not tell you yet when a snapshot failed; read
+`update.log`. A minor update takes none. The browser has no rollback button yet (ROADMAP P3.27).
 
 ### An installed Thoron
 

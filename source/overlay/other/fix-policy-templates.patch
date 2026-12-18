@@ -3,8 +3,28 @@ Author: Thorium (Alex313031, gz83), Thoron
 License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
 
+diff --git a/components/policy/tools/template_writers/test_suite_all.py b/components/policy/tools/template_writers/test_suite_all.py
+index 65cce651768faebbd1f809cbd993b0ae475022db..1e19a0766c99210a78e7f6d5dc80fcae35681fd4 100755
+--- a/components/policy/tools/template_writers/test_suite_all.py
++++ b/components/policy/tools/template_writers/test_suite_all.py
+@@ -14,6 +14,7 @@ class TestSuiteAll(unittest.TestSuite):
+     super(TestSuiteAll, self).__init__()
+     # Imports placed here to prevent circular imports.
+     import policy_template_generator_unittest
++    import writer_configuration_unittest
+     import writers.adm_writer_unittest
+     import writers.adml_writer_unittest
+     import writers.admx_writer_unittest
+@@ -43,6 +44,7 @@ class TestSuiteAll(unittest.TestSuite):
+       writers.jamf_writer_unittest.JamfWriterUnitTests,
+       writers.json_writer_unittest.JsonWriterUnittest,
+       writers.plist_strings_writer_unittest.PListStringsWriterUnittest,
++      writer_configuration_unittest.WriterConfigurationUnittest,
+       writers.plist_writer_unittest.PListWriterUnittest,
+       writers.reg_writer_unittest.RegWriterUnittest,
+       writers.template_writer_unittest.TemplateWriterUnittests,
 diff --git a/components/policy/tools/template_writers/writer_configuration.py b/components/policy/tools/template_writers/writer_configuration.py
-index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..7a346f6dd3041764e79760f7059cee3b4b540831 100755
+index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..83325569ad56d93ee8f32a91482ea2cb0a697eed 100755
 --- a/components/policy/tools/template_writers/writer_configuration.py
 +++ b/components/policy/tools/template_writers/writer_configuration.py
 @@ -24,41 +24,57 @@ def GetConfigurationForBuild(defines):
@@ -93,28 +113,24 @@ index 4a4dc51a09ccaaa1ae592e6dec8b656c7b09296e..7a346f6dd3041764e79760f7059cee3b
 +        # The folder the browser reads (kPolicyPath in
 +        # components/policy/core/common/policy_paths.cc).
 +        'linux_policy_path': '/etc/chromium/policies/',
-+        'bundle_id': 'org.chromium.Thorium',
++        'bundle_id': 'org.chromium.Thoron',
      }
    elif (
      '_google_chrome' in defines or '_is_chrome_for_testing_branded' in defines
 diff --git a/components/policy/tools/template_writers/writer_configuration_unittest.py b/components/policy/tools/template_writers/writer_configuration_unittest.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..dc1641e39821615c9f6dfa264cd21532efa84b0e
+index 0000000000000000000000000000000000000000..1fb62a16dbd0197a849dd52f41ea4269c8bbc402
 --- /dev/null
 +++ b/components/policy/tools/template_writers/writer_configuration_unittest.py
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,54 @@
 +#!/usr/bin/env python3
-+# Copyright 2026 The Thoron Authors
-+# Use of this source code is governed by a BSD-style license that can be
++# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +'''Tests for writer_configuration: which build the defines name.'''
 +
 +import os
 +import sys
 +import unittest
-+
-+if __name__ == '__main__':
-+  sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 +
 +import writer_configuration
 +
@@ -139,6 +155,14 @@ index 0000000000000000000000000000000000000000..dc1641e39821615c9f6dfa264cd21532
 +        '_is_chrome_for_testing_branded': 'false'
 +    })
 +    self.assertEqual(config['app_name'], 'Google Chrome')
++
++  def testChromeForTestingBuild(self):
++    config = writer_configuration.GetConfigurationForBuild({
++        '_google_chrome': 'false',
++        '_is_chrome_for_testing_branded': 'true'
++    })
++    self.assertEqual(config['linux_policy_path'],
++                     '/etc/opt/chrome_for_testing/policies/')
 +
 +  def testTemplatesUseTheKeyTheBrowserReads(self):
 +    config = writer_configuration.GetConfigurationForBuild(

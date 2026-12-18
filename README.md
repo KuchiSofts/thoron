@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 83% complete
 
-`█████████████████░░░` **222 of 269** tasks done · 26 in progress · updated 2026-12-18
+`█████████████████░░░` **222 of 269** tasks done · 27 in progress · updated 2026-12-18
 
 #### Phases
 
@@ -385,7 +385,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ⬜ **P3.33** A release is announced where it is not installed by itself: a copy installed for all users, a copy on a metered connection, a `.deb` copy and the mode "tell me" learn of a new release from a badge on the menu and a line on the About page, and a `critical` release stands out. For that the mode "tell me" looks on the browser's schedule and only tells; today it never looks on its own
 - ✅ **P3.34** The signed files never run out unnoticed: a daily workflow that holds no key reads the live `update.json` (its signature and `expires`) and, once it exists, the APT `InRelease` (`Valid-Until`), and opens an issue when one is missing, does not verify, or runs out in under 10 days. Today a manifest is valid for 30 days and renewing it is a step a person has to remember
 - 🔄 **P3.35** `ThoronSetup.exe` as strict as the browser's updater: the installer it downloads stays open from the check to the launch, in a new folder with a random name instead of the fixed `ThoronSetup` folder of the temporary files; the manifest's serial is compared with the last one seen (Setup keeps none today); the download goes to disk in pieces instead of being held in memory; and when the installer answers that this version or a newer one is already there (it happens only when Setup is run by hand), Setup says so in a plain sentence instead of "is installed"
-- ⬜ **P3.36** One download and one swap at a time: a lock file in the update folder is held from the start of a download to the end of the swap, so two running browsers of one copy, `thoron_update.exe` and the launcher cannot work on the same files at once. Today nothing stops two browsers of one copy from downloading the same package (only the browser downloads, and the part file is named after the package's hash, so both write one file) or a swap from starting during a download. The installer is not part of this: it already runs one at a time, and the daily task downloads to a folder of its own
+- 🔄 **P3.36** One download and one swap at a time: a lock file in the update folder is held from the start of a download to the end of the swap, so two running browsers of one copy, `thoron_update.exe` and the launcher cannot work on the same files at once. Today nothing stops two browsers of one copy from downloading the same package (only the browser downloads, and the part file is named after the package's hash, so both write one file) or a swap from starting during a download. The installer is not part of this: it already runs one at a time, and the daily task downloads to a folder of its own
 - ✅ **P3.37** The browser's reader of the manifest and the release tool's signer cannot drift apart: `thoron-update-manifest vectors` writes the test vectors the browser's unit tests read, and CI fails when the committed vectors differ from the tool's. Today the script that made them needs the Python tools the Rust port replaced, so they cannot be made again
 
 </details>

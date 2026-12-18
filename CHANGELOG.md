@@ -8,6 +8,7 @@ Explanations live in the design docs under `docs/design/`.
 
 ### Added
 
+- **Updates (Thoron 0.1.11):** a portable copy whose new version crashes at start three times in a row goes back to the version before by itself, and skips that release until a newer one comes. Only a start that left a crash report counts; a start you close, or one ended by a kill or a power cut, does not (P3.30).
 - **Updates (Thoron 0.1.11):** after an update to a new major version, the new version takes a snapshot of the profiles at its first start, before it opens them, so the profile the version before left can be put back (P3.27).
 - **Updates (Thoron 0.1.11):** a look that fails is no longer silent. Each look and each install writes one line into `update.log` in the update folder, with a time, a short reason and version numbers but no address or path, and the time of the last verified look is kept, so updates count as overdue after 14 days without one (P3.32).
 - **Updates (Thoron 0.1.11):** one download and one install at a time. The file `update.lock` in the update folder is held from the start of a download to the end of the install, so two runs of one copy, `thoron_update.exe` and the browser never work on the same files at once; the second one leaves them alone (P3.36).

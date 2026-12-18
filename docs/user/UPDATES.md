@@ -272,6 +272,15 @@ for, and until it is used, what your own backup is for.
 
 What you did after the backup (new bookmarks, saved passwords, open tabs) is only in the renamed folder.
 
+### A new version that crashes at start
+
+From Thoron 0.1.11, a portable copy watches the first starts of a new version. A start that crashes before
+the browser is ready (with a crash report left by Thoron's crash handler, which sends nothing) is counted;
+a start you close, or one ended by Task Manager, a power cut or signing out, is not. One good start clears
+the count. After three crashed starts in a row, Thoron goes back to the version before by itself, starts it,
+and skips the failed release until a newer one comes; the About page says so. Your profile is not restored
+from the snapshot by itself. An installed Thoron cannot go back yet, and only writes it into `update.log`.
+
 ### The profile snapshot
 
 Before an update to a new major version, Thoron is meant to take a snapshot of what matters most in

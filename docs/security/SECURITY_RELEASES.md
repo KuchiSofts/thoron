@@ -332,6 +332,34 @@ Commands are run from the repository root in the build window of
 17. Run the long measurements the release owes and record each one (section 4.3). The next release is
     refused until they are recorded.
 
+### Halting a bad release (ROADMAP P3.29)
+
+A release goes out before its long measurements, so one may turn out bad after people have it. It is
+stopped without a new build:
+
+1. Take the channel's current `update.json` (the bad release's) and the `update.json` the last good
+   release was published with, both from their releases on GitHub.
+2. Write the halt and sign it:
+
+   ```powershell
+   thoron-update-manifest halt update.json --to <good update.json> --out update-halt.json
+   thoron-update-manifest sign update-halt.json --halt --previous update.json --key <private key file> --public-key <public key>
+   ```
+
+   `halt` refuses a release that is not earlier than the current one, another channel, and a date
+   before the current manifest's. A plain `sign --previous` refuses the halt, so it cannot go out by
+   mistake as a release.
+3. Check it as copies will read it: `verify update-halt.json --public-key <public key> --installed <good
+   version> --variant <variant> --kind installed` says `up_to_date`; with the bad version it says
+   `downgrade` and hands out no package.
+4. Replace `update.json` and `update.json.sig` in the newest release (the bad one) with the two new files,
+   named `update.json` and `update.json.sig`. Mark that release's notes as halted, with the reason in
+   plain words.
+5. Copies that look from now on install nothing. Copies already on the bad release stay on it until the
+   fix: they are never sent back, because nothing older is ever installed. The fix is the next release,
+   signed with `--previous update-halt.json`.
+6. Record the halt in section 8 and renew it like any manifest (`renew`) until the fix is out.
+
 ## 4. Checks
 
 ### 4.1 Never skipped

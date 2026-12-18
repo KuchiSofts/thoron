@@ -426,6 +426,7 @@ thoron-update-manifest` builds it into `target\release`):
 thoron-update-manifest validate update.json
 thoron-update-manifest sign update.json --key <private key file> --public-key <base64> --previous <the last update.json>
 thoron-update-manifest renew update.json --out update-renewed.json [--valid-days 30]
+thoron-update-manifest halt update.json --to <the last good update.json> --out update-halt.json [--valid-days 30]
 thoron-update-manifest verify update.json --public-key <base64>
 thoron-update-manifest verify update.json --public-key <base64> --installed 158.0.8127.3000 --variant win-x64-avx2 --kind installed
 thoron-update-manifest example --out example.json
@@ -453,6 +454,15 @@ thoron-update-manifest example --out example.json
   as they were), then `sign --previous <the current one>` signs it; the two new files take the place of
   the old ones in the newest release. When none is signed in time, every copy
   shows "cannot verify updates" until one is.
+- A bad release is stopped with `halt` (ROADMAP P3.29): it writes the last good release, as the manifest it
+  was published with has it, in a new manifest that follows the current one (published now, the serial
+  after the current one's), and `sign --halt --previous <the current one>` signs it. `sign --halt` keeps
+  every rule of `--previous` but one: the release must be an earlier one than the current manifest's, on
+  the same channel. Copies need nothing new for it. A copy still on the good release finds itself
+  current and installs nothing; a copy that already took the bad release reads a lower version, which is
+  `downgrade`, and is never sent back (threat model U3, U11). The next release follows the halt like any
+  manifest: its version is higher than the halt's. The procedure is in
+  [`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), section 3.
 - Nobody has to remember the date: the workflow `signed-files-watch.yml` reads the live `update.json`
   every day with the public key of [`PUBLIC-KEYS.json`](../release/keys/PUBLIC-KEYS.json), and opens an
   issue when the file is missing, does not verify, or runs out in under 10 days. It holds no key.

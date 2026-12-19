@@ -1299,11 +1299,13 @@ pub fn mode_cases(
                         }
                     }
                 }
-                if !menu.is_empty() {
+                if !menu.is_empty() || attempt == MENU_TRIES {
                     break;
                 }
                 py::sleep(5.0);
             }
+            // a button pressed on several tries is named once
+            pressed_on.dedup();
             let lines: Vec<String> = text
                 .lines()
                 .filter(|l| l.contains("look_started") || l.contains("update_available") || l.contains("installed"))

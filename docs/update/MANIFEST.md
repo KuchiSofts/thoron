@@ -485,7 +485,8 @@ thoron-update-manifest example --out example.json
   share and the last write is the one kept; the wait still never passes the limit. A record that cannot
   be written waits nothing (in the browser and in ThoronSetup alike), rather than a wait drawn again at
   every look. A line the build does not know is let be, so a copy that went back to an older version
-  (P3.30) keeps a newer build's record. A copy without an update folder (installed for every user) never
+  (P3.30) keeps a newer build's share, release and first sight; such lines are not written back when the
+  record next changes, and a file over 256 bytes is read as no record. A copy without an update folder (installed for every user) never
   installs by itself and keeps none. A release marked `critical` and a look the person asked for (the
   About page's Check again) never wait. The manifest carries nothing for it (schema 1 is unchanged).
 - Nobody has to remember the date: the workflow `signed-files-watch.yml` reads the live `update.json`

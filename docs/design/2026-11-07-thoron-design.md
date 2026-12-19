@@ -309,68 +309,99 @@ Linux has three install types, each with one updater (never both):
 - Uninstall: keeps user data by default. "Also delete browsing data" stays unchecked.
 
 ### 7.6a The way back for an installed copy [call]
-Written 2026-12-19 for ROADMAP P3.27 and P3.30, before any code: it waits for the owner's review
-(section 15, call 12). What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
+Written 2026-12-19 for ROADMAP P3.27 and P3.30, before any code, and revised after its first review the
+same day: it waits for the owner's review (section 15, call 12). What it starts from, read in the code of
+Chromium 160 and Thoron 0.1.11:
 
 - An installed copy keeps one version folder, and its `Installer` folder holds only `setup.exe`.
   Nothing on the PC can put the version before back.
-- Chromium's installer installs an older version only when its initial preferences say
-  `allow_downgrade`. It then writes `DowngradeVersion` under the copy's `ClientState` key, and the
-  first start of the older version moves `User Data` aside as `*.CHROME_DELETE` and deletes it
-  (`DowngradeManager`, the type `kAdministrativeWipe`). Chromium restores a snapshot of its own only
-  on a managed computer. Used as it is, a downgrade of an installed copy deletes the profile.
+- Chromium's installer installs an older version only with `allow_downgrade` (the initial preference,
+  or the `--allow-downgrade` switch). It then writes `DowngradeVersion` under the copy's `ClientState`
+  key. When the older version is of a lower Chromium major than that value, its first start moves
+  `User Data` aside as `*.CHROME_DELETE` and deletes it (`DowngradeManager`, `kAdministrativeWipe`); a
+  way back within one Chromium major deletes nothing.
+- On a PC joined to a domain or to Azure AD, or one with a management token, Chromium also takes a
+  snapshot of its own at every major update, and at the first start of an older major it moves
+  `User Data` aside and puts that snapshot back, whatever `DowngradeVersion` says. Its snapshot has no
+  extensions, Local Storage or IndexedDB, so those are lost.
 - Only the browser's own install leaves the `pending-snapshot` marker (`update_client.cc`). A major
-  update that the daily task installs (`ThoronSetup.exe --scheduled`, with Thoron closed) gets no
-  snapshot.
+  update that the daily task installs (`ThoronSetup.exe --scheduled`, which runs whether Thoron is open
+  or not) gets no snapshot. That is a defect of its own, fixed before the next major update (P3.39).
+- The daily task installs every release newer than the installed one: it reads neither `passed-over`
+  nor the update lock (P3.36).
 
 The calls:
 
-1. **The older program is downloaded again, not kept.** When an install ends, the copy records the
+1. **Chromium's downgrade handling is off.** The build sets `enable_downgrade_processing = false`, so
+   no start of Thoron moves, deletes or replaces a profile because of a version, on a managed PC or
+   not. As a second layer, Thoron's installer never writes `DowngradeVersion` and deletes one it
+   finds (`AddUpdateDowngradeVersionItem`), and `--way-back` deletes it again after the older
+   installer ran, since that installer is the older release's own. A check runs the way back with
+   Chromium's snapshots forced on (`EnableSnapshotsForTesting`) and proves that `User Data` is then
+   exactly what the restore wrote, or untouched when nothing was restored. Whether the build flag
+   compiles with Thoron's patches is checked before the rest is written.
+2. **The older program is downloaded again, not kept.** When an install ends, the copy records the
    installer of the release it now runs in `installed-release` in its update folder: version, URL,
-   size and SHA-256, taken only from a manifest that verified (the browser's look, the daily task's
-   look, or ThoronSetup's first install). The next install moves that record to
-   `previous-release`. The way back downloads exactly that file, the way ThoronSetup downloads an
-   installer (P3.35), and runs it only when its size and SHA-256 match. Keeping the file was
-   weighed and set aside: a delta update never has the full installer of the version it makes,
-   and 143 MB kept on every PC for a rare case is too much. The cost: the way back needs the
-   network, and the release must still be on GitHub. A copy installed by hand from a full
-   installer has no record, so the way back is offered only from its second update on.
-2. **Only the version this copy ran before.** The target is `previous-release` and nothing else:
-   never a version a manifest names, never an older one. The serial is not lowered. The release
-   left is written to `passed-over`, so the updater skips it until a newer one, as the portable
-   fall-back does (P3.30).
-3. **Chromium's wipe never runs.** Thoron's installer never writes `DowngradeVersion` and deletes one
-   it finds (`AddUpdateDowngradeVersionItem`, with a unit test), and a check proves that the first
-   start after a way back leaves `User Data` as the restore wrote it. The installer gets
-   `allow_downgrade` only from the way back, in a temporary initial-preferences file.
-4. **The person goes back from the About page.** "Go back to Thoron `<version>`" is shown when
-   `previous-release` exists and, after a major update, when the snapshot named for the version
-   left verifies. The warning says that everything changed in the profile since a major update is
-   lost and that the older version lacks the newer one's fixes; nothing happens without the
-   confirmation. The browser then hands the work to ThoronSetup in a new mode, `--way-back`, run
-   from a copy of itself in a new temporary folder so the installer can replace the version folder:
-   it waits for Thoron to close, takes the update lock (P3.36), downloads and checks the installer,
-   restores the snapshot with P3.8's code when the update crossed a major version, runs the
-   installer, writes `passed-over` and starts Thoron again. A failure at any step leaves the copy as
-   it was, and `update.log` names the step.
-5. **After three crashed starts, the program only.** An installed copy falls back by itself as a
-   portable copy does (P3.30): the fourth start hands off to `--way-back` without the profile
-   restore and ends. The profile is never restored without the person; the next start that goes
-   well says that the snapshot can be restored from the About page. When the download fails, that
-   start says so in a message, names the version to install from the releases page, and stops
-   instead of crashing again.
-6. **The daily task leaves the marker too.** ThoronSetup writes `pending-snapshot` when it installs
-   a higher major version, as the browser does, so every major update gets its snapshot.
-7. **Scope.** A copy installed for one user on Windows. A copy installed for every user has no
-   update folder and is the administrator's: it is reinstalled with the older installer by hand,
-   and the docs say how to keep the profile. A `.deb` copy goes back through APT. A Linux per-user
-   install keeps its version folders and goes back as a portable copy does.
+   size, SHA-256 and whether the release was `critical`, taken only from a manifest that verified (the
+   browser's look, the daily task's look, or ThoronSetup's first install). An install moves that
+   record to `previous-release` only when its version is the version being replaced; anything else
+   (a full installer run by hand in between) clears both. Keeping the file was weighed and set aside:
+   a delta update never has the full installer of the version it makes, and 143 MB kept on every PC
+   for a rare case is too much. The cost: the way back needs the network, and the release must still
+   be on GitHub. A copy installed by hand from a full installer has no record, so the way back is
+   offered only from its second update on.
+3. **The records are untrusted input.** They are parsed as strictly as the start guard's record (one
+   fixed form, a length limit, anything else is no record), and the manifest's rules are applied
+   again to what they name: https, an allowed host, the size limit, a hash of 64 hex digits. The
+   parser gets a fuzzer (S.22). A program that can write the update folder already runs as the same
+   user and could change the program folder itself, so the records give it nothing new.
+4. **Only the version this copy ran before.** The target is `previous-release` and nothing else:
+   never a version a manifest names, never an older one. The serial is not lowered. The release left
+   is written to `passed-over`. The daily task honours `passed-over` (it ends as up to date when the
+   release on offer is the one passed over) and takes the update lock, like the browser; both have
+   unit tests. After a way back, `previous-release` is cleared and `installed-release` is the release
+   gone back to. The invariant: only releases that carry call 1 write records, so every target of a
+   way back carries it too; call 1 and the records ship in one release.
+5. **The person goes back from the About page.** "Go back to Thoron `<version>`" is shown when
+   `previous-release` exists and no update waits for a relaunch. The warning says that everything
+   changed in the profile since a major update is lost, and that the older version lacks the newer
+   one's fixes (named as security fixes when the newer release was `critical`); nothing happens
+   without the confirmation. The snapshot is verified then, on the click, not each time the page
+   opens (it can be 2 GB). The way back is something the person asked for, so it downloads in every
+   update mode and on a metered connection, as Check again does.
+6. **ThoronSetup does the work, in this order.** The browser starts ThoronSetup in a new mode,
+   `--way-back`, from a copy of itself in a new temporary folder (so the installer can replace the
+   version folder), with the program folder named on its command line; ThoronSetup checks that it is
+   this user's install and not one for every user. Its window shows what it is doing. It downloads
+   and checks the installer while Thoron may still run; then it writes a `way-back` marker that makes
+   any start of Thoron wait and show that window, waits until no process of the program folder runs,
+   takes the update lock, writes `passed-over`, runs the installer with `--allow-downgrade` and
+   `--do-not-launch-chrome`, deletes `DowngradeVersion`, restores the snapshot with P3.8's code when
+   the update crossed a major version, removes the marker and starts Thoron. When a step before the
+   install fails, nothing has changed; when the install fails, the copy is still the newer version
+   and only passes it over; when the restore fails, the first start asks as in call 7. `update.log`
+   names the step.
+7. **After three crashed starts, the person decides about the profile.** An installed copy falls back
+   by itself as a portable copy does (P3.30): the fourth start hands off to `--way-back` without the
+   restore and ends. When the fall-back crossed a major version, the first start of the older version
+   asks before any profile opens (where `TakePendingSnapshot` runs today): put back the snapshot from
+   before the update, recommended, since the newer version never finished a start and so changed
+   little, or keep the profile as it is, with the warning that the older version erases a database
+   a newer one moved ahead (`sql::MetaTable` does so for Web Data, the favicons and the top sites).
+   When the download fails, the start says so, retries at the next start with a network, and says
+   how to go back by hand: uninstall Thoron keeping its data, then run the older release's installer
+   (an older installer over a newer install stops with "a higher version is installed"). When the
+   release left was `critical`, the message says that the older version lacks its security fixes.
+8. **Scope.** A copy installed for one user on Windows. A copy installed for every user has no update
+   folder and is the administrator's: the docs say how to reinstall the older release and keep the
+   profile. A `.deb` copy: the APT repository keeps one version, so its way back is the older
+   release's `.deb` from GitHub, installed with `apt install ./<file> --allow-downgrades`, by hand. A
+   Linux per-user install keeps its version folders like a portable copy, but has no crash fall-back
+   yet (P3.30).
 
 Security (THREAT_MODEL U3, U11): the way back adds one path to an older version. No manifest can
-start it, the file is the one a verified manifest named for this copy's own earlier release, and
-only the person's confirmation or three crashed starts, each with a crash report, set it off. A
-program that can write the update folder already runs as the same user and could change the
-program folder itself, so the records give it nothing new.
+start it, the file is the one a verified manifest named for this copy's own earlier release, and only
+the person's confirmation or three crashed starts, each with a crash report, set it off.
 
 ### 7.7 Own identity + import from existing Thorium **[owner: own identity + import]**
 
@@ -875,9 +906,9 @@ that is not higher than the previous one; the release script (P2.12) runs both.
 10. Licensing: comply with the GPL for GPL-sourced patches rather than strip the features.
 11. Security releases beat ad blocking. Fallback: uBlock Origin Lite for new profiles.
 12. An installed copy goes back to the version it ran before by downloading that release's installer
-    again, checked against the hash a verified manifest gave when it was installed; Thoron's installer
-    never writes `DowngradeVersion`, so Chromium's downgrade never deletes the profile; the profile is
-    restored only with the person's confirmation (section 7.6a, 2026-12-19).
+    again, checked against the hash a verified manifest gave when it was installed; Chromium's own
+    downgrade handling is turned off, so no start moves, deletes or replaces a profile because of a
+    version; the profile is restored only with the person's choice (section 7.6a, 2026-12-19).
 
 ## 16. Owner decisions log (2026-11-07)
 

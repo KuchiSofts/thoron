@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 84% complete
 
-`█████████████████░░░` **228 of 272** tasks done · 31 in progress · updated 2026-12-19
+`█████████████████░░░` **228 of 273** tasks done · 31 in progress · updated 2026-12-19
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 91% | 29 / 32 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 68% | 26 / 38 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████░░░░░░░` 67% | 26 / 39 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 91% | 83 / 91 |
 
@@ -348,7 +348,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 26 / 38</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 26 / 39</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -388,6 +388,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **P3.36** One download and one swap at a time: a lock file in the update folder is held from the start of a download to the end of the swap, so two running browsers of one copy, `thoron_update.exe` and the launcher cannot work on the same files at once. Today nothing stops two browsers of one copy from downloading the same package (only the browser downloads, and the part file is named after the package's hash, so both write one file) or a swap from starting during a download. The installer is not part of this: it already runs one at a time, and the daily task downloads to a folder of its own
 - ✅ **P3.37** The browser's reader of the manifest and the release tool's signer cannot drift apart: `thoron-update-manifest vectors` writes the test vectors the browser's unit tests read, and CI fails when the committed vectors differ from the tool's. Today the script that made them needs the Python tools the Rust port replaced, so they cannot be made again
 - ⬜ **P3.38** The update checks know the staged take-up (P3.29): from Thoron 0.1.11 a copy that installs by itself waits its share of up to 48 hours, and opening the About page is not asking, so a check that updates a build with the take-up has to write a share of 0 into the copy's take-up record (`take-up` in the update folder) before its first start, as `about-updater-states-check` and `thoron-setup-check` do, or press Check again: `sandbox-browser-update-check` (the installed copy's About page) and the Linux `browser-update` check (the About page and the timer's run) do neither yet. On a build with the take-up `sandbox-browser-update-check` waits 900 s for the relaunch line, stops at its 1800 s limit and fails, and the release gate refuses a release without that check passed, so Thoron 0.1.12 (the first release updated from one with the take-up) cannot be released until P3.38 is done
+- ⬜ **P3.39** A major update that the daily task installs takes the profile snapshot too: only the browser's own install leaves the `pending-snapshot` marker (`WritePendingSnapshot`, called from `update_client.cc` alone), so when `ThoronSetup.exe --scheduled` installs a release of a higher Chromium major, the new version starts without the snapshot of P3.27 and has no way back for the profile
 
 </details>
 <details>

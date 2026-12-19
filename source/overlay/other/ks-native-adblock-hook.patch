@@ -4303,10 +4303,10 @@ index 0000000000000000000000000000000000000000..8fe9811acaa6f4b8b341141ffc8cb09a
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_BADGE_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.cc b/chrome/browser/thoron_update/thoron_update_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c994af81f3db47aa72485e463d96020153b2c774
+index 0000000000000000000000000000000000000000..108a64619abf1d4c450e53cbf6cf48420f875794
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.cc
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,294 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4475,10 +4475,15 @@ index 0000000000000000000000000000000000000000..c994af81f3db47aa72485e463d960201
 +  return base::PathExists(parent.AppendASCII("current")) ? parent : base::FilePath();
 +}
 +
-+bool RunSelfUpdate(const base::FilePath& package, bool delta, const std::string& version) {
++// A version another browser of the copy put in place first is installed too
++// (P3.36, InstallResultOf).
++thoron_update::InstallResult RunSelfUpdate(const base::FilePath& package,
++                                           bool delta,
++                                           const std::string& version) {
++  constexpr thoron_update::InstallResult kFailed = thoron_update::InstallResult::kFailed;
 +  const base::FilePath root = SelfUpdatingFolder();
 +  if (root.empty()) {
-+    return false;
++    return kFailed;
 +  }
 +  base::FilePath exe;
 +  base::PathService::Get(base::DIR_EXE, &exe);
@@ -4493,16 +4498,16 @@ index 0000000000000000000000000000000000000000..c994af81f3db47aa72485e463d960201
 +  command.AppendSwitch(thoron_update::kUpdateLockHeldSwitch);
 +  base::Process process = base::LaunchProcess(command, base::LaunchOptions());
 +  if (!process.IsValid()) {
-+    return false;
++    return kFailed;
 +  }
 +  int exit_code = -1;
 +  if (!process.WaitForExitWithTimeout(kMostUpdateTime, &exit_code)) {
 +    // Waited for: the update client lets go of the update folder's lock
 +    // (P3.36) once this returns, and the program must have ended by then.
 +    process.Terminate(/*exit_code=*/1, /*wait=*/true);
-+    return false;
++    return kFailed;
 +  }
-+  return exit_code == 0;
++  return thoron_update::InstallResultOf(exit_code, root, version);
 +}
 +
 +thoron_update::UpdateClient::Config ConfigForThisCopy() {
@@ -4598,10 +4603,10 @@ index 0000000000000000000000000000000000000000..c994af81f3db47aa72485e463d960201
 +}  // namespace thoron_update_linux
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.h b/chrome/browser/thoron_update/thoron_update_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..cb23547ad77d5dac68f746b76c13ebced7315f3b
+index 0000000000000000000000000000000000000000..90f2e0c0a59204407c3b740c4592809d9b4a3376
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.h
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,77 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4670,18 +4675,21 @@ index 0000000000000000000000000000000000000000..cb23547ad77d5dac68f746b76c13ebce
 +// The update of a copy that updates itself: its own updater unpacks the
 +// version's folder of the checked package (thoron_update --apply-package), or
 +// makes it from this version's folder with a delta (--apply-delta), and puts it
-+// in place.
-+bool RunSelfUpdate(const base::FilePath& package, bool delta, const std::string& version);
++// in place. A version another browser of the copy put in place first is
++// installed too (P3.36, InstallResultOf).
++thoron_update::InstallResult RunSelfUpdate(const base::FilePath& package,
++                                           bool delta,
++                                           const std::string& version);
 +
 +}  // namespace thoron_update_linux
 +
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ebb5cfb54c9da060be831babfbece6356a388100
+index 0000000000000000000000000000000000000000..aea1172ae77279946fa9004eb8986e1e6881c0a8
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,449 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4873,13 +4881,16 @@ index 0000000000000000000000000000000000000000..ebb5cfb54c9da060be831babfbece635
 +  return false;
 +}
 +
-+bool RunPortableUpdate(const base::FilePath& package, bool delta, const std::string& version) {
++thoron_update::InstallResult RunPortableUpdate(const base::FilePath& package,
++                                               bool delta,
++                                               const std::string& version) {
++  constexpr thoron_update::InstallResult kFailed = thoron_update::InstallResult::kFailed;
 +  base::FilePath exe;
 +  base::PathService::Get(base::DIR_EXE, &exe);
 +  bool portable = false;
 +  const base::FilePath root = ProgramFolder(&portable);
 +  if (!portable) {
-+    return false;
++    return kFailed;
 +  }
 +  base::CommandLine command(exe.Append(FILE_PATH_LITERAL("thoron_update.exe")));
 +  command.AppendSwitchPath("root", root);
@@ -4894,19 +4905,21 @@ index 0000000000000000000000000000000000000000..ebb5cfb54c9da060be831babfbece635
 +  options.start_hidden = true;
 +  base::Process process = base::LaunchProcess(command, options);
 +  if (!process.IsValid()) {
-+    return false;
++    return kFailed;
 +  }
 +  int exit_code = -1;
 +  if (!process.WaitForExitWithTimeout(kMostInstallerTime, &exit_code)) {
 +    // Waited for: the update client lets go of the update folder's lock
 +    // (P3.36) once this returns, and the program must have ended by then.
 +    process.Terminate(/*exit_code=*/1, /*wait=*/true);
-+    return false;
++    return kFailed;
 +  }
-+  return exit_code == 0;
++  return thoron_update::InstallResultOf(exit_code, root, version);
 +}
 +
-+bool RunInstaller(const base::FilePath& package, bool delta, const std::string& version) {
++thoron_update::InstallResult RunInstaller(const base::FilePath& package,
++                                          bool delta,
++                                          const std::string& version) {
 +  base::CommandLine command(package);
 +  base::FilePath staged;
 +  if (delta) {
@@ -4918,13 +4931,13 @@ index 0000000000000000000000000000000000000000..ebb5cfb54c9da060be831babfbece635
 +    bool portable = false;
 +    const base::FilePath program = ProgramFolder(&portable);
 +    if (!from || !to || portable) {
-+      return false;
++      return thoron_update::InstallResult::kFailed;
 +    }
 +    staged = package.DirName().AppendASCII(version + ".staging");
 +    base::DeletePathRecursively(staged);
 +    if (thoron_update::PrepareInstalledDelta(package, program, *from, *to, /*system_level=*/false,
 +                                             staged, &command) != thoron_update::DeltaResult::kDone) {
-+      return false;
++      return thoron_update::InstallResult::kFailed;
 +    }
 +  } else {
 +    // Without --silent the installer shows its Install and OK buttons and
@@ -4946,7 +4959,8 @@ index 0000000000000000000000000000000000000000..ebb5cfb54c9da060be831babfbece635
 +  if (!staged.empty()) {
 +    base::DeletePathRecursively(staged);
 +  }
-+  return ended && InstallerSucceeded(exit_code);
++  return ended && InstallerSucceeded(exit_code) ? thoron_update::InstallResult::kInstalled
++                                                : thoron_update::InstallResult::kFailed;
 +}
 +
 +thoron_update::UpdateClient::Config ConfigForThisCopy() {
@@ -5127,10 +5141,10 @@ index 0000000000000000000000000000000000000000..ebb5cfb54c9da060be831babfbece635
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7eb2eca19aaeaf62abeb4c7d3d59a52c6b953dde
+index 0000000000000000000000000000000000000000..70352c946db551f9e92514f5283e5af3c02a0b63
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,104 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5212,16 +5226,22 @@ index 0000000000000000000000000000000000000000..7eb2eca19aaeaf62abeb4c7d3d59a52c
 +scoped_refptr<base::SequencedTaskRunner> UpdateModeTaskRunner();
 +
 +
-+// Runs a checked installer of an installed copy and waits for it: true when it
-+// installed (a new version, or the same one repaired). Never with a profile:
-+// the installer gets no profile path and Thoron's installer opens none.
-+bool RunInstaller(const base::FilePath& package, bool delta, const std::string& version);
++// Runs a checked installer of an installed copy and waits for it: installed
++// when it installed (a new version, or the same one repaired). Never with a
++// profile: the installer gets no profile path and Thoron's installer opens
++// none.
++thoron_update::InstallResult RunInstaller(const base::FilePath& package,
++                                          bool delta,
++                                          const std::string& version);
 +
 +// The update of a portable copy: its own updater unpacks the version's folder
 +// of the checked package (thoron_update --apply-package), or makes it from this
 +// version's folder with a delta (--apply-delta), and puts it in place; the next
-+// start, or the relaunch, runs it.
-+bool RunPortableUpdate(const base::FilePath& package, bool delta, const std::string& version);
++// start, or the relaunch, runs it. A version another browser of the copy put in
++// place first is installed too (P3.36, InstallResultOf).
++thoron_update::InstallResult RunPortableUpdate(const base::FilePath& package,
++                                               bool delta,
++                                               const std::string& version);
 +
 +// Whether the installer's exit code means it installed.
 +bool InstallerSucceeded(int exit_code);
@@ -31611,10 +31631,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..288db4bf5b9030064663fe83223f5498abbba254
+index 0000000000000000000000000000000000000000..a2ba942745c89fc62641c46fdfac605c1ca8a786
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,343 @@
+@@ -0,0 +1,348 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -31880,6 +31900,11 @@ index 0000000000000000000000000000000000000000..288db4bf5b9030064663fe83223f5498
 +usage error makes nothing. The browser holds the lock through its install and runs this command with
 +`--update-lock-held`, and when it stops a command that takes too long it waits for it to end before it
 +lets go. `--rollback --confirm` takes the lock before it reads which versions are current and previous.
++A browser that found the lock busy installs on its next look what the other one already put in place: its
++`--apply-package` or `--apply-delta` then exits with 11, and the browser counts that as done when the folder
++starts the version it wanted (`InstallResultOf` in `cli.h`), asks for a relaunch, and writes no
++`pending-snapshot` marker (the new version may have started already, and a marker written again would take a
++snapshot of profiles it has changed). When the folder does not start that version, 11 is still a failure.
 +The updater handed an apply (`--handed-off`) runs under its caller's lock the same way; on Windows it runs
 +in a job that ends with its caller, so it never outlives the lock (when this process is in a job that lets
 +it make no other, it runs once more without one, and a warning is logged). On Linux nothing ends it
@@ -31960,10 +31985,10 @@ index 0000000000000000000000000000000000000000..288db4bf5b9030064663fe83223f5498
 +of the spec ("A signature to test against") is among them, under its own throwaway key.
 diff --git a/components/thoron_update/cli.cc b/components/thoron_update/cli.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a8aa4bd7b12361557655b1e471c18940cd8a8432
+index 0000000000000000000000000000000000000000..3d02892a7e80c6f9cdc5ce9419dfe77bbb279c1a
 --- /dev/null
 +++ b/components/thoron_update/cli.cc
-@@ -0,0 +1,737 @@
+@@ -0,0 +1,747 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -32548,6 +32573,16 @@ index 0000000000000000000000000000000000000000..a8aa4bd7b12361557655b1e471c18940
 +  return root.AppendASCII("Update");
 +}
 +
++InstallResult InstallResultOf(int exit_code, const base::FilePath& root, std::string_view version) {
++  if (exit_code == kExitOk) {
++    return InstallResult::kInstalled;
++  }
++  const std::optional<BuildVersion> wanted = ParseBuildVersion(version);
++  return exit_code == kExitAlreadyCurrent && wanted && CurrentVersion(root) == *wanted
++             ? InstallResult::kAlreadyInstalled
++             : InstallResult::kFailed;
++}
++
 +std::string SnapshotLabel(const BuildVersion& version) {
 +  return "before-" + ToString(version);
 +}
@@ -32703,10 +32738,10 @@ index 0000000000000000000000000000000000000000..a8aa4bd7b12361557655b1e471c18940
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/cli.h b/components/thoron_update/cli.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..217246e3159df06a879f318edecc8e7733f559be
+index 0000000000000000000000000000000000000000..93e3ca7012485157d3ac281f34bab82e650c1a93
 --- /dev/null
 +++ b/components/thoron_update/cli.h
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,184 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -32802,6 +32837,21 @@ index 0000000000000000000000000000000000000000..217246e3159df06a879f318edecc8e77
 +
 +// The update folder of the program folder `root`, where the lock is.
 +base::FilePath UpdateFolder(const base::FilePath& root);
++
++// What an install the browser ran came to (update_client.h, Installer).
++enum class InstallResult {
++  kFailed,
++  kInstalled,
++  // Another browser of the copy had put the version in place first (P3.36):
++  // done, with nothing more to write for it.
++  kAlreadyInstalled,
++};
++
++// The browser's reading of the exit code of the command it ran to put
++// `version` in the program folder `root` (--apply-package, --apply-delta):
++// kExitOk installed it; kExitAlreadyCurrent is kAlreadyInstalled when `root`
++// starts `version` now; anything else failed.
++InstallResult InstallResultOf(int exit_code, const base::FilePath& root, std::string_view version);
 +
 +// The name of the snapshot taken before `version` was put in place.
 +std::string SnapshotLabel(const BuildVersion& version);
@@ -32907,10 +32957,10 @@ index 0000000000000000000000000000000000000000..cba5f110a4048b3b56ed2d92c09e2f81
 +}
 diff --git a/components/thoron_update/cli_unittest.cc b/components/thoron_update/cli_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..542eeea65eef1cabc5c97d758a3762137ae00a64
+index 0000000000000000000000000000000000000000..50a2729757468a3cfbfe06b8b02a1987bdb376a2
 --- /dev/null
 +++ b/components/thoron_update/cli_unittest.cc
-@@ -0,0 +1,419 @@
+@@ -0,0 +1,446 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -33017,6 +33067,33 @@ index 0000000000000000000000000000000000000000..542eeea65eef1cabc5c97d758a376213
 +            kExitUsage);
 +  EXPECT_EQ(Run({"--status"}), kExitUsage);
 +  EXPECT_EQ(Run({"--root=" + Root()}), kExitUsage);
++}
++
++// P3.36: the second browser of a copy that another browser already updated
++// runs the install too, and the updater answers that the version is current:
++// that install is done, when the copy starts the version it wanted.
++TEST_F(ThoronUpdateCliTest, AnInstallThatFindsItsVersionCurrentIsDone) {
++  const base::FilePath root = dir_.GetPath();
++  constexpr char kVersion[] = "158.0.8127.3010";
++  EXPECT_EQ(InstallResultOf(kExitOk, root, kVersion), InstallResult::kInstalled);
++  // No version starts in the folder yet.
++  EXPECT_EQ(InstallResultOf(kExitAlreadyCurrent, root, kVersion), InstallResult::kFailed);
++  EXPECT_EQ(Apply(kVersion), kExitOk);
++  // The browser that ran second, with the commands the browser runs (they
++  // answer before they read the package).
++  EXPECT_EQ(Apply(kVersion), kExitAlreadyCurrent);
++  EXPECT_EQ(Run({"--root=" + Root(), "--apply-package=x.zip", std::string("--version=") + kVersion,
++                 "--update-lock-held"}),
++            kExitAlreadyCurrent);
++  EXPECT_EQ(Run({"--root=" + Root(), "--apply-delta=x.delta", std::string("--version=") + kVersion,
++                 "--update-lock-held"}),
++            kExitAlreadyCurrent);
++  EXPECT_EQ(InstallResultOf(kExitAlreadyCurrent, root, kVersion), InstallResult::kAlreadyInstalled);
++  // Another version current, a version that is none, or another answer.
++  EXPECT_EQ(InstallResultOf(kExitAlreadyCurrent, root, "158.0.8127.3020"), InstallResult::kFailed);
++  EXPECT_EQ(InstallResultOf(kExitAlreadyCurrent, root, "158.0.8127"), InstallResult::kFailed);
++  EXPECT_EQ(InstallResultOf(kExitBusy, root, kVersion), InstallResult::kFailed);
++  EXPECT_EQ(InstallResultOf(kExitIoError, root, kVersion), InstallResult::kFailed);
 +}
 +
 +// P3.36: one update at a time.
@@ -46758,10 +46835,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa3b5ad36329a7f4fa2269aeee5ca46c36a2f839
+index 0000000000000000000000000000000000000000..17831059493ce681d92ff710d016176ea45e0e2d
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1283 @@
+@@ -0,0 +1,1287 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47991,22 +48068,26 @@ index 0000000000000000000000000000000000000000..aa3b5ad36329a7f4fa2269aeee5ca46c
 +      base::BindOnce(
 +          [](Installer install, base::FilePath package, PackageFile expected, bool delta,
 +             std::string version, std::optional<BuildVersion> snapshot_of) {
-+            bool installed = false;
++            InstallResult installed = InstallResult::kFailed;
 +            {
 +              // Checked once more and held open until the installer is done:
 +              // nothing can change, rename or remove it in between (U8).
 +              FileCheck check;
 +              const base::File held = HoldVerifiedFile(package, expected, &check);
-+              installed = held.IsValid() && install && install.Run(package, delta, version);
++              if (held.IsValid() && install) {
++                installed = install.Run(package, delta, version);
++              }
 +            }
 +            base::DeleteFile(package);
 +            // A new major version: its first start takes the snapshot of the
 +            // profiles as this version leaves them (P3.27). The profiles are
-+            // not opened here.
-+            if (installed && snapshot_of) {
++            // not opened here. Not for a version another browser of the copy
++            // installed (P3.36): that one left the marker, and the new version
++            // may have started and opened the profiles since.
++            if (installed == InstallResult::kInstalled && snapshot_of) {
 +              WritePendingSnapshot(package.DirName(), *snapshot_of);
 +            }
-+            return installed;
++            return installed != InstallResult::kFailed;
 +          },
 +          config_.install, placed, plan_[next_step_].file, delta,
 +          ToString(decision_->manifest->version),
@@ -48047,7 +48128,7 @@ index 0000000000000000000000000000000000000000..aa3b5ad36329a7f4fa2269aeee5ca46c
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0d6703b697b1d3480db0119b007411bb042f8e1a
+index 0000000000000000000000000000000000000000..0a68891c95e17d7c30bcd9493ee10f43a43b9c36
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
 @@ -0,0 +1,414 @@
@@ -48173,10 +48254,10 @@ index 0000000000000000000000000000000000000000..0d6703b697b1d3480db0119b007411bb
 +  using StatusCallback = base::RepeatingCallback<void(const Status&)>;
 +
 +  // Runs a checked package of the release `version`: an installer, or a delta
-+  // installer when `delta`, or a portable copy's package. True when it
-+  // installed. Called on a thread that may block.
++  // installer when `delta`, or a portable copy's package; what that came to
++  // (cli.h). Called on a thread that may block.
 +  using Installer = base::RepeatingCallback<
-+      bool(const base::FilePath& package, bool delta, const std::string& version)>;
++      InstallResult(const base::FilePath& package, bool delta, const std::string& version)>;
 +
 +  struct Config {
 +    Config();
@@ -48757,10 +48838,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..108a52db19d55ab04af1c9f58cf2067cff240c32
+index 0000000000000000000000000000000000000000..784913f0778c765ee4e12d0616eea0dc5a6efcad
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1813 @@
+@@ -0,0 +1,1840 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -48931,7 +49012,7 @@ index 0000000000000000000000000000000000000000..108a52db19d55ab04af1c9f58cf2067c
 +  }
 +
 +  // The installer the client hands a package to: it reads what it was given.
-+  bool Install(const base::FilePath& package, bool delta, const std::string& version) {
++  InstallResult Install(const base::FilePath& package, bool delta, const std::string& version) {
 +    EXPECT_EQ(version, data::kNewest);
 +    std::string read;
 +    base::ReadFileToString(package, &read);
@@ -48941,7 +49022,10 @@ index 0000000000000000000000000000000000000000..108a52db19d55ab04af1c9f58cf2067c
 +    installed_.push_back(read);
 +    writable_.push_back(writable);
 +    deltas_.push_back(delta);
-+    return install_works_ && !(fail_delta_ && delta);
++    if (!install_works_ || (fail_delta_ && delta)) {
++      return InstallResult::kFailed;
++    }
++    return already_installed_ ? InstallResult::kAlreadyInstalled : InstallResult::kInstalled;
 +  }
 +
 +  // A look, to its last state; every state it went through is in `states_`.
@@ -49015,6 +49099,8 @@ index 0000000000000000000000000000000000000000..108a52db19d55ab04af1c9f58cf2067c
 +  std::vector<bool> writable_;
 +  bool install_works_ = true;
 +  bool fail_delta_ = false;
++  // The install answers that another browser of the copy put it in place.
++  bool already_installed_ = false;
 +};
 +
 +TEST_F(ThoronUpdateClientTest, WithoutAKeyNothingIsFetched) {
@@ -49901,7 +49987,7 @@ index 0000000000000000000000000000000000000000..108a52db19d55ab04af1c9f58cf2067c
 +        UpdateLock result = UpdateLock::kHeld;
 +        const base::File second = TakeUpdateLock(config_.download_dir, &result);
 +        busy_during_install.push_back(!second.IsValid() && result == UpdateLock::kBusy);
-+        return true;
++        return InstallResult::kInstalled;
 +      });
 +  auto client = Client();
 +  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
@@ -50445,6 +50531,28 @@ index 0000000000000000000000000000000000000000..108a52db19d55ab04af1c9f58cf2067c
 +  config_.passed_over = *ParseBuildVersion("158.0.8127.4000");
 +  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
 +  ASSERT_EQ(installed_.size(), 1u);
++}
++
++// P3.36: a second browser of the copy that another browser already updated
++// installs too, and the install answers that the version is current: that is
++// done, so the relaunch is offered, and no marker for a snapshot is written
++// (the browser that installed it left one, and its new version may have
++// started and opened the profiles since).
++TEST_F(ThoronUpdateClientTest, AVersionAnotherBrowserPutInPlaceIsInstalledAndLeavesNoMarker) {
++  Publish();
++  config_.installed = *ParseBuildVersion("157.0.8127.3000");
++  already_installed_ = true;
++  std::vector<std::string> told;
++  config_.on_installed = base::BindLambdaForTesting(
++      [&](const std::string& version, bool critical) { told.push_back(version); });
++  const UpdateClient::Status status = Look(*Client(), /*install=*/true);
++  EXPECT_EQ(status.state, State::kReadyToRelaunch);
++  EXPECT_EQ(status.version, data::kNewest);
++  EXPECT_EQ(told, (std::vector<std::string>{data::kNewest}));
++  task_environment_.RunUntilIdle();
++  EXPECT_FALSE(base::PathExists(config_.download_dir.AppendASCII(kPendingSnapshotFile)));
++  EXPECT_EQ(ReadLog().find("install_failed"), std::string::npos);
++  EXPECT_TRUE(DownloadFolderIsEmpty());
 +}
 +
 +TEST_F(ThoronUpdateClientTest, AMajorUpdateThatDoesNotInstallLeavesNoMarker) {

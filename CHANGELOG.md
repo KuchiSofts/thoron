@@ -42,6 +42,7 @@ Explanations live in the design docs under `docs/design/`.
 
 - **Updates (Thoron 0.1.11):** the About page follows the update mode. Opening it installed what it found in every mode, `off` and a metered connection included; now in Tell me it only says what is out, in Off it asks nothing until Check again is pressed, and in Automatic on a metered connection it waits unless Check again is pressed (P3.26). An update already installed still offers its relaunch with updates off. The Linux systemd timer of a per-user install follows the mode too: it installs in Automatic and does nothing in Tell me or Off (Linux: written, not yet built).
 - **Installer (Thoron 0.1.11):** the installer's window finds an installed Thoron again (it read upstream's registry keys), so it tells an update from a first install and starts the browser when the result page is closed (P3.28).
+- **Updates (Thoron 0.1.11):** a second browser of a portable copy no longer says the update couldn't be installed when another browser of the copy has just put it in place. Its next look runs the install, which answers that the version is already current; that now counts as done when the copy starts the version it wanted, so its About page asks for a relaunch like the first one's, and no second profile snapshot is asked for. The same holds for the self-update of a Linux copy (Linux: written, not yet built) (P3.36).
 
 ### Security
 

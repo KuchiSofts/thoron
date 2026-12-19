@@ -178,9 +178,10 @@ administrator's, set in the same file. A `.deb` copy on Linux has none either: i
 only tells. When the file cannot be written (a write-protected drive), the page says so and keeps the mode
 before. The update line follows the new mode at once, as if the page had just been opened: Automatic
 installs what is out (on a metered connection it waits, and **Check again** downloads it), Tell me says
-what is out, and Off says it did not look. Choosing Tell me or Off while an update downloads stops it
-before it is installed, and Off takes the app menu's badge away. A copy that already installed an update
-still offers its relaunch in every mode.
+what is out, and Off says it did not look. Choosing Tell me or Off while an update downloads stops the
+download at once; what came so far is kept, and the next download in Automatic goes on from it. An install
+that already began finishes. Off takes the app menu's badge away, also after Thoron is started again. A copy
+that already installed an update still offers its relaunch in every mode.
 
 Without the browser, Thoron's updater `thoron_update.exe`, which only the portable package holds in its
 version folder, sets the same file. For a portable copy:

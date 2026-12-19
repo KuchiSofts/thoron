@@ -947,7 +947,16 @@ fn run_interleaved_online(
                 ]
             };
             for (label, bin, work, is_before) in order {
-                let score = (runner.run_online_suite)(bin, suite_name, work, &a.switches)?;
+                let score = match (runner.run_online_suite)(bin, suite_name, work, &a.switches) {
+                    Ok(score) => score,
+                    // the suites come from browserbench.org: a run that the network or the site stops is run
+                    // again once, so one bad minute does not throw the whole report away
+                    Err(e) => {
+                        let _ = writeln!(out, "{suite_name} round {} ({label}): {e}; run again", round + 1);
+                        let _ = out.flush();
+                        (runner.run_online_suite)(bin, suite_name, work, &a.switches)?
+                    }
+                };
                 let _ = writeln!(
                     out,
                     "{suite_name} round {} ({label}): {}",

@@ -352,7 +352,9 @@ rules; every other name fails, so nothing leaves the PC). Steps:
     pop-up  with the shield in the toolbar only, a pop-up the page opens, which has no toolbar, has one shield,
             the address bar's, and a click on it opens the menu (P5.88)
     app window  the same in the window of the page installed as an app (its manifest, installed and opened by
-            DevTools), whose shield is in its title bar; shields are told apart by the window that holds them
+            DevTools), whose shield is in its title bar; shields are told apart by the window that holds them;
+            then the app is uninstalled the same way, and no shortcut of it may stay on the desktop or in the
+            Start menu (one that does is removed, and the step fails)
     --app window  the same in a window started with --app, for a page that is not installed (the browser started
             again on the same user data folder hands it to the running one): it has neither a toolbar nor an
             address bar, and its shield is in its title bar (P5.90). Windows asked what is at the shield must

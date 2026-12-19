@@ -360,7 +360,7 @@ fn place(seen: &Seen) -> &str {
     }
 }
 
-/// What is wrong in the rows; empty when the aliases behave as chrome: does.
+/// What is wrong in the rows; empty when the aliases give no more access than chrome:.
 pub fn problems(rows: &[Row]) -> Vec<String> {
     let mut out = Vec::new();
     let find = |method: &str, target: &str| rows.iter().find(|r| r.method == method && r.target == target);

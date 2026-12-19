@@ -2,8 +2,8 @@
 // LICENSE file.
 
 //! `thoron-qa-browser internal-scheme-check`: `thoron://` and the inherited alias of `chrome://` give an extension,
-//! a content script and a web page the same access to internal pages as `chrome://`, no more and no less
-//! (ROADMAP P5.89).
+//! a content script and a web page no more access to internal pages than `chrome://`; through the extension's
+//! tabs API exactly the same (ROADMAP P5.89).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use thoron_qa::{bench, files, py};
 use crate::util;
 
 /// The module's docstring: the help of `thoron-qa-browser internal-scheme-check`.
-pub const DOC: &str = r#"thoron:// and the inherited alias reach internal pages exactly as chrome:// does (ROADMAP P5.89).
+pub const DOC: &str = r#"thoron:// and the inherited alias give no more access to internal pages than chrome:// (ROADMAP P5.89).
 
 A small unpacked extension is loaded into a throwaway profile. For chrome://, thoron:// and the inherited alias,
 each with the version, settings and feedback pages, it tries every way in:
@@ -32,14 +32,19 @@ each with the version, settings and feedback pages, it tries every way in:
     page-open, page-link-redirect   a web page's window.open, and its link to a redirect
     page-iframe, page-fetch, page-img   a web page's frame, fetch and image
 
-and the quit page of each scheme through tabs.create. The extension reads where each tab, its new tab and its
-frames ended, and posts the rows to a local server (127.0.0.1 only; nothing leaves the PC). It passes when:
+and the quit page of each scheme through tabs.create. Each of the twelve other ways is also tried once on a page
+of the local server, where it must work (the controls: the way ran and its result can be seen). The extension
+reads where each tab, its new tab and its frames ended, and posts the rows to a local server (127.0.0.1 only;
+nothing leaves the PC). It passes when:
 
     - through the tabs API an alias ends where chrome:// ends, with the same error (feedback and quit refused);
-    - chrome://version opens through tabs.create (the control: the check can see a page that opens);
-    - no other way ends on an internal page, in the tab, a new tab or a frame, and no fetch or image loads.
+    - chrome://version opens through tabs.create, and every other way works on the local page (the controls);
+    - no other way ends on an internal page, in the tab, a new tab or a frame, and no fetch or image loads;
+    - every other way ran: no error, and its tab has an address.
 
-Whether a refused way stayed on its page or ended on about:blank#blocked is printed, not judged.
+Whether a refused way stayed on its page or ended on about:blank#blocked is printed, not judged: chrome:// is
+refused in the page's process and the aliases in the browser process, so the two differ today (ROADMAP P5.91
+adds the second guard and then compares them).
 
     thoron-qa-browser internal-scheme-check --browser <thoron.exe> --work <scratch dir> [--wait-ms 2500]
         [--switch <browser switch>]...
@@ -69,6 +74,11 @@ pub const REFUSED_METHODS: [&str; 12] = [
 ];
 /// The page that ends the browser: tried through tabs.create only, last.
 pub const KILL_HOST: &str = "quit";
+/// The local page the controls go to, and the image the image control loads.
+pub const CONTROL_PAGE: &str = "/blank";
+pub const CONTROL_IMAGE: &str = "/img.svg";
+pub const IMAGE: &str =
+    r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="green"/></svg>"#;
 
 pub const MANIFEST: &str = r#"{
   "manifest_version": 3,
@@ -119,8 +129,10 @@ async function run(base) {
   const results = [];
   const opened = new Map();
   chrome.tabs.onCreated.addListener(t => { if (t.openerTabId) opened.set(t.openerTabId, t.id); });
-  for (const {method, target} of c.cases) {
-    const rec = {method, target};
+  for (const {method, target: given} of c.cases) {
+    const rec = {method, target: given};
+    // a control's target is a path of the local server
+    const target = given.startsWith('/') ? base + given : given;
     try {
       if (method === 'tabs.create' || method === 'tabs.create-redirect') {
         const url = method === 'tabs.create' ? target : base + '/redir?to=' + encodeURIComponent(target);
@@ -174,6 +186,9 @@ pub struct Row {
 /// Every (method, address) the extension is asked to try, in order: the kill pages last.
 pub fn cases() -> Vec<(String, String)> {
     let mut out = Vec::new();
+    for method in REFUSED_METHODS {
+        out.push((method.to_string(), control_target(method).to_string()));
+    }
     for host in HOSTS {
         for scheme in SCHEMES {
             for method in API_METHODS.iter().chain(REFUSED_METHODS.iter()) {
@@ -185,6 +200,43 @@ pub fn cases() -> Vec<(String, String)> {
         out.push(("tabs.create".to_string(), format!("{scheme}://{KILL_HOST}/")));
     }
     out
+}
+
+/// The local path a way's control goes to: the image for the image, the plain page for every other way.
+pub fn control_target(method: &str) -> &'static str {
+    if method == "page-img" {
+        CONTROL_IMAGE
+    } else {
+        CONTROL_PAGE
+    }
+}
+
+/// Whether a row is a control (its target a path of the local server).
+pub fn is_control(row: &Row) -> bool {
+    row.target.starts_with('/')
+}
+
+/// What is wrong with one way's control row: empty when the way worked on the local page.
+pub fn control_problem(row: &Row) -> Option<String> {
+    let ends = |u: &str| u.starts_with("http://127.0.0.1") && u.split('?').next().unwrap_or("").ends_with(CONTROL_PAGE);
+    let s = &row.seen;
+    let ok = row.error.is_empty()
+        && match row.method.as_str() {
+            "cs-href" | "page-link" | "tabs.create-redirect" | "page-link-redirect" => ends(&s.url),
+            "cs-open" | "page-open" | "page-link-blank" => row.child.as_ref().is_some_and(|c| ends(&c.url)),
+            "cs-iframe" | "page-iframe" => s.frames.iter().any(|f| ends(f)),
+            "cs-fetch" | "page-fetch" => s.title.starts_with("FETCHED"),
+            "page-img" => s.title == "IMG LOADED",
+            _ => false,
+        };
+    (!ok).then(|| {
+        format!(
+            "control {} {}: the way did not work on the local page ({}): the check cannot see it",
+            row.method,
+            row.target,
+            describe(row)
+        )
+    })
 }
 
 /// Whether `url` is an internal page: chrome: or one of its aliases.
@@ -245,30 +297,28 @@ pub fn describe(row: &Row) -> String {
         let place = if s.url.is_empty() && s.pending.is_empty() {
             "no page".to_string()
         } else if s.url.is_empty() {
-            let pending = if s.pending.starts_with("http://127.0.0.1") {
-                "the http page"
-            } else {
-                &s.pending
-            };
-            format!("nothing committed (still on its way to {pending})")
-        } else if s.url.starts_with("http://127.0.0.1") {
+            format!("nothing committed (still on its way to {})", short(&s.pending))
+        } else if local_path(&s.url) == Some("/page") {
             "stayed on the http page".to_string()
         } else {
-            s.url.clone()
+            short(&s.url)
         };
         let mut text = place;
-        // the frames that are not the local page itself
-        let frames: Vec<&str> = s
+        // the frames other than the http page itself
+        let frames: Vec<String> = s
             .frames
             .iter()
-            .map(String::as_str)
-            .filter(|f| !f.starts_with("http"))
+            .filter(|f| local_path(f) != Some("/page"))
+            .map(|f| short(f))
             .collect();
         if !frames.is_empty() {
             text.push_str(&format!(", frame: {}", frames.join(" ")));
         }
         if s.title.starts_with("fetch-refused") || s.title.starts_with("img-refused") {
             text.push_str(", load refused");
+        }
+        if s.title.starts_with("FETCHED") || s.title == "IMG LOADED" {
+            text.push_str(&format!(", the page read it ({})", s.title));
         }
         text
     } else {
@@ -280,9 +330,25 @@ pub fn describe(row: &Row) -> String {
         } else {
             &child.url
         };
-        out.push_str(&format!("; new tab: {place}"));
+        out.push_str(&format!("; new tab: {}", short(place)));
     }
     out
+}
+
+/// The path of an address of the local server (without its query), None for any other address.
+fn local_path(url: &str) -> Option<&str> {
+    let rest = url.strip_prefix("http://127.0.0.1")?;
+    let path = &rest[rest.find('/').unwrap_or(rest.len())..];
+    Some(path.split('?').next().unwrap_or(path))
+}
+
+/// An address as printed: a local one as "local <path>", the http page as "the http page".
+fn short(url: &str) -> String {
+    match local_path(url) {
+        Some("/page") | Some("/redir") => "the http page".to_string(),
+        Some(path) => format!("local {path}"),
+        None => url.to_string(),
+    }
 }
 
 /// Where a tab is or is going: its committed address, else the one it is loading.
@@ -308,7 +374,10 @@ pub fn problems(rows: &[Row]) -> Vec<String> {
         Some(r) if r.seen.url == "chrome://version/" => {}
         _ => out.push("tabs.create chrome://version/ did not open: the check cannot see a page open".into()),
     }
-    for row in rows {
+    for row in rows.iter().filter(|r| is_control(r)) {
+        out.extend(control_problem(row));
+    }
+    for row in rows.iter().filter(|r| !is_control(r)) {
         let (scheme, rest) = scheme_and_rest(&row.target);
         let api = API_METHODS.contains(&row.method.as_str());
         if api && scheme != SCHEMES[0] {
@@ -328,6 +397,19 @@ pub fn problems(rows: &[Row]) -> Vec<String> {
             }
         }
         if !api {
+            // a refused way must have run: no error, and a tab that is somewhere
+            if !row.error.is_empty() {
+                out.push(format!(
+                    "{} {}: the way did not run: {}",
+                    row.method, row.target, row.error
+                ));
+            } else if row.seen.url.is_empty() && row.seen.pending.is_empty() {
+                out.push(format!(
+                    "{} {}: the way did not run: its tab has no address",
+                    row.method, row.target
+                ));
+            }
+            // P5.91: once the page process refuses the aliases too, compare this row with chrome:'s
             let mut places: Vec<&str> = vec![&row.seen.url, &row.seen.pending];
             places.extend(row.seen.frames.iter().map(String::as_str));
             if let Some(c) = &row.child {
@@ -423,8 +505,9 @@ fn serve(wait_ms: u64) -> Result<(Server, Slot)> {
                 ("text/plain", "ok".to_string())
             }
             ("GET", "/cfg") => ("application/json", cfg.clone()),
-            ("GET", "/blank") => ("text/html", "<!doctype html><title>blank</title>blank".to_string()),
+            ("GET", CONTROL_PAGE) => ("text/html", "<!doctype html><title>blank</title>blank".to_string()),
             ("GET", "/page") => ("text/html", page(&arg("mode"), &arg("target"))),
+            ("GET", CONTROL_IMAGE) => ("image/svg+xml", IMAGE.to_string()),
             ("GET", "/redir") => {
                 reply.send_response(302);
                 reply.send_header("Location", &arg("to"));

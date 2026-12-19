@@ -36,7 +36,7 @@ Thoron's checks of browser features and performance (tools/qa), 1:1 with the Pyt
     site-crash-check          does a site crash the browser's page, online
     password-check            passwords are saved, kept and filled in again
     rust-readers-check        the Rust JPEG, ICO and Brotli readers match the C++ ones
-    internal-scheme-check     thoron:// reaches internal pages exactly as chrome:// does
+    internal-scheme-check     thoron:// gives no more access to internal pages than chrome://
 
 thoron-qa-browser <command> -h shows a command's own help.";
 

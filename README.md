@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 84% complete
 
-`█████████████████░░░` **227 of 271** tasks done · 31 in progress · updated 2026-12-19
+`█████████████████░░░` **228 of 271** tasks done · 31 in progress · updated 2026-12-19
 
 #### Phases
 
@@ -237,7 +237,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 70% | 26 / 37 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
-| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 90% | 82 / 91 |
+| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 91% | 83 / 91 |
 
 #### Tracks
 
@@ -406,7 +406,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P5 · Quality</b> · 82 / 91</summary>
+<summary>🔄 <b>P5 · Quality</b> · 83 / 91</summary>
 
 - ✅ **P5.1** uBlock Origin's settings into Thoron adblock: "Restore from file" takes uBlock Origin's own backup file, keeping its own filters, lists, trusted sites, rules, switches and changed settings; uBlock Origin itself is never changed; never forced
 - ✅ **P5.2** Ad-blocking phase 2 decision: keep Manifest V2 alive, or build a native engine (as Brave does with `adblock-rust`, MPL-2.0)
@@ -495,7 +495,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P5.87** Thoron adblock's shield is in the toolbar by default and no longer in the address bar as well (the owner's ask: the shield outside the address bar by default, blocking on by default)
 - ✅ **P5.88** A pop-up window and an app window show no shield of Thoron adblock: they have no toolbar, and since P5.87 the address bar's shield is off unless chosen. Blocking works there; the count and the menu (for example "off for this site" from a sign-in pop-up) are missing
 - ✅ **P5.89** The old name is gone from what a person sees: the flag of the internal address alias (its title and description in chrome://flags) and the tab search's address of internal pages still show the inherited upstream scheme name instead of `thoron://`, and the policy templates name the Chromium OS and WebView products with the inherited word. They say `thoron://`, with the inherited alias still opening internal pages so that a saved link keeps working, and the products' own names
-- ⬜ **P5.90** A window started with `--app=<url>`, for an app that is not installed, shows no shield of Thoron adblock: upstream gives that window no toolbar, no address bar and no icons in its title bar (`AppPopupBrowserSupportsWindowFeature` in `window_feature_controller.cc`), so there is nowhere for the shield. Blocking works there, and chrome://adblock has its settings. A shield there is new window frame UI on Windows and Linux (a small icon area in the title bar, as an installed app has), not a change to the shield. Done when such a window shows the shield with its count and opens the menu, and `adblock-icon-check` checks it · found 2026-12-18 (P5.88)
+- ✅ **P5.90** A window started with `--app=<url>`, for an app that is not installed, shows no shield of Thoron adblock: upstream gives that window no toolbar, no address bar and no icons in its title bar (`AppPopupBrowserSupportsWindowFeature` in `window_feature_controller.cc`), so there is nowhere for the shield. Blocking works there, and chrome://adblock has its settings. A shield there is new window frame UI on Windows and Linux (a small icon area in the title bar, as an installed app has), not a change to the shield. Done when such a window shows the shield with its count and opens the menu, and `adblock-icon-check` checks it · found 2026-12-18 (P5.88) · done 2026-12-19: the window's title bar shows the shield at the end of the title, left of the window buttons, with its count in the corner, as large as the window's own icon, whatever "Where the shield is" says; a click on it opens the blocker's menu from it. It is the toolbar's shield button in a third place (`thoron_adblock_button.cc`), made by the window's frame for a window that upstream gives a title bar but neither a toolbar nor an address bar (`TYPE_APP` or `TYPE_APP_POPUP` without an installed app; not DevTools). The frame shortens the title to make room, hides the shield with the title (full screen), tells Windows that a press on it is on the window's content, so a real press opens the menu instead of dragging the window, and removes it with the browser view, before the browser goes (`browser_frame_view.cc`, shared; laid out by `browser_frame_view_win.cc`, and by `opaque_browser_frame_view.cc` for the custom frame of Linux and of Windows with a theme's frame; all in `ks-native-adblock-hook.patch`). Such a window no longer gets the hidden toolbar button of P5.88. The shield redraws on the same events as the toolbar's, with no timer. `adblock-icon-check` opens the window as a shortcut does (the browser started again with `--app` on the same user data folder), finds one shield in that window's own UI Automation tree, opens the menu with a click, has the window's page ask for the ad image and reads the count, asks Windows what is at the shield (it must answer HTCLIENT), and closes the window with the browser still answering. On the 0.1.11 build (160.0.8195.4500, AVX2) it passed all 20 steps twice: the `--app` window's menu opened in 181 ms both times, its shield went from "0 blocked" to "1 blocked on this page", the hit test answered 1; the normal window's steps, the pop-up and the installed app's window are unchanged (menus in 180 to 182 ms). A picture of the window shows the shield with its count next to the minimize button. Open: the Linux frames are written, not built; the custom frame on Windows and a maximized window were not tried; no soak was run for the new view (design 12.80) · ✅ 2026-12-19
 - ✅ **P5.91** The page process does not know `thoron://` and the inherited alias as it knows `chrome://`: a web page or a content script that goes to one is refused only by the browser process (an address the browser handles itself, which a page may not ask for), where `chrome://` is refused in the page's process first; and a redirect to an alias is handed to the external-protocol handler instead of being refused as an unsafe redirect. Add the second guard: register both aliases in `RenderThreadImpl::RegisterSchemes` as `chrome:` is (display-isolated, no `javascript:` addresses, WebUI) and refuse them as redirect targets (`IsSafeRedirectTarget`)
 - 🔄 **P5.77** Thoron M-Notifier for Outlook/Hotmail, Yahoo and Proton Mail, with the person's own sign-in where the service allows it
 - ✅ **P5.30** Native ad blocking, a page in Settings that a person can work with: one switch for the blocker; the filter lists with a checkbox each; add a list by its address and remove it again; "My filters", the person's own rules in the syntax of the lists; the sites where blocking is off

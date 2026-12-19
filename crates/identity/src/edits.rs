@@ -829,9 +829,9 @@ pub static SURFACE_EDITS: LazyLock<Specs> = LazyLock::new(|| {
                 ..Spec::default()
             },
         ),
-        // the address bar, tab search and copied addresses showed internal pages as thorium://. Off by default
-        // now: they read chrome:// as in Chromium; a typed thorium:// still opens, and the flag turns the display
-        // back on
+        // the address bar, tab search and copied addresses showed internal pages with the inherited alias. Off by
+        // default now: they read chrome:// as in Chromium; an address typed with that alias still opens, and the
+        // flag turns the display back on (as thoron://)
         (
             "chrome/common/chrome_features.cc".into(),
             rep(vec![r(

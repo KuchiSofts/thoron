@@ -110,9 +110,9 @@ about 30 MB a second, so the two looks meet). Then:
                  version's thoron.exe with a profile of its own (9336), and both About pages are opened at once,
                  so both look to install. One holds the update folder's lock, downloads, installs and asks for a
                  relaunch; the other finds the update busy (update.log: `busy`), which ends its look without a
-                 line. Its About page is then opened again: it downloads again, the install answers that the
-                 version is already current, and its line asks for a relaunch too, not that the update couldn't
-                 be installed
+                 line. Its tab then leaves the About page and opens it again (`drive again`), a new look: it
+                 downloads again, the install answers that the version is already current, and its line asks
+                 for a relaunch too, not that the update couldn't be installed
     relaunch     both are closed and the launcher starts the copy again: `current` names the next version, then
                  the older one, no staging folder is left, the next version runs and its About page says it is
                  up to date
@@ -489,7 +489,7 @@ fn portable_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     }
     r.set("again_on", waiting.clone());
     if let Ps::Int(port) = waiting {
-        let p = start_drive(system, "update", port as u16, "update-again")?;
+        let p = start_drive(system, "again", port as u16, "update-again")?;
         if !system.wait(p, Some(960_000)) {
             trace(system, "drive update stopped after 960 s");
             system.kill(p);
@@ -1872,12 +1872,13 @@ fn tunnel(a: TcpStream, b: TcpStream, idle: Duration) {
     let _ = other.join();
 }
 
-/// `drive <update|after|close> <port> <file>`: the browser's About page through DevTools, with real socket time
-/// limits (PowerShell's own sockets hung there twice); `update` waits for the relaunch request, `after` for "up to
-/// date", `close` ends the browser as from its menu. Each writes what it saw to the JSON file it is given.
+/// `drive <update|again|after|close> <port> <file>`: the browser's About page through DevTools, with real socket
+/// time limits (PowerShell's own sockets hung there twice); `update` waits for the relaunch request (`again` the
+/// same, after a blank page), `after` for "up to date", `close` ends the browser as from its menu. Each writes what
+/// it saw to the JSON file it is given.
 pub fn drive_main(args: &[String]) -> u8 {
     let (Some(what), Some(port), Some(file)) = (args.first(), args.get(1).and_then(|p| py::int(p)), args.get(2)) else {
-        eprintln!("usage: {INSIDE_PROGRAM} drive <update|after|close> <port> <file>");
+        eprintln!("usage: {INSIDE_PROGRAM} drive <update|again|after|close> <port> <file>");
         return 2;
     };
     let read = match files::read_text_py(Path::new(&format!("{SANDBOX_INSIDE}\\in\\read_status.js"))) {
@@ -1947,8 +1948,10 @@ impl Drive {
         for key in ["texts", "beats", "errors"] {
             self.found.insert(key.into(), json!([]));
         }
+        // "again" (--portable): the About page left first, so that opening it again is a new look of its own
+        let left = if what == "again" { self.leave_page() } else { Ok(()) };
         let done = match what {
-            "update" => self.open_about().and_then(|()| {
+            "update" | "again" => left.and_then(|()| self.open_about()).and_then(|()| {
                 let mut last = self.wait(900.0, &|t| asks_relaunch(t) || waits_its_turn(t))?;
                 if waits_its_turn(&last) {
                     // P3.29: the copy waits its turn; what it held then, and Check again pressed, as a person asks
@@ -2081,6 +2084,20 @@ impl Drive {
         let reply = reply?;
         let result = py::index_of(&reply, "result")?;
         Ok(py::get_of(result, "value")?.map(py::str).unwrap_or_default())
+    }
+
+    /// The first page tab sent to about:blank.
+    fn leave_page(&mut self) -> Result<()> {
+        let targets = self.targets()?;
+        let tab = targets
+            .first()
+            .ok_or_else(|| Error::Index("list index out of range".into()))?;
+        let mut ws = WebSocket::with_timeout(&socket_url(tab)?, 20.0)?;
+        let done = ws.call("Page.navigate", json!({"url": "about:blank"}));
+        ws.close();
+        done?;
+        py::sleep(1.0);
+        Ok(())
     }
 
     fn open_about(&mut self) -> Result<()> {

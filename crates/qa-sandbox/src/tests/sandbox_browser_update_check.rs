@@ -1333,7 +1333,7 @@ fn test_two_browsers_of_a_portable_copy_update_it_at_once_and_the_busy_one_looks
     assert!(starts[1].starts_with(&format!(r"start {COPY}\Thoron.exe ")) && starts[1].contains("=9335"));
     assert!(starts[3].contains(r#"drive update 9335 "C:\ThoronTest\out\drive-update-9335.json""#));
     assert!(starts[4].contains(r#"drive update 9336 "C:\ThoronTest\out\drive-update-9336.json""#));
-    assert!(starts[5].contains(r#"drive update 9336 "C:\ThoronTest\out\drive-update-again.json""#));
+    assert!(starts[5].contains(r#"drive again 9336 "C:\ThoronTest\out\drive-update-again.json""#));
     assert!(starts[6].contains("drive close 9336"));
     assert!(
         s.done.borrow().iter().any(|l| l == "kill 4"),

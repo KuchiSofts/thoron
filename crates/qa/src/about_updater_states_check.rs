@@ -53,6 +53,51 @@ pub fn relaunch() -> &'static Regex {
     RE.get_or_init(|| Regex::new("(?i)relaunch").expect("a valid pattern"))
 }
 
+/// The take-up record (ROADMAP P3.29) in a copy's update folder, which every browser of the copy and its daily
+/// task share: from Thoron 0.1.11 a copy that installs by itself waits its share (0 to 1) of up to 48 hours.
+pub const TAKE_UP_FILE: &str = "take-up";
+
+/// The words of the About page for a release the copy installs by itself once its turn comes (P3.29).
+pub const TAKE_UP: &str = "it installs by itself within 48 hours";
+
+/// A take-up record that holds only the copy's share, written before the copy looks: it names no release yet,
+/// so the first release seen keeps the share. 0 installs at once, 1 waits the whole limit. A build without the
+/// take-up ignores it.
+pub fn take_up_record(share: f64) -> String {
+    format!("share {share}\n")
+}
+
+/// [`take_up_record`] written as the record of `update_folder` (made when missing).
+pub fn seed_take_up_share(update_folder: &Path, share: f64) -> Result<()> {
+    std::fs::create_dir_all(update_folder)?;
+    std::fs::write(update_folder.join(TAKE_UP_FILE), take_up_record(share))?;
+    Ok(())
+}
+
+/// Whether an About page line says the copy waits its turn in the staged take-up.
+pub fn waits_its_turn(line: &str) -> bool {
+    line.to_lowercase().contains(TAKE_UP)
+}
+
+/// Whether an About page line asks for a relaunch (`"relaunch" in text.lower()`).
+pub fn asks_relaunch(line: &str) -> bool {
+    line.to_lowercase().contains("relaunch")
+}
+
+/// The About page's elements, in its shadow roots too, as `all` (the start of a script of the page).
+pub const FIND_ALL: &str = "const all = []; const walk = (root) => { for (const el of root.querySelectorAll('*')) \
+                            { all.push(el); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(document);";
+
+/// The About page's Check again button pressed as a person presses it (the person asking: no wait for the
+/// take-up): "pressed", or "hidden" when it is not shown.
+pub fn js_press_check_again() -> String {
+    format!(
+        "(() => {{ {FIND_ALL} const b = all.find(el => el.id === 'checkAgain'); \
+         if (!b || b.hidden || b.getBoundingClientRect().width === 0) return 'hidden'; \
+         b.click(); return 'pressed'; }})()"
+    )
+}
+
 /// `bump(version, by)`: the version with its last (fourth) part counted up by `by`.
 pub fn bump(version: &str, by: i64) -> Result<String> {
     let parts: Vec<&str> = version.split('.').collect();

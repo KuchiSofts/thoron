@@ -291,10 +291,15 @@ version's update .zip, made as a release makes it (thoron-release portable-linux
 as the next version, so the version a start runs is told by the folder. Then:
 
     first start  Thoron starts, makes its profile and is closed; thoron-profile-check takes its snapshot
-    update       Thoron starts again and its About page asks the updater to look: the line says it is updating,
-                 with its percentage, then asks for a relaunch; the next version's folder is beside the old one.
-                 With --scheduled (a per-user install), the command of the systemd user timer's unit runs instead,
-                 word for word, while Thoron is closed, and ends by itself
+    update       The copy is given a share of 1 (the whole 48 hours) in its take-up record (`Application/Update/
+                 take-up`, ROADMAP P3.29), so it waits its turn first. Thoron starts again and its About page
+                 asks the updater to look: the line says the release installs by itself within 48 hours, and
+                 nothing is downloaded or installed; then Check again is pressed, as a person asks, and the line
+                 says it is updating, with its percentage, then asks for a relaunch; the next version's folder is
+                 beside the old one, and update.log has the look that waited (`reason=take_up`). With
+                 --scheduled (a per-user install), the command of the systemd user timer's unit runs instead,
+                 word for word, while Thoron is closed: once while the copy waits its turn, which must end by
+                 itself and install nothing, then with a share of 0, which installs, and ends by itself
     relaunch     Thoron is closed and started again: `Application/current` names the next version and the
                  browser runs from its folder
     profile      thoron-profile-check finds the profile 1:1; no sudo or pkexec ran at any time
@@ -337,6 +342,14 @@ stop_thoron() {
   for i in $(seq 60); do pgrep -u tester -f "$APP/" > /dev/null || return 0; sleep 1; done
   pkill -KILL -u tester -f "$APP/"; return 1
 }
+seed_take_up() {  # $1 the copy's take-up record (ROADMAP P3.29): take-up-wait (a share of 1) or take-up-now (0)
+  as_tester mkdir -p "$APP/Update" && as_tester cp "$W/$1" "$APP/Update/take-up"
+}
+run_scheduled() {  # $1 a name for the files: what the systemd user timer runs, word for word, with the stand-in's
+  # address and certificate added
+  as_tester timeout 900 bash -c "$cmd '--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=$SPKI" > "$out/$1-run.txt" 2>&1
+  echo $? > "$out/$1_exit"
+}
 watch_sudo() {  # every process that asks for root during the run
   while true; do pgrep -a '^(sudo|pkexec|su)$' >> "$out/root-asked.txt"; sleep 1; done
 }
@@ -367,16 +380,22 @@ as_tester "$TOOLS/thoron-profile-check" snapshot "$PROFILE" --out "$out/profile-
 echo $? > "$out/snapshot-before_exit"
 
 step update
+# the whole turn of the staged take-up: the copy installs nothing by itself until it is asked
+seed_take_up take-up-wait
 if [ "$HOW" = scheduled ]; then
-  # what the systemd user timer runs, word for word, with the stand-in's address and certificate added
   cmd=$(sed -n 's/^ExecStart=//p' /home/tester/.config/systemd/user/thoron-update.service)
   echo "$cmd" > "$out/scheduled-command.txt"
-  timeout 900 runuser -u tester -- env HOME=/home/tester bash -c "$cmd '--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=$SPKI" > "$out/scheduled-run.txt" 2>&1
-  echo $? > "$out/scheduled_exit"
+  run_scheduled scheduled-wait
+  ls "$APP" > "$out/folders-while-waiting.txt"
+  # its turn has come
+  seed_take_up take-up-now
+  run_scheduled scheduled
 else
+  # the drive presses Check again once the line says the copy waits its turn
   start_thoron second && echo yes > "$out/second-started"
   drive update 900
 fi
+cp "$APP/Update/update.log" "$out/update.log" 2>/dev/null
 ls "$APP" > "$out/folders-after-update.txt"
 head -n 1 "$APP/current" > "$out/current-after-update.txt"
 

@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::about_updater_states_check::{test_key, VARIANT};
+use thoron_qa::about_updater_states_check::{asks_relaunch, test_key, waits_its_turn, VARIANT};
 use thoron_qa::sandbox_install_check::Results;
 
 use super::fake_system::FakeSystem;
@@ -59,6 +59,67 @@ fn test_each_failure_is_named() {
     for (field, value, words) in cases {
         let found = problems(&with(field, value), OLDER, NEWER, false);
         assert!(found.iter().any(|f| f.contains(words)), "{field}: {found:?}");
+    }
+}
+
+/// What `drive update` kept while an older build with the staged take-up waited its turn (ROADMAP P3.29).
+fn waited() -> Results {
+    merge(&[
+        &good(),
+        &object(json!({
+            "take_up": {"line": TAKE_UP_LINE, "served": [], "folders": [OLDER], "new_exe": false, "pressed": "pressed"},
+            "take_up_logged": true,
+        })),
+    ])
+}
+
+const TAKE_UP_LINE: &str = "Thoron 0.1.2 (159.0.8154.1301) is available: it installs by itself within 48 hours, as \
+                            copies take a new version in turns; press Check again to install it now.";
+
+#[test]
+fn test_an_older_build_that_waited_its_turn_passes_and_one_without_the_take_up_too() {
+    assert!(waited_its_turn(&waited()));
+    assert_eq!(problems(&waited(), OLDER, NEWER, false), Vec::<String>::new());
+    // a build before Thoron 0.1.11 installs at once: no problem, the check says so in a NOTE
+    assert!(!waited_its_turn(&good()));
+    assert!(!waited_its_turn(&with("take_up", Value::Null)));
+    assert!(waits_its_turn(TAKE_UP_LINE) && !asks_relaunch(TAKE_UP_LINE));
+    assert!(asks_relaunch("Nearly up to date! Relaunch Thoron to finish updating."));
+    assert!(!waits_its_turn(
+        "Nearly up to date! Relaunch Thoron to finish updating."
+    ));
+}
+
+#[test]
+fn test_what_the_copy_did_while_it_waited_its_turn_is_named() {
+    let turn = |field: &str, value: Value| {
+        let mut r = waited();
+        if let Some(Value::Map(map)) = r.get_mut("take_up") {
+            map.insert(field.into(), value);
+        }
+        problems(&r, OLDER, NEWER, false)
+    };
+    let served = json!(["200 /KuchiSofts/thoron/releases/download/v0.1.2/thoron-x-installer.exe"]);
+    for (found, words) in [
+        (turn("served", served), "asked for while the copy waited"),
+        (turn("new_exe", json!(true)), "installed while it waited"),
+        (turn("folders", json!([OLDER, NEWER])), "installed while it waited"),
+        (
+            turn("pressed", json!("hidden")),
+            "Check again could not be pressed ('hidden')",
+        ),
+        (
+            problems(
+                &merge(&[&waited(), &object(json!({"take_up_logged": false}))]),
+                OLDER,
+                NEWER,
+                false,
+            ),
+            "reason=take_up",
+        ),
+    ] {
+        assert_eq!(found.len(), 1, "{words}: {found:?}");
+        assert!(found[0].contains(words), "{words}: {found:?}");
     }
 }
 
@@ -361,6 +422,7 @@ fn test_the_drive_saves_what_it_saw_and_a_last_save_that_fails_ends_it() {
         app: temp.path().join("app"),
         out: temp.path().join("close.json"),
         trace: temp.path().join("trace.txt"),
+        served: temp.path().join("served.txt"),
         found: Default::default(),
     };
     // no browser: what close raised is noted, and the file saved
@@ -524,6 +586,8 @@ fn test_the_installed_thoron_updates_itself_and_the_check_passes_what_the_steps_
         "first_closed",
         "snapshot_before",
         "second_start",
+        "take_up",
+        "take_up_logged",
         "texts",
         "update_errors",
         "new_exe_waiting",
@@ -565,6 +629,13 @@ fn test_the_installed_thoron_updates_itself_and_the_check_passes_what_the_steps_
         s.text(&format!(r"{}\Default\update-marker.txt", data(&s))).unwrap(),
         "\u{feff}kept?\r\n"
     );
+    // P3.29: the copy's take-up record holds a share of 1 (no BOM: the browser reads the word `share`), written
+    // before the start that updates; this older build did not wait
+    let local = s.env("LOCALAPPDATA");
+    assert_eq!(s.text(&format!(r"{local}\Thoron\Update\take-up")).unwrap(), "share 1\n");
+    assert_eq!(found["take_up"], json!(null));
+    assert_eq!(found["take_up_logged"], json!(false));
+    assert!(!waited_its_turn(&found));
     let (app, data, temp) = (app(&s), data(&s), s.env("TEMP"));
     let thoron = format!(
         r#"start {app}\thoron.exe --no-first-run --no-default-browser-check --lang=en-US --remote-debugging-port=9335 "--host-resolver-rules=MAP github.com 127.0.0.1:4443, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --ignore-certificate-errors-spki-list={PIN}"#
@@ -611,6 +682,41 @@ fn test_the_installed_thoron_updates_itself_and_the_check_passes_what_the_steps_
         assert!(done.iter().any(|line| line == wait), "{wait}");
     }
     assert_eq!(done.last().unwrap(), "Stop-Computer -Force");
+}
+
+#[test]
+fn test_an_older_build_with_the_take_up_waits_its_turn_then_check_again_installs_it() {
+    let mut s = updater(false);
+    let log = format!(r"{}\Thoron\Update\update.log", s.env("LOCALAPPDATA"));
+    s.on_start.retain(|(start, _)| *start != 6);
+    let updated = app(&s);
+    s.on_start.push((
+        6,
+        Box::new(move |s: &FakeSystem| {
+            let mut texts = vec![json!("Checking for updates"), json!(TAKE_UP_LINE)];
+            texts.extend(TEXTS.iter().skip(1).map(|t| json!(t)));
+            let turn = json!({"line": TAKE_UP_LINE, "served": [], "folders": [OLDER], "new_exe": false,
+                              "pressed": "pressed"});
+            let seen = json!({"texts": texts, "beats": [], "errors": [], "take_up": turn});
+            s.put(
+                r"C:\ThoronTest\out\drive-update.json",
+                thoron_qa::py::compact(&seen).as_bytes(),
+            );
+            s.put(
+                &log,
+                b"2026-12-19T10:00:00Z available version=159.0.8154.1301 reason=take_up installed=159.0.8154.1300\n",
+            );
+            s.put(&format!(r"{updated}\{NEWER}\thoron.dll"), b"MZ");
+            s.put(&format!(r"{updated}\new_thoron.exe"), b"MZ");
+        }),
+    ));
+    let mut out = Vec::new();
+    assert_eq!(logon(&s, Some("direct"), &mut out), 0);
+    let found = results(&s);
+    assert!(waited_its_turn(&found));
+    assert_eq!(found["take_up"]["pressed"], json!("pressed"));
+    assert_eq!(found["take_up_logged"], json!(true));
+    assert_eq!(problems(&found, OLDER, NEWER, false), Vec::<String>::new());
 }
 
 #[test]
@@ -1017,4 +1123,315 @@ fn test_the_manifest_names_the_variant_of_the_installer() {
         of(Path::new("thoron-1.0-win-arm64-armv8-installer.exe")),
         "win-arm64-armv8"
     );
+}
+
+// --- --portable: two browsers of one portable copy update it at once (ROADMAP P3.36) ------------------------------
+
+const COPY: &str = r"C:\Users\WDAGUtilityAccount\AppData\Local\Temp\two-at-once\ThoronPortable"; // privacy-check: allow (Windows Sandbox's own account)
+
+/// update.log of a copy whose two browsers met: one installed, the other found the update busy, then installed
+/// what was already in place.
+fn met_log() -> Value {
+    json!([
+        "20261219T100000Z look_started trigger=page",
+        "20261219T100000Z look_started trigger=page",
+        "20261219T100005Z busy version=159.0.8154.1301 reason=busy installed=159.0.8154.1300",
+        "20261219T100030Z installed version=159.0.8154.1301 reason=update installed=159.0.8154.1300",
+        "20261219T100300Z look_started trigger=page",
+        "20261219T100330Z installed version=159.0.8154.1301 reason=update installed=159.0.8154.1300",
+    ])
+}
+
+/// What `--portable` keeps when everything did what it should.
+fn two_at_once() -> Results {
+    object(json!({
+        "current_before": [OLDER], "server_running": true, "first_start": true, "second_start": true,
+        "texts_9335": TEXTS, "texts_9336": ["Checking for updates"], "again_on": 9336, "again_texts": TEXTS,
+        "update_log": met_log(), "both_closed": true, "current_after": [NEWER, OLDER],
+        "folders_after": [OLDER, NEWER, "Update"], "third_start": true, "running_versions": [NEWER],
+        "text_after": "Thoron is up to date", "third_closed": true,
+    }))
+}
+
+#[test]
+fn test_two_browsers_that_met_and_ended_with_one_update_pass() {
+    assert_eq!(portable_problems(&two_at_once(), OLDER, NEWER), Vec::<String>::new());
+    // the one that held the lock may be either
+    let swapped = merge(&[
+        &two_at_once(),
+        &object(json!({"texts_9335": ["Checking for updates"], "texts_9336": TEXTS, "again_on": 9335})),
+    ]);
+    assert_eq!(portable_problems(&swapped, OLDER, NEWER), Vec::<String>::new());
+}
+
+#[test]
+fn test_what_went_wrong_with_two_at_once_is_named() {
+    let failed = "The update couldn't be installed. Thoron keeps running the version it has.";
+    let mut log = met_log().as_array().unwrap().clone();
+    log.push(json!(
+        "20261219T100330Z failed version=159.0.8154.1301 reason=install_failed"
+    ));
+    let cases = [
+        (
+            "texts_9335",
+            json!(["Checking for updates"]),
+            "neither line asked for a relaunch",
+        ),
+        (
+            "update_log",
+            json!(["20261219T100030Z installed version=159.0.8154.1301"]),
+            "the two did not meet",
+        ),
+        (
+            "update_log",
+            json!(["20261219T100005Z busy reason=busy"]),
+            "update.log has no install",
+        ),
+        ("update_log", Value::List(log), "update.log: 20261219T100330Z failed"),
+        (
+            "again_texts",
+            json!(["Checking for updates", failed]),
+            "did not ask for a relaunch after its next look",
+        ),
+        ("current_after", json!([OLDER]), "relaunch: current names"),
+        (
+            "folders_after",
+            json!([OLDER, NEWER, format!("{NEWER}.staging")]),
+            "the Application folder holds",
+        ),
+        ("running_versions", json!([OLDER]), "relaunch: the copy runs"),
+        ("text_after", json!("Thoron is out of date"), "not up to date"),
+        ("second_start", json!(false), "did not both start"),
+    ];
+    for (field, value, words) in cases {
+        let found = portable_problems(
+            &merge(&[&two_at_once(), &object(json!({ field: value }))]),
+            OLDER,
+            NEWER,
+        );
+        assert!(found.iter().any(|f| f.contains(words)), "{field}: {words}: {found:?}");
+    }
+    let r = merge(&[
+        &two_at_once(),
+        &object(json!({"again_texts": ["Checking for updates", failed]})),
+    ]);
+    assert!(portable_problems(&r, OLDER, NEWER)
+        .iter()
+        .any(|f| f.contains("a line says")));
+}
+
+/// A Sandbox where two browsers of the copy meet. Its starts, by number: 0 the stand-in, 1 the launcher, 2 the
+/// second browser, 3 drive update (9335, it installs), 4 drive update (9336, busy: it never ends by itself), 5 drive
+/// update again (9336), 6 drive close (9336), 7 drive close (9335), 8 the launcher, 9 drive after, 10 drive close.
+fn two_browsers() -> FakeSystem {
+    let mut s = FakeSystem::sandbox();
+    s.put(r"C:\ThoronTest\in\portable.zip", b"PK");
+    s.archive = vec![
+        ("ThoronPortable/Thoron.exe", b"MZ"),
+        ("ThoronPortable/Application/current", b"159.0.8154.1300\n"),
+        ("ThoronPortable/Application/159.0.8154.1300/thoron.exe", b"MZ"),
+    ];
+    s.dirs.borrow_mut().push(COPY.into());
+    s.window_programs = vec!["Thoron.exe", "thoron.exe"];
+    s.running_starts = vec![0, 4];
+    s.rest = Some(Box::new(|s: &FakeSystem, _url: &str| {
+        if s.running("thoron") {
+            Ok(json!([{"type": "page", "url": "chrome://newtab/"}]))
+        } else {
+            Err("Unable to connect to the remote server".into())
+        }
+    }));
+    let pin = format!(r"{}\github-spki.txt", s.env("TEMP"));
+    let drove = |name: &'static str, texts: Value| {
+        move |s: &FakeSystem| {
+            let seen = json!({"texts": texts, "beats": [], "errors": []});
+            s.put(
+                &format!(r"C:\ThoronTest\out\drive-{name}.json"),
+                thoron_qa::py::compact(&seen).as_bytes(),
+            );
+        }
+    };
+    let log = |s: &FakeSystem| {
+        let lines: Vec<String> = met_log()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l.as_str().unwrap().to_string())
+            .collect();
+        s.put(
+            &format!(r"{COPY}\Application\Update\update.log"),
+            lines.join("\n").as_bytes(),
+        );
+    };
+    let first = drove("update-9335", json!(TEXTS));
+    s.on_start = vec![
+        (
+            0,
+            Box::new(move |s: &FakeSystem| s.put(&pin, format!("{PIN}\r\n").as_bytes())),
+        ),
+        (
+            3,
+            Box::new(move |s: &FakeSystem| {
+                first(s);
+                s.put(&format!(r"{COPY}\Application\{NEWER}\thoron.exe"), b"MZ");
+                s.put(
+                    &format!(r"{COPY}\Application\current"),
+                    format!("{NEWER}\n{OLDER}\n").as_bytes(),
+                );
+            }),
+        ),
+        (4, Box::new(drove("update-9336", json!(["Checking for updates"])))),
+        (
+            5,
+            Box::new(move |s: &FakeSystem| {
+                drove("update-again", json!(TEXTS))(s);
+                log(s);
+            }),
+        ),
+        (7, Box::new(end_browser)),
+        (
+            8,
+            Box::new(|s: &FakeSystem| {
+                s.listed
+                    .borrow_mut()
+                    .push((4100, format!(r"{COPY}\Application\{NEWER}\thoron.exe")));
+            }),
+        ),
+        (
+            9,
+            Box::new(drove("after", json!(["Checking for updates", "Thoron is up to date"]))),
+        ),
+        (10, Box::new(end_browser)),
+    ];
+    s
+}
+
+#[test]
+fn test_two_browsers_of_a_portable_copy_update_it_at_once_and_the_busy_one_looks_again() {
+    let s = two_browsers();
+    let mut out = Vec::new();
+    assert_eq!(logon(&s, Some("portable"), &mut out), 0);
+    let found = results(&s);
+    assert_eq!(
+        portable_problems(&found, OLDER, NEWER),
+        Vec::<String>::new(),
+        "{found:?}"
+    );
+    assert_eq!(found["again_on"], json!(9336));
+    // a share of 0, so both install at once (P3.29)
+    assert_eq!(
+        s.text(&format!(r"{COPY}\Application\Update\take-up")).as_deref(),
+        Some("share 0\n")
+    );
+    let starts = starts(&s);
+    assert!(
+        starts[2].starts_with(&format!(r"start {COPY}\Application\{OLDER}\thoron.exe ")),
+        "{starts:?}"
+    );
+    assert!(starts[2].contains("--remote-debugging-port=9336") && !starts[2].contains("9335"));
+    assert!(starts[2].contains(&format!(r#""--user-data-dir={COPY}\second-profile""#)));
+    assert!(starts[1].starts_with(&format!(r"start {COPY}\Thoron.exe ")) && starts[1].contains("=9335"));
+    assert!(starts[3].contains(r#"drive update 9335 "C:\ThoronTest\out\drive-update-9335.json""#));
+    assert!(starts[4].contains(r#"drive update 9336 "C:\ThoronTest\out\drive-update-9336.json""#));
+    assert!(starts[5].contains(r#"drive update 9336 "C:\ThoronTest\out\drive-update-again.json""#));
+    assert!(starts[6].contains("drive close 9336"));
+    assert!(
+        s.done.borrow().iter().any(|l| l == "kill 4"),
+        "the busy one's drive is stopped"
+    );
+    assert_eq!(s.done.borrow().last().map(String::as_str), Some("Stop-Computer -Force"));
+}
+
+/// A portable package that starts `version` (stored, as `thoron-release portable build` writes it).
+fn package(path: &Path, version: &str) {
+    let mut z = thoron_common::zip::Writer::create(path, false).unwrap();
+    let at = |name: String| thoron_common::zip::ZipInfo::new(&name, [2026, 12, 19, 0, 0, 0]).unwrap();
+    z.writestr(at("ThoronPortable/Thoron.exe".into()), b"MZ").unwrap();
+    z.writestr(
+        at("ThoronPortable/Application/current".into()),
+        format!("{version}\n").as_bytes(),
+    )
+    .unwrap();
+    z.writestr(at(format!("ThoronPortable/Application/{version}/thoron.exe")), b"MZ")
+        .unwrap();
+    z.close().unwrap();
+}
+
+#[test]
+fn test_the_manifest_names_the_newer_package_for_a_portable_copy() {
+    let temp = Temp::new("portable");
+    let d = temp.path();
+    let (older, newer) = (d.join("thoron-old-portable.zip"), d.join("thoron-new-portable.zip"));
+    package(&older, OLDER);
+    package(&newer, NEWER);
+    assert_eq!(package_version(&older).unwrap(), OLDER);
+    let work = d.join("work");
+    assert_eq!(
+        prepare_portable(&older, &newer, &work, &test_key(), None).unwrap(),
+        (OLDER.to_string(), NEWER.to_string())
+    );
+    assert_eq!(
+        fs::read(work.join("in/portable.zip")).unwrap(),
+        fs::read(&older).unwrap()
+    );
+    let www = work.join("in/www");
+    let name = format!("thoron-{NEWER}-{VARIANT}-portable.zip");
+    assert_eq!(fs::read(www.join(&name)).unwrap(), fs::read(&newer).unwrap());
+    let (raw, sig) = (
+        fs::read(www.join("update.json")).unwrap(),
+        fs::read(www.join("update.json.sig")).unwrap(),
+    );
+    let hosts = thoron_update_manifest::Hosts::new(thoron_update_manifest::DEFAULT_HOSTS).unwrap();
+    let public = thoron_update_manifest::public_key_of(&test_key());
+    let data = thoron_update_manifest::verify(&raw, &sig, &public, &hosts).unwrap();
+    assert_eq!(data.get("version").and_then(|v| v.as_str()), Some(NEWER));
+    let url = data
+        .get("packages")
+        .and_then(|p| p.get(VARIANT))
+        .and_then(|v| v.get("portable"))
+        .and_then(|i| i.get("full"))
+        .and_then(|f| f.get("url"))
+        .and_then(|u| u.as_str())
+        .unwrap();
+    assert!(url.ends_with(&format!("/v{NEWER_THORON}/{name}")), "{url}");
+    let config = fs::read_to_string(work.join("thoron-test.wsb")).unwrap();
+    assert!(config.contains("browser-update-logon portable</Command>"), "{config}");
+    // two packages of one version are no update
+    assert!(prepare_portable(&older, &older, &work, &test_key(), None).is_err());
+}
+
+#[test]
+fn test_portable_takes_none_of_the_installed_options() {
+    let run = |args: &[&str]| {
+        let argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = main(&argv, &mut out, &mut err);
+        (code, String::from_utf8(err).unwrap())
+    };
+    let (code, err) = run(&[
+        "--portable",
+        "a.zip",
+        "--newer",
+        "b.zip",
+        "--installer",
+        "c.exe",
+        "--work",
+        "w",
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("error: --portable takes no --installer"), "{err}");
+    let (code, err) = run(&[
+        "--portable",
+        "a.zip",
+        "--newer",
+        "b.zip",
+        "--through-ntlm-proxy",
+        "--work",
+        "w",
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("--portable takes no --through-ntlm-proxy"), "{err}");
+    let (code, err) = run(&["--newer", "b.exe", "--work", "w"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("error: give --installer, or --portable"), "{err}");
 }

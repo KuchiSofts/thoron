@@ -54,9 +54,19 @@ fn package(path: &Path, link: bool) -> PathBuf {
     path.to_path_buf()
 }
 
+/// The line of a copy that waits its turn in the staged take-up (ROADMAP P3.29).
+const TAKE_UP_LINE: &str = "Thoron 0.1.2 (159.0.8154.1301) is available: it installs by itself within 48 hours, as \
+                            copies take a new version in turns; press Check again to install it now.";
+
+/// What the drive kept while the copy waited its turn.
+fn waiting() -> thoron_common::pyjson::Value {
+    json!({"line": TAKE_UP_LINE, "served": [], "folders": [OLDER, "Update", "current"], "pressed": "pressed"})
+}
+
 fn good() -> Vec<(&'static str, String)> {
-    let drive = json!({"texts": ["Checking for updates", "Updating Thoron (40%)",
-                                 "Nearly up to date! Relaunch Thoron to finish updating."]});
+    let drive = json!({"texts": ["Checking for updates", TAKE_UP_LINE, "Checking for updates",
+                                 "Updating Thoron (40%)", "Nearly up to date! Relaunch Thoron to finish updating."],
+                       "take_up": waiting()});
     [
         ("deps_exit", "0".to_string()),
         ("unpack_exit", "0".into()),
@@ -66,6 +76,10 @@ fn good() -> Vec<(&'static str, String)> {
         ("snapshot-before_exit", "0".into()),
         ("drive-update.json", thoron_qa::py::compact(&drive)),
         ("folders-after-update.txt", format!("{OLDER}\n{NEWER}\ncurrent")),
+        (
+            "update.log",
+            format!("2026-12-19T10:00:00Z available version={NEWER} reason=take_up installed={OLDER}\n"),
+        ),
         ("second-closed", "yes".into()),
         ("third-started", "yes".into()),
         ("current-after.txt", NEWER.into()),
@@ -151,6 +165,9 @@ fn test_the_machine_folder_has_a_manifest_for_the_next_version() {
     // the PEM label of a PKCS#8 key, put together here so that no key marker stands in the source
     assert!(key.starts_with(&format!("-----BEGIN {} KEY-----\n", "PRIVATE")));
     assert!(tmp.path().join("m/read_status.js").is_file());
+    // the take-up records the script gives the copy (ROADMAP P3.29)
+    assert_eq!(std::fs::read(tmp.path().join("m/take-up-wait")).unwrap(), b"share 1\n");
+    assert_eq!(std::fs::read(tmp.path().join("m/take-up-now")).unwrap(), b"share 0\n");
 }
 
 #[test]
@@ -178,10 +195,70 @@ fn test_each_failure_is_named() {
 }
 
 #[test]
+fn test_the_copy_waits_its_turn_before_check_again_installs() {
+    let turn = |field: &str, value: thoron_common::pyjson::Value| {
+        let mut taken = waiting();
+        taken[field] = value;
+        let drive = json!({"texts": ["Checking for updates", TAKE_UP_LINE,
+                                     "Updating Thoron (40%)", "Nearly up to date! Relaunch Thoron to finish updating."],
+                           "take_up": taken});
+        let text = thoron_qa::py::compact(&drive);
+        problems(
+            &reader(with(&[("drive-update.json", text.as_str())])),
+            OLDER,
+            NEWER,
+            false,
+            false,
+        )
+        .unwrap()
+    };
+    let served = json!([format!(
+        "200 /KuchiSofts/thoron/releases/download/v0.1.2/thoron-{NEWER}-{VARIANT}-update.zip"
+    )]);
+    for (found, words) in [
+        (turn("served", served), "asked for while the copy waited its turn"),
+        (
+            turn("folders", json!([OLDER, NEWER])),
+            "installed while it waited its turn",
+        ),
+        (
+            turn("pressed", json!("hidden")),
+            "Check again could not be pressed (hidden)",
+        ),
+    ] {
+        assert_eq!(found.len(), 1, "{words}: {found:?}");
+        assert!(found[0].contains(words), "{words}: {found:?}");
+    }
+    // a copy that installed at once, and a log without the look that waited
+    let drive = json!({"texts": ["Updating Thoron (40%)", "Nearly up to date! Relaunch Thoron to finish updating."]});
+    let text = thoron_qa::py::compact(&drive);
+    let found = problems(
+        &reader(with(&[("drive-update.json", text.as_str())])),
+        OLDER,
+        NEWER,
+        false,
+        false,
+    )
+    .unwrap();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("update: the line never said the copy waits its turn"),
+        "{found:?}"
+    );
+    let found = problems(&reader(with(&[("update.log", "")])), OLDER, NEWER, false, false).unwrap();
+    assert_eq!(
+        found,
+        ["update: update.log has no look that waited its turn (reason=take_up)"]
+    );
+}
+
+#[test]
 fn test_a_scheduled_run_needs_no_page_but_must_end_by_itself() {
     let good = [
         ("drive-update.json", ""),
         ("per-user_exit", "0"),
+        ("scheduled-wait_exit", "0"),
+        ("folders-while-waiting.txt", "159.0.8154.1300\nUpdate\ncurrent"),
         ("scheduled_exit", "0"),
         (
             "scheduled-command.txt",
@@ -200,12 +277,35 @@ fn test_a_scheduled_run_needs_no_page_but_must_end_by_itself() {
     failed.push(("per-user_exit", "4"));
     let found = problems(&reader(with(&failed)), OLDER, NEWER, true, true).unwrap();
     assert!(found.iter().any(|f| f.contains("per-user install failed")), "{found:?}");
+    // P3.29: the run while the copy waits its turn ends by itself and installs nothing
+    let mut waited = good.to_vec();
+    waited.push(("scheduled-wait_exit", "124"));
+    let found = problems(&reader(with(&waited)), OLDER, NEWER, true, true).unwrap();
+    assert_eq!(
+        found,
+        ["update: the scheduled run while the copy waited its turn did not end by itself"]
+    );
+    let mut installed = good.to_vec();
+    installed.push(("folders-while-waiting.txt", "159.0.8154.1300\n159.0.8154.1301\ncurrent"));
+    let found = problems(&reader(with(&installed)), OLDER, NEWER, true, true).unwrap();
+    assert_eq!(
+        found,
+        ["update: the scheduled run installed while the copy waited its turn"]
+    );
 }
 
 #[test]
 fn test_the_script_runs_the_timers_own_command() {
     assert!(SCRIPT.contains("sed -n 's/^ExecStart=//p' /home/tester/.config/systemd/user/thoron-update.service"));
     assert!(SCRIPT.contains("install-for-this-user"));
+    // P3.29: the take-up record before the update, the scheduled run once while it waits and once after
+    let wait = SCRIPT.find("seed_take_up take-up-wait").unwrap();
+    let waiting_run = SCRIPT.find("run_scheduled scheduled-wait").unwrap();
+    let now = SCRIPT.find("seed_take_up take-up-now").unwrap();
+    let run = SCRIPT.find("run_scheduled scheduled\n").unwrap();
+    assert!(wait < waiting_run && waiting_run < now && now < run);
+    assert!(SCRIPT.contains("as_tester cp \"$W/$1\" \"$APP/Update/take-up\""));
+    assert!(SCRIPT.contains("cp \"$APP/Update/update.log\" \"$out/update.log\""));
 }
 
 #[test]
@@ -224,6 +324,7 @@ fn test_the_lines_are_shown_as_python_shows_them() {
     assert_eq!(
         found,
         [
+            "update: the line never said the copy waits its turn (['Checking'])",
             "update: the line never showed the download's percentage (['Checking'])",
             "update: the line never asked for a relaunch (['Checking']; ['x'])"
         ]

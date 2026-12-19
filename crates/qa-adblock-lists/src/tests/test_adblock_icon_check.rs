@@ -340,11 +340,14 @@ fn test_the_app_flag_window_is_handed_to_the_running_browser_on_a_page_of_its_ow
 
 #[test]
 fn test_the_title_bars_shield_takes_a_real_press() {
-    assert!(ic::title_bar_problems(ic::APP_FLAG_KIND, ic::HTCLIENT).is_empty());
-    // the title bar (HTCAPTION): a press would drag the window instead
-    assert!(ic::title_bar_problems(ic::APP_FLAG_KIND, 2)[0].contains("title bar"));
+    let kind = ic::APP_FLAG_KIND;
+    assert!(ic::title_bar_problems(kind, ic::HTCLIENT, ic::HTCAPTION).is_empty());
+    // the title bar (HTCAPTION) at the shield: a press would drag the window instead
+    assert!(ic::title_bar_problems(kind, ic::HTCAPTION, ic::HTCAPTION)[0].contains("at the shield"));
+    // the window's content beside it too: the shield would not be in a title bar (a toolbar's would pass alone)
+    assert!(ic::title_bar_problems(kind, ic::HTCLIENT, ic::HTCLIENT)[0].contains("not in a title bar"));
     // no answer from the window
-    assert_eq!(ic::title_bar_problems(ic::APP_FLAG_KIND, -1).len(), 1);
+    assert_eq!(ic::title_bar_problems(kind, -1, -1).len(), 2);
 }
 
 #[test]

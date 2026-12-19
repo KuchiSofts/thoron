@@ -356,8 +356,8 @@ rules; every other name fails, so nothing leaves the PC). Steps:
     --app window  the same in a window started with --app, for a page that is not installed (the browser started
             again on the same user data folder hands it to the running one): it has neither a toolbar nor an
             address bar, and its shield is in its title bar (P5.90). Windows asked what is at the shield must
-            hear the window's content, not the title bar, so that a real press reaches it; then the window is
-            closed, and the browser must still answer
+            hear the window's content, so that a real press reaches it, and one shield's width left of it the
+            title bar; then the window is closed, and the browser must still answer
 
     thoron-qa-adblock-lists adblock-icon-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 when every step passes (or the check does not apply, on another system).

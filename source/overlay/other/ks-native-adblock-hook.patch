@@ -6142,10 +6142,10 @@ index e1a6add6d63c5841d5a08bb7e05c2fdf951f6d9f..1fbe327d1939f56602bb78a9cd4b8dbd
      "//chrome/browser/ui/safety_hub",
 diff --git a/chrome/browser/ui/views/toolbar/thoron_adblock_button.cc b/chrome/browser/ui/views/toolbar/thoron_adblock_button.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..663c0d8405673a60e8b4b65d34b03896050ecbed
+index 0000000000000000000000000000000000000000..9f5baa4a08cedc4fd6d2c44597f20b4de4683209
 --- /dev/null
 +++ b/chrome/browser/ui/views/toolbar/thoron_adblock_button.cc
-@@ -0,0 +1,717 @@
+@@ -0,0 +1,721 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -6651,7 +6651,11 @@ index 0000000000000000000000000000000000000000..663c0d8405673a60e8b4b65d34b03896
 +
 +void ThoronAdblockButton::OnMouseEntered(const ui::MouseEvent& event) {
 +  ToolbarButton::OnMouseEntered(event);
-+  WarmUpMenu();
++  // not the title bar's (P5.90): the pointer crosses it on its way to the
++  // window buttons, and a page made ready stays until the window closes
++  if (place_ == Place::kToolbar) {
++    WarmUpMenu();
++  }
 +}
 +
 +void ThoronAdblockButton::AddedToWidget() {
@@ -6759,7 +6763,7 @@ index 0000000000000000000000000000000000000000..663c0d8405673a60e8b4b65d34b03896
 +void ThoronAdblockButton::WarmUpMenuFor(content::WebContents* tab) {
 +  // A window without a toolbar (a pop-up, an app) keeps no menu page ready: most are never clicked, and
 +  // a page made ready and never shown would stay until the window closes. Its menu opens cold instead.
-+  if (place_ == Place::kMenuOnly) {
++  if (place_ != Place::kToolbar) {
 +    return;
 +  }
 +  if (warm_up_pending_ || browser_->GetTabStripModel()->GetIndexOfWebContents(
@@ -6865,7 +6869,7 @@ index 0000000000000000000000000000000000000000..663c0d8405673a60e8b4b65d34b03896
 +END_METADATA
 diff --git a/chrome/browser/ui/views/toolbar/thoron_adblock_button.h b/chrome/browser/ui/views/toolbar/thoron_adblock_button.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..5dbd62091dab0f43d78701a6d54b525eb1dd1a10
+index 0000000000000000000000000000000000000000..29f8fa68801b55464443ab8701c9b832c7e430d1
 --- /dev/null
 +++ b/chrome/browser/ui/views/toolbar/thoron_adblock_button.h
 @@ -0,0 +1,181 @@
@@ -6975,7 +6979,7 @@ index 0000000000000000000000000000000000000000..5dbd62091dab0f43d78701a6d54b525e
 +
 +  // ToolbarButton:
 +  void UpdateIcon() override;
-+  // the pointer over the shield: the menu's page is loaded ahead
++  // the pointer over the toolbar's shield: the menu's page is loaded ahead
 +  void OnMouseEntered(const ui::MouseEvent& event) override;
 +  void AddedToWidget() override;
 +  // The shield is moved with the mouse (P5.78, thoron::ToolbarDrag).

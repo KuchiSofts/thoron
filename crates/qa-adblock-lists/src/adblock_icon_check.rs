@@ -171,9 +171,10 @@ pub const APP_FLAG_KIND: &str = "--app window";
 /// Its page has a path of its own, so that only that window's page asks for the ad image (the server answers
 /// every path with the test page).
 pub const APP_FLAG_PATH: &str = "/app-flag.html";
-/// What Windows is told is at a point where a press goes to the window's own content (WM_NCHITTEST); 2,
-/// HTCAPTION, is the title bar, which a press drags.
+/// What Windows is told is at a point where a press goes to the window's own content (WM_NCHITTEST).
 pub const HTCLIENT: i64 = 1;
+/// What Windows is told is at a point of the title bar, which a press drags.
+pub const HTCAPTION: i64 = 2;
 /// The page a window without a toolbar shows, and the size it is opened at (wider than the menu's window, which
 /// is how the menu is told from it).
 pub const POPUP_SIZE: (i32, i32) = (560, 460);
@@ -291,15 +292,24 @@ pub fn app_flag_command(browser: &Path, profile: &Path) -> Vec<String> {
 
 /// P5.90: Windows asked what is at the middle of the title bar's shield (`hit`, WM_NCHITTEST) must hear "the
 /// window's content" (HTCLIENT), so that a real press opens the menu instead of dragging the window. The check's
-/// own clicks are posted to the window and never ask, so they would not show it.
-pub fn title_bar_problems(kind: &str, hit: i64) -> Vec<String> {
-    if hit == HTCLIENT {
-        return Vec::new();
+/// own clicks are posted to the window and never ask, so they would not show it. One shield's width left of it
+/// (`beside`, the title) it must hear "the title bar" (HTCAPTION): the shield is in the title bar, and the
+/// question can be answered otherwise.
+pub fn title_bar_problems(kind: &str, hit: i64, beside: i64) -> Vec<String> {
+    let mut out = Vec::new();
+    if hit != HTCLIENT {
+        out.push(format!(
+            "{kind} title bar: Windows is told {hit} at the shield, not {HTCLIENT} (the window's content): a press \
+             there would not reach it"
+        ));
     }
-    vec![format!(
-        "{kind} title bar: Windows is told {hit} at the shield, not {HTCLIENT} (the window's content): a press \
-         there would not reach it"
-    )]
+    if beside != HTCAPTION {
+        out.push(format!(
+            "{kind} title bar: Windows is told {beside} left of the shield, not {HTCAPTION} (the title bar): the \
+             shield is not in a title bar"
+        ));
+    }
+    out
 }
 
 /// P5.90: the window closed (`gone`), and the browser still answered afterwards (`answered`): the title bar's
@@ -1018,11 +1028,13 @@ mod windows {
             return Ok(());
         };
         if let Some(shield) = shields_in(b, hwnd)?.first() {
-            let hit = win::hit_test(hwnd, need(shield, "x")? as i32, need(shield, "y")? as i32);
+            let (x, y) = (need(shield, "x")? as i32, need(shield, "y")? as i32);
+            let hit = win::hit_test(hwnd, x, y);
+            let beside = win::hit_test(hwnd, x - need(shield, "w")? as i32, y);
             report.report(
                 &format!("{kind} title bar"),
-                title_bar_problems(kind, hit),
-                &format!("hit test {hit}"),
+                title_bar_problems(kind, hit, beside),
+                &format!("hit test {hit} at the shield, {beside} left of it"),
             );
         }
         win::close(hwnd);

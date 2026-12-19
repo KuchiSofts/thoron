@@ -2507,8 +2507,10 @@ The owner's ask: the shield outside the address bar by default, and blocking on 
 - The shield goes into the title bar, at the end of the title next to the window buttons: the toolbar's
   shield button (`ThoronAdblockButton`) in a third place, `kTitleBar`. It is as large as the window's own
   icon (16 px, with its count in the corner), always shown while the title is, and not moved with the
-  mouse. It draws on the same events as the toolbar's shield and has no timer. It is also the window's
-  menu opener, so the toolbar of such a window no longer gets the hidden button of P5.88.
+  mouse. It draws on the same events as the toolbar's shield and has no timer. Unlike the toolbar's, it
+  loads no menu page ahead when the pointer crosses it on its way to the window buttons (a page made ready
+  stays until the window closes, as in P5.88's windows). It is also the window's menu opener, so the
+  toolbar of such a window no longer gets the hidden button of P5.88.
 - The window's frame owns it (`BrowserFrameView`, shared by Windows and Linux): the frame that makes the
   title adds it, shortens the title to make room, hides it with the title (full screen), answers the hit
   test with HTCLIENT over it so that a press opens the menu instead of dragging the window, and removes it
@@ -2516,8 +2518,9 @@ The owner's ask: the shield outside the address bar by default, and blocking on 
   tabs. Windows lays it out in `BrowserFrameViewWin::LayoutTitleBar`; the custom frame (Linux, and
   Windows with a theme's frame) in `OpaqueBrowserFrameView::Layout`.
 - An installed app's window is unchanged: it keeps the address bar's shield in its own title bar (P5.88).
-- Checked: `adblock-icon-check` on Windows (one shield in the window, its menu, its count, the hit test,
-  closing the window). The Linux frames are written, not built.
+- Checked: `adblock-icon-check` on Windows (one shield in the window, its menu, its count, the hit test at
+  the shield and, as a control, beside it on the title, closing the window). The Linux frames are written,
+  not built; full screen and a maximized window were not tried.
 
 ## 13. Credits
 

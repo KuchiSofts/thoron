@@ -113,7 +113,7 @@ const HELP: [(&str, usize, u64); 12] = [
     ("adblock-backup-check", 1773, 0xb7c2340b3a39c320),
     ("adblock-trust-check", 1130, 0xe3002482531db0ef),
     ("adblock-i18n-check", 1327, 0x7fb86692d985785d),
-    ("adblock-icon-check", 3969, 0x93978fbe456d5411),
+    ("adblock-icon-check", 3999, 0xa725bec635cf5507),
     ("adblock-context-check", 1550, 0xeea37a83adb9504d),
     ("windows-security-check", 1266, 0x57d3b1fbbf61dc57),
     ("adblock-proof", 3484, 0x20d02c3563b1e4ad),

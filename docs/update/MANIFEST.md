@@ -465,7 +465,19 @@ thoron-update-manifest example --out example.json
   back (threat model U3, U11). The halt names only the good release, so the first release after it is
   signed with `--halted <the bad release's manifest>` as well: its build and Thoron versions must be above
   the halted release's, or the copies on that release would never take it. The procedure is in
-  [`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), section 3.
+  [`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), section 3. From Thoron 0.1.11 the About page
+  of a copy on the halted release says that its version was halted and that the fix comes with the next
+  release, and such a look counts as a verified one (`last-verified`, ROADMAP P3.32).
+- A new release is taken up in turns (ROADMAP P3.29, from Thoron 0.1.11), so a halt still reaches most
+  copies before they install the bad release. A look of the browser that would install by itself waits
+  this copy's share of `UpdateClient::kMostTakeUpWait` (48 hours, fixed in the code), counted from the first
+  look that saw the release's version (kept in `Local State` beside the serial: a renewal moves `published`
+  and the serial, never that moment). The share is a random number from 0 to 1 made once on the PC and
+  never sent; a damaged one waits the whole limit, and a first sight dated after the clock (a clock set
+  back) counts from now. A release marked `critical` and a look the person asked for (the About page's
+  Check again) never wait. The manifest carries nothing for it (schema 1 is unchanged). The daily task of
+  an installed copy (ThoronSetup `--scheduled`) waits the same way with its own record beside its serial
+  (`update-take-up` in the program folder; exit 11 while it waits).
 - Nobody has to remember the date: the workflow `signed-files-watch.yml` reads the live `update.json`
   every day with the public key of [`PUBLIC-KEYS.json`](../release/keys/PUBLIC-KEYS.json), and opens an
   issue when the file is missing, does not verify, or runs out in under 10 days. It holds no key.

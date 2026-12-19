@@ -359,7 +359,9 @@ other credentials, no referrer, not stored in the HTTP cache, no identifiers, an
 is refused.
 A manifest is read only after its signature holds (`docs/update/MANIFEST.md`), a package is used only
 when its length and SHA-256 are the signed manifest's, and what the updater keeps (the highest serial
-it accepted, the key statements it trusts) is in the browser's `Local State`, outside every profile.
+it accepted, the key statements it trusts, and from Thoron 0.1.11 the copy's share of the staged take-up and
+the release it first saw and when, ROADMAP P3.29) is in the browser's `Local State`, outside every profile.
+The share is made on the PC and never sent: no request carries it, and `update.log` never holds it.
 
 ### 7.2 Thoron M-Notifier's mailboxes (ROADMAP P5.77)
 

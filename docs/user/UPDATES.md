@@ -54,10 +54,28 @@ also when that program is closed or crashes, so it never needs to be deleted by 
 
 **What each look did (from Thoron 0.1.11).** Each look and each install writes one line into `update.log` in
 the update folder: the time (UTC), what happened (looked, found a release, downloaded, installed, or why it
-failed, as a short code such as `network_error_105`) and version numbers. It holds no address, path, user
-or computer name. It keeps its newest 64 KiB. The time of the last look that verified a signed manifest is
-kept beside it in `last-verified`; after 14 days without one, the browser counts its updates as overdue. On a drive that
-keeps no file locks, the update goes on without one.
+failed, as a short code such as `network_error_105`) and version numbers. The looks on the browser's own
+schedule write theirs as the About page's do (`look_started asked=no`), and so does the daily task of a
+Thoron installed for one user (`setup_ended scheduled=yes` with its exit code). It holds no address, path,
+user or computer name. It keeps its newest 64 KiB. The time of the last look that verified a signed manifest
+is kept beside it in `last-verified`. The About page says it under the update line ("Update information last
+verified on December 19, 2026"), also in the mode `off`; after 14 days without one it says instead that
+Thoron hasn't been able to verify its update information since that day, so it may be missing security
+fixes, and what to check. On a drive that keeps no file locks, the update goes on without one.
+
+**New releases come in turns (from Thoron 0.1.11).** A copy that installs by itself (the mode `auto`) waits
+its own share of at most 48 hours before it installs a new release, counted from the first time it saw that
+release. The About page says so ("it installs by itself within 13 hours") and its Check again button installs
+at once; a release marked critical never waits. The share is a random number made once on your PC and kept in
+the browser's `Local State` beside the serial number; it is never sent anywhere. While the copies take a release
+in turns, a release found to be bad can still be halted before most of them have it. The daily task of a
+Thoron installed for one user waits the same way, with its own share kept beside its serial number in the
+program folder (`update-take-up`).
+
+**A halted release (from Thoron 0.1.11).** When a release was halted because of a problem found after it was
+published, a copy that already runs it stays on it and is never sent back to the release before; its About
+page says "This version of Thoron was halted after its release because of a problem found in it, so no update
+is installed now. The fix comes with the next release." Such a look counts as a good one for `last-verified`.
 
 **Installed for every user of the PC.** Such a copy is in Program Files, and only someone with
 administrator rights may change it. Thoron never asks for those rights on its own, so it does not install
@@ -150,7 +168,9 @@ a day at a random time between 12:00 and 13:00, or as soon as the PC is on again
 only with a network. ThoronSetup reads the same update mode: in `notify` and `off` it stops there. In
 `auto` it fetches the same three small files and checks them the way the browser does. When a newer release
 of your build (AVX2 or SSE4) is out, it downloads that release's installer, checks its size and SHA-256
-against the signed manifest, and runs it silently.
+against the signed manifest, and runs it silently. From Thoron 0.1.11 it first waits its turn (a release
+marked critical does not wait; see "New releases come in turns" above), and each run writes one line into
+`update.log` in the update folder.
 
 What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11):
 

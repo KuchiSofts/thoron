@@ -376,7 +376,10 @@ stopped without a new build:
    `update-halt.json` and `update-halt.json.sig`, uploaded under the names `update.json` and
    `update.json.sig`. Mark that release's notes as halted, with the reason in plain words.
 5. Copies that look from now on install nothing. Copies already on the bad release stay on it until the
-   fix: they are never sent back, because nothing older is ever installed. The fix is the next release,
+   fix: they are never sent back, because nothing older is ever installed, and from Thoron 0.1.11 their
+   About page says their version was halted and the fix comes with the next release. Copies take a new
+   release in turns over up to 48 hours (ROADMAP P3.29), so a halt within that time still reaches the
+   copies that wait their turn, the daily task of an installed copy included. The fix is the next release,
    and it must be above the bad one: it is signed with `--previous update-halt.json --halted
    update-bad.json`, which refuses any version that is not above the halted release.
 6. Record the halt in section 8. Until the fix is out, renew the halt itself (`renew update-halt.json`,

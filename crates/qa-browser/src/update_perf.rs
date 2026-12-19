@@ -924,7 +924,8 @@ fn run_interleaved_online(
     work_before: &Path,
     work_after: &Path,
     out: &mut dyn Write,
-) -> Result<(Value, Value)> {
+) -> Result<(Value, Value, Vec<String>)> {
+    let mut retried = Vec::new();
     let mut before_doc = Map::new();
     before_doc.insert("browser".into(), json!(a.before_label));
     let mut after_doc = Map::new();
@@ -947,7 +948,18 @@ fn run_interleaved_online(
                 ]
             };
             for (label, bin, work, is_before) in order {
-                let score = (runner.run_online_suite)(bin, suite_name, work, &a.switches)?;
+                let score = match (runner.run_online_suite)(bin, suite_name, work, &a.switches) {
+                    Ok(score) => score,
+                    // the suites come from browserbench.org: a run that the network or the site stops is run
+                    // again once, so one bad minute does not throw the whole report away
+                    Err(e) => {
+                        let line = format!("{suite_name} round {} ({label}): {e}; run again", round + 1);
+                        let _ = writeln!(out, "{line}");
+                        let _ = out.flush();
+                        retried.push(line);
+                        (runner.run_online_suite)(bin, suite_name, work, &a.switches)?
+                    }
+                };
                 let _ = writeln!(
                     out,
                     "{suite_name} round {} ({label}): {}",
@@ -965,7 +977,7 @@ fn run_interleaved_online(
         before_doc.insert((*suite_name).into(), Value::Map(online_bench::summarise(&before_vals)));
         after_doc.insert((*suite_name).into(), Value::Map(online_bench::summarise(&after_vals)));
     }
-    Ok((Value::Map(before_doc), Value::Map(after_doc)))
+    Ok((Value::Map(before_doc), Value::Map(after_doc), retried))
 }
 
 /// Entry point for `thoron-qa-browser update-perf run`.
@@ -990,7 +1002,7 @@ pub fn run_main(runner: &Runner, a: &RunOptions, out: &mut dyn Write, err: &mut 
                 "--online-runs and --series must be positive; --warmup must be >= 0".into(),
             ));
         }
-        let notes = a.notes.as_deref().map(read_notes).transpose()?;
+        let mut notes = a.notes.as_deref().map(read_notes).transpose()?;
         fs::create_dir_all(&a.work)?;
 
         let before_work = a.work.join("before");
@@ -1047,7 +1059,16 @@ pub fn run_main(runner: &Runner, a: &RunOptions, out: &mut dyn Write, err: &mut 
         let (before_online, after_online) = if a.offline_only {
             (None, None)
         } else {
-            let (b, af) = run_interleaved_online(runner, a, &before_work, &after_work, out)?;
+            let (b, af, retried) = run_interleaved_online(runner, a, &before_work, &after_work, out)?;
+            // a run measured again is part of the result: the report says which and why
+            if !retried.is_empty() {
+                let list: String = retried.iter().map(|line| format!("- {line}\n")).collect();
+                let said = notes
+                    .take()
+                    .map(|n| format!("{}\n\n", n.trim_end()))
+                    .unwrap_or_default();
+                notes = Some(format!("{said}Online runs measured again after a failure:\n\n{list}"));
+            }
             files::write_text_newline(
                 &a.work.join("before-online.json"),
                 &format!("{}\n", py::dumps_indent(&b, 1)),

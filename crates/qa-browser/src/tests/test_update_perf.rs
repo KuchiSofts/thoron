@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use thoron_common::pyjson::json;
+use thoron_qa::error::Error;
 use thoron_qa::py;
 
 use super::Temp;
@@ -314,6 +315,79 @@ fn run_interleaves_online_suites_and_writes_full_report() {
     assert!(assets.join("comparison.json").is_file());
     assert!(tmp.0.join("work").join("before-online.json").is_file());
     assert!(tmp.0.join("work").join("after-online.json").is_file());
+}
+
+#[test]
+fn run_runs_a_failed_online_run_again_once() {
+    for fails in [1, 2] {
+        let tmp = Temp::new("update-perf-again");
+        let left = Rc::new(RefCell::new(fails));
+        let left_cb = Rc::clone(&left);
+        let calls = Rc::new(RefCell::new(0));
+        let calls_cb = Rc::clone(&calls);
+        let runner = Runner {
+            run_offline: Box::new(|opts, _out, _err| {
+                fs::write(&opts.out, sample_offline(300.0, 900.0, 300.0, 650.0, 0.05, 1.5)).unwrap();
+                0
+            }),
+            run_online_suite: Box::new(move |bin, suite, _work, _switches| {
+                *calls_cb.borrow_mut() += 1;
+                let after = bin.ends_with("new-thoron.exe");
+                let mut left = left_cb.borrow_mut();
+                if suite == "jetstream2" && after && *left > 0 {
+                    *left -= 1;
+                    return Err(Error::Runtime("jetstream2 could not be started".into()));
+                }
+                Ok(if after { 200.0 } else { 100.0 })
+            }),
+        };
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = run_main(
+            &runner,
+            &RunOptions {
+                before: PathBuf::from("old-thoron.exe"),
+                after: PathBuf::from("new-thoron.exe"),
+                before_label: "Thoron 0.1.1".into(),
+                after_label: "Thoron 0.1.2".into(),
+                work: tmp.0.join("work"),
+                out: tmp.0.join("docs").join("2026-12-11-0.1.1-to-0.1.2.md"),
+                offline_only: false,
+                runs: 3,
+                startup_runs: 3,
+                online_runs: 1,
+                series: 1,
+                warmup: 0,
+                date: Some("2026-12-11".into()),
+                notes: None,
+                switches: Vec::new(),
+            },
+            &mut out,
+            &mut err,
+        );
+        let out = String::from_utf8_lossy(&out);
+        assert!(
+            out.contains("jetstream2 round 1 (Thoron 0.1.2): jetstream2 could not be started; run again"),
+            "{out}"
+        );
+        if fails == 1 {
+            assert_eq!(code, 0, "stderr: {}", String::from_utf8_lossy(&err));
+            // three suites, two builds, and the one run again
+            assert_eq!(*calls.borrow(), 7);
+            assert!(out.contains("jetstream2 round 1 (Thoron 0.1.2): 200"), "{out}");
+            let report = fs::read_to_string(tmp.0.join("docs").join("2026-12-11-0.1.1-to-0.1.2.md")).unwrap();
+            assert!(
+                report.contains("Online runs measured again after a failure:\n\n- jetstream2 round 1 (Thoron 0.1.2): jetstream2 could not be started; run again"),
+                "{report}"
+            );
+        } else {
+            // the first suite ran, then jetstream2 failed twice in a row
+            assert_eq!(*calls.borrow(), 2 + 1 + 2);
+            // a second failure in a row ends the measurement
+            assert_eq!(code, 1);
+            assert!(String::from_utf8_lossy(&err).contains("could not be started"));
+        }
+    }
 }
 
 #[test]

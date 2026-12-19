@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
+use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::{files, py};
 
@@ -47,6 +48,8 @@ pub struct Suite {
     pub start: Option<&'static str>,
     pub done: &'static str,
     pub minutes: i64,
+    /// What the page shows of its progress, added to the message when no score comes (None: nothing to add).
+    pub progress: Option<&'static str>,
 }
 
 /// The suites, in the order they run by default.
@@ -60,6 +63,7 @@ pub const SUITES: [(&str, Suite); 3] = [
                    'result-number'); return s && n && getComputedStyle(s).display !== 'none' && n.textContent.trim() \
                    ? n.textContent.trim() : ''; })()",
             minutes: 12,
+            progress: None,
         },
     ),
     (
@@ -75,6 +79,14 @@ pub const SUITES: [(&str, Suite); 3] = [
             done: "(() => { const r = document.querySelector('#result-summary .score'); return r && r.textContent.\
                    trim() ? r.textContent.trim() : ''; })()",
             minutes: 20,
+            // what the status line says ("Loading 12 of 64" before the start), the test that runs and every test
+            // that failed (a failed test stops the suite)
+            progress: Some(
+                "[document.getElementById('status')?.textContent.trim()].concat([...document.querySelectorAll(\
+                 '#results .benchmark')].filter(e => e.classList.contains(\
+                 'benchmark-running') || e.querySelector('.score')?.textContent === 'error').map(e => e.id.slice(10) + \
+                 (e.querySelector('.score')?.textContent === 'error' ? ' failed' : ' running'))).filter(t => t).join(', ')",
+            ),
         },
     ),
     (
@@ -87,6 +99,7 @@ pub const SUITES: [(&str, Suite); 3] = [
             done: "(() => { const r = document.getElementById('results-score'); return r && r.textContent.trim() && \
                    /[0-9]/.test(r.textContent) ? r.textContent.trim() : ''; })()",
             minutes: 20,
+            progress: None,
         },
     ),
 ];
@@ -165,7 +178,11 @@ pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> R
                     py::sleep(1.0);
                 }
                 if !started {
-                    return Err(Error::Runtime(format!("{name} could not be started")));
+                    return Err(Error::Runtime(with_progress(
+                        format!("{name} could not be started"),
+                        &mut ws,
+                        suite,
+                    )));
                 }
             }
             let end = py::monotonic() + suite.minutes as f64 * 60.0;
@@ -175,18 +192,42 @@ pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> R
                 if let Some(value) = score_of_value(util::result_value(&got)?)? {
                     return Ok(value);
                 }
+                // a test that throws stops the whole suite: no use waiting out the minutes
+                if suite.progress.is_some() {
+                    let shown = with_progress(String::new(), &mut ws, suite);
+                    if shown.contains(" failed") {
+                        return Err(Error::Runtime(format!("{name} stopped at a test that failed{shown}")));
+                    }
+                }
             }
-            Err(Error::Runtime(format!(
-                "{name} gave no score within {} minutes",
-                suite.minutes
+            Err(Error::Runtime(with_progress(
+                format!("{name} gave no score within {} minutes", suite.minutes),
+                &mut ws,
+                suite,
             )))
         })();
         ws.close();
         measured
     })();
-    util::close_or_stop(port, &mut proc, &profile)?;
+    // a browser that does not close is ended, so the next run never measures beside it
+    if util::close_or_stop(port, &mut proc, &profile).is_err() {
+        thoron_qa::bench::stop(&mut proc, &profile);
+    }
     files::rmtree(&profile);
     result
+}
+
+/// `message`, with what the page shows of the suite's progress when it has a way to say it. Best effort: a page that
+/// no longer answers adds nothing.
+fn with_progress(mut message: String, ws: &mut WebSocket, suite: &Suite) -> String {
+    if let Some(progress) = suite.progress {
+        if let Ok(shown) = util::evaluate(ws, progress).and_then(|got| util::result_value(&got)) {
+            if let Some(shown) = shown.as_str().filter(|s| !s.is_empty()) {
+                message.push_str(&format!(" (the page shows: {shown})"));
+            }
+        }
+    }
+    message
 }
 
 /// The median of the runs, how far they spread around it (percent), their number and the values.

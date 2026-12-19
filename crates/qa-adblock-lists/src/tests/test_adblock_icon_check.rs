@@ -368,3 +368,18 @@ fn test_the_app_flag_window_closes_with_the_browser_running_on() {
     // its shield is the title bar's, and the step's messages say so
     assert!(ic::toolbarless_problems(ic::APP_FLAG_KIND, true, 0, -1)[0].contains("title bar's"));
 }
+
+#[test]
+fn test_the_test_app_leaves_nothing_on_the_desktop() {
+    let kind = ic::TOOLBARLESS[1];
+    assert!(ic::app_cleanup_problems(kind, None, &[]).is_empty());
+    // a shortcut left behind fails the step, by its name
+    let left = vec![format!("{}.lnk", ic::APP_NAME)];
+    let found = ic::app_cleanup_problems(kind, None, &left);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].contains("1 shortcut(s)") && found[0].contains(ic::APP_NAME));
+    // an uninstall that failed fails it too
+    assert!(ic::app_cleanup_problems(kind, Some("no such app"), &[])[0].contains("not uninstalled"));
+    // the manifest gives the app the name its shortcuts are known by
+    assert!(ic::app_manifest().contains(&format!("\"name\": \"{}\"", ic::APP_NAME)));
+}

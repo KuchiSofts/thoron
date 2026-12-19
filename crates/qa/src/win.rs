@@ -87,6 +87,29 @@ extern "system" {
     fn PrintWindow(hwnd: Hwnd, dc: isize, flags: u32) -> i32;
 }
 
+#[link(name = "shell32")]
+extern "system" {
+    fn SHGetFolderPathW(hwnd: Hwnd, csidl: i32, token: isize, flags: u32, path: *mut u16) -> i32;
+}
+
+/// The signed-in person's desktop folder, for [`shell_folder`].
+pub const CSIDL_DESKTOPDIRECTORY: i32 = 0x10;
+/// The signed-in person's Start menu programs folder, for [`shell_folder`].
+pub const CSIDL_PROGRAMS: i32 = 0x02;
+
+/// A folder of the signed-in person by its CSIDL (where Windows really keeps it, a desktop moved elsewhere
+/// included), or None.
+pub fn shell_folder(csidl: i32) -> Option<std::path::PathBuf> {
+    let mut path = [0u16; 260];
+    // SAFETY: the buffer holds MAX_PATH characters, as the call requires.
+    let hr = unsafe { SHGetFolderPathW(0, csidl, 0, 0, path.as_mut_ptr()) };
+    if hr != 0 {
+        return None;
+    }
+    let n = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+    Some(std::path::PathBuf::from(String::from_utf16_lossy(&path[..n])))
+}
+
 #[link(name = "gdi32")]
 extern "system" {
     fn CreateCompatibleDC(dc: isize) -> isize;

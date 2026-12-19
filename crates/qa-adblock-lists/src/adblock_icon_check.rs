@@ -167,6 +167,8 @@ pub fn slow_problems(opened_ms: &[i64]) -> Vec<String> {
 pub const TOOLBARLESS: [&str; 2] = ["pop-up", "app window"];
 /// P5.90: a window started with `--app`, for a page that is not an installed app: upstream gives it neither a
 /// toolbar nor an address bar, and Thoron shows the shield in its title bar.
+/// The name the page installed as an app has: Windows names its shortcuts after it.
+pub const APP_NAME: &str = "Thoron check app";
 pub const APP_FLAG_KIND: &str = "--app window";
 /// Its page has a path of its own, so that only that window's page asks for the ad image (the server answers
 /// every path with the test page).
@@ -194,7 +196,7 @@ pub fn app_page(page_port: u16) -> String {
 /// The manifest of the test page as an app; its `id` is the page, so the app's ID is [`app_page`].
 pub fn app_manifest() -> String {
     format!(
-        r#"{{"id": "/page.html", "name": "Thoron check app", "start_url": "/page.html", "scope": "/", "display": "standalone", "icons": [{{"src": "{APP_ICON_PATH}", "sizes": "{APP_ICON_SIZE}x{APP_ICON_SIZE}", "type": "image/png"}}]}}"#
+        r#"{{"id": "/page.html", "name": "{APP_NAME}", "start_url": "/page.html", "scope": "/", "display": "standalone", "icons": [{{"src": "{APP_ICON_PATH}", "sizes": "{APP_ICON_SIZE}x{APP_ICON_SIZE}", "type": "image/png"}}]}}"#
     )
 }
 
@@ -317,6 +319,24 @@ pub fn title_bar_problems(kind: &str, hit: i64, beside: i64, edge: (i64, i64)) -
         out.push(format!(
             "{kind} title bar: Windows is told {above} on the shield's top row and {above_title} beside it on the \
              title: the window's top edge does not work over the shield as it does over the title"
+        ));
+    }
+    out
+}
+
+/// The app installed for the app window step is taken off again, with the shortcuts Windows was given for it:
+/// a check leaves nothing on the person's desktop or Start menu. `uninstall` is the uninstall's error, if it had
+/// one; `left` the app's shortcuts still there afterwards that were not there before the check installed it.
+pub fn app_cleanup_problems(kind: &str, uninstall: Option<&str>, left: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(e) = uninstall {
+        out.push(format!("{kind}: the app was not uninstalled: {e}"));
+    }
+    if !left.is_empty() {
+        out.push(format!(
+            "{kind}: the app left {} shortcut(s) on the desktop or in the Start menu: {}",
+            left.len(),
+            left.join(", ")
         ));
     }
     out
@@ -955,6 +975,7 @@ mod windows {
         toolbarless_step(b, TOOLBARLESS[0], popup, &mut block_popup, report)?;
 
         // the page installed as an app (from its manifest, as DevTools installs one), then its window opened
+        let before = app_shortcuts();
         let app = app_page(page_port);
         let tab = open(port, &app)?;
         py::sleep(SETTLE_S);
@@ -985,13 +1006,80 @@ mod windows {
                 vec![format!("{kind}: the page was not installed and opened as an app: {e}")],
                 "",
             );
+            app_cleanup_step(port, &app, &before, report);
             return Ok(());
         }
         let window = new_window(b.pid, &known);
         // the app window's own page asks for the ad image: every page of the app's address does (the tab it was
         // installed from too), as the target the launch names is not listed by its id
         let mut block_app = || ask_ad_image_in(port, &app, host);
-        toolbarless_step(b, TOOLBARLESS[1], window, &mut block_app, report)
+        let stepped = toolbarless_step(b, TOOLBARLESS[1], window, &mut block_app, report);
+        app_cleanup_step(port, &app, &before, report);
+        stepped
+    }
+
+    /// The test app's shortcuts that Windows' app integration made: on the desktop and in the Start menu's
+    /// "Thoron Apps", known by the app's name.
+    fn app_shortcuts() -> Vec<std::path::PathBuf> {
+        let mut found = Vec::new();
+        for (csidl, sub) in [(win::CSIDL_DESKTOPDIRECTORY, ""), (win::CSIDL_PROGRAMS, "Thoron Apps")] {
+            let Some(dir) = win::shell_folder(csidl) else {
+                continue;
+            };
+            let Ok(entries) = std::fs::read_dir(dir.join(sub)) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with(APP_NAME) && name.ends_with(".lnk") {
+                    found.push(entry.path());
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+
+    /// Uninstalls the test app through the browser's own DevTools session, which also takes away what Windows was
+    /// given for it (its shortcuts and its entry among the installed apps), then looks that no new shortcut of it
+    /// stayed; one that did is the check's own and is removed.
+    fn app_cleanup_step(port: u16, app: &str, before: &[std::path::PathBuf], report: &mut Steps) {
+        let kind = TOOLBARLESS[1];
+        let uninstalled = thoron_qa::http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)
+            .and_then(|version| common::ws_url(&version))
+            .and_then(|url| {
+                let mut bws = WebSocket::new(&url)?;
+                let done = bws.call("PWA.uninstall", json!({"manifestId": app}));
+                bws.close();
+                done.map(|_| ())
+            });
+        // Windows' shortcuts go a moment after the uninstall answers
+        let mut left: Vec<std::path::PathBuf> = Vec::new();
+        for _ in 0..20 {
+            left = app_shortcuts().into_iter().filter(|p| !before.contains(p)).collect();
+            if left.is_empty() {
+                break;
+            }
+            py::sleep(0.5);
+        }
+        let names: Vec<String> = left
+            .iter()
+            .map(|p| {
+                p.file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let error = uninstalled.err().map(|e| e.to_string());
+        let problems = app_cleanup_problems(kind, error.as_deref(), &names);
+        for path in &left {
+            let _ = std::fs::remove_file(path);
+        }
+        report.report(
+            &format!("{kind} uninstalled"),
+            problems,
+            &format!("shortcuts left on the desktop and in the Start menu: {}", left.len()),
+        );
     }
 
     /// Every page of the browser at `url` asks for the ad image ([`ad_image`]).

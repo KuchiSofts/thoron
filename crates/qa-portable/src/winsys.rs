@@ -14,6 +14,33 @@ pub use self::elsewhere::*;
 
 use thoron_qa::error::{Error, Result};
 
+/// The parts of a memory region that `read(offset, into)` could read into `buffer`, as (start, end): the whole
+/// region at once, or, when that read fails, a page at a time. A page can be freed or guarded after the region was
+/// queried (the process keeps running), and one such page must not hide the rest of the region from the search.
+pub fn read_runs(buffer: &mut [u8], mut read: impl FnMut(usize, &mut [u8]) -> Option<usize>) -> Vec<(usize, usize)> {
+    const PAGE: usize = 4096;
+    if let Some(got) = read(0, buffer) {
+        return vec![(0, got.min(buffer.len()))];
+    }
+    let mut runs = Vec::new();
+    let mut start = 0;
+    let mut at = 0;
+    while at < buffer.len() {
+        let n = PAGE.min(buffer.len() - at);
+        if read(at, &mut buffer[at..at + n]) != Some(n) {
+            if at > start {
+                runs.push((start, at));
+            }
+            start = at + n;
+        }
+        at += n;
+    }
+    if buffer.len() > start {
+        runs.push((start, buffer.len()));
+    }
+    runs
+}
+
 /// `subprocess.TimeoutExpired(f"process {pid}", timeout)` as `str()` gives it.
 pub fn expired(pid: u32, timeout: Option<f64>) -> Error {
     let after = timeout.map_or("None".to_string(), thoron_qa::py::num);
@@ -432,11 +459,16 @@ mod windows {
                     info.state == MEM_COMMIT && info.protect & (PAGE_NOACCESS | PAGE_GUARD) == 0 && info.protect != 0;
                 if readable && size <= 1 << 30 {
                     let mut buffer = vec![0u8; size as usize];
-                    let mut got = 0usize;
-                    if ReadProcessMemory(handle, info.base, buffer.as_mut_ptr(), size as usize, &mut got) != 0 {
-                        let data = &buffer[..got];
+                    let base = info.base;
+                    let runs = super::read_runs(&mut buffer, |at, into| {
+                        let mut got = 0usize;
+                        let ok = ReadProcessMemory(handle, base + at as u64, into.as_mut_ptr(), into.len(), &mut got);
+                        (ok != 0).then_some(got)
+                    });
+                    for (from, to) in runs {
+                        let data = &buffer[from..to];
                         for (name, needle) in needles {
-                            for at in finds(data, needle) {
+                            for at in finds(data, needle).into_iter().map(|at| at + from) {
                                 let mut module = String::new();
                                 if info.kind == MEM_IMAGE || info.kind == MEM_MAPPED {
                                     let mut file = [0u16; 1024];

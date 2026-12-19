@@ -7,6 +7,37 @@
 use crate::passphrase_memory_check as pm;
 use crate::portable_passphrase_check as pp;
 
+#[test]
+fn test_a_region_whose_whole_read_fails_is_read_a_page_at_a_time() {
+    // 3 pages and a half; the whole read fails, and so does the second page: the rest is still searched
+    let mut buffer = vec![0u8; 4096 * 3 + 2048];
+    let mut calls = Vec::new();
+    let runs = crate::winsys::read_runs(&mut buffer, |at, into| {
+        calls.push((at, into.len()));
+        (at != 0 || into.len() == 4096)
+            .then_some(into.len())
+            .filter(|_| at != 4096)
+    });
+    assert_eq!(runs, vec![(0, 4096), (8192, 4096 * 3 + 2048)]);
+    assert_eq!(
+        calls,
+        vec![
+            (0, 4096 * 3 + 2048),
+            (0, 4096),
+            (4096, 4096),
+            (8192, 4096),
+            (12288, 2048)
+        ]
+    );
+    // a whole read that works is one run, of what was read
+    assert_eq!(
+        crate::winsys::read_runs(&mut [0u8; 100], |_, _| Some(60)),
+        vec![(0, 60)]
+    );
+    // nothing readable is no run
+    assert!(crate::winsys::read_runs(&mut [0u8; 9000], |_, _| None).is_empty());
+}
+
 #[cfg(windows)]
 #[test]
 fn test_a_string_in_this_process_is_found_and_only_its_place_is_told() {

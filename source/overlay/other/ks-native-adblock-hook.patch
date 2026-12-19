@@ -31631,10 +31631,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..d462221ae41a074127a45ee9fffb90459c030d50
+index 0000000000000000000000000000000000000000..78b26719ea1314a3c8df465bc9cba3851040f425
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,353 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -31706,7 +31706,7 @@ index 0000000000000000000000000000000000000000..d462221ae41a074127a45ee9fffb9045
 +  `Snapshots` beside `User Data` (`<name>-snapshots` beside any other folder, such as
 +  `~/.config/thoron-snapshots`). The marker is renamed `pending-snapshot.try` for the attempt and removed at
 +  its end; a start that finds `.try` (a kill or a crash) cleans up what it left, logs `interrupted` and does
-+  not try again. Profiles of more than 2 GB are not copied (`too_big`). A whole earlier snapshot of the same
++  not try again, but takes at once a marker Setup left since (P3.39), before the profiles are opened. Profiles of more than 2 GB are not copied (`too_big`). A whole earlier snapshot of the same
 +  version is set aside as `<label>-older` and gets its name back if the new one fails. A copy that fails its
 +  own check removes the new snapshot (`not_verified`); a database SQLite finds damaged is kept as it is and
 +  counted (`damaged_db=N`). Only once the new one is kept are the oldest removed, by the dates of their
@@ -31766,7 +31766,8 @@ index 0000000000000000000000000000000000000000..d462221ae41a074127a45ee9fffb9045
 +  for this user, the daily task's or a person's, it leaves `pending-snapshot` in the update folder as the
 +  browser's own install does (a marker already there is kept), so the new version's first start takes the
 +  snapshot (P3.39). The older version started while the installer runs drops it, so Setup leaves it again once
-+  the install is done if the new version waits for a relaunch (`new_thoron.exe`). The same file serves every release. Its build for
++  the install is done if the new version waits for a relaunch (`new_thoron.exe`); a marker it cannot write
++  leaves `snapshot_mark_failed` in `update.log`. The same file serves every release. Its build for
 +  tests (`thoron_setup_for_tests`, never shipped) trusts only the published test key and takes the release
 +  from a folder; `tools/qa/thoron_setup_check.py` runs it, and `release.py` ships `ThoronSetup.exe` only when
 +  it holds none of the test build's switches.
@@ -44042,10 +44043,10 @@ index 0000000000000000000000000000000000000000..abdfafbb6689506a7d62db6daf63b568
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..95b6b6abfe455c6459009b0292110f5e448a01cb
+index 0000000000000000000000000000000000000000..8385ade9438d2f41f6435a7b018e5d885021f219
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,518 @@
+@@ -0,0 +1,530 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44423,15 +44424,21 @@ index 0000000000000000000000000000000000000000..95b6b6abfe455c6459009b0292110f5e
 +      base::PathExists(update_folder.AppendASCII(kPendingSnapshotFile))) {
 +    return false;
 +  }
-+  return WritePendingSnapshot(update_folder, installed);
++  if (WritePendingSnapshot(update_folder, installed)) {
++    return true;
++  }
++  AppendUpdateLog(update_folder,
++                  UpdateLogLine(base::Time::Now(), "snapshot_mark_failed",
++                                {{"before", ToString(installed), UpdateLogKind::kNumber},
++                                 {"release", ToString(release), UpdateLogKind::kNumber}}));
++  return false;
 +}
 +
 +bool MarkSnapshotAfterInstall(const base::FilePath& update_folder,
 +                              const base::FilePath& program_folder,
 +                              const BuildVersion& installed,
 +                              const BuildVersion& release) {
-+  // The installer's name for the new version waiting in a folder in use
-+  // (installer::kChromeNewExe).
++  // installer::kChromeNewExe: components may not depend on chrome/installer.
 +  return !program_folder.empty() &&
 +         base::PathExists(program_folder.AppendASCII("new_thoron.exe")) &&
 +         MarkSnapshotBeforeInstall(update_folder, installed, release);
@@ -44502,7 +44509,13 @@ index 0000000000000000000000000000000000000000..95b6b6abfe455c6459009b0292110f5e
 +    PendingSnapshotResult interrupted =
 +        end(Outcome::kFailed, "snapshot_failed", "interrupted");
 +    base::DeleteFile(trying);
-+    return interrupted;
++    // A marker left since (Setup's, P3.39, for a version installed while none
++    // started) is this start's: the profiles are still as they were, and a
++    // later start would copy them after this version opened them.
++    if (!base::PathExists(marker)) {
++      return interrupted;
++    }
++    before_text.clear();
 +  }
 +  if (!base::PathExists(marker)) {
 +    return result;
@@ -44566,10 +44579,10 @@ index 0000000000000000000000000000000000000000..95b6b6abfe455c6459009b0292110f5e
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.h b/components/thoron_update/snapshot.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..c7fafd1b2d78bcf5c1cacb5ee120426fd437164e
+index 0000000000000000000000000000000000000000..c362b8737be8583cf0de4a92cd64907da4b0ca76
 --- /dev/null
 +++ b/components/thoron_update/snapshot.h
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,171 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44672,8 +44685,9 @@ index 0000000000000000000000000000000000000000..c7fafd1b2d78bcf5c1cacb5ee120426f
 +// marker for a new major version, as the browser's own install leaves it. A
 +// marker already there is kept: the update it was left for has not started
 +// yet, so the profiles are still as that older version left them. Nothing
-+// without an update folder (a copy installed for every user). May block. True
-+// when this call wrote the marker.
++// without an update folder (a copy installed for every user); a write that
++// fails leaves snapshot_mark_failed in update.log. May block. True when this
++// call wrote the marker.
 +bool MarkSnapshotBeforeInstall(const base::FilePath& update_folder,
 +                               const BuildVersion& installed,
 +                               const BuildVersion& release);
@@ -44723,7 +44737,9 @@ index 0000000000000000000000000000000000000000..c7fafd1b2d78bcf5c1cacb5ee120426f
 +// rollback looks for it; only once it is kept are the oldest removed, so that
 +// kPendingSnapshotsKept are left. The marker is renamed to
 +// kPendingSnapshotTryFile while it is taken and removed at the end, whatever
-+// the result. A whole snapshot of the same version already there is set aside
++// the result; an attempt stopped by a kill is not tried again, but a marker
++// written after it (by Setup) is taken at the same start. A whole snapshot of
++// the same version already there is set aside
 +// as "<label>-older" (replacing an earlier one), and takes its name again
 +// when the new one fails. update.log gets snapshot_taken, snapshot_failed or
 +// snapshot_dropped, with counts and a fixed code only. It never stops the
@@ -44740,10 +44756,10 @@ index 0000000000000000000000000000000000000000..c7fafd1b2d78bcf5c1cacb5ee120426f
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..998d8ac865bbc7f0e0add513f87ae8d6578847b7
+index 0000000000000000000000000000000000000000..0e7f35129636c8ea5413f1834c1de1004b656dba
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,516 @@
+@@ -0,0 +1,536 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45141,6 +45157,26 @@ index 0000000000000000000000000000000000000000..998d8ac865bbc7f0e0add513f87ae8d6
 +      MarkSnapshotAfterInstall(update_, program, *ParseBuildVersion("158.0.1.0"), release));
 +  ASSERT_TRUE(base::ReadFileToString(marker_, &text));
 +  EXPECT_EQ(text, kBefore);
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AMarkerLeftAfterAStoppedAttemptIsTakenAtTheSameStart) {
++  // An older version's first start was killed during its snapshot and never
++  // started again; Setup then installed this version and left its marker.
++  ASSERT_TRUE(base::CreateDirectory(update_));
++  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPendingSnapshotTryFile), "158.0.1.0"));
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  // This start takes it before it opens the profiles...
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kTaken);
++  EXPECT_TRUE(base::PathExists(taken_.AppendASCII("snapshot.json")));
++  EXPECT_FALSE(base::PathExists(marker_));
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPendingSnapshotTryFile)));
++  EXPECT_NE(Log().find(" snapshot_failed before=158.0.1.0 running=" + std::string(kRunning) +
++                       " reason=interrupted\n"),
++            std::string::npos);
++  EXPECT_NE(Log().find(" snapshot_taken before=" + std::string(kBefore) + " running=" + kRunning),
++            std::string::npos);
++  // ...so no later start copies the profiles this version opened.
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kNone);
 +}
 +
 +TEST_F(ThoronUpdatePendingSnapshotTest, WithoutAMarkerNothingHappens) {

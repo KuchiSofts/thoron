@@ -958,36 +958,8 @@ pub fn mode_cases(
             let mut pressed_on = Vec::new();
             for pid in browsers_in(copy)? {
                 let Ok(pid32) = u32::try_from(pid) else { continue };
-                let buttons = thoron_qa::win::buttons(pid32).unwrap_or_default();
-                // the app menu's button: "Customize and control Thoron", or its badge's short label ("Update" for
-                // Thoron's release badge, "Error" for another GlobalError), not Thoron's own toolbar buttons
-                let Some(button) = buttons
-                    .iter()
-                    .find(|b| b.name.contains("ustomize") || b.name == "Error" || b.name == "Update")
-                else {
-                    if !buttons.is_empty() {
-                        pressed_on.push(format!(
-                            "none of {}",
-                            texts(&buttons.iter().map(|b| b.name.clone()).collect::<Vec<_>>())
-                        ));
-                    }
-                    continue;
-                };
-                pressed_on.push(button.name.clone());
-                // a click on the button's middle, as a person gives it (UI Automation's Invoke opens no menu
-                // that can be read); the press by UI Automation only when the click showed nothing
-                if let Some(&window) = thoron_qa::win::browser_windows(pid32).first() {
-                    let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
-                    thoron_qa::win::click(window, x, y);
-                    menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
-                    if !menu.is_empty() {
-                        thoron_qa::win::click(window, x, y);
-                        break;
-                    }
-                }
-                if thoron_qa::win::press_button(pid32, &button.name, 4).unwrap_or(false) {
-                    menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
-                    let _ = thoron_qa::win::press_button(pid32, &button.name, 2);
+                if let Some(found) = app_menu(pid32, &mut pressed_on) {
+                    menu = found;
                     break;
                 }
             }
@@ -1532,4 +1504,49 @@ pub fn main(a: &Args, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         out,
         err,
     )
+}
+
+/// Opens the app menu of one browser process, by its button ("Customize and control Thoron", or the badge's short
+/// label), and reads its items; `None` when this process shows no such button or the menu stays closed.
+#[cfg(windows)]
+fn app_menu(pid32: u32, pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
+    let buttons = thoron_qa::win::buttons(pid32).unwrap_or_default();
+    // the app menu's button: "Customize and control Thoron", or its badge's short label ("Update" for
+    // Thoron's release badge, "Error" for another GlobalError), not Thoron's own toolbar buttons
+    let Some(button) = buttons
+        .iter()
+        .find(|b| b.name.contains("ustomize") || b.name == "Error" || b.name == "Update")
+    else {
+        if !buttons.is_empty() {
+            pressed_on.push(format!(
+                "none of {}",
+                texts(&buttons.iter().map(|b| b.name.clone()).collect::<Vec<_>>())
+            ));
+        }
+        return None;
+    };
+    pressed_on.push(button.name.clone());
+    // a click on the button's middle, as a person gives it (UI Automation's Invoke opens no menu
+    // that can be read); the press by UI Automation only when the click showed nothing
+    if let Some(&window) = thoron_qa::win::browser_windows(pid32).first() {
+        let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
+        thoron_qa::win::click(window, x, y);
+        let menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
+        if !menu.is_empty() {
+            thoron_qa::win::click(window, x, y);
+            return Some(menu);
+        }
+    }
+    if thoron_qa::win::press_button(pid32, &button.name, 4).unwrap_or(false) {
+        let menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
+        let _ = thoron_qa::win::press_button(pid32, &button.name, 2);
+        return Some(menu);
+    }
+    None
+}
+
+/// The app menu is read by UI Automation, which only Windows has.
+#[cfg(not(windows))]
+fn app_menu(_pid32: u32, _pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
+    None
 }

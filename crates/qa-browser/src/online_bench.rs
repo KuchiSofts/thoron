@@ -192,6 +192,13 @@ pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> R
                 if let Some(value) = score_of_value(util::result_value(&got)?)? {
                     return Ok(value);
                 }
+                // a test that throws stops the whole suite: no use waiting out the minutes
+                if suite.progress.is_some() {
+                    let shown = with_progress(String::new(), &mut ws, suite);
+                    if shown.contains(" failed") {
+                        return Err(Error::Runtime(format!("{name} stopped at a test that failed{shown}")));
+                    }
+                }
             }
             Err(Error::Runtime(with_progress(
                 format!("{name} gave no score within {} minutes", suite.minutes),
@@ -202,7 +209,10 @@ pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> R
         ws.close();
         measured
     })();
-    util::close_or_stop(port, &mut proc, &profile)?;
+    // a browser that does not close is ended, so the next run never measures beside it
+    if util::close_or_stop(port, &mut proc, &profile).is_err() {
+        thoron_qa::bench::stop(&mut proc, &profile);
+    }
     files::rmtree(&profile);
     result
 }

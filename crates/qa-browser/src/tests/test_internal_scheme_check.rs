@@ -88,7 +88,8 @@ fn clean() -> Vec<isc::Row> {
 }
 
 /// The rows the 0.1.11 build gave before the second guard: chrome: as in `clean`, but an alias refused only by the
-/// browser process: the tab, the new tab or the frame ends on about:blank#blocked, and a redirect commits nothing.
+/// browser process: the tab, the new tab or the frame ends on about:blank#blocked, and a redirect commits nothing
+/// (net::ERR_ABORTED, as 0.1.10 shows for the inherited alias).
 fn browser_process_only() -> Vec<isc::Row> {
     let mut rows = clean();
     for row in rows.iter_mut() {
@@ -115,12 +116,12 @@ fn browser_process_only() -> Vec<isc::Row> {
                 row.seen.nav_error = "net::ERR_ABORTED".into();
             }
             "page-link-redirect" => {
-                // the link's page stays: the redirect went to the external-protocol handler
+                // the link's page stays: the redirect went to the external-protocol handler, which ends the navigation
                 let quoted = thoron_common::python::quote(&row.target, "");
                 row.seen.url = format!("{LOCAL}/page?mode=page-link-redirect&target={quoted}");
                 row.seen.frames = vec![row.seen.url.clone()];
                 row.seen.title = "page page-link-redirect".into();
-                row.seen.nav_error.clear();
+                row.seen.nav_error = "net::ERR_ABORTED".into();
             }
             _ => {}
         }
@@ -223,7 +224,7 @@ fn test_the_aliases_refused_only_by_the_browser_process_fail() {
         format!("cs-href {target}: ended as \"about:blank#blocked, frame: about:blank#blocked\", chrome: as \"stayed on the http page\""),
         format!("cs-open {target}: ended as \"stayed on the http page; new tab: about:blank#blocked\", chrome: as \"stayed on the http page\""),
         format!("tabs.create-redirect {target}: ended as \"nothing committed (still on its way to the http page), error net::ERR_ABORTED\", chrome: as \"the http page, frame: the http page, error net::ERR_UNSAFE_REDIRECT\""),
-        format!("page-link-redirect {target}: ended as \"stayed on the http page\", chrome: as \"the http page, frame: the http page, error net::ERR_UNSAFE_REDIRECT\""),
+        format!("page-link-redirect {target}: ended as \"stayed on the http page, error net::ERR_ABORTED\", chrome: as \"the http page, frame: the http page, error net::ERR_UNSAFE_REDIRECT\""),
     ];
     for line in expected {
         assert!(found.contains(&line), "{line}\n{found:#?}");

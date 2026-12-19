@@ -377,9 +377,34 @@ fn test_the_test_app_leaves_nothing_on_the_desktop() {
     let left = vec![format!("{}.lnk", ic::APP_NAME)];
     let found = ic::app_cleanup_problems(kind, None, &left);
     assert_eq!(found.len(), 1);
-    assert!(found[0].contains("1 shortcut(s)") && found[0].contains(ic::APP_NAME));
+    assert!(found[0].contains("1 thing(s)") && found[0].contains(ic::APP_NAME));
     // an uninstall that failed fails it too
     assert!(ic::app_cleanup_problems(kind, Some("no such app"), &[])[0].contains("not uninstalled"));
     // the manifest gives the app the name its shortcuts are known by
     assert!(ic::app_manifest().contains(&format!("\"name\": \"{}\"", ic::APP_NAME)));
+}
+
+#[test]
+fn test_only_the_checks_own_app_shortcuts_and_entries_are_taken_away() {
+    // Windows numbers a second shortcut of the same name
+    assert!(ic::is_app_shortcut(&format!("{}.lnk", ic::APP_NAME)));
+    assert!(ic::is_app_shortcut(&format!("{} (21).lnk", ic::APP_NAME)));
+    assert!(ic::is_app_shortcut(&format!("{} (2).LNK", ic::APP_NAME)));
+    // not a shortcut, or another name
+    assert!(!ic::is_app_shortcut(&format!("{}.url", ic::APP_NAME)));
+    assert!(!ic::is_app_shortcut(&format!("My {}.lnk", ic::APP_NAME)));
+    assert!(!ic::is_app_shortcut("Thoron.lnk"));
+    // what was there before the check is never its own
+    let before = vec!["a.lnk".to_string()];
+    let now = vec!["a.lnk".to_string(), "b.lnk".to_string()];
+    assert_eq!(ic::left_behind(&before, &now), vec!["b.lnk".to_string()]);
+    assert!(ic::left_behind(&now, &before).is_empty());
+    // the entries among the installed apps that reg query printed, keys directly under Uninstall only
+    let printed = "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\abc123\r\n    \
+                   DisplayName    REG_SZ    Thoron check app\r\n\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\\
+                   CurrentVersion\\Uninstall\\abc123\\Sub\r\nEnd of search: 1 match(es) found.\r\n";
+    assert_eq!(
+        ic::uninstall_keys(printed),
+        vec!["HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\abc123".to_string()]
+    );
 }

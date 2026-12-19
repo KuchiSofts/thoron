@@ -43,9 +43,12 @@ pub struct How {
     /// The installed copy's version folders: the case runs `--scheduled` against a program folder made for it.
     pub program: Option<&'static [&'static str]>,
     pub mode: Option<&'static str>,
-    /// The copy's share of the staged take-up (ROADMAP P3.29) in the program folder's `update-take-up`; a program
-    /// folder without one gets 0, so the daily look installs at once.
+    /// The copy's share of the staged take-up (ROADMAP P3.29), written as the take-up record of the update folder
+    /// beside the program folder before the case; a case without one gets 0, so the daily look installs at once.
     pub share: Option<f64>,
+    /// The release is published without its installer, so a download Setup tries ends in exit 4 (the case shows
+    /// that nothing was downloaded).
+    pub no_installer: bool,
 }
 
 /// One case: its name, how the release is made, its switches, the exit code wanted and words of the message.
@@ -169,11 +172,13 @@ pub fn cases() -> Vec<Case> {
             10,
             "not downloaded on a metered connection",
         ),
-        // P3.29: a copy whose share is the whole limit waits its turn, and nothing is downloaded
+        // P3.29: a copy whose share is the whole limit waits its turn, and nothing is downloaded (the release has no
+        // installer to download)
         case(
             "scheduled waits its turn",
             How {
                 share: Some(1.0),
+                no_installer: true,
                 ..program(&["158.0.8127.3010"])
             },
             &["--scheduled", "--variant=win-x64-avx2"],
@@ -296,6 +301,10 @@ pub fn run(setup: &Path, stand_in: &Path, work: &Path, out: &mut dyn Write) -> R
             case.how.forge,
             None,
         )?;
+        // the release without its installer: a download Setup tries cannot succeed
+        if case.how.no_installer {
+            std::fs::remove_file(folder.join(installer()))?;
+        }
         if case.how.change {
             let path = folder.join(installer());
             let mut data = std::fs::read(&path)?;
@@ -315,8 +324,11 @@ pub fn run(setup: &Path, stand_in: &Path, work: &Path, out: &mut dyn Write) -> R
             if let Some(mode) = case.how.mode {
                 files::write_text(&program_folder.join("update-mode"), &format!("{mode}\n"))?;
             }
+            // P3.29: the take-up record the daily looks share, in the update folder beside the program folders
+            let update = work.join("Update");
+            std::fs::create_dir_all(&update)?;
             let share = case.how.share.unwrap_or(0.0);
-            files::write_text(&program_folder.join("update-take-up"), &format!("share {share}\n"))?;
+            files::write_text(&update.join("take-up"), &format!("share {share}\n"))?;
             extra.push(format!("--program-folder={}", program_folder.display()));
         }
         let (code, said) = run_setup(setup, &folder, &work.join("message.txt"), &extra)?;

@@ -65,6 +65,11 @@ fn test_every_case_of_the_python_check() {
     let wants: Vec<i64> = cases.iter().map(|c| c.want).collect();
     assert_eq!(wants, [0, 5, 2, 2, 3, 3, 7, 0, 8, 8, 9, 9, 3, 10, 11]);
     assert_eq!(cases[14].how.share, Some(1.0));
+    assert!(cases[14].how.no_installer);
+    assert!(cases
+        .iter()
+        .filter(|c| c.name != "scheduled waits its turn")
+        .all(|c| !c.how.no_installer));
     assert!(cases
         .iter()
         .filter(|c| c.name != "scheduled waits its turn")

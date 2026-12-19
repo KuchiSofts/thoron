@@ -449,8 +449,8 @@ fn the_note_script_names_the_page_s_own_element() {
         assert!(pattern(words).is_match(&words.to_uppercase()), "{words}");
     }
     assert!(pattern(HALTED).is_match(
-        "This version of Thoron was halted after its release because of a problem found in it, so no update is \
-         installed now. The fix comes with the next release."
+        "This version of Thoron is newer than the release Thoron offers now, for example because it was halted after \
+         its release, so nothing was installed. The fix or the next release comes through updates."
     ));
     assert!(pattern(NOTE_OVERDUE).is_match(
         "Thoron hasn't been able to verify its update information since December 1, 2026, so it may be missing \
@@ -458,7 +458,8 @@ fn the_note_script_names_the_page_s_own_element() {
     ));
 }
 
-// ROADMAP P3.29: every copy starts with a share of 0 (installs at once); a case of the wait writes 1.
+// ROADMAP P3.29: every copy starts with a take-up record of a share of 0 (installs at once); a case of the wait
+// writes 1.
 #[test]
 fn a_copy_starts_with_a_share_of_nothing_to_wait() {
     let tmp = Temp::new("states-share");
@@ -467,12 +468,11 @@ fn a_copy_starts_with_a_share_of_nothing_to_wait() {
     std::fs::create_dir_all(base.join("User Data")).unwrap();
     std::fs::write(base.join("User Data").join("old"), "x").unwrap();
     let copy = copy_portable(&base, &tmp.path().join("copy")).unwrap();
-    let state = std::fs::read_to_string(copy.join("User Data").join("Local State")).unwrap();
-    assert_eq!(state, "{\"thoron_update\":{\"take_up_share\":0.0}}");
-    assert!(!copy.join("User Data").join("old").exists());
+    let record = copy.join("Application").join("Update").join("take-up");
+    assert_eq!(std::fs::read_to_string(&record).unwrap(), "share 0\n");
+    assert!(!copy.join("User Data").exists());
     seed_take_up_share(&copy, 1.0).unwrap();
-    let state = std::fs::read_to_string(copy.join("User Data").join("Local State")).unwrap();
-    assert_eq!(state, "{\"thoron_update\":{\"take_up_share\":1.0}}");
+    assert_eq!(std::fs::read_to_string(&record).unwrap(), "share 1\n");
     back_date_last_verified(&copy, 20).unwrap();
     let record = std::fs::read_to_string(copy.join("Application").join("Update").join("last-verified")).unwrap();
     assert!(record.starts_with("verified ") && record.ends_with('\n'), "{record}");

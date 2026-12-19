@@ -65,17 +65,22 @@ fixes, and what to check. On a drive that keeps no file locks, the update goes o
 
 **New releases come in turns (from Thoron 0.1.11).** A copy that installs by itself (the mode `auto`) waits
 its own share of at most 48 hours before it installs a new release, counted from the first time it saw that
-release. The About page says so ("it installs by itself within 13 hours") and its Check again button installs
-at once; a release marked critical never waits. The share is a random number made once on your PC and kept in
-the browser's `Local State` beside the serial number; it is never sent anywhere. While the copies take a release
-in turns, a release found to be bad can still be halted before most of them have it. The daily task of a
-Thoron installed for one user waits the same way, with its own share kept beside its serial number in the
-program folder (`update-take-up`).
+release. On Windows the running browser installs it when its turn comes; on Linux it can take up to the next
+look on the schedule (5 hours), and the daily task of an installed copy up to its next run (a day). The About
+page says so ("it installs by itself within 13 hours") and its Check again button installs at once; a release
+marked critical never waits. The share is a random number drawn on your PC for each release, so the time your
+copy takes one release says nothing of when it takes the next; it is never sent anywhere and never written to
+`update.log`. It is kept with the release it belongs to and the time it was first seen in the file `take-up` in
+the update folder, which every browser of the copy and its daily task read, so they wait one wait. While the
+copies take a release in turns, a release found to be bad can still be halted before most of them have it.
 
-**A halted release (from Thoron 0.1.11).** When a release was halted because of a problem found after it was
-published, a copy that already runs it stays on it and is never sent back to the release before; its About
-page says "This version of Thoron was halted after its release because of a problem found in it, so no update
-is installed now. The fix comes with the next release." Such a look counts as a good one for `last-verified`.
+**A version newer than the one on offer (from Thoron 0.1.11).** When the signed update information names an
+older version than yours, nothing is installed and you are never sent back to it; the About page says "This
+version of Thoron is newer than the release Thoron offers now, for example because it was halted after its
+release, so nothing was installed. The fix or the next release comes through updates." This is what a copy
+sees when its release was halted because of a problem found after it was published. It also shows on a newer
+build installed by hand, on a build that came before its release was published, and on a fresh install that
+was given an older update file that has not expired yet. Such a look counts as a good one for `last-verified`.
 
 **Installed for every user of the PC.** Such a copy is in Program Files, and only someone with
 administrator rights may change it. Thoron never asks for those rights on its own, so it does not install

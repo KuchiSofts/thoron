@@ -395,24 +395,23 @@ fn copytree_without_user_data(source: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `copy_portable(base, folder)`: a fresh copy of the portable folder, without its profile; its Local State holds
-/// only a take-up share of 0 (ROADMAP P3.29), so an automatic look installs at once, as the cases expect. A case of
-/// the staged take-up writes its own share ([`seed_take_up_share`]).
+/// `copy_portable(base, folder)`: a fresh copy of the portable folder, without its profile; its update folder holds
+/// a take-up record with a share of 0 (ROADMAP P3.29), so an automatic look installs at once, as the cases expect. A
+/// case of the staged take-up writes its own share ([`seed_take_up_share`]).
 pub fn copy_portable(base: &Path, folder: &Path) -> Result<PathBuf> {
     copytree_without_user_data(base, folder)?;
     seed_take_up_share(folder, 0.0)?;
     Ok(folder.to_path_buf())
 }
 
-/// The copy's share of the staged take-up (ROADMAP P3.29), written as the only value of its Local State before
-/// its first start: 0 installs at once, 1 waits the whole limit. A build without the take-up ignores it.
+/// The copy's share of the staged take-up (ROADMAP P3.29), written before its first start as the take-up record
+/// in its update folder, the one the browser and the daily task share: a record that names no release yet, so the
+/// first release seen keeps the share. 0 installs at once, 1 waits the whole limit. A build without the take-up
+/// ignores it.
 pub fn seed_take_up_share(copy: &Path, share: f64) -> Result<()> {
-    let user_data = copy.join("User Data");
-    std::fs::create_dir_all(&user_data)?;
-    std::fs::write(
-        user_data.join("Local State"),
-        format!("{{\"thoron_update\":{{\"take_up_share\":{share:?}}}}}"),
-    )?;
+    let update = copy.join("Application").join("Update");
+    std::fs::create_dir_all(&update)?;
+    std::fs::write(update.join("take-up"), format!("share {share}\n"))?;
     Ok(())
 }
 
@@ -631,8 +630,8 @@ pub const MENU_ITEM: &str = "Thoron 0.1.2 is available";
 pub const MENU_LABEL: &str = "Update";
 /// The words of a release a copy installs by itself once its turn comes, with a share of 1 (ROADMAP P3.29).
 pub const TAKE_UP: &str = "it installs by itself within 48 hours";
-/// The words of a copy on a halted release (P3.29).
-pub const HALTED: &str = "this version of thoron was halted";
+/// The words of a copy newer than the release on offer, as a copy on a halted release is (P3.29).
+pub const HALTED: &str = "this version of thoron is newer than the release thoron offers now";
 /// The words of a look whose update address is blocked.
 pub const BLOCKED: &str = "couldn't check for updates";
 /// The line under the status (P3.32): the date of the last verified look, and the notice once that is overdue.
@@ -1101,8 +1100,8 @@ pub fn mode_cases(
         ));
     }
 
-    // P3.29: a copy on a halted release (the signed manifest names an older one) says so, stays and downloads
-    // nothing; the look counts as a verified one (P3.32)
+    // P3.29: a copy on a halted release (the signed manifest names an older one) says it is newer than the release
+    // on offer, stays and downloads nothing; the look counts as a verified one (P3.32)
     let from = serve(halted);
     let (seen, note, log, current) = with_copy(run, "halted", "", false, false, |copy, ws| {
         ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
@@ -1123,7 +1122,7 @@ pub fn mode_cases(
     );
     if !ends_with_words(&seen, HALTED) {
         problems.push(format!(
-            "halted: the line never said the version was halted ({})",
+            "halted: the line never said the version is newer than the one on offer ({})",
             seen_repr(&seen)
         ));
     }
@@ -1195,6 +1194,49 @@ pub fn mode_cases(
     }
     for found in log_problems(&log, &copy) {
         problems.push(format!("overdue: {found}"));
+    }
+
+    // P3.32: a copy started with updates off and a record 20 days old looks at nothing in that run; the About page
+    // still gives the notice under its line, from the record
+    let from = serve(release);
+    let (seen, note) = with_prepared_copy(
+        run,
+        "off-overdue",
+        "off",
+        false,
+        false,
+        false,
+        |copy| back_date_last_verified(copy, 20),
+        |_copy, ws| {
+            ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+            let seen = wait_line(ws, OFF_NOT_LOOKED, 20.0)?;
+            py::sleep(3.0);
+            Ok((seen, evaluate(ws, &js_note())?))
+        },
+    )?;
+    let (asked, _) = asked_since(server, from, run.package);
+    let _ = writeln!(
+        out,
+        "off-overdue: {}; note {note:?}; asked for {}",
+        seen_repr(&seen),
+        texts(&asked)
+    );
+    if !ends_with_words(&seen, OFF_NOT_LOOKED) {
+        problems.push(format!(
+            "off-overdue: the page did not say updates are off ({})",
+            seen_repr(&seen)
+        ));
+    }
+    if !pattern(NOTE_OVERDUE).is_match(&note) {
+        problems.push(format!(
+            "off-overdue: no notice under the status after a start in off ({note:?})"
+        ));
+    }
+    if !asked.is_empty() {
+        problems.push(format!(
+            "off-overdue: the copy asked for {} with updates off",
+            texts(&asked)
+        ));
     }
 
     if schedule {

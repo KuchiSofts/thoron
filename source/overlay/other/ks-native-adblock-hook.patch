@@ -42574,10 +42574,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d09f71f9127b9eed9105b6c946d3d3015f562d3
+index 0000000000000000000000000000000000000000..e5a11e967c9c684aceb55d1d55068ee9e2e3b26c
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,832 @@
+@@ -0,0 +1,834 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43257,12 +43257,14 @@ index 0000000000000000000000000000000000000000..1d09f71f9127b9eed9105b6c946d3d30
 +                    "Thoron " + plan.thoron_version +
 +                        " is out; it is not downloaded on a metered connection.");
 +    }
-+    // P3.29: a new release is taken up in turns: this copy waits its own
-+    // share, counted from its first sight of the release (kept beside the
-+    // serial); a critical release does not wait.
++    // P3.29: a new release is taken up in turns: this copy waits its share,
++    // counted from its first sight of the release, in the record its browser
++    // keeps too (the update folder's take-up); a critical release does not
++    // wait.
 +    const base::Time now = base::Time::UnixEpoch() + base::Seconds(Now());
 +    if (!plan.critical &&
-+        now < thoron_update::SetupTakeUpAt(serial_folder, plan.version, now, base::RandDouble())) {
++        now < thoron_update::TakeUpAtIn(UpdateFolder(), plan.version, now,
++                                        [] { return base::RandDouble(); })) {
 +      return Finish(kWaiting, "take_up",
 +                    "Thoron " + plan.thoron_version + " is out; this copy installs it in its turn.");
 +    }
@@ -43412,10 +43414,10 @@ index 0000000000000000000000000000000000000000..1d09f71f9127b9eed9105b6c946d3d30
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..42f077014f311db2257ff6b8be6c7b6609aadcb8
+index 0000000000000000000000000000000000000000..af2ffc919f02440bac29d911cb3298d935e97c38
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,171 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43427,7 +43429,6 @@ index 0000000000000000000000000000000000000000..42f077014f311db2257ff6b8be6c7b66
 +#include "base/files/file_util.h"
 +#include "base/files/important_file_writer.h"
 +#include "base/strings/string_number_conversions.h"
-+#include "base/strings/string_split.h"
 +#include "base/strings/string_util.h"
 +#include "components/thoron_update/update_log.h"
 +
@@ -43438,9 +43439,6 @@ index 0000000000000000000000000000000000000000..42f077014f311db2257ff6b8be6c7b66
 +constexpr char kUpdateSerialFile[] = "update-serial";
 +// A serial is at most ten digits; the extra room allows a line end or spaces.
 +constexpr size_t kMostSerialBytes = 32;
-+// P3.29: the take-up of the daily look, beside the serial; three short lines.
-+constexpr char kUpdateTakeUpFile[] = "update-take-up";
-+constexpr size_t kMostTakeUpBytes = 256;
 +
 +// The installer's exit codes (chrome/installer/util/util_constants.h), as the
 +// success list in the Setup program names them.
@@ -43575,78 +43573,6 @@ index 0000000000000000000000000000000000000000..42f077014f311db2257ff6b8be6c7b66
 +  }
 +}
 +
-+SetupTakeUp ReadSetupTakeUp(const base::FilePath& root) {
-+  SetupTakeUp take_up;
-+  std::string text;
-+  if (root.empty() ||
-+      !base::ReadFileToStringWithMaxSize(root.AppendASCII(kUpdateTakeUpFile), &text,
-+                                         kMostTakeUpBytes)) {
-+    return take_up;
-+  }
-+  SetupTakeUp read;
-+  bool has_share = false;
-+  for (const std::string_view line :
-+       base::SplitStringPiece(text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
-+    const size_t space = line.find(' ');
-+    if (space == std::string_view::npos) {
-+      return take_up;
-+    }
-+    const std::string_view word = line.substr(0, space);
-+    const std::string value(line.substr(space + 1));
-+    int64_t seconds = 0;
-+    if (word == "share" && base::StringToDouble(value, &read.share) && read.share >= 0.0) {
-+      has_share = true;
-+    } else if (word == "version" && ParseBuildVersion(value)) {
-+      read.version = value;
-+    } else if (word == "seen" && base::StringToInt64(value, &seconds) && seconds > 0) {
-+      read.seen = base::Time::UnixEpoch() + base::Seconds(seconds);
-+    } else {
-+      return take_up;
-+    }
-+  }
-+  if (!has_share) {
-+    read.share = -1.0;
-+  }
-+  return read;
-+}
-+
-+bool WriteSetupTakeUp(const base::FilePath& root, const SetupTakeUp& take_up) {
-+  if (root.empty() || !base::DirectoryExists(root)) {
-+    return false;
-+  }
-+  std::string text = "share " + base::NumberToString(take_up.share) + "\n";
-+  if (!take_up.version.empty() && !take_up.seen.is_null()) {
-+    text += "version " + take_up.version + "\n";
-+    text += "seen " + base::NumberToString((take_up.seen - base::Time::UnixEpoch()).InSeconds()) +
-+            "\n";
-+  }
-+  return base::ImportantFileWriter::WriteFileAtomically(root.AppendASCII(kUpdateTakeUpFile),
-+                                                        text);
-+}
-+
-+base::Time SetupTakeUpAt(const base::FilePath& root,
-+                         const std::string& version,
-+                         base::Time now,
-+                         double new_share) {
-+  SetupTakeUp take_up = ReadSetupTakeUp(root);
-+  bool changed = false;
-+  if (take_up.share < 0.0) {
-+    take_up.share = new_share;
-+    changed = true;
-+  }
-+  if (take_up.version != version || take_up.seen.is_null() || take_up.seen > now) {
-+    take_up.version = version;
-+    take_up.seen = now;
-+    changed = true;
-+  }
-+  // A record that cannot be kept cannot count a wait: the copy installs now
-+  // rather than never.
-+  if (changed && !WriteSetupTakeUp(root, take_up)) {
-+    return now;
-+  }
-+  return TakeUpAt(take_up.seen, take_up.share, now);
-+}
-+
 +std::string SetupLogLine(base::Time when,
 +                         bool scheduled,
 +                         int exit_code,
@@ -43665,10 +43591,10 @@ index 0000000000000000000000000000000000000000..42f077014f311db2257ff6b8be6c7b66
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa92ad09bb15086c43321931845d222417641800
+index 0000000000000000000000000000000000000000..fe2f937d86dfc2ffcf955c7c85ef2f4bd0774bfd
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,92 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43747,33 +43673,6 @@ index 0000000000000000000000000000000000000000..fa92ad09bb15086c43321931845d2224
 +std::string SetupInstallerMessage(const std::string& thoron_version,
 +                                  int installer_code);
 +
-+// P3.29: the staged take-up of Setup's daily look (update_log.h, TakeUpAt),
-+// kept in the program folder beside the serial (the file `update-take-up`):
-+// this copy's share, and the release it first saw and when.
-+struct SetupTakeUp {
-+  // -1: none made yet.
-+  double share = -1.0;
-+  std::string version;
-+  base::Time seen;
-+};
-+
-+// The record in `root`; a missing or damaged file gives none (share -1).
-+SetupTakeUp ReadSetupTakeUp(const base::FilePath& root);
-+
-+// Writes the record into `root`, replacing the file at once. False when the
-+// folder is missing or the write fails.
-+bool WriteSetupTakeUp(const base::FilePath& root, const SetupTakeUp& take_up);
-+
-+// When the daily look installs the release `version` by itself: its first
-+// sight of the release is noted (also when the one kept is dated after `now`),
-+// a share of `new_share` is made when there is none, and the record is written
-+// when it changed; when it cannot be written, `now` (no wait that could never
-+// end). The share is never sent and never in the log.
-+base::Time SetupTakeUpAt(const base::FilePath& root,
-+                         const std::string& version,
-+                         base::Time now,
-+                         double new_share);
-+
 +// P3.32: the line Setup writes to update.log (update_log.h) at the end of a
 +// run: whether the daily task ran it, its exit status, a fixed reason, the
 +// release's build version and the installed copy's. Written through
@@ -43790,10 +43689,10 @@ index 0000000000000000000000000000000000000000..fa92ad09bb15086c43321931845d2224
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ee2f3505d9b3ccb9c5769c2ca6af2db3c9c54c43
+index 0000000000000000000000000000000000000000..abdfafbb6689506a7d62db6daf63b568a7b83fda
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,237 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44006,40 +43905,6 @@ index 0000000000000000000000000000000000000000..ee2f3505d9b3ccb9c5769c2ca6af2db3
 +  forged[3] ^= 1;
 +  EXPECT_FALSE(Plan(Cpu(true, true), data::kInstalled, data::kNow, forged).verified);
 +  EXPECT_FALSE(Plan(Cpu(true, true), data::kInstalled, data::kNow + 200 * 86400).verified);
-+}
-+
-+// P3.29: the daily look waits its own share from its first sight of the
-+// release, kept beside the serial; a renewal of the release does not move it,
-+// a new release starts it again, and a share once made is kept.
-+TEST(ThoronUpdateSetupPlanTest, TheDailyLookWaitsItsShareFromItsFirstSight) {
-+  base::ScopedTempDir temp;
-+  ASSERT_TRUE(temp.CreateUniqueTempDir());
-+  const base::FilePath root = temp.GetPath();
-+  const base::Time first = base::Time::UnixEpoch() + base::Seconds(data::kNow);
-+  EXPECT_EQ(ReadSetupTakeUp(root).share, -1.0);
-+
-+  EXPECT_EQ(SetupTakeUpAt(root, data::kNewest, first, 0.5), first + base::Days(1));
-+  SetupTakeUp kept = ReadSetupTakeUp(root);
-+  EXPECT_EQ(kept.share, 0.5);
-+  EXPECT_EQ(kept.version, data::kNewest);
-+  EXPECT_EQ(kept.seen, first);
-+  // A later look: the same first sight and share (the new share is not taken).
-+  EXPECT_EQ(SetupTakeUpAt(root, data::kNewest, first + base::Hours(30), 0.9),
-+            first + base::Days(1));
-+  // A newer release starts the count again, with the same share.
-+  const base::Time later = first + base::Days(3);
-+  EXPECT_EQ(SetupTakeUpAt(root, "158.0.8127.4600", later, 0.9), later + base::Days(1));
-+  // A first sight dated after the clock (a clock set back) counts from now.
-+  const base::Time back = first;
-+  EXPECT_EQ(SetupTakeUpAt(root, "158.0.8127.4600", back, 0.9), back + base::Days(1));
-+
-+  // A damaged record gives none; a share out of range waits the whole limit.
-+  ASSERT_TRUE(base::WriteFile(root.AppendASCII("update-take-up"), "share x\n"));
-+  EXPECT_EQ(ReadSetupTakeUp(root).share, -1.0);
-+  ASSERT_TRUE(base::WriteFile(root.AppendASCII("update-take-up"), "share 7\n"));
-+  EXPECT_EQ(SetupTakeUpAt(root, data::kNewest, first, 0.1), first + base::Days(2));
-+  // Without a folder to keep it in, nothing waits.
-+  EXPECT_EQ(SetupTakeUpAt(root.AppendASCII("missing"), data::kNewest, first, 1.0), first);
 +}
 +
 +// P3.32: Setup's own line in update.log: numbers and fixed codes only, so a
@@ -46893,10 +46758,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..353052cd50c541f8d134ca338bf4a3d602876581
+index 0000000000000000000000000000000000000000..721e33e56357aab96c42b8ee351ec37136bf89dd
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1270 @@
+@@ -0,0 +1,1267 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47076,10 +46941,6 @@ index 0000000000000000000000000000000000000000..353052cd50c541f8d134ca338bf4a3d6
 +void UpdateClient::RegisterPrefs(PrefRegistrySimple* registry) {
 +  registry->RegisterInt64Pref(kLastSerialPref, 0);
 +  registry->RegisterListPref(kKeyStatementsPref);
-+  // P3.29: the staged take-up, beside the serial.
-+  registry->RegisterDoublePref(kTakeUpSharePref, -1.0);
-+  registry->RegisterStringPref(kTakeUpVersionPref, std::string());
-+  registry->RegisterTimePref(kTakeUpSeenPref, base::Time());
 +}
 +
 +// static
@@ -47175,11 +47036,13 @@ index 0000000000000000000000000000000000000000..353052cd50c541f8d134ca338bf4a3d6
 +      page.kind = PageKind::kFailed;
 +      if (status.outcome == Outcome::kDowngrade) {
 +        // P3.29: the signed manifest names an older release than this one:
-+        // the release this copy runs was halted, and the copy stays on it
-+        // (THREAT_MODEL U11).
++        // the release this copy runs was halted, or this build is newer than
++        // what is published (a build before its manifest, one installed by
++        // hand). Either way the copy stays on it (THREAT_MODEL U11).
 +        page.message =
-+            "This version of Thoron was halted after its release because of a problem found in "
-+            "it, so no update is installed now. The fix comes with the next release.";
++            "This version of Thoron is newer than the release Thoron offers now, for example "
++            "because it was halted after its release, so nothing was installed. The fix or the "
++            "next release comes through updates.";
 +        break;
 +      }
 +      page.message = "Thoron couldn't verify the update information, so nothing was installed: " +
@@ -47263,8 +47126,9 @@ index 0000000000000000000000000000000000000000..353052cd50c541f8d134ca338bf4a3d6
 +
 +// static
 +std::string UpdateClient::LastVerifiedNote(const Status& status) {
++  // kIdle has the note: no look ever reports it, and it is the status of a
++  // page that did not look (the mode off) before any look of this run.
 +  switch (status.state) {
-+    case State::kIdle:
 +    case State::kChecking:
 +    case State::kDownloading:
 +    case State::kInstalling:
@@ -47380,15 +47244,19 @@ index 0000000000000000000000000000000000000000..353052cd50c541f8d134ca338bf4a3d6
 +  checking.state = State::kChecking;
 +  Report(checking);
 +  // The start of the look in the log, and the record of the last verified
-+  // look, read before the first fetch (P3.32). On the lock's sequence, so
-+  // every line of the log keeps its order.
++  // look (P3.32) and the take-up record (P3.29), read before the first fetch.
++  // On the lock's sequence, so every line of the log and every write of the
++  // records keeps its order.
 +  const base::Time now = clock_->Now();
 +  lock_task_runner_->PostTaskAndReplyWithResult(
 +      FROM_HERE,
 +      base::BindOnce(
 +          [](const base::FilePath& folder, base::Time now, const std::string& line) {
 +            AppendUpdateLog(folder, line);
-+            return LastVerifiedOrStart(folder, now);
++            LookStart start;
++            start.last_verified = LastVerifiedOrStart(folder, now);
++            start.take_up = ReadTakeUp(folder);
++            return start;
 +          },
 +          config_.download_dir, now,
 +          UpdateLogLine(now, "look_started",
@@ -47435,11 +47303,15 @@ index 0000000000000000000000000000000000000000..353052cd50c541f8d134ca338bf4a3d6
 +  Finish(std::move(available));
 +}
 +
-+void UpdateClient::OnLookBegun(LastVerified record) {
++void UpdateClient::OnLookBegun(LookStart start) {
 +  // A look that verified a manifest meanwhile is newer than what was read.
-+  if (last_verified_.since.is_null() || record.since > last_verified_.since) {
-+    last_verified_ = record;
++  if (last_verified_.since.is_null() || start.last_verified.since > last_verified_.since) {
++    last_verified_ = start.last_verified;
 +  }
++  // What the daily task or another browser of the copy noted counts, and so
++  // does what this browser noted and has not written yet (it is written on the
++  // same sequence before this read).
++  take_up_ = std::move(start.take_up);
 +  Fetch(config_.manifest_url, kMaxManifestBytes + 1,
 +        base::BindOnce(&UpdateClient::OnManifest, weak_factory_.GetWeakPtr()));
 +}
@@ -47470,30 +47342,20 @@ index 0000000000000000000000000000000000000000..353052cd50c541f8d134ca338bf4a3d6
 +  std::move(done).Run(page);
 +}
 +
-+double UpdateClient::TakeUpShare() {
-+  double share = local_state_->GetDouble(kTakeUpSharePref);
-+  // None yet (the default is -1): made here once, kept, and never sent or
-+  // written to the log.
-+  if (share < 0.0) {
-+    share = base::RandDouble();
-+    local_state_->SetDouble(kTakeUpSharePref, share);
-+  }
-+  return share;
-+}
-+
 +base::Time UpdateClient::TakeUpAtFor(const BuildVersion& release) {
 +  const base::Time now = clock_->Now();
-+  const std::string version = ToString(release);
-+  base::Time seen = local_state_->GetTime(kTakeUpSeenPref);
-+  // The first sight of a release, and a first sight dated ahead of the clock
-+  // (it was set back), are counted from now. The manifest's `published` moves
-+  // with every renewal, so it is never the start.
-+  if (local_state_->GetString(kTakeUpVersionPref) != version || seen.is_null() || seen > now) {
-+    seen = now;
-+    local_state_->SetString(kTakeUpVersionPref, version);
-+    local_state_->SetTime(kTakeUpSeenPref, seen);
++  if (config_.download_dir.empty()) {
++    return now;
 +  }
-+  return TakeUpAt(seen, TakeUpShare(), now);
++  const bool changed = NoteTakeUp(take_up_, ToString(release), now, [this] {
++    return config_.take_up_draw ? config_.take_up_draw.Run() : base::RandDouble();
++  });
++  if (changed) {
++    // On the lock's sequence, after the read of this look and before the next.
++    lock_task_runner_->PostTask(FROM_HERE, base::BindOnce(base::IgnoreResult(&WriteTakeUp),
++                                                          config_.download_dir, take_up_));
++  }
++  return TakeUpAt(take_up_.seen, take_up_.share, now);
 +}
 +
 +void UpdateClient::Log(std::string line) {
@@ -48169,10 +48031,10 @@ index 0000000000000000000000000000000000000000..353052cd50c541f8d134ca338bf4a3d6
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..6cb2f8426ee7edf7097dfc09d2527577abca7709
+index 0000000000000000000000000000000000000000..f400b3ddd7e5b162a3fea5636e81cbbfbc06e4d9
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,405 @@
+@@ -0,0 +1,409 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -48343,6 +48205,9 @@ index 0000000000000000000000000000000000000000..6cb2f8426ee7edf7097dfc09d2527577
 +    // it (the schedule or the About page): the browser shows the menu's badge
 +    // for a newer release that was not installed.
 +    StatusCallback on_answer;
++    // P3.29, for tests: where the share of a release's take-up is drawn from;
++    // base::RandDouble when null.
++    base::RepeatingCallback<double()> take_up_draw;
 +  };
 +
 +  // What a look says of a release it did not install because the update mode
@@ -48427,13 +48292,6 @@ index 0000000000000000000000000000000000000000..6cb2f8426ee7edf7097dfc09d2527577
 +  // A date for people, as "December 19, 2026", in this computer's time.
 +  static std::string PageDate(base::Time when);
 +
-+  // P3.29: the staged take-up of a new release (update_log.h, TakeUpAt): a
-+  // look that would install by itself waits this copy's share. Where it is
-+  // kept, in Local State beside the serial: the copy's share (-1 until it is
-+  // made), the release it first saw, and when.
-+  static constexpr char kTakeUpSharePref[] = "thoron_update.take_up_share";
-+  static constexpr char kTakeUpVersionPref[] = "thoron_update.take_up_version";
-+  static constexpr char kTakeUpSeenPref[] = "thoron_update.take_up_seen";
 +
 +  // P3.32: the status with the record of the last verified look as the copy
 +  // keeps it (update_log.h), for a page that did not look (the mode off). It
@@ -48488,13 +48346,19 @@ index 0000000000000000000000000000000000000000..6cb2f8426ee7edf7097dfc09d2527577
 +  void EndLook(const Status& status);
 +  // Appends `line` to update.log, after what was posted before it.
 +  void Log(std::string line);
-+  void OnLookBegun(LastVerified record);
++  // What a look reads before its first fetch: the record of the last
++  // verified look (P3.32) and the take-up record (P3.29).
++  struct LookStart {
++    LastVerified last_verified;
++    TakeUpRecord take_up;
++  };
++  void OnLookBegun(LookStart start);
 +  void OnRecordForPage(base::OnceCallback<void(const Status&)> done,
 +                       std::optional<LastVerified> record);
-+  // P3.29: the share of this copy, made once and kept in Local State.
-+  double TakeUpShare();
-+  // When this copy installs `release` by itself: from its first sight of it,
-+  // which is noted here when it is new.
++  // P3.29: when this copy installs `release` by itself: from its first sight
++  // of it, noted in the take-up record (update_log.h, kTakeUpFile), which is
++  // written on the update folder's sequence when it changed. Without an update
++  // folder (a copy that never installs by itself), now.
 +  base::Time TakeUpAtFor(const BuildVersion& release);
 +
 +  void Fetch(const GURL& url,
@@ -48539,6 +48403,8 @@ index 0000000000000000000000000000000000000000..6cb2f8426ee7edf7097dfc09d2527577
 +  // What last-verified holds, as read at the start of the first look and kept
 +  // up to date since; null until then.
 +  LastVerified last_verified_;
++  // P3.29: the take-up record as read at the start of the look that runs.
++  TakeUpRecord take_up_;
 +  int attempts_ = 0;
 +  // The part of the download that had arrived when this attempt began.
 +  int64_t had_ = 0;
@@ -48870,10 +48736,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b4d84ef828efdd21be9b9f00cc2a8bc10907d624
+index 0000000000000000000000000000000000000000..c9677a9434afed446e569a414fc910a7995444c7
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1720 @@
+@@ -0,0 +1,1798 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -48960,10 +48826,12 @@ index 0000000000000000000000000000000000000000..b4d84ef828efdd21be9b9f00cc2a8bc1
 +  void TearDown() override { task_environment_.RunUntilIdle(); }
 +
 +  // The files every look keeps in the update folder: the lock (P3.36), the
-+  // log and the record of the last verified look (P3.32).
++  // log and the record of the last verified look (P3.32), and the take-up
++  // record (P3.29).
 +  static bool IsKeptFile(const base::FilePath& path) {
 +    const std::string name = path.BaseName().MaybeAsASCII();
-+    return name == kUpdateLockFile || name == kUpdateLogFile || name == kLastVerifiedFile;
++    return name == kUpdateLockFile || name == kUpdateLogFile || name == kLastVerifiedFile ||
++           name == kTakeUpFile;
 +  }
 +
 +  std::string ReadLog() {
@@ -49005,8 +48873,25 @@ index 0000000000000000000000000000000000000000..b4d84ef828efdd21be9b9f00cc2a8bc1
 +    network_.AddResponse(std::string(data::kManifestUrl) + ".sig", Bytes(signature));
 +  }
 +
-+  // P3.29: this copy's share of the staged take-up.
-+  void SetShare(double share) { prefs_.SetDouble(UpdateClient::kTakeUpSharePref, share); }
++  // P3.29: this copy's share of the staged take-up, in a record that names no
++  // release yet, so the first release seen keeps it.
++  void SetShare(double share) {
++    TakeUpRecord record;
++    record.share = share;
++    ASSERT_TRUE(WriteTakeUp(config_.download_dir, record));
++  }
++
++  // The status a page that did not look (the mode off) gets from `client`.
++  UpdateClient::Status RecordForPage(UpdateClient& client) {
++    base::RunLoop loop;
++    UpdateClient::Status got;
++    client.ReadRecordForPage(base::BindLambdaForTesting([&](const UpdateClient::Status& status) {
++      got = status;
++      loop.Quit();
++    }));
++    loop.Run();
++    return got;
++  }
 +
 +  void FailTheNetwork() {
 +    network_.ClearResponses();
@@ -50155,8 +50040,9 @@ index 0000000000000000000000000000000000000000..b4d84ef828efdd21be9b9f00cc2a8bc1
 +  const UpdateClient::Page page = UpdateClient::ForAboutPage(status);
 +  EXPECT_EQ(page.kind, UpdateClient::PageKind::kFailed);
 +  EXPECT_EQ(page.message,
-+            "This version of Thoron was halted after its release because of a problem found in "
-+            "it, so no update is installed now. The fix comes with the next release.");
++            "This version of Thoron is newer than the release Thoron offers now, for example "
++            "because it was halted after its release, so nothing was installed. The fix or the "
++            "next release comes through updates.");
 +  EXPECT_EQ(UpdateClient::BadgeFor(status), UpdateClient::Badge::kClear);
 +  EXPECT_EQ(UpdateClient::LastVerifiedNote(status),
 +            "Update information last verified on " + UpdateClient::PageDate(now) + ".");
@@ -50222,25 +50108,39 @@ index 0000000000000000000000000000000000000000..b4d84ef828efdd21be9b9f00cc2a8bc1
 +// keeps it, and writes nothing.
 +TEST_F(ThoronUpdateClientTest, APageThatDidNotLookReadsTheRecord) {
 +  auto client = Client();
-+  auto read = [&] {
-+    base::RunLoop loop;
-+    UpdateClient::Status got;
-+    client->ReadRecordForPage(base::BindLambdaForTesting([&](const UpdateClient::Status& status) {
-+      got = status;
-+      loop.Quit();
-+    }));
-+    loop.Run();
-+    return got;
-+  };
-+  UpdateClient::Status status = read();
++  UpdateClient::Status status = RecordForPage(*client);
 +  EXPECT_TRUE(status.last_verified.is_null());
 +  EXPECT_FALSE(status.update_overdue);
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status), "");
 +  EXPECT_FALSE(base::PathExists(config_.download_dir.AppendASCII(kLastVerifiedFile)));
 +  const base::Time long_ago = clock_.Now() - base::Days(20);
 +  ASSERT_TRUE(WriteLastVerified(config_.download_dir, {long_ago, long_ago}));
-+  status = read();
++  status = RecordForPage(*client);
 +  EXPECT_EQ(status.last_verified, long_ago);
 +  EXPECT_TRUE(status.update_overdue);
++}
++
++// P3.32: a browser started with updates off looks at nothing, so its client
++// stays idle; the page still gives the notice of a record 20 days old, and the
++// date of one 2 days old.
++TEST_F(ThoronUpdateClientTest, WithUpdatesOffAfterARestartThePageGivesTheNoteOfTheRecord) {
++  const base::Time long_ago = clock_.Now() - base::Days(20);
++  ASSERT_TRUE(WriteLastVerified(config_.download_dir, {long_ago, long_ago}));
++  UpdateClient::Status status = RecordForPage(*Client());
++  EXPECT_EQ(status.state, State::kIdle);
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status),
++            "Thoron hasn't been able to verify its update information since " +
++                UpdateClient::PageDate(long_ago) +
++                ", so it may be missing security fixes. Check this computer's internet "
++                "connection, date and time, or get the newest version from Thoron's releases page "
++                "on GitHub.");
++
++  const base::Time lately = clock_.Now() - base::Days(2);
++  ASSERT_TRUE(WriteLastVerified(config_.download_dir, {lately, lately}));
++  status = RecordForPage(*Client());
++  EXPECT_EQ(status.state, State::kIdle);
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status),
++            "Update information last verified on " + UpdateClient::PageDate(lately) + ".");
 +}
 +
 +// P3.29: each copy that installs by itself waits its own share of a limit
@@ -50329,16 +50229,60 @@ index 0000000000000000000000000000000000000000..b4d84ef828efdd21be9b9f00cc2a8bc1
 +  EXPECT_EQ(installed_.size(), 2u);
 +}
 +
-+// P3.29: the share is made once on this computer and kept.
-+TEST_F(ThoronUpdateClientTest, TheShareIsMadeOnceAndKept) {
++// P3.29: each release gets a share of its own, drawn on this computer, kept
++// for that release (a renewal does not draw again) and kept in the update
++// folder's record that the daily task reads too; the share is never in the
++// log or in a request.
++TEST_F(ThoronUpdateClientTest, EachReleaseGetsAShareOfItsOwn) {
++  std::vector<double> draws = {0.123456789, 0.75};
++  size_t drawn = 0;
++  config_.take_up_draw = base::BindLambdaForTesting([&] { return draws[drawn++]; });
++  std::vector<network::ResourceRequest> requests;
++  network_.SetInterceptor(base::BindLambdaForTesting(
++      [&](const network::ResourceRequest& r) { requests.push_back(r); }));
 +  Publish();
-+  EXPECT_LT(prefs_.GetDouble(UpdateClient::kTakeUpSharePref), 0.0);
-+  Look(*Client(), /*install=*/false);
-+  const double share = prefs_.GetDouble(UpdateClient::kTakeUpSharePref);
-+  EXPECT_GE(share, 0.0);
-+  EXPECT_LT(share, 1.0);
-+  Look(*Client(), /*install=*/false);
-+  EXPECT_EQ(prefs_.GetDouble(UpdateClient::kTakeUpSharePref), share);
++  auto client = Client();
++  EXPECT_FALSE(base::PathExists(config_.download_dir.AppendASCII(kTakeUpFile)));
++  const base::Time first = clock_.Now();
++  UpdateClient::Status status = Look(*client, /*install=*/true, /*asked=*/false);
++  EXPECT_EQ(status.reason, "take_up");
++  EXPECT_EQ(status.take_up_at, first + base::Seconds(kMostTakeUpWait.InSecondsF() * 0.123456789));
++  task_environment_.RunUntilIdle();
++  TakeUpRecord kept = ReadTakeUp(config_.download_dir);
++  EXPECT_EQ(kept.share, 0.123456789);
++  EXPECT_EQ(kept.version, data::kNewest);
++  EXPECT_EQ(kept.seen, first);
++  // Another look at the same release draws nothing.
++  clock_.Advance(base::Hours(1));
++  Look(*client, /*install=*/false, /*asked=*/false);
++  EXPECT_EQ(drawn, 1u);
++
++  // The next release: a share of its own, from its own first sight.
++  clock_.Advance(base::Hours(1));
++  const base::Time second = clock_.Now();
++  PublishChanged({{"\"version\": \"158.0.8127.4500\"", "\"version\": \"158.0.8127.4600\""},
++                  {"\"chromium_version\": \"158.0.8127.45\"",
++                   "\"chromium_version\": \"158.0.8127.46\""},
++                  {"\"serial\": 2026120100", "\"serial\": 2026120101"}});
++  status = Look(*client, /*install=*/false, /*asked=*/false);
++  ASSERT_EQ(status.state, State::kAvailable) << status.reason;
++  EXPECT_EQ(drawn, 2u);
++  task_environment_.RunUntilIdle();
++  kept = ReadTakeUp(config_.download_dir);
++  EXPECT_EQ(kept.share, 0.75);
++  EXPECT_EQ(kept.version, "158.0.8127.4600");
++  EXPECT_EQ(kept.seen, second);
++
++  const std::string log = ReadLog();
++  EXPECT_EQ(log.find("share"), std::string::npos);
++  EXPECT_EQ(log.find("123456"), std::string::npos);
++  EXPECT_EQ(log.find("0.75"), std::string::npos);
++  ASSERT_FALSE(requests.empty());
++  for (const network::ResourceRequest& r : requests) {
++    EXPECT_EQ(r.url.spec().find("123456"), std::string::npos) << r.url;
++    EXPECT_EQ(r.headers.ToString().find("123456"), std::string::npos) << r.url;
++    EXPECT_EQ(r.headers.ToString().find("0.75"), std::string::npos) << r.url;
++  }
 +}
 +
 +TEST_F(ThoronUpdateClientTest, AfterFourteenDaysWithoutAVerifiedLookTheStatusIsOverdue) {
@@ -50596,10 +50540,10 @@ index 0000000000000000000000000000000000000000..b4d84ef828efdd21be9b9f00cc2a8bc1
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.cc b/components/thoron_update/update_log.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..fd647ccf5243ffd4d5bb895b1b4005ac388c1b08
+index 0000000000000000000000000000000000000000..aef7ddea766708461945f41d1019dcc3196fc38e
 --- /dev/null
 +++ b/components/thoron_update/update_log.cc
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,296 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50614,6 +50558,7 @@ index 0000000000000000000000000000000000000000..fd647ccf5243ffd4d5bb895b1b4005ac
 +#include "base/files/file_util.h"
 +#include "base/files/important_file_writer.h"
 +#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
 +#include "base/strings/string_util.h"
 +#include "base/strings/stringprintf.h"
 +
@@ -50645,6 +50590,14 @@ index 0000000000000000000000000000000000000000..fd647ccf5243ffd4d5bb895b1b4005ac
 +
 +std::string_view LogWord(std::string_view word, UpdateLogKind kind) {
 +  return IsLogWord(word, kind) ? word : std::string_view("invalid");
++}
++
++// The take-up record: three short lines.
++constexpr size_t kMostTakeUpBytes = 256;
++
++// A build version as the record keeps it: digits and dots.
++bool IsVersionText(std::string_view text) {
++  return IsLogWord(text, UpdateLogKind::kNumber);
 +}
 +
 +}  // namespace
@@ -50806,13 +50759,93 @@ index 0000000000000000000000000000000000000000..fd647ccf5243ffd4d5bb895b1b4005ac
 +  return from + TakeUpWait(share);
 +}
 +
++TakeUpRecord ReadTakeUp(const base::FilePath& folder) {
++  TakeUpRecord none;
++  std::string text;
++  if (folder.empty() || !base::ReadFileToStringWithMaxSize(folder.AppendASCII(kTakeUpFile), &text,
++                                                           kMostTakeUpBytes)) {
++    return none;
++  }
++  TakeUpRecord read;
++  bool has_share = false;
++  for (const std::string_view line :
++       base::SplitStringPiece(text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++    const size_t space = line.find(' ');
++    if (space == std::string_view::npos) {
++      return none;
++    }
++    const std::string_view word = line.substr(0, space);
++    const std::string value(line.substr(space + 1));
++    int64_t seconds = 0;
++    if (word == "share" && base::StringToDouble(value, &read.share) && read.share >= 0.0) {
++      has_share = true;
++    } else if (word == "version" && IsVersionText(value)) {
++      read.version = value;
++    } else if (word == "seen" && base::StringToInt64(value, &seconds) && seconds > 0) {
++      read.seen = base::Time::UnixEpoch() + base::Seconds(seconds);
++    } else {
++      return none;
++    }
++  }
++  if (!has_share) {
++    read.share = -1.0;
++  }
++  return read;
++}
++
++bool WriteTakeUp(const base::FilePath& folder, const TakeUpRecord& record) {
++  if (folder.empty() || !base::CreateDirectory(folder)) {
++    return false;
++  }
++  std::string text = "share " + base::NumberToString(record.share) + "\n";
++  if (!record.version.empty() && !record.seen.is_null()) {
++    text += "version " + record.version + "\n";
++    text += "seen " + base::NumberToString((record.seen - base::Time::UnixEpoch()).InSeconds()) +
++            "\n";
++  }
++  return base::ImportantFileWriter::WriteFileAtomically(folder.AppendASCII(kTakeUpFile), text);
++}
++
++bool NoteTakeUp(TakeUpRecord& record,
++                std::string_view version,
++                base::Time now,
++                base::FunctionRef<double()> draw) {
++  bool changed = false;
++  if (!record.version.empty() && record.version != version) {
++    // Another release: a share of its own, so the time a copy takes a
++    // release tells nothing of when it takes the next one.
++    record.share = -1.0;
++  }
++  if (record.share < 0.0) {
++    record.share = draw();
++    changed = true;
++  }
++  if (record.version != version || record.seen.is_null() || record.seen > now) {
++    record.version = std::string(version);
++    record.seen = now;
++    changed = true;
++  }
++  return changed;
++}
++
++base::Time TakeUpAtIn(const base::FilePath& folder,
++                      std::string_view version,
++                      base::Time now,
++                      base::FunctionRef<double()> draw) {
++  TakeUpRecord record = ReadTakeUp(folder);
++  if (NoteTakeUp(record, version, now, draw) && !WriteTakeUp(folder, record)) {
++    return now;
++  }
++  return TakeUpAt(record.seen, record.share, now);
++}
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.h b/components/thoron_update/update_log.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..28209f67297c1ab4145129f16e97cb6bd1c19bf5
+index 0000000000000000000000000000000000000000..808948f1d16a69a983a044ccfec6feef739735e5
 --- /dev/null
 +++ b/components/thoron_update/update_log.h
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,168 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50826,6 +50859,7 @@ index 0000000000000000000000000000000000000000..28209f67297c1ab4145129f16e97cb6b
 +#include <string>
 +#include <string_view>
 +
++#include "base/functional/function_ref.h"
 +#include "base/time/time.h"
 +
 +namespace base {
@@ -50920,11 +50954,18 @@ index 0000000000000000000000000000000000000000..28209f67297c1ab4145129f16e97cb6b
 +bool UpdateIsOverdue(base::Time since, base::Time now);
 +
 +// P3.29: the staged take-up of a new release, for the browser's looks
-+// (update_client.h) and the daily task of ThoronSetup (setup_plan.h). A copy
-+// that installs by itself waits its own share (0 to 1, made once on the PC and
-+// never sent) of kMostTakeUpWait, counted from the moment it first saw the
-+// release. No wait for a critical release or a look the person asked for.
++// (update_client.h) and the daily task of ThoronSetup. A copy that installs by
++// itself waits its share (0 to 1, drawn on the PC for each release and never
++// sent) of kMostTakeUpWait, counted from the moment it first saw the release.
++// No wait for a critical release or a look the person asked for.
 +inline constexpr base::TimeDelta kMostTakeUpWait = base::Days(2);
++
++// The record both keep in the update folder, beside update.log: the file
++//   share 0.37
++//   version 160.0.8195.4600
++//   seen 1796130000
++// so every browser of a copy and its daily task wait one wait.
++inline constexpr char kTakeUpFile[] = "take-up";
 +
 +// The wait of a share; a share out of 0 to 1 (a damaged value) waits the
 +// whole limit.
@@ -50935,15 +50976,50 @@ index 0000000000000000000000000000000000000000..28209f67297c1ab4145129f16e97cb6b
 +// after `now` (a clock set back), counts from `now`.
 +base::Time TakeUpAt(base::Time seen, double share, base::Time now);
 +
++struct TakeUpRecord {
++  // -1: none drawn yet.
++  double share = -1.0;
++  // The release first seen, and when; empty and null before the first.
++  std::string version;
++  base::Time seen;
++};
++
++// The record in `folder`; a missing or damaged file gives none (share -1).
++TakeUpRecord ReadTakeUp(const base::FilePath& folder);
++
++// Writes the record into `folder` (made when missing), replacing the file at
++// once. False for an empty `folder` or when the write fails.
++bool WriteTakeUp(const base::FilePath& folder, const TakeUpRecord& record);
++
++// Notes a look's sight of `version` in `record`: a release other than the one
++// the record names gets a new share from `draw` and `now` as its first sight,
++// so no share lasts beyond one release; a record without a share (none yet, or
++// damaged) gets one from `draw`, and a record without a release keeps its share
++// for the first one; a first sight dated after `now` (a clock set back) counts
++// from `now`. True when the record changed and is to be written.
++bool NoteTakeUp(TakeUpRecord& record,
++                std::string_view version,
++                base::Time now,
++                base::FunctionRef<double()> draw);
++
++// For a program that may block on files (ThoronSetup's daily task): the record
++// in `folder` read, the sight of `version` noted, what changed written, and
++// when the copy installs the release by itself; `now` when the record cannot
++// be kept, so a wait that could never end is not waited.
++base::Time TakeUpAtIn(const base::FilePath& folder,
++                      std::string_view version,
++                      base::Time now,
++                      base::FunctionRef<double()> draw);
++
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_LOG_H_
 diff --git a/components/thoron_update/update_log_unittest.cc b/components/thoron_update/update_log_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5b9891fc7099aec896b3e7fc4cac0f6d99ee495c
+index 0000000000000000000000000000000000000000..3c232b5a191909426aaa75e158e9ca6763f2ced6
 --- /dev/null
 +++ b/components/thoron_update/update_log_unittest.cc
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,367 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -51256,6 +51332,57 @@ index 0000000000000000000000000000000000000000..5b9891fc7099aec896b3e7fc4cac0f6d
 +  const std::optional<LastVerified> read = ReadLastVerified(Folder(), later);
 +  ASSERT_TRUE(read);
 +  EXPECT_EQ(read->verified, later);
++}
++
++// P3.29: the take-up record every browser of a copy and its daily task share:
++// each release draws a share of its own at its first sight, a later look at
++// the same release draws nothing, a clock set back counts from now, a damaged
++// record draws again, and a record that cannot be kept waits nothing.
++TEST(ThoronUpdateTakeUpTest, EachReleaseDrawsItsShareInTheSharedRecord) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath folder = temp.GetPath().AppendASCII("Update");
++  std::vector<double> draws = {0.5, 0.25, 0.9, 0.1};
++  size_t drawn = 0;
++  auto draw = [&] { return draws[drawn++]; };
++  const base::Time first = base::Time::UnixEpoch() + base::Days(20000);
++  EXPECT_EQ(ReadTakeUp(folder).share, -1.0);
++
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4500", first, draw), first + base::Days(1));
++  TakeUpRecord kept = ReadTakeUp(folder);
++  EXPECT_EQ(kept.share, 0.5);
++  EXPECT_EQ(kept.version, "158.0.8127.4500");
++  EXPECT_EQ(kept.seen, first);
++  // A later look at the same release: the same first sight, nothing drawn.
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4500", first + base::Hours(30), draw),
++            first + base::Days(1));
++  EXPECT_EQ(drawn, 1u);
++  // The next release: its own share from its own first sight.
++  const base::Time later = first + base::Days(3);
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", later, draw), later + base::Hours(12));
++  EXPECT_EQ(drawn, 2u);
++  // A first sight dated after the clock (a clock set back) counts from now,
++  // with the same share.
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", first, draw), first + base::Hours(12));
++  EXPECT_EQ(drawn, 2u);
++
++  // A damaged record draws again; a share out of range waits the whole limit;
++  // a record that names no release keeps its share for the first one.
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile), "share x\n"));
++  EXPECT_EQ(ReadTakeUp(folder).share, -1.0);
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", first, draw),
++            first + base::Seconds(base::Days(2).InSecondsF() * 0.9));
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile), "share 7\n"));
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", first, draw), first + base::Days(2));
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile), "share 0\n"));
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", first, draw), first);
++  EXPECT_EQ(drawn, 3u);
++  // Without a folder to keep it in, nothing waits.
++  EXPECT_EQ(TakeUpAtIn(base::FilePath(), "158.0.8127.4600", first, draw), first);
++  // A version that is not one is not kept.
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile),
++                              "share 0.5\nversion C:\\x\nseen 1\n"));
++  EXPECT_EQ(ReadTakeUp(folder).share, -1.0);
 +}
 +
 +}  // namespace

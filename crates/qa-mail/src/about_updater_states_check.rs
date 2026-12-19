@@ -395,10 +395,40 @@ fn copytree_without_user_data(source: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `copy_portable(base, folder)`: a fresh copy of the portable folder, without its profile.
+/// `copy_portable(base, folder)`: a fresh copy of the portable folder, without its profile; its update folder holds
+/// a take-up record with a share of 0 (ROADMAP P3.29), so an automatic look installs at once, as the cases expect. A
+/// case of the staged take-up writes its own share ([`seed_take_up_share`]).
 pub fn copy_portable(base: &Path, folder: &Path) -> Result<PathBuf> {
     copytree_without_user_data(base, folder)?;
+    seed_take_up_share(folder, 0.0)?;
     Ok(folder.to_path_buf())
+}
+
+/// The copy's share of the staged take-up (ROADMAP P3.29), written before its first start as the take-up record
+/// in its update folder, the one the browser and the daily task share: a record that names no release yet, so the
+/// first release seen keeps the share. 0 installs at once, 1 waits the whole limit. A build without the take-up
+/// ignores it.
+pub fn seed_take_up_share(copy: &Path, share: f64) -> Result<()> {
+    let update = copy.join("Application").join("Update");
+    std::fs::create_dir_all(&update)?;
+    std::fs::write(update.join("take-up"), format!("share {share}\n"))?;
+    Ok(())
+}
+
+/// The record of the last verified look (ROADMAP P3.32) in the copy's update folder, dated `days_ago`, written
+/// before the copy starts, as a copy that has not verified a manifest since then has it.
+pub fn back_date_last_verified(copy: &Path, days_ago: u64) -> Result<()> {
+    let update = copy.join("Application").join("Update");
+    std::fs::create_dir_all(&update)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    std::fs::write(
+        update.join("last-verified"),
+        format!("verified {}\n", now.saturating_sub(days_ago * 86400)),
+    )?;
+    Ok(())
 }
 
 /// Whether a program's path (Win32_Process's ExecutablePath) lies inside `folder`: it starts with the folder and
@@ -598,6 +628,85 @@ pub const CRITICAL: &str = "important security update. thoron 0.1.2";
 pub const MENU_ITEM: &str = "Thoron 0.1.2 is available";
 /// The app menu button's short label for that release (P3.33).
 pub const MENU_LABEL: &str = "Update";
+/// How often the scheduled case reads the app menu before it says it found none.
+pub const MENU_TRIES: u32 = 4;
+
+/// Whether a button is the app menu's: its own name, or the short label of a badge on it (Chromium's
+/// IDS_APP_MENU_BUTTON_ERROR, IDS_APP_MENU_BUTTON_ACTION_REQUIRED for a global error of low severity, such as an
+/// extension added from outside, and IDS_APP_MENU_BUTTON_UPDATE for Thoron's release badge).
+pub fn is_app_menu_button(name: &str) -> bool {
+    name.contains("ustomize") || ["Error", "Action required", "Action Required", "Update"].contains(&name)
+}
+
+/// The ids of the processes running a program inside `folder`, or why they could not be listed (where
+/// [`browsers_in`] gives none).
+pub fn browsers_listed(folder: &Path) -> std::result::Result<Vec<u64>, String> {
+    match win32_process::list(None) {
+        Ok(found) => Ok(found
+            .iter()
+            .filter(|p| runs_inside(p.executable_path.as_deref(), folder))
+            .map(|p| u64::from(p.process_id))
+            .collect()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+/// The words of a release a copy installs by itself once its turn comes, with a share of 1 (ROADMAP P3.29).
+pub const TAKE_UP: &str = "it installs by itself within 48 hours";
+/// The words of a copy newer than the release on offer, as a copy on a halted release is (P3.29).
+pub const HALTED: &str = "this version of thoron is newer than the release thoron offers now";
+/// The words of a look whose update address is blocked.
+pub const BLOCKED: &str = "couldn't check for updates";
+/// The line under the status (P3.32): the date of the last verified look, and the notice once that is overdue.
+pub const NOTE_VERIFIED: &str = "update information last verified on ";
+pub const NOTE_OVERDUE: &str = "hasn't been able to verify its update information since ";
+
+/// The line under the update status (ROADMAP P3.32): its text when it is shown, else "".
+pub fn js_note() -> String {
+    format!(
+        "(() => {{ {FIND_ALL} const n = all.find(el => el.id === 'thoronUpdateNote'); \
+         return n && !n.hidden ? n.textContent.trim() : ''; }})()"
+    )
+}
+
+/// What a read of update.log finds that it must not hold (ROADMAP P3.32): a line that is not a UTC time, a code
+/// and `name=value` pairs of codes and numbers, or a path, a name or an address. What it found is named, never
+/// quoted, so the user's or the computer's name is not printed either.
+pub fn log_problems(log: &str, copy: &Path) -> Vec<String> {
+    let line = Regex::new(r"^[0-9]{8}T[0-9]{6}Z [a-z0-9_]+( [a-z0-9_]+=[a-z0-9_.]+)*$").expect("a valid pattern");
+    let mut problems = Vec::new();
+    if log.trim().is_empty() {
+        problems.push("the log is empty".to_string());
+    }
+    let bad = log.lines().filter(|l| !line.is_match(l)).count();
+    if bad > 0 {
+        problems.push(format!("{bad} line(s) of the log are not codes and numbers"));
+    }
+    let lower = log.to_lowercase();
+    let words: [(String, &str); 6] = [
+        ("http".into(), "an address"),
+        ("github".into(), "an address"),
+        ("127.0.0".into(), "an address"),
+        ("\\".into(), "a path"),
+        ("/".into(), "a path"),
+        (copy.display().to_string().to_lowercase(), "the copy's path"),
+    ];
+    for (word, what) in words {
+        if !word.is_empty() && lower.contains(&word) {
+            problems.push(format!("the log holds {what}"));
+        }
+    }
+    // A name is looked for as a whole word of the log.
+    let tokens: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    for (var, what) in [("USERNAME", "the user's name"), ("COMPUTERNAME", "the computer's name")] {
+        if let Ok(value) = std::env::var(var) {
+            let value = value.to_lowercase();
+            if !value.is_empty() && tokens.contains(&value.as_str()) {
+                problems.push(format!("the log holds {what}"));
+            }
+        }
+    }
+    problems
+}
 
 /// A script's value as text ("" for none).
 fn evaluate(ws: &mut WebSocket, expression: &str) -> Result<String> {
@@ -694,16 +803,40 @@ fn with_copy<T>(
     schedule: bool,
     body: impl FnOnce(&Path, &mut WebSocket) -> Result<T>,
 ) -> Result<T> {
+    with_prepared_copy(run, name, mode, window, schedule, false, |_| Ok(()), body)
+}
+
+/// As [`with_copy`], with `prepare` run on the copy before it starts, and, when `blocked`, github.com not reached
+/// at all (its name does not resolve, as an update address blocked on the way).
+#[allow(clippy::too_many_arguments)]
+fn with_prepared_copy<T>(
+    run: &ModeRun,
+    name: &str,
+    mode: &str,
+    window: bool,
+    schedule: bool,
+    blocked: bool,
+    prepare: impl FnOnce(&Path) -> Result<()>,
+    body: impl FnOnce(&Path, &mut WebSocket) -> Result<T>,
+) -> Result<T> {
     let copy = copy_portable(run.base, &run.root.join(name))?;
     if !mode.is_empty() {
         std::fs::write(mode_file(&copy), format!("{mode}\n"))?;
     }
+    prepare(&copy)?;
     let mut args = browser_args(&copy, run.port, run.spki, run.proxy_port);
     if window {
         args.retain(|a| a != "--headless=new");
     }
     if schedule {
         args.retain(|a| a != "--disable-background-networking");
+    }
+    if blocked {
+        args.retain(|a| !a.starts_with("--host-resolver-rules=") && !a.starts_with("--proxy-server="));
+        args.insert(
+            1,
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1".to_string(),
+        );
     }
     bench::spawn(&args, false)?;
     let mut devtools = None;
@@ -728,14 +861,16 @@ fn asked_since(server: &Server, from: usize, package: &str) -> (Vec<String>, boo
     (since, downloaded)
 }
 
-/// The mode cases (ROADMAP P3.26, P3.33) on portable copies; the problems found. A newer release with its
-/// package is served throughout (a critical one for its own case).
+/// The mode cases (ROADMAP P3.26, P3.33), then the staged take-up, a halted release and an overdue look (P3.29,
+/// P3.32), on portable copies; the problems found. A newer release with its package is served throughout (a
+/// critical one, and a halt naming an older release, for their own cases).
 #[allow(clippy::too_many_arguments)]
 pub fn mode_cases(
     run: &ModeRun,
     server: &Server,
     release: &(Vec<u8>, Vec<u8>),
     critical: &(Vec<u8>, Vec<u8>),
+    halted: &(Vec<u8>, Vec<u8>),
     package_body: Body,
     schedule: bool,
     out: &mut dyn Write,
@@ -938,6 +1073,194 @@ pub fn mode_cases(
         ));
     }
 
+    // P3.29: automatic waits the copy's share of the staged take-up (1: the whole limit) and says so, and the
+    // button, the person asking, installs at once; P3.32: the line under the status says when a look verified
+    let from = serve(release);
+    let (waited, note, (asked_waiting, downloaded_waiting), pressed, installed, current) = with_prepared_copy(
+        run,
+        "take-up",
+        "",
+        false,
+        false,
+        false,
+        |copy| seed_take_up_share(copy, 1.0),
+        |copy, ws| {
+            ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+            let waited = wait_line(ws, TAKE_UP, 40.0)?;
+            py::sleep(3.0);
+            let note = evaluate(ws, &js_note())?;
+            let asked_waiting = asked_since(server, from, run.package);
+            let pressed = evaluate(ws, &js_press_check_again())?;
+            let installed = wait_line(ws, "relaunch", 180.0)?;
+            Ok((waited, note, asked_waiting, pressed, installed, current_of(copy)?))
+        },
+    )?;
+    let _ = writeln!(
+        out,
+        "take-up: opened {}; note {note:?}; asked for {} while it waited; button {pressed}; then {}; current \
+         {current}",
+        seen_repr(&waited),
+        texts(&asked_waiting),
+        seen_repr(&installed)
+    );
+    if !ends_with_words(&waited, TAKE_UP) {
+        problems.push(format!(
+            "take-up: the line never said it waits ({})",
+            seen_repr(&waited)
+        ));
+    }
+    if !pattern(NOTE_VERIFIED).is_match(&note) {
+        problems.push(format!("take-up: the line under the status is {note:?}"));
+    }
+    if downloaded_waiting {
+        problems.push("take-up: the package was downloaded while the copy waited its turn".into());
+    }
+    if pressed != "pressed" || !ends_with_words(&installed, "relaunch") || current != run.newer {
+        problems.push(format!(
+            "take-up: the button ({pressed}) did not install at once ({}, current {current})",
+            seen_repr(&installed)
+        ));
+    }
+
+    // P3.29: a copy on a halted release (the signed manifest names an older one) says it is newer than the release
+    // on offer, stays and downloads nothing; the look counts as a verified one (P3.32)
+    let from = serve(halted);
+    let (seen, note, log, current) = with_copy(run, "halted", "", false, false, |copy, ws| {
+        ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+        let seen = wait_line(ws, HALTED, 40.0)?;
+        py::sleep(3.0);
+        let note = evaluate(ws, &js_note())?;
+        let log =
+            std::fs::read_to_string(copy.join("Application").join("Update").join("update.log")).unwrap_or_default();
+        Ok((seen, note, log, current_of(copy)?))
+    })?;
+    let (asked, downloaded) = asked_since(server, from, run.package);
+    let _ = writeln!(
+        out,
+        "halted: {}; note {note:?}; asked for {}; current {current}; log {}",
+        seen_repr(&seen),
+        texts(&asked),
+        texts(&log.lines().map(String::from).collect::<Vec<_>>())
+    );
+    if !ends_with_words(&seen, HALTED) {
+        problems.push(format!(
+            "halted: the line never said the version is newer than the one on offer ({})",
+            seen_repr(&seen)
+        ));
+    }
+    if !pattern(NOTE_VERIFIED).is_match(&note) {
+        problems.push(format!(
+            "halted: the look did not count as verified (the line under it is {note:?})"
+        ));
+    }
+    if !log.contains(" manifest_verified ") || !log.contains(" reason=downgrade ") {
+        problems.push("halted: the log does not name the verified manifest and the downgrade".into());
+    }
+    if downloaded || current != run.version {
+        problems.push(format!(
+            "halted: the copy downloaded or changed ({}, current {current})",
+            texts(&asked)
+        ));
+    }
+
+    // P3.32: no look verified a manifest for 20 days and the update address is blocked: the line says the look
+    // failed, the line under it gives the notice, also with updates off (the record as the copy keeps it), and the
+    // log names the failure and holds no path, name or address
+    let found = with_prepared_copy(
+        run,
+        "overdue",
+        "",
+        false,
+        false,
+        true,
+        |copy| back_date_last_verified(copy, 20),
+        |copy, ws| {
+            ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+            let seen = wait_line(ws, BLOCKED, 60.0)?;
+            py::sleep(3.0);
+            let note = evaluate(ws, &js_note())?;
+            let set = evaluate(ws, &js_set_mode("off"))?;
+            let off = wait_line(ws, OFF_NOT_LOOKED, 20.0)?;
+            py::sleep(3.0);
+            let off_note = evaluate(ws, &js_note())?;
+            let log =
+                std::fs::read_to_string(copy.join("Application").join("Update").join("update.log")).unwrap_or_default();
+            Ok((seen, note, set, off, off_note, log, copy.to_path_buf()))
+        },
+    )?;
+    let (seen, note, set, off, off_note, log, copy) = found;
+    let _ = writeln!(
+        out,
+        "overdue: {}; note {note:?}; off {set}: {}; note {off_note:?}; log {}",
+        seen_repr(&seen),
+        seen_repr(&off),
+        texts(&log.lines().map(String::from).collect::<Vec<_>>())
+    );
+    if !ends_with_words(&seen, BLOCKED) {
+        problems.push(format!(
+            "overdue: the look did not fail as blocked ({})",
+            seen_repr(&seen)
+        ));
+    }
+    if !pattern(NOTE_OVERDUE).is_match(&note) {
+        problems.push(format!("overdue: no notice under the status ({note:?})"));
+    }
+    if !ends_with_words(&off, OFF_NOT_LOOKED) || !pattern(NOTE_OVERDUE).is_match(&off_note) {
+        problems.push(format!(
+            "overdue: with updates off the page lost the notice ({}, {off_note:?})",
+            seen_repr(&off)
+        ));
+    }
+    if !log.contains(" failed reason=network_error_105 ") {
+        problems.push("overdue: the log does not name the failure (network_error_105)".into());
+    }
+    for found in log_problems(&log, &copy) {
+        problems.push(format!("overdue: {found}"));
+    }
+
+    // P3.32: a copy started with updates off and a record 20 days old looks at nothing in that run; the About page
+    // still gives the notice under its line, from the record
+    let from = serve(release);
+    let (seen, note) = with_prepared_copy(
+        run,
+        "off-overdue",
+        "off",
+        false,
+        false,
+        false,
+        |copy| back_date_last_verified(copy, 20),
+        |_copy, ws| {
+            ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+            let seen = wait_line(ws, OFF_NOT_LOOKED, 20.0)?;
+            py::sleep(3.0);
+            Ok((seen, evaluate(ws, &js_note())?))
+        },
+    )?;
+    let (asked, _) = asked_since(server, from, run.package);
+    let _ = writeln!(
+        out,
+        "off-overdue: {}; note {note:?}; asked for {}",
+        seen_repr(&seen),
+        texts(&asked)
+    );
+    if !ends_with_words(&seen, OFF_NOT_LOOKED) {
+        problems.push(format!(
+            "off-overdue: the page did not say updates are off ({})",
+            seen_repr(&seen)
+        ));
+    }
+    if !pattern(NOTE_OVERDUE).is_match(&note) {
+        problems.push(format!(
+            "off-overdue: no notice under the status after a start in off ({note:?})"
+        ));
+    }
+    if !asked.is_empty() {
+        problems.push(format!(
+            "off-overdue: the copy asked for {} with updates off",
+            texts(&asked)
+        ));
+    }
+
     if schedule {
         // tell me looks on the browser's own schedule (10 minutes after the start) and only tells: the app menu's
         // badge and item, in a window, with the About page never opened
@@ -954,15 +1277,35 @@ pub fn mode_cases(
                 py::sleep(5.0);
             }
             let minutes = py::round((py::monotonic() - started) / 60.0, 1);
+            // the app menu, read up to four times; what was found and every error on the way are said, not
+            // taken for an empty menu
             let mut menu: Vec<String> = Vec::new();
             let mut pressed_on = Vec::new();
-            for pid in browsers_in(copy)? {
-                let Ok(pid32) = u32::try_from(pid) else { continue };
-                if let Some(found) = app_menu(pid32, &mut pressed_on) {
-                    menu = found;
+            let mut notes: Vec<String> = Vec::new();
+            for attempt in 1..=MENU_TRIES {
+                match browsers_listed(copy) {
+                    Err(e) => notes.push(format!("try {attempt}: the browser's processes were not listed ({e})")),
+                    Ok(pids) => {
+                        let count = pids.len();
+                        for pid in pids {
+                            let Ok(pid32) = u32::try_from(pid) else { continue };
+                            if let Some(found) = app_menu(pid32, &mut pressed_on, &mut notes) {
+                                menu = found;
+                                break;
+                            }
+                        }
+                        if menu.is_empty() {
+                            notes.push(format!("try {attempt}: {count} browser process(es), no app menu read"));
+                        }
+                    }
+                }
+                if !menu.is_empty() || attempt == MENU_TRIES {
                     break;
                 }
+                py::sleep(5.0);
             }
+            // a button pressed on several tries is named once
+            pressed_on.dedup();
             let lines: Vec<String> = text
                 .lines()
                 .filter(|l| l.contains("look_started") || l.contains("update_available") || l.contains("installed"))
@@ -971,22 +1314,23 @@ pub fn mode_cases(
             Ok((
                 minutes,
                 lines,
-                pressed_on,
+                (pressed_on, notes),
                 menu,
                 current_of(copy)?,
                 copy.join("Application").join(run.newer).exists(),
             ))
         })?;
-        let (minutes, lines, pressed_on, menu, current, newer_made) = found;
+        let (minutes, lines, (pressed_on, notes), menu, current, newer_made) = found;
         let (asked, downloaded) = asked_since(server, from, run.package);
         let _ = writeln!(
             out,
             "schedule: after {minutes} min the log says {}; asked for {}; menu button {}; menu items {}; current \
-             {current}",
+             {current}; menu read {}",
             texts(&lines),
             texts(&asked),
             texts(&pressed_on),
-            texts(&menu)
+            texts(&menu),
+            texts(&notes)
         );
         if !lines.iter().any(|l| l.contains("update_available")) {
             problems.push("schedule: tell me did not look on its own".into());
@@ -1375,6 +1719,9 @@ fn run_modes(
         "0.1.2",
         true,
     )?;
+    // P3.29: a halt as `thoron-update-manifest halt` signs it: the last good release, older than the copy's
+    let older = bump(version, -1)?;
+    let halted = signed(&older, &newer_entry, Some(&older), key, "0.1.0")?;
     let package = newer_package
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -1394,6 +1741,7 @@ fn run_modes(
         server,
         &release,
         &critical,
+        &halted,
         Body::File(newer_package.to_path_buf()),
         modes.schedule,
         out,
@@ -1509,17 +1857,19 @@ pub fn main(a: &Args, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 /// Opens the app menu of one browser process, by its button ("Customize and control Thoron", or the badge's short
 /// label), and reads its items; `None` when this process shows no such button or the menu stays closed.
 #[cfg(windows)]
-fn app_menu(pid32: u32, pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
-    let buttons = thoron_qa::win::buttons(pid32).unwrap_or_default();
-    // the app menu's button: "Customize and control Thoron", or its badge's short label ("Update" for
-    // Thoron's release badge, "Error" for another GlobalError), not Thoron's own toolbar buttons
-    let Some(button) = buttons
-        .iter()
-        .find(|b| b.name.contains("ustomize") || b.name == "Error" || b.name == "Update")
-    else {
+fn app_menu(pid32: u32, pressed_on: &mut Vec<String>, notes: &mut Vec<String>) -> Option<Vec<String>> {
+    let buttons = match thoron_qa::win::buttons(pid32) {
+        Ok(buttons) => buttons,
+        Err(e) => {
+            notes.push(format!("process {pid32}: its buttons were not read ({e})"));
+            return None;
+        }
+    };
+    // the app menu's button: "Customize and control Thoron", or the short label of a badge on it
+    let Some(button) = buttons.iter().find(|b| is_app_menu_button(&b.name)) else {
         if !buttons.is_empty() {
-            pressed_on.push(format!(
-                "none of {}",
+            notes.push(format!(
+                "process {pid32}: none of {}",
                 texts(&buttons.iter().map(|b| b.name.clone()).collect::<Vec<_>>())
             ));
         }
@@ -1531,22 +1881,42 @@ fn app_menu(pid32: u32, pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
     if let Some(&window) = thoron_qa::win::browser_windows(pid32).first() {
         let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
         thoron_qa::win::click(window, x, y);
-        let menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
-        if !menu.is_empty() {
-            thoron_qa::win::click(window, x, y);
-            return Some(menu);
+        match thoron_qa::win::menu_items(pid32) {
+            Ok(menu) if !menu.is_empty() => {
+                thoron_qa::win::click(window, x, y);
+                return Some(menu);
+            }
+            Ok(_) => notes.push(format!("process {pid32}: a click on {:?} showed no menu", button.name)),
+            Err(e) => notes.push(format!("process {pid32}: the menu was not read after a click ({e})")),
+        }
+    } else {
+        notes.push(format!("process {pid32}: no browser window to click"));
+    }
+    match thoron_qa::win::press_button(pid32, &button.name, 4) {
+        Ok(true) => {
+            let menu = match thoron_qa::win::menu_items(pid32) {
+                Ok(menu) => menu,
+                Err(e) => {
+                    notes.push(format!("process {pid32}: the menu was not read after a press ({e})"));
+                    Vec::new()
+                }
+            };
+            let _ = thoron_qa::win::press_button(pid32, &button.name, 2);
+            (!menu.is_empty()).then_some(menu)
+        }
+        Ok(false) => {
+            notes.push(format!("process {pid32}: {:?} was not pressed", button.name));
+            None
+        }
+        Err(e) => {
+            notes.push(format!("process {pid32}: {:?} was not pressed ({e})", button.name));
+            None
         }
     }
-    if thoron_qa::win::press_button(pid32, &button.name, 4).unwrap_or(false) {
-        let menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
-        let _ = thoron_qa::win::press_button(pid32, &button.name, 2);
-        return Some(menu);
-    }
-    None
 }
 
 /// The app menu is read by UI Automation, which only Windows has.
 #[cfg(not(windows))]
-fn app_menu(_pid32: u32, _pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
+fn app_menu(_pid32: u32, _pressed_on: &mut Vec<String>, _notes: &mut Vec<String>) -> Option<Vec<String>> {
     None
 }

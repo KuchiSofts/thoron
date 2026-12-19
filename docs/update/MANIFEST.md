@@ -465,7 +465,30 @@ thoron-update-manifest example --out example.json
   back (threat model U3, U11). The halt names only the good release, so the first release after it is
   signed with `--halted <the bad release's manifest>` as well: its build and Thoron versions must be above
   the halted release's, or the copies on that release would never take it. The procedure is in
-  [`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), section 3.
+  [`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), section 3. From Thoron 0.1.11 the About page
+  of a copy on the halted release says that its version is newer than the release Thoron offers now (for
+  example because it was halted) and that the fix or the next release comes through updates, and such a
+  look counts as a verified one (`last-verified`, ROADMAP P3.32). Any copy newer than the manifest's
+  release sees the same words.
+- A new release is taken up in turns (ROADMAP P3.29, from Thoron 0.1.11), so a halt still reaches most
+  copies before they install the bad release. A look of the browser that would install by itself waits
+  this copy's share of `kMostTakeUpWait` (48 hours, fixed in the code, `update_log.h`), counted from the first
+  look that saw the release's version (a renewal moves `published` and the serial, never that moment). The
+  share is a random number from 0 to 1 drawn on the PC for each release (so the moment a copy downloads
+  one release tells the update host nothing of the next) and never sent or logged; a damaged one is drawn
+  again, one out of range waits the whole limit, and a first sight dated after the clock (a clock set back)
+  counts from now. The share, the release and its first sight are the file `take-up` in the update folder
+  (`update_log.h`, `kTakeUpFile`), which every browser of the copy and the daily task of an installed copy
+  (ThoronSetup `--scheduled`, exit 11 while it waits) read and write, so as a rule they wait one wait. No
+  lock holds it between them: a browser writes it on its own sequence, ThoronSetup in its own process, and
+  each replaces the whole file, so when two of them see a new release at the same moment each may draw a
+  share and the last write is the one kept; the wait still never passes the limit. A record that cannot
+  be written waits nothing (in the browser and in ThoronSetup alike), rather than a wait drawn again at
+  every look. A line the build does not know is let be, so a copy that went back to an older version
+  (P3.30) keeps a newer build's share, release and first sight; such lines are not written back when the
+  record next changes, and a file over 256 bytes is read as no record. A copy without an update folder (installed for every user) never
+  installs by itself and keeps none. A release marked `critical` and a look the person asked for (the
+  About page's Check again) never wait. The manifest carries nothing for it (schema 1 is unchanged).
 - Nobody has to remember the date: the workflow `signed-files-watch.yml` reads the live `update.json`
   every day with the public key of [`PUBLIC-KEYS.json`](../release/keys/PUBLIC-KEYS.json), and opens an
   issue when the file is missing, does not verify, or runs out in under 10 days. It holds no key.

@@ -4678,15 +4678,16 @@ index 0000000000000000000000000000000000000000..cb23547ad77d5dac68f746b76c13ebce
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..cbe1fa1fa183a0b7404aa659bddc6c2fb2248e19
+index 0000000000000000000000000000000000000000..ebb5cfb54c9da060be831babfbece6356a388100
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,399 @@
+@@ -0,0 +1,443 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "chrome/browser/thoron_update/thoron_update_win.h"
 +
++#include <algorithm>
 +#include <optional>
 +#include <string>
 +
@@ -4705,6 +4706,7 @@ index 0000000000000000000000000000000000000000..cbe1fa1fa183a0b7404aa659bddc6c2f
 +#include "base/task/thread_pool.h"
 +#include "base/time/default_clock.h"
 +#include "base/time/time.h"
++#include "base/timer/timer.h"
 +#include "base/version_info/version_info.h"
 +#include "base/version.h"
 +#include "chrome/browser/browser_process.h"
@@ -4805,6 +4807,46 @@ index 0000000000000000000000000000000000000000..cbe1fa1fa183a0b7404aa659bddc6c2f
 +void ScheduledLook() {
 +  UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
 +      FROM_HERE, base::BindOnce(&CurrentUpdateMode), base::BindOnce(&ScheduledLookInMode));
++}
++
++// P3.29: the browser looks on a schedule (StartScheduledChecks ran).
++bool g_scheduled = false;
++
++// P3.29: one look when this copy's turn in the staged take-up comes, so the
++// wait is not drawn out to the next look on the schedule. The chain of looks
++// on the schedule is not moved.
++base::OneShotTimer& TakeUpTimer() {
++  static base::NoDestructor<base::OneShotTimer> timer;
++  return *timer;
++}
++
++void TakeUpLookInMode(thoron_update::UpdateMode mode) {
++  thoron_update_badge::SetMode(mode);
++  const thoron_update::LookPlan plan =
++      thoron_update::PlanLook(mode, thoron_update::LookTrigger::kSchedule);
++  if (plan.look) {
++    Client()->Check(plan.install, base::DoNothing(), plan.asked);
++  }
++}
++
++void TakeUpLook() {
++  UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce(&CurrentUpdateMode), base::BindOnce(&TakeUpLookInMode));
++}
++
++// The answer of every look that ran (P3.33's badge), and the look at the end
++// of a wait for this copy's turn, when it comes before the next look on the
++// schedule (a later look on the schedule sets it otherwise).
++void OnAnswer(const thoron_update::UpdateClient::Status& answer) {
++  thoron_update_badge::OnAnswer(answer);
++  if (!g_scheduled || answer.take_up_at.is_null()) {
++    return;
++  }
++  const base::TimeDelta wait = std::max(base::TimeDelta(), answer.take_up_at - base::Time::Now());
++  if (wait < kBetweenLooks) {
++    // A minute after the turn, so that the look finds it come.
++    TakeUpTimer().Start(FROM_HERE, wait + base::Minutes(1), base::BindOnce(&TakeUpLook));
++  }
 +}
 +
 +// The relaunch badge (P3.6): Chromium's build state learns of the installed
@@ -4925,8 +4967,9 @@ index 0000000000000000000000000000000000000000..cbe1fa1fa183a0b7404aa659bddc6c2f
 +  config.variant =
 +      thoron_update::ParseVariant(kVariant).value_or(thoron_update::Variant::kWinX64Sse4);
 +  config.on_installed = base::BindRepeating(&TellBuildState);
-+  // P3.33: a newer release not installed gets the app menu's badge.
-+  config.on_answer = base::BindRepeating(&thoron_update_badge::OnAnswer);
++  // P3.33: a newer release not installed gets the app menu's badge; P3.29: a
++  // wait for this copy's turn ends in a look.
++  config.on_answer = base::BindRepeating(&OnAnswer);
 +  // A metered connection (a phone's hotspot, a data plan): the looks on a
 +  // schedule download nothing then (P4.3).
 +  config.is_metered = base::BindRepeating([] {
@@ -5076,6 +5119,7 @@ index 0000000000000000000000000000000000000000..cbe1fa1fa183a0b7404aa659bddc6c2f
 +  if (base::CommandLine::ForCurrentProcess()->HasSwitch("disable-background-networking")) {
 +    return;
 +  }
++  g_scheduled = true;
 +  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
 +      FROM_HERE, base::BindOnce(&ScheduledLook), kFirstLook);
 +}
@@ -8662,10 +8706,18 @@ index 5cc560e0f352128076d80bcbed7760097b024c8e..eea8d8c6e70b131d9886d4442c5b8f0c
  }
  
 diff --git a/chrome/browser/ui/webui/help/version_updater.h b/chrome/browser/ui/webui/help/version_updater.h
-index cbf580ef3bc30b4bdd144da5b799f3fd05acab60..0fff424233847ebca27d9f593a6b88a99418dc59 100644
+index cbf580ef3bc30b4bdd144da5b799f3fd05acab60..3815842ea43d4f5c61e5e3caed6b2cba6c6a24f0 100644
 --- a/chrome/browser/ui/webui/help/version_updater.h
 +++ b/chrome/browser/ui/webui/help/version_updater.h
-@@ -100,6 +100,10 @@ class VersionUpdater {
+@@ -7,6 +7,7 @@
+ 
+ #include <memory>
+ #include <string>
++#include <utility>
+ 
+ #include "base/functional/callback.h"
+ #include "build/build_config.h"
+@@ -100,6 +101,17 @@ class VersionUpdater {
    virtual void CheckForUpdate(StatusCallback status_callback,
                                PromoteCallback promote_callback) = 0;
  
@@ -8673,15 +8725,38 @@ index cbf580ef3bc30b4bdd144da5b799f3fd05acab60..0fff424233847ebca27d9f593a6b88a9
 +  // About page's button), not the page being opened or shown again.
 +  virtual void SetNextCheckAsked() {}
 +
++  // Thoron (ROADMAP P3.32): the line under the update status: when a look
++  // last verified the update information, or a notice after 14 days without
++  // one. Empty for none. Thoron's updaters set it before each status.
++  const std::u16string& GetThoronUpdateNote() const {
++    return thoron_update_note_;
++  }
++
  #if BUILDFLAG(IS_MAC)
    // Make updates available for all users.
    virtual void PromoteUpdater() = 0;
+@@ -135,6 +147,15 @@ class VersionUpdater {
+   // If an update is downloaded but deferred, apply the deferred update.
+   virtual void ApplyDeferredUpdateAdvanced() = 0;
+ #endif
++
++ protected:
++  // Thoron (ROADMAP P3.32): see GetThoronUpdateNote().
++  void SetThoronUpdateNote(std::u16string note) {
++    thoron_update_note_ = std::move(note);
++  }
++
++ private:
++  std::u16string thoron_update_note_;
+ };
+ 
+ #endif  // CHROME_BROWSER_UI_WEBUI_HELP_VERSION_UPDATER_H_
 diff --git a/chrome/browser/ui/webui/help/version_updater_thoron_linux.cc b/chrome/browser/ui/webui/help/version_updater_thoron_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b837a42af305d2a4d41de25c9b5586e8f907182
+index 0000000000000000000000000000000000000000..998683d14c78d589e10ace4ed726837913d5fb64
 --- /dev/null
 +++ b/chrome/browser/ui/webui/help/version_updater_thoron_linux.cc
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,133 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -8742,8 +8817,12 @@ index 0000000000000000000000000000000000000000..4b837a42af305d2a4d41de25c9b5586e
 +        OnStatus(now);
 +        return;
 +      }
-+      // Off: opening the page asks nothing.
++      // Off: opening the page asks nothing. The date of the last verified
++      // look comes from the record the copy keeps (P3.32).
++      SetThoronUpdateNote(std::u16string());
 +      Show(thoron_update::UpdateClient::NotLookedPage(), std::string());
++      thoron_update_linux::Client()->ReadRecordForPage(base::BindOnce(
++          &VersionUpdaterThoron::OnRecord, status_weak_factory_.GetWeakPtr()));
 +      return;
 +    }
 +    // auto installs (and waits on a metered connection unless the person
@@ -8755,7 +8834,18 @@ index 0000000000000000000000000000000000000000..4b837a42af305d2a4d41de25c9b5586e
 +  }
 +
 +  void OnStatus(const thoron_update::UpdateClient::Status& status) {
++    SetThoronUpdateNote(
++        base::UTF8ToUTF16(thoron_update::UpdateClient::LastVerifiedNote(status)));
 +    Show(thoron_update::UpdateClient::ForAboutPage(status, mode_), status.version);
++  }
++
++  // The page that did not look, with the date of the last verified look.
++  void OnRecord(const thoron_update::UpdateClient::Status& record) {
++    SetThoronUpdateNote(
++        base::UTF8ToUTF16(thoron_update::UpdateClient::LastVerifiedNote(record)));
++    if (!GetThoronUpdateNote().empty()) {
++      Show(thoron_update::UpdateClient::NotLookedPage(), std::string());
++    }
 +  }
 +
 +  void Show(const thoron_update::UpdateClient::Page& page, const std::string& version) {
@@ -8802,10 +8892,10 @@ index 0000000000000000000000000000000000000000..4b837a42af305d2a4d41de25c9b5586e
 +}
 diff --git a/chrome/browser/ui/webui/help/version_updater_thoron_win.cc b/chrome/browser/ui/webui/help/version_updater_thoron_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..423267cb90e4404a88ace298cb9378b6f8236a70
+index 0000000000000000000000000000000000000000..de383dfc396ba5bbe02e2c8d2a880a68ddeec40a
 --- /dev/null
 +++ b/chrome/browser/ui/webui/help/version_updater_thoron_win.cc
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,132 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -8865,8 +8955,12 @@ index 0000000000000000000000000000000000000000..423267cb90e4404a88ace298cb9378b6
 +        OnStatus(now);
 +        return;
 +      }
-+      // Off: opening the page asks nothing.
++      // Off: opening the page asks nothing. The date of the last verified
++      // look comes from the record the copy keeps (P3.32).
++      SetThoronUpdateNote(std::u16string());
 +      Show(thoron_update::UpdateClient::NotLookedPage(), std::string());
++      thoron_update_win::Client()->ReadRecordForPage(base::BindOnce(
++          &VersionUpdaterThoron::OnRecord, status_weak_factory_.GetWeakPtr()));
 +      return;
 +    }
 +    // auto installs (and waits on a metered connection unless the person
@@ -8878,7 +8972,18 @@ index 0000000000000000000000000000000000000000..423267cb90e4404a88ace298cb9378b6
 +  }
 +
 +  void OnStatus(const thoron_update::UpdateClient::Status& status) {
++    SetThoronUpdateNote(
++        base::UTF8ToUTF16(thoron_update::UpdateClient::LastVerifiedNote(status)));
 +    Show(thoron_update::UpdateClient::ForAboutPage(status, mode_), status.version);
++  }
++
++  // The page that did not look, with the date of the last verified look.
++  void OnRecord(const thoron_update::UpdateClient::Status& record) {
++    SetThoronUpdateNote(
++        base::UTF8ToUTF16(thoron_update::UpdateClient::LastVerifiedNote(record)));
++    if (!GetThoronUpdateNote().empty()) {
++      Show(thoron_update::UpdateClient::NotLookedPage(), std::string());
++    }
 +  }
 +
 +  void Show(const thoron_update::UpdateClient::Page& page, const std::string& version) {
@@ -8979,7 +9084,7 @@ index f0596c82d3aa7fb3d12b978c4a260fd6277bb474..687f278077217160c5d5c96e3c7fc096
      sources += [ "settings_utils_linux.cc" ]
      deps += [
 diff --git a/chrome/browser/ui/webui/settings/about_handler.cc b/chrome/browser/ui/webui/settings/about_handler.cc
-index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..75418d9cb199153dbdc661d4c654a258aef42d3b 100644
+index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..57c824c0078bcc1dc0bc17d1b962bebec74b10ce 100644
 --- a/chrome/browser/ui/webui/settings/about_handler.cc
 +++ b/chrome/browser/ui/webui/settings/about_handler.cc
 @@ -7,6 +7,7 @@
@@ -9122,6 +9227,18 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..75418d9cb199153dbdc661d4c654a258
    RefreshUpdateStatus();
  }
  
+@@ -903,6 +1013,11 @@ void AboutHandler::SetUpdateStatus(VersionUpdater::Status status,
+   event.Set("version", version);
+   // `base::DictValue` does not support int64_t, so convert to string.
+   event.Set("size", base::NumberToString(size));
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++  // Thoron (ROADMAP P3.32): when a look last verified the update information.
++  event.Set("thoronNote", version_updater_ ? version_updater_->GetThoronUpdateNote()
++                                           : std::u16string());
++#endif
+ #if BUILDFLAG(IS_CHROMEOS)
+   std::u16string types_msg;
+   if (status == VersionUpdater::FAILED_OFFLINE ||
 diff --git a/chrome/browser/ui/webui/settings/about_handler.h b/chrome/browser/ui/webui/settings/about_handler.h
 index d9b2085047ed09ed8f717f093919b1f472808e1f..825bd39617403f90dce19f418de3fd25802ff89a 100644
 --- a/chrome/browser/ui/webui/settings/about_handler.h
@@ -31296,10 +31413,10 @@ index 0000000000000000000000000000000000000000..a5d57bd2b6a8e9f90241f0ba04f34c4e
 +}
 diff --git a/components/thoron_update/BUILD.gn b/components/thoron_update/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..2efe4ec25f33fa80a3e6d3124ea36f19a47cca58
+index 0000000000000000000000000000000000000000..52ae45c99a75d9391eeb19c0825a9330ac1718f9
 --- /dev/null
 +++ b/components/thoron_update/BUILD.gn
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,175 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -31396,6 +31513,7 @@ index 0000000000000000000000000000000000000000..2efe4ec25f33fa80a3e6d3124ea36f19
 +    "//services/network:test_support",
 +    "//services/network/public/cpp",
 +    "//testing/gtest",
++    "//third_party/boringssl",
 +    "//third_party/sqlite",
 +    "//third_party/zlib",
 +    "//third_party/zlib/google:zip",
@@ -42456,10 +42574,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f7060750e7f
+index 0000000000000000000000000000000000000000..e5a11e967c9c684aceb55d1d55068ee9e2e3b26c
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,761 @@
+@@ -0,0 +1,834 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -42476,7 +42594,13 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +// manifest names; 6 the installer failed; 7 this Setup is too old; 8 (with
 +// --scheduled) the installed Thoron is the newest; 9 (with --scheduled) its
 +// updates are not automatic, or it is installed for every user; 10 (with
-+// --scheduled) the connection is metered, so the download waits.
++// --scheduled) the connection is metered, so the download waits; 11 (with
++// --scheduled) the release is taken up in turns and this copy's turn has not
++// come (ROADMAP P3.29).
++//
++// Each run ends with one line in the update folder's update.log, and a
++// manifest it verified renews the record of the last verified look there
++// (ROADMAP P3.32), for a Thoron installed for this user.
 +//
 +// --scheduled [--variant=<build>] (ROADMAP P3.10): the daily look of an
 +// installed Thoron, run by the task its installer registers for the user (no
@@ -42524,6 +42648,7 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +#include "base/path_service.h"
 +#include "base/process/launch.h"
 +#include "base/process/process.h"
++#include "base/rand_util.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "base/threading/platform_thread.h"
@@ -42534,6 +42659,7 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/package.h"
 +#include "components/thoron_update/setup_plan.h"
++#include "components/thoron_update/update_log.h"
 +#include "url/gurl.h"
 +
 +namespace {
@@ -42568,6 +42694,7 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +  kUpToDate = 8,
 +  kNotAutomatic = 9,
 +  kMetered = 10,
++  kWaiting = 11,
 +};
 +
 +enum class DownloadResult {
@@ -42585,6 +42712,12 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +  HWND bar = nullptr;
 +  int exit_code = kNetwork;
 +  std::wstring message;
++  // P3.32: what update.log gets: a fixed reason, the release's build version
++  // and the installed copy's, and whether a manifest was verified.
++  std::string reason = "network_error";
++  std::string version;
++  std::string installed;
++  bool verified = false;
 +};
 +State g_state;
 +
@@ -42922,7 +43055,9 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +// installed copy's Application folder when Setup runs from it, else the
 +// per-user install's Application folder.
 +base::FilePath SerialFolder() {
-+  if (ForTests() && Command().HasSwitch("program-folder")) {
++  // The build for tests keeps nothing outside the folder it is given, so a
++  // test never writes into a Thoron installed on the PC.
++  if (ForTests()) {
 +    return Command().GetSwitchValuePath("program-folder");
 +  }
 +  base::FilePath exe;
@@ -42992,9 +43127,40 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +  return newest;
 +}
 +
-+void Finish(int code, const std::string& message) {
++// Where Setup writes its lines of update.log and the record of the last
++// verified look (P3.32): the update folder beside the installed copy's
++// Application folder, where the browser keeps them too. None when no copy is
++// installed for this user yet (a first install writes once its installer has
++// run) and for a copy installed for every user.
++base::FilePath UpdateFolder() {
++  const base::FilePath application = SerialFolder();
++  if (application.empty() || ForEveryUser(application) || !base::DirectoryExists(application)) {
++    return base::FilePath();
++  }
++  return application.DirName().AppendASCII("Update");
++}
++
++// `reason` is a fixed code for update.log, never a sentence or a path.
++void Finish(int code, std::string_view reason, const std::string& message) {
 +  g_state.exit_code = code;
++  g_state.reason = std::string(reason);
 +  g_state.message = base::UTF8ToWide(message);
++}
++
++// P3.32: the end of the run in update.log, and a verified manifest in the
++// record of the last verified look, which the browser of the copy reads.
++void WriteLog() {
++  const base::FilePath folder = UpdateFolder();
++  if (folder.empty()) {
++    return;
++  }
++  const base::Time now = base::Time::UnixEpoch() + base::Seconds(Now());
++  if (g_state.verified) {
++    thoron_update::WriteLastVerified(folder, {now, now});
++  }
++  thoron_update::AppendUpdateLog(
++      folder, thoron_update::SetupLogLine(now, Scheduled(), g_state.exit_code, g_state.reason,
++                                          g_state.version, g_state.installed));
 +}
 +
 +// --- the work -----------------------------------------------------------------
@@ -43003,11 +43169,16 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +  if (Scheduled()) {
 +    const base::FilePath program = ProgramFolder();
 +    if (program.empty() || ForEveryUser(program)) {
-+      return Finish(kNotAutomatic, "A Thoron installed for every user is updated by its "
-+                                   "administrator.");
++      return Finish(kNotAutomatic, "every_user",
++                    "A Thoron installed for every user is updated by its administrator.");
 +    }
-+    if (thoron_update::ReadUpdateMode(program) != thoron_update::UpdateMode::kAuto) {
-+      return Finish(kNotAutomatic, "Thoron's updates are not automatic.");
++    if (const std::optional<thoron_update::BuildVersion> installed = InstalledVersion(program)) {
++      g_state.installed = thoron_update::ToString(*installed);
++    }
++    const thoron_update::UpdateMode mode = thoron_update::ReadUpdateMode(program);
++    if (mode != thoron_update::UpdateMode::kAuto) {
++      return Finish(kNotAutomatic, "mode_" + std::string(thoron_update::UpdateModeName(mode)),
++                    "Thoron's updates are not automatic.");
 +    }
 +  }
 +  SetLabel(L"Looking for the newest Thoron...");
@@ -43026,8 +43197,9 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +    manifest = ReleaseFile(kManifestUrl, thoron_update::kMaxManifestBytes + 1, false);
 +  }
 +  if (!manifest) {
-+    return Finish(kNetwork, "Thoron Setup could not reach Thoron's releases on GitHub. Check the "
-+                            "connection and try again.");
++    return Finish(kNetwork, "network_error",
++                  "Thoron Setup could not reach Thoron's releases on GitHub. Check the "
++                  "connection and try again.");
 +  }
 +  const std::string signature =
 +      ReleaseFile(std::string(kManifestUrl) + ".sig", thoron_update::kSignatureBytes + 1, false)
@@ -43062,12 +43234,15 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +    serial_written = thoron_update::WriteSetupSerial(
 +        serial_folder, *plan.remember_serial);
 +  }
++  g_state.version = plan.version;
++  g_state.verified = plan.verified;
 +  if (plan.outcome != thoron_update::Outcome::kUpdate || !plan.file) {
 +    const int code = plan.outcome == thoron_update::Outcome::kNoPackage ? kNoInstaller
 +                     : plan.outcome == thoron_update::Outcome::kUpdaterTooOld
 +                         ? kSetupTooOld
 +                         : kCannotVerify;
-+    return Finish(code, thoron_update::SetupMessage(plan));
++    return Finish(code, thoron_update::OutcomeName(plan.outcome),
++                  thoron_update::SetupMessage(plan));
 +  }
 +  if (Scheduled()) {
 +    const std::optional<thoron_update::BuildVersion> installed =
@@ -43075,18 +43250,30 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +    const std::optional<thoron_update::BuildVersion> release =
 +        thoron_update::ParseBuildVersion(plan.version);
 +    if (!installed || !release || *release <= *installed) {
-+      return Finish(kUpToDate, "The installed Thoron is the newest.");
++      return Finish(kUpToDate, "up_to_date", "The installed Thoron is the newest.");
 +    }
 +    if (Metered()) {
-+      return Finish(kMetered, "Thoron " + plan.thoron_version +
-+                                  " is out; it is not downloaded on a metered connection.");
++      return Finish(kMetered, "metered",
++                    "Thoron " + plan.thoron_version +
++                        " is out; it is not downloaded on a metered connection.");
++    }
++    // P3.29: a new release is taken up in turns: this copy waits its share,
++    // counted from its first sight of the release, in the record its browser
++    // keeps too (the update folder's take-up); a critical release does not
++    // wait.
++    const base::Time now = base::Time::UnixEpoch() + base::Seconds(Now());
++    if (!plan.critical &&
++        now < thoron_update::TakeUpAtIn(UpdateFolder(), plan.version, now,
++                                        [] { return base::RandDouble(); })) {
++      return Finish(kWaiting, "take_up",
++                    "Thoron " + plan.thoron_version + " is out; this copy installs it in its turn.");
 +    }
 +  }
 +
 +  SetLabel(base::UTF8ToWide("Downloading Thoron " + plan.thoron_version + "..."));
 +  base::FilePath folder;
 +  if (!base::CreateNewTempDirectory(kTempFolderPrefix, &folder)) {
-+    return Finish(kBadDownload, "Thoron Setup cannot write its download.");
++    return Finish(kBadDownload, "no_download_folder", "Thoron Setup cannot write its download.");
 +  }
 +  const base::FilePath file = folder.AppendASCII(
 +      plan.file->sha256.substr(0, 16) + ".exe");
@@ -43095,20 +43282,22 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +  if (downloaded != DownloadResult::kOk) {
 +    base::DeletePathRecursively(folder);
 +    if (downloaded == DownloadResult::kTooSlow) {
-+      return Finish(kNetwork,
++      return Finish(kNetwork, "download_too_slow",
 +                    "The download was too slow or stopped, so Thoron's setup gave up. Check "
 +                    "your internet connection and start it again.");
 +    }
-+    return Finish(kNetwork, "Thoron Setup could not download Thoron " + plan.thoron_version +
-+                                ". Check the connection and try again.");
++    return Finish(kNetwork, "download_failed",
++                  "Thoron Setup could not download Thoron " + plan.thoron_version +
++                      ". Check the connection and try again.");
 +  }
 +  // What runs is the file as it lies on the disk, so that is what is checked.
 +  thoron_update::FileCheck check = thoron_update::FileCheck::kMissing;
 +  base::File held = thoron_update::HoldVerifiedFile(file, *plan.file, &check);
 +  if (!held.IsValid() || check != thoron_update::FileCheck::kOk) {
 +    base::DeletePathRecursively(folder);
-+    return Finish(kBadDownload, "The download is not the installer Thoron's signed release names, so "
-+                                "it was deleted and nothing was installed.");
++    return Finish(kBadDownload, "download_not_verified",
++                  "The download is not the installer Thoron's signed release names, so it was "
++                  "deleted and nothing was installed.");
 +  }
 +  if (ForTests() && Command().HasSwitch("pause-before-launch")) {
 +    const base::FilePath ready =
@@ -43134,7 +43323,8 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +  held.Close();
 +  base::DeletePathRecursively(folder);
 +  if (!ran) {
-+    return Finish(kInstallerFailed, "The installer of Thoron could not be started.");
++    return Finish(kInstallerFailed, "installer_not_started",
++                  "The installer of Thoron could not be started.");
 +  }
 +  const std::string message =
 +      thoron_update::SetupInstallerMessage(plan.thoron_version, code);
@@ -43145,14 +43335,15 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +      thoron_update::WriteSetupSerial(serial_folder,
 +                                      *plan.remember_serial);
 +    }
-+    return Finish(kInstalled, message);
++    return Finish(kInstalled, "installed", message);
 +  }
-+  Finish(kInstallerFailed,
++  Finish(kInstallerFailed, "installer_failed",
 +         "The installer of Thoron stopped with code " + base::NumberToString(code) + ".");
 +}
 +
 +DWORD WINAPI WorkThread(void*) {
 +  Work();
++  WriteLog();
 +  ::PostMessageW(g_state.window, kDoneMessage, 0, 0);
 +  return 0;
 +}
@@ -43223,10 +43414,10 @@ index 0000000000000000000000000000000000000000..398017c33c095f13aaf788e3e9e19f70
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5b27002f83fd9cd47bf8333f1f39f9c21f37794a
+index 0000000000000000000000000000000000000000..af2ffc919f02440bac29d911cb3298d935e97c38
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,171 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43239,6 +43430,7 @@ index 0000000000000000000000000000000000000000..5b27002f83fd9cd47bf8333f1f39f9c2
 +#include "base/files/important_file_writer.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
++#include "components/thoron_update/update_log.h"
 +
 +namespace thoron_update {
 +
@@ -43296,6 +43488,11 @@ index 0000000000000000000000000000000000000000..5b27002f83fd9cd47bf8333f1f39f9c2
 +    if (decision.manifest) {
 +      plan.version = ToString(decision.manifest->version);
 +      plan.thoron_version = decision.manifest->thoron_version;
++      plan.critical = decision.manifest->critical;
++      // As the browser counts it (update_client.cc, Decide): a replayed,
++      // expired, not yet valid, other channel's or badly signed manifest
++      // never counts.
++      plan.verified = !CannotVerify(decision.outcome) || decision.outcome == Outcome::kDowngrade;
 +    }
 +    if (decision.outcome == Outcome::kUpdate && decision.full) {
 +      plan.file = decision.full;
@@ -43376,13 +43573,28 @@ index 0000000000000000000000000000000000000000..5b27002f83fd9cd47bf8333f1f39f9c2
 +  }
 +}
 +
++std::string SetupLogLine(base::Time when,
++                         bool scheduled,
++                         int exit_code,
++                         std::string_view reason,
++                         std::string_view version,
++                         std::string_view installed) {
++  const std::string exit_text = base::NumberToString(exit_code);
++  return UpdateLogLine(when, "setup_ended",
++                       {{"scheduled", scheduled ? "yes" : "no", UpdateLogKind::kCode},
++                        {"exit", exit_text, UpdateLogKind::kNumber},
++                        {"reason", reason, UpdateLogKind::kCode},
++                        {"version", version, UpdateLogKind::kNumber},
++                        {"installed", installed, UpdateLogKind::kNumber}});
++}
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..568214020298760df7ba94d39e4348122f92bbb1
+index 0000000000000000000000000000000000000000..fe2f937d86dfc2ffcf955c7c85ef2f4bd0774bfd
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,92 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43396,6 +43608,7 @@ index 0000000000000000000000000000000000000000..568214020298760df7ba94d39e434812
 +#include <string_view>
 +#include <vector>
 +
++#include "base/time/time.h"
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/package.h"
 +
@@ -43420,6 +43633,11 @@ index 0000000000000000000000000000000000000000..568214020298760df7ba94d39e434812
 +  // The serial to store as the highest accepted on the channel, when the
 +  // manifest was the channel's current word.
 +  std::optional<int64_t> remember_serial;
++  // P3.32: the channel's current manifest was verified (as the browser counts
++  // it, update_client.cc): the record of the last verified look is renewed.
++  bool verified = false;
++  // The release is a security release that should not wait (`critical`).
++  bool critical = false;
 +};
 +
 +// The plan for the manifest and signature as fetched, under `keys`, on this
@@ -43455,15 +43673,26 @@ index 0000000000000000000000000000000000000000..568214020298760df7ba94d39e434812
 +std::string SetupInstallerMessage(const std::string& thoron_version,
 +                                  int installer_code);
 +
++// P3.32: the line Setup writes to update.log (update_log.h) at the end of a
++// run: whether the daily task ran it, its exit status, a fixed reason, the
++// release's build version and the installed copy's. Written through
++// UpdateLogLine, so only numbers and fixed codes reach the file.
++std::string SetupLogLine(base::Time when,
++                         bool scheduled,
++                         int exit_code,
++                         std::string_view reason,
++                         std::string_view version,
++                         std::string_view installed);
++
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..091e1fb3fe630076547b04adbac171ac34f7efc6
+index 0000000000000000000000000000000000000000..abdfafbb6689506a7d62db6daf63b568a7b83fda
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,237 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43664,6 +43893,39 @@ index 0000000000000000000000000000000000000000..091e1fb3fe630076547b04adbac171ac
 +  EXPECT_EQ(SetupInstallerMessage("0.1.2", 4),
 +            "A newer version of Thoron is already installed.");
 +  EXPECT_TRUE(SetupInstallerMessage("0.1.2", 5).empty());
++}
++
++// P3.32: a plan says whether its manifest counts as a verified look, as the
++// browser counts it, and whether the release is critical.
++TEST(ThoronUpdateSetupPlanTest, APlanSaysWhetherItsManifestWasVerified) {
++  const SetupPlan plan = Plan(Cpu(true, true));
++  EXPECT_TRUE(plan.verified);
++  EXPECT_FALSE(plan.critical);
++  std::string forged = Bytes(data::kSignature, sizeof(data::kSignature));
++  forged[3] ^= 1;
++  EXPECT_FALSE(Plan(Cpu(true, true), data::kInstalled, data::kNow, forged).verified);
++  EXPECT_FALSE(Plan(Cpu(true, true), data::kInstalled, data::kNow + 200 * 86400).verified);
++}
++
++// P3.32: Setup's own line in update.log: numbers and fixed codes only, so a
++// path, a name or an address cannot get in.
++TEST(ThoronUpdateSetupPlanTest, SetupsLogLineHasNumbersAndCodesOnly) {
++  const base::Time when = base::Time::UnixEpoch() + base::Seconds(data::kNow);
++  const std::string line =
++      SetupLogLine(when, /*scheduled=*/true, 8, "up_to_date", data::kNewest, data::kInstalled);
++  EXPECT_NE(line.find(" setup_ended scheduled=yes exit=8 reason=up_to_date version=" +
++                      std::string(data::kNewest) + " installed=" + data::kInstalled + "\n"),
++            std::string::npos)
++      << line;
++  EXPECT_EQ(SetupLogLine(when, false, 4, "network_error", "", "").substr(15),
++            "Z setup_ended scheduled=no exit=4 reason=network_error\n");
++  const std::string bad = SetupLogLine(when, false, 4, "C:\\Users\\someone", "https://example.com/x",
++                                       "someone@example.com");
++  EXPECT_EQ(bad.find("Users"), std::string::npos) << bad;
++  EXPECT_EQ(bad.find("example"), std::string::npos) << bad;
++  EXPECT_EQ(bad.find('\\'), std::string::npos) << bad;
++  EXPECT_NE(bad.find("reason=invalid version=invalid installed=invalid\n"), std::string::npos)
++      << bad;
 +}
 +
 +}  // namespace
@@ -46496,16 +46758,17 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffca9ed6c3e
+index 0000000000000000000000000000000000000000..aa3b5ad36329a7f4fa2269aeee5ca46c36a2f839
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1130 @@
+@@ -0,0 +1,1283 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/update_client.h"
 +
 +#include <algorithm>
++#include <array>
 +#include <string_view>
 +#include <utility>
 +
@@ -46514,6 +46777,7 @@ index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffc
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
 +#include "base/functional/bind.h"
++#include "base/rand_util.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
 +#include "base/task/sequenced_task_runner.h"
@@ -46632,6 +46896,15 @@ index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffc
 +    return "it names a version older than this one";
 +  }
 +  return "it could not be checked";
++}
++
++// P3.29: why a newer release waits on this copy, with how long it still waits.
++std::string TakeUpDetail(base::TimeDelta left) {
++  // Whole hours, rounded up, at least one.
++  const int64_t hours = std::max<int64_t>(1, (left + base::Hours(1) - base::Microseconds(1)).InHours());
++  return "it installs by itself within " +
++         (hours == 1 ? std::string("an hour") : base::NumberToString(hours) + " hours") +
++         ", as copies take a new version in turns; press Check again to install it now";
 +}
 +
 +}  // namespace
@@ -46761,6 +47034,17 @@ index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffc
 +      break;
 +    case State::kCannotVerify:
 +      page.kind = PageKind::kFailed;
++      if (status.outcome == Outcome::kDowngrade) {
++        // P3.29: the signed manifest names an older release than this one:
++        // the release this copy runs was halted, or this build is newer than
++        // what is published (a build before its manifest, one installed by
++        // hand). Either way the copy stays on it (THREAT_MODEL U11).
++        page.message =
++            "This version of Thoron is newer than the release Thoron offers now, for example "
++            "because it was halted after its release, so nothing was installed. The fix or the "
++            "next release comes through updates.";
++        break;
++      }
 +      page.message = "Thoron couldn't verify the update information, so nothing was installed: " +
 +                     WhyNotVerified(status.detail) + " (" + status.detail + ").";
 +      break;
@@ -46805,16 +47089,68 @@ index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffc
 +  switch (answer.state) {
 +    case State::kAvailable:
 +      // A release this copy went back from (P3.30) waits for the next one.
-+      return answer.reason == "passed_over" ? Badge::kClear : Badge::kShow;
++      if (answer.reason == "passed_over") {
++        return Badge::kClear;
++      }
++      // A release this copy installs by itself when its turn comes (P3.29)
++      // is not shown: before the staged take-up, it was installed at once.
++      return answer.reason == "take_up" ? Badge::kKeep : Badge::kShow;
 +    case State::kNeedsInstaller:
 +      return Badge::kShow;
 +    case State::kUpToDate:
 +    case State::kReadyToRelaunch:
 +    case State::kNoPackage:
 +      return Badge::kClear;
++    case State::kCannotVerify:
++      // A halted release this copy runs (P3.29): nothing newer is out.
++      return answer.outcome == Outcome::kDowngrade ? Badge::kClear : Badge::kKeep;
 +    default:
 +      return Badge::kKeep;
 +  }
++}
++
++// static
++std::string UpdateClient::PageDate(base::Time when) {
++  static constexpr std::array<const char*, 12> kMonths = {
++      "January", "February", "March",     "April",   "May",      "June",
++      "July",    "August",   "September", "October", "November", "December"};
++  base::Time::Exploded day;
++  when.LocalExplode(&day);
++  if (!day.HasValidValues() || day.month < 1 || day.month > 12) {
++    return std::string();
++  }
++  return std::string(kMonths[static_cast<size_t>(day.month - 1)]) + " " +
++         base::NumberToString(day.day_of_month) +
++         ", " + base::NumberToString(day.year);
++}
++
++// static
++std::string UpdateClient::LastVerifiedNote(const Status& status) {
++  // kIdle has the note: no look ever reports it, and it is the status of a
++  // page that did not look (the mode off) before any look of this run.
++  switch (status.state) {
++    case State::kChecking:
++    case State::kDownloading:
++    case State::kInstalling:
++    case State::kDisabled:
++      return std::string();
++    default:
++      break;
++  }
++  const std::string date =
++      status.last_verified.is_null() ? std::string() : PageDate(status.last_verified);
++  if (status.update_overdue) {
++    const std::string since =
++        date.empty() ? "for more than " + base::NumberToString(kUpdateOverdueAfter.InDays()) + " days"
++                     : "since " + date;
++    return "Thoron hasn't been able to verify its update information " + since +
++           ", so it may be missing security fixes. Check this computer's internet connection, "
++           "date and time, or get the newest version from Thoron's releases page on GitHub.";
++  }
++  if (date.empty()) {
++    return std::string();
++  }
++  return "Update information last verified on " + date + ".";
 +}
 +
 +// static
@@ -46908,15 +47244,19 @@ index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffc
 +  checking.state = State::kChecking;
 +  Report(checking);
 +  // The start of the look in the log, and the record of the last verified
-+  // look, read before the first fetch (P3.32). On the lock's sequence, so
-+  // every line of the log keeps its order.
++  // look (P3.32) and the take-up record (P3.29), read before the first fetch.
++  // On the lock's sequence, so every line of the log and every write of the
++  // records keeps its order.
 +  const base::Time now = clock_->Now();
 +  lock_task_runner_->PostTaskAndReplyWithResult(
 +      FROM_HERE,
 +      base::BindOnce(
 +          [](const base::FilePath& folder, base::Time now, const std::string& line) {
 +            AppendUpdateLog(folder, line);
-+            return LastVerifiedOrStart(folder, now);
++            LookStart start;
++            start.last_verified = LastVerifiedOrStart(folder, now);
++            start.take_up = ReadTakeUp(folder);
++            return start;
 +          },
 +          config_.download_dir, now,
 +          UpdateLogLine(now, "look_started",
@@ -46963,13 +47303,72 @@ index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffc
 +  Finish(std::move(available));
 +}
 +
-+void UpdateClient::OnLookBegun(LastVerified record) {
++void UpdateClient::OnLookBegun(LookStart start) {
 +  // A look that verified a manifest meanwhile is newer than what was read.
-+  if (last_verified_.since.is_null() || record.since > last_verified_.since) {
-+    last_verified_ = record;
++  if (last_verified_.since.is_null() || start.last_verified.since > last_verified_.since) {
++    last_verified_ = start.last_verified;
 +  }
++  // What the daily task or another browser of the copy noted counts, and so
++  // does what this browser noted and has not written yet (it is written on the
++  // same sequence before this read).
++  take_up_ = std::move(start.take_up);
 +  Fetch(config_.manifest_url, kMaxManifestBytes + 1,
 +        base::BindOnce(&UpdateClient::OnManifest, weak_factory_.GetWeakPtr()));
++}
++
++void UpdateClient::ReadRecordForPage(base::OnceCallback<void(const Status&)> done) {
++  lock_task_runner_->PostTaskAndReplyWithResult(
++      FROM_HERE,
++      base::BindOnce(
++          [](const base::FilePath& folder, base::Time now) -> std::optional<LastVerified> {
++            if (folder.empty()) {
++              return std::nullopt;
++            }
++            return ReadLastVerified(folder, now);
++          },
++          config_.download_dir, clock_->Now()),
++      base::BindOnce(&UpdateClient::OnRecordForPage, weak_factory_.GetWeakPtr(), std::move(done)));
++}
++
++void UpdateClient::OnRecordForPage(base::OnceCallback<void(const Status&)> done,
++                                   std::optional<LastVerified> record) {
++  // A look that verified a manifest meanwhile is newer than what was read.
++  if (record && (last_verified_.since.is_null() || record->since > last_verified_.since)) {
++    last_verified_ = *record;
++  }
++  Status page = status_;
++  page.last_verified = last_verified_.verified;
++  page.update_overdue = UpdateIsOverdue(last_verified_.since, clock_->Now());
++  std::move(done).Run(page);
++}
++
++void UpdateClient::NoteTakeUpThenDecide(const BuildVersion& release) {
++  const base::Time now = clock_->Now();
++  // A copy without an update folder never installs by itself.
++  if (config_.download_dir.empty()) {
++    ContinueDecide(now);
++    return;
++  }
++  const bool changed = NoteTakeUp(take_up_, ToString(release), now, [this] {
++    return config_.take_up_draw ? config_.take_up_draw.Run() : base::RandDouble();
++  });
++  if (!changed) {
++    ContinueDecide(TakeUpAt(take_up_.seen, take_up_.share, now));
++    return;
++  }
++  // On the lock's sequence, after the read of this look and before the next;
++  // the look goes on once it is written.
++  lock_task_runner_->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce(&WriteTakeUp, config_.download_dir, take_up_),
++      base::BindOnce(&UpdateClient::OnTakeUpKept, weak_factory_.GetWeakPtr()));
++}
++
++void UpdateClient::OnTakeUpKept(bool kept) {
++  const base::Time now = clock_->Now();
++  // A record that cannot be kept is read again by the next look, which would
++  // draw and start the wait again: so, as ThoronSetup does, it waits nothing
++  // rather than for ever.
++  ContinueDecide(kept ? TakeUpAt(take_up_.seen, take_up_.share, now) : now);
 +}
 +
 +void UpdateClient::Log(std::string line) {
@@ -47258,15 +47657,29 @@ index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffc
 +    Finish(std::move(passed));
 +    return;
 +  }
++  // P3.29: when this copy installs the release by itself. Its first sight of
++  // the release is noted in every mode, so a copy set to automatic later
++  // counts from that sight.
++  NoteTakeUpThenDecide(decision_->manifest->version);
++}
++
++void UpdateClient::ContinueDecide(base::Time take_up_at) {
 +  // On a metered connection only a look the person asked for downloads. A
 +  // look that would not install anyway (the modes that only tell) says its
 +  // mode, not the connection.
 +  const bool wait_for_connection =
 +      install_wanted_ && !install_asked_ && config_.is_metered && config_.is_metered.Run();
-+  if (!install_wanted_ || wait_for_connection) {
++  // P3.29: a look that would install by itself waits for the copy's turn; a
++  // critical release and a look the person asked for do not wait.
++  const bool wait_for_turn = install_wanted_ && !install_asked_ && !wait_for_connection &&
++                             !decision_->manifest->critical && clock_->Now() < take_up_at;
++  if (!install_wanted_ || wait_for_connection || wait_for_turn) {
 +    Status available;
 +    if (wait_for_connection) {
 +      available.detail = "it downloads once this computer is on a network that isn't metered";
++    } else if (wait_for_turn) {
++      available.detail = TakeUpDetail(take_up_at - clock_->Now());
++      available.take_up_at = take_up_at;
 +    } else if (config_.install.is_null()) {
 +      available.detail = config_.by_hand;
 +    }
@@ -47274,7 +47687,9 @@ index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffc
 +    available.version = ToString(decision_->manifest->version);
 +    available.thoron_version = decision_->manifest->thoron_version;
 +    available.outcome = decision_->outcome;
-+    available.reason = wait_for_connection ? "metered" : std::string(OutcomeName(decision_->outcome));
++    available.reason = wait_for_connection ? "metered"
++                       : wait_for_turn     ? "take_up"
++                                           : std::string(OutcomeName(decision_->outcome));
 +    Finish(std::move(available));
 +    return;
 +  }
@@ -47632,10 +48047,10 @@ index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffc
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..601dcf32e9e392e6c193e0e4c5c241742db95cef
+index 0000000000000000000000000000000000000000..0d6703b697b1d3480db0119b007411bb042f8e1a
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,373 @@
+@@ -0,0 +1,414 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47751,6 +48166,9 @@ index 0000000000000000000000000000000000000000..601dcf32e9e392e6c193e0e4c5c24174
 +    // P3.33: the newer release is a security release that should not wait
 +    // (the manifest's `critical`); set with a newer release only.
 +    bool critical = false;
++    // P3.29: a newer release this copy installs by itself once its turn in the
++    // staged take-up comes (the reason "take_up"): when that is. Null else.
++    base::Time take_up_at;
 +  };
 +  using StatusCallback = base::RepeatingCallback<void(const Status&)>;
 +
@@ -47803,6 +48221,9 @@ index 0000000000000000000000000000000000000000..601dcf32e9e392e6c193e0e4c5c24174
 +    // it (the schedule or the About page): the browser shows the menu's badge
 +    // for a newer release that was not installed.
 +    StatusCallback on_answer;
++    // P3.29, for tests: where the share of a release's take-up is drawn from;
++    // base::RandDouble when null.
++    base::RepeatingCallback<double()> take_up_draw;
 +  };
 +
 +  // What a look says of a release it did not install because the update mode
@@ -47878,6 +48299,21 @@ index 0000000000000000000000000000000000000000..601dcf32e9e392e6c193e0e4c5c24174
 +  // reason, and `installed`, this copy's build version. `detail` is never in it.
 +  static std::string LogLine(const Status& status, base::Time when, const BuildVersion& installed);
 +
++  // P3.32: the About page's line under the update status: the date of the
++  // last look that verified the update information, or, after
++  // kUpdateOverdueAfter without one, a notice that says so. Empty while a look
++  // runs, for a build that does not update itself, and for a copy that has
++  // not verified one yet and is not overdue.
++  static std::string LastVerifiedNote(const Status& status);
++  // A date for people, as "December 19, 2026", in this computer's time.
++  static std::string PageDate(base::Time when);
++
++
++  // P3.32: the status with the record of the last verified look as the copy
++  // keeps it (update_log.h), for a page that did not look (the mode off). It
++  // reads the record on the update folder's sequence; nothing is written.
++  void ReadRecordForPage(base::OnceCallback<void(const Status&)> done);
++
 +  // Looks for a newer release and, when `install`, installs it. `callback`
 +  // gets every state from now on, the last being the answer. A look while one
 +  // runs joins it; `install` then also installs what it finds. After an
@@ -47926,7 +48362,25 @@ index 0000000000000000000000000000000000000000..601dcf32e9e392e6c193e0e4c5c24174
 +  void EndLook(const Status& status);
 +  // Appends `line` to update.log, after what was posted before it.
 +  void Log(std::string line);
-+  void OnLookBegun(LastVerified record);
++  // What a look reads before its first fetch: the record of the last
++  // verified look (P3.32) and the take-up record (P3.29).
++  struct LookStart {
++    LastVerified last_verified;
++    TakeUpRecord take_up;
++  };
++  void OnLookBegun(LookStart start);
++  void OnRecordForPage(base::OnceCallback<void(const Status&)> done,
++                       std::optional<LastVerified> record);
++  // P3.29: notes this look's sight of `release` in the take-up record
++  // (update_log.h, kTakeUpFile), writes what changed on the update folder's
++  // sequence, and goes on with ContinueDecide and the time this copy installs
++  // the release by itself: its turn, or now when the record could not be kept
++  // (no wait that could never end) or the copy has no update folder (it never
++  // installs by itself).
++  void NoteTakeUpThenDecide(const BuildVersion& release);
++  void OnTakeUpKept(bool kept);
++  // The rest of Decide, once the take-up is known.
++  void ContinueDecide(base::Time take_up_at);
 +
 +  void Fetch(const GURL& url,
 +             size_t most_bytes,
@@ -47970,6 +48424,8 @@ index 0000000000000000000000000000000000000000..601dcf32e9e392e6c193e0e4c5c24174
 +  // What last-verified holds, as read at the start of the first look and kept
 +  // up to date since; null until then.
 +  LastVerified last_verified_;
++  // P3.29: the take-up record as read at the start of the look that runs.
++  TakeUpRecord take_up_;
 +  int attempts_ = 0;
 +  // The part of the download that had arrived when this attempt began.
 +  int64_t had_ = 0;
@@ -48301,18 +48757,21 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ebca47fc736b784514348a1ded393020bbb4e080
+index 0000000000000000000000000000000000000000..108a52db19d55ab04af1c9f58cf2067cff240c32
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1497 @@
+@@ -0,0 +1,1813 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/update_client.h"
 +
 +#include <algorithm>
++#include <array>
++#include <cmath>
 +#include <optional>
 +#include <string>
++#include <utility>
 +#include <vector>
 +
 +#include "base/base64.h"
@@ -48347,6 +48806,7 @@ index 0000000000000000000000000000000000000000..ebca47fc736b784514348a1ded393020
 +#include "services/network/test/test_url_loader_factory.h"
 +#include "services/network/test/test_utils.h"
 +#include "testing/gtest/include/gtest/gtest.h"
++#include "third_party/boringssl/src/include/openssl/curve25519.h"
 +
 +namespace thoron_update {
 +namespace {
@@ -48387,10 +48847,12 @@ index 0000000000000000000000000000000000000000..ebca47fc736b784514348a1ded393020
 +  void TearDown() override { task_environment_.RunUntilIdle(); }
 +
 +  // The files every look keeps in the update folder: the lock (P3.36), the
-+  // log and the record of the last verified look (P3.32).
++  // log and the record of the last verified look (P3.32), and the take-up
++  // record (P3.29).
 +  static bool IsKeptFile(const base::FilePath& path) {
 +    const std::string name = path.BaseName().MaybeAsASCII();
-+    return name == kUpdateLockFile || name == kUpdateLogFile || name == kLastVerifiedFile;
++    return name == kUpdateLockFile || name == kUpdateLogFile || name == kLastVerifiedFile ||
++           name == kTakeUpFile;
 +  }
 +
 +  std::string ReadLog() {
@@ -48403,6 +48865,53 @@ index 0000000000000000000000000000000000000000..ebca47fc736b784514348a1ded393020
 +  std::optional<LastVerified> ReadRecord() {
 +    task_environment_.RunUntilIdle();
 +    return ReadLastVerified(config_.download_dir, clock_.Now());
++  }
++
++  // The release as it is published, with its manifest changed by `edits`
++  // (each text and what replaces it) and signed again with the test key of
++  // make_client_test_data.py (published, for tests only).
++  void PublishChanged(const std::vector<std::pair<std::string, std::string>>& edits) {
++    std::string manifest(data::kManifest);
++    for (const auto& [from, to] : edits) {
++      const size_t at = manifest.find(from);
++      ASSERT_NE(at, std::string::npos);
++      manifest.replace(at, from.size(), to);
++    }
++    const std::array<uint8_t, 32> seed = crypto::hash::Sha256(
++        "thoron-update test vectors: a key for tests only, never a release key");
++    uint8_t public_key[32];
++    uint8_t private_key[64];
++    ED25519_keypair_from_seed(public_key, private_key, seed.data());
++    ASSERT_EQ(Key(public_key), Key(data::kPublicKey));
++    const std::string message = "thoron-update-manifest-v1\n" + manifest;
++    uint8_t signature[64];
++    ASSERT_EQ(ED25519_sign(signature, reinterpret_cast<const uint8_t*>(message.data()),
++                           message.size(), private_key),
++              1);
++    network_.ClearResponses();
++    Publish();
++    network_.AddResponse(data::kManifestUrl, manifest);
++    network_.AddResponse(std::string(data::kManifestUrl) + ".sig", Bytes(signature));
++  }
++
++  // P3.29: this copy's share of the staged take-up, in a record that names no
++  // release yet, so the first release seen keeps it.
++  void SetShare(double share) {
++    TakeUpRecord record;
++    record.share = share;
++    ASSERT_TRUE(WriteTakeUp(config_.download_dir, record));
++  }
++
++  // The status a page that did not look (the mode off) gets from `client`.
++  UpdateClient::Status RecordForPage(UpdateClient& client) {
++    base::RunLoop loop;
++    UpdateClient::Status got;
++    client.ReadRecordForPage(base::BindLambdaForTesting([&](const UpdateClient::Status& status) {
++      got = status;
++      loop.Quit();
++    }));
++    loop.Run();
++    return got;
 +  }
 +
 +  void FailTheNetwork() {
@@ -49547,6 +50056,269 @@ index 0000000000000000000000000000000000000000..ebca47fc736b784514348a1ded393020
 +  EXPECT_EQ(record->verified, now);
 +  EXPECT_NE(ReadLog().find(" manifest_verified version=" + std::string(data::kNewest)),
 +            std::string::npos);
++  // P3.29: that is how a halted release looks to the copies on it: the page
++  // says so in plain words, nothing newer is out, and the look was a good one.
++  const UpdateClient::Page page = UpdateClient::ForAboutPage(status);
++  EXPECT_EQ(page.kind, UpdateClient::PageKind::kFailed);
++  EXPECT_EQ(page.message,
++            "This version of Thoron is newer than the release Thoron offers now, for example "
++            "because it was halted after its release, so nothing was installed. The fix or the "
++            "next release comes through updates.");
++  EXPECT_EQ(UpdateClient::BadgeFor(status), UpdateClient::Badge::kClear);
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status),
++            "Update information last verified on " + UpdateClient::PageDate(now) + ".");
++  EXPECT_NE(ReadLog().find(" cannot_verify version=" + std::string(data::kNewest) +
++                           " thoron=0.1.2 reason=downgrade installed=158.0.8127.5000\n"),
++            std::string::npos);
++}
++
++// P3.32: a look on the browser's schedule (not asked) is in the log as a look
++// from the About page is, with its failure.
++TEST_F(ThoronUpdateClientTest, AScheduledLookAndItsFailureAreInTheLog) {
++  FailTheNetwork();
++  EXPECT_EQ(Look(*Client(), /*install=*/true, /*asked=*/false).state, State::kError);
++  const std::string log = ReadLog();
++  const std::string installed = std::string(data::kInstalled);
++  EXPECT_NE(log.find(" look_started asked=no installed=" + installed + "\n"), std::string::npos)
++      << log;
++  EXPECT_NE(log.find(" failed reason=network_error_105 installed=" + installed + "\n"),
++            std::string::npos)
++      << log;
++  EXPECT_EQ(log.find("http"), std::string::npos);
++  EXPECT_EQ(log.find('/'), std::string::npos);
++  EXPECT_EQ(log.find('\\'), std::string::npos);
++}
++
++// P3.32: the About page's line under the status: the date of the last
++// verified look, a notice once it is overdue, and nothing while a look runs.
++TEST_F(ThoronUpdateClientTest, ThePageSaysWhenALookLastVerifiedAndWhenThatIsOverdue) {
++  base::Time::Exploded day = {};
++  day.year = 2026;
++  day.month = 12;
++  day.day_of_week = 6;
++  day.day_of_month = 19;
++  day.hour = 12;
++  base::Time noon;
++  ASSERT_TRUE(base::Time::FromLocalExploded(day, &noon));
++  EXPECT_EQ(UpdateClient::PageDate(noon), "December 19, 2026");
++
++  UpdateClient::Status status;
++  status.state = State::kUpToDate;
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status), "");
++  status.last_verified = noon;
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status),
++            "Update information last verified on December 19, 2026.");
++  status.state = State::kError;
++  status.update_overdue = true;
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status),
++            "Thoron hasn't been able to verify its update information since December 19, 2026, "
++            "so it may be missing security fixes. Check this computer's internet connection, "
++            "date and time, or get the newest version from Thoron's releases page on GitHub.");
++  status.last_verified = base::Time();
++  EXPECT_NE(UpdateClient::LastVerifiedNote(status).find(
++                "verify its update information for more than 14 days, so"),
++            std::string::npos);
++  for (State running : {State::kChecking, State::kDownloading, State::kInstalling,
++                        State::kDisabled}) {
++    status.state = running;
++    EXPECT_EQ(UpdateClient::LastVerifiedNote(status), "") << static_cast<int>(running);
++  }
++}
++
++// P3.32: a page that did not look (the mode off) reads the record as the copy
++// keeps it, and writes nothing.
++TEST_F(ThoronUpdateClientTest, APageThatDidNotLookReadsTheRecord) {
++  auto client = Client();
++  UpdateClient::Status status = RecordForPage(*client);
++  EXPECT_TRUE(status.last_verified.is_null());
++  EXPECT_FALSE(status.update_overdue);
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status), "");
++  EXPECT_FALSE(base::PathExists(config_.download_dir.AppendASCII(kLastVerifiedFile)));
++  const base::Time long_ago = clock_.Now() - base::Days(20);
++  ASSERT_TRUE(WriteLastVerified(config_.download_dir, {long_ago, long_ago}));
++  status = RecordForPage(*client);
++  EXPECT_EQ(status.last_verified, long_ago);
++  EXPECT_TRUE(status.update_overdue);
++}
++
++// P3.32: a browser started with updates off looks at nothing, so its client
++// stays idle; the page still gives the notice of a record 20 days old, and the
++// date of one 2 days old.
++TEST_F(ThoronUpdateClientTest, WithUpdatesOffAfterARestartThePageGivesTheNoteOfTheRecord) {
++  const base::Time long_ago = clock_.Now() - base::Days(20);
++  ASSERT_TRUE(WriteLastVerified(config_.download_dir, {long_ago, long_ago}));
++  UpdateClient::Status status = RecordForPage(*Client());
++  EXPECT_EQ(status.state, State::kIdle);
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status),
++            "Thoron hasn't been able to verify its update information since " +
++                UpdateClient::PageDate(long_ago) +
++                ", so it may be missing security fixes. Check this computer's internet "
++                "connection, date and time, or get the newest version from Thoron's releases page "
++                "on GitHub.");
++
++  const base::Time lately = clock_.Now() - base::Days(2);
++  ASSERT_TRUE(WriteLastVerified(config_.download_dir, {lately, lately}));
++  status = RecordForPage(*Client());
++  EXPECT_EQ(status.state, State::kIdle);
++  EXPECT_EQ(UpdateClient::LastVerifiedNote(status),
++            "Update information last verified on " + UpdateClient::PageDate(lately) + ".");
++}
++
++// P3.29: each copy that installs by itself waits its own share of a limit
++// fixed in the code; out of range, the whole limit; never longer.
++TEST(ThoronUpdateClientStateTest, TheTakeUpWaitIsTheCopysShareOfTheLimit) {
++  EXPECT_EQ(kMostTakeUpWait, base::Days(2));
++  EXPECT_EQ(TakeUpWait(0.0), base::TimeDelta());
++  EXPECT_EQ(TakeUpWait(0.5), base::Days(1));
++  EXPECT_EQ(TakeUpWait(1.0), base::Days(2));
++  for (double damaged : {-0.5, 1.5, 7.0, std::nan("")}) {
++    EXPECT_EQ(TakeUpWait(damaged), base::Days(2)) << damaged;
++  }
++  const base::Time now = base::Time::UnixEpoch() + base::Days(20000);
++  EXPECT_EQ(TakeUpAt(now - base::Hours(6), 0.25, now), now + base::Hours(6));
++  // A first sight dated ahead (a clock set back) counts from now.
++  EXPECT_EQ(TakeUpAt(now + base::Days(365), 1.0, now), now + base::Days(2));
++  EXPECT_EQ(TakeUpAt(base::Time(), 0.5, now), now + base::Days(1));
++}
++
++// P3.29: an automatic look waits the copy's share from its first sight of
++// the release, says so, shows no badge, and installs once its turn came.
++TEST_F(ThoronUpdateClientTest, AnAutomaticLookWaitsItsTurnThenInstalls) {
++  Publish();
++  SetShare(0.5);
++  auto client = Client();
++  const base::Time first = clock_.Now();
++  UpdateClient::Status status = Look(*client, /*install=*/true, /*asked=*/false);
++  EXPECT_EQ(status.state, State::kAvailable);
++  EXPECT_EQ(status.reason, "take_up");
++  EXPECT_EQ(status.take_up_at, first + base::Days(1));
++  EXPECT_EQ(UpdateClient::ForAboutPage(status).message,
++            "Thoron 0.1.2 (" + std::string(data::kNewest) +
++                ") is available: it installs by itself within 24 hours, as copies take a new "
++                "version in turns; press Check again to install it now.");
++  EXPECT_EQ(UpdateClient::BadgeFor(status), UpdateClient::Badge::kKeep);
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++  clock_.Advance(base::Hours(23) + base::Minutes(30));
++  status = Look(*client, /*install=*/true, /*asked=*/false);
++  EXPECT_EQ(status.reason, "take_up");
++  EXPECT_NE(status.detail.find("within an hour"), std::string::npos);
++  EXPECT_TRUE(installed_.empty());
++  clock_.Advance(base::Minutes(30));
++  EXPECT_EQ(Look(*client, /*install=*/true, /*asked=*/false).state, State::kReadyToRelaunch);
++  EXPECT_EQ(installed_.size(), 1u);
++  // The share is the copy's own: never in the log.
++  const std::string log = ReadLog();
++  EXPECT_NE(log.find(" update_available version=" + std::string(data::kNewest) +
++                     " thoron=0.1.2 reason=take_up "),
++            std::string::npos)
++      << log;
++  EXPECT_EQ(log.find("share"), std::string::npos);
++}
++
++// P3.29: the count starts at the copy's first sight of the release, which a
++// renewal of the same release (a higher serial, a new `published`) does not
++// move.
++TEST_F(ThoronUpdateClientTest, ARenewalDoesNotMoveTheFirstSight) {
++  Publish();
++  SetShare(1.0);
++  auto client = Client();
++  const base::Time first = clock_.Now();
++  EXPECT_EQ(Look(*client, /*install=*/true, /*asked=*/false).take_up_at, first + base::Days(2));
++  clock_.Advance(base::Hours(12));
++  // A renewal: published the next day, with that day's serial.
++  PublishChanged({{"\"serial\": 2026120100", "\"serial\": 2026120200"},
++                  {"\"published\": \"2026-12-01T12:00:00Z\"",
++                   "\"published\": \"2026-12-02T00:00:00Z\""}});
++  const UpdateClient::Status status = Look(*client, /*install=*/true, /*asked=*/false);
++  EXPECT_EQ(status.reason, "take_up");
++  EXPECT_EQ(status.take_up_at, first + base::Days(2));
++}
++
++// P3.29: no wait when the person asks on the About page, nor for a critical
++// release.
++TEST_F(ThoronUpdateClientTest, APersonWhoAsksAndACriticalReleaseDoNotWait) {
++  Publish();
++  SetShare(1.0);
++  EXPECT_EQ(Look(*Client(), /*install=*/true, /*asked=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(installed_.size(), 1u);
++
++  PublishChanged({{"\"critical\": false", "\"critical\": true"}});
++  const UpdateClient::Status status = Look(*Client(), /*install=*/true, /*asked=*/false);
++  EXPECT_EQ(status.state, State::kReadyToRelaunch);
++  EXPECT_TRUE(status.critical);
++  EXPECT_EQ(installed_.size(), 2u);
++}
++
++// P3.29: a take-up record that cannot be written (here a folder in its place)
++// would be read back as none by every look, which would draw again and start
++// the wait again for ever; so the copy waits nothing and installs, as
++// ThoronSetup does.
++TEST_F(ThoronUpdateClientTest, ATakeUpRecordThatCannotBeKeptWaitsNothing) {
++  Publish();
++  ASSERT_TRUE(base::CreateDirectory(config_.download_dir.AppendASCII(kTakeUpFile)));
++  config_.take_up_draw = base::BindRepeating([] { return 1.0; });
++  auto client = Client();
++  const UpdateClient::Status status = Look(*client, /*install=*/true, /*asked=*/false);
++  EXPECT_EQ(status.state, State::kReadyToRelaunch) << status.reason;
++  EXPECT_EQ(installed_.size(), 1u);
++  EXPECT_TRUE(status.take_up_at.is_null());
++}
++
++// P3.29: each release gets a share of its own, drawn on this computer, kept
++// for that release (a renewal does not draw again) and kept in the update
++// folder's record that the daily task reads too; the share is never in the
++// log or in a request.
++TEST_F(ThoronUpdateClientTest, EachReleaseGetsAShareOfItsOwn) {
++  std::vector<double> draws = {0.123456789, 0.75};
++  size_t drawn = 0;
++  config_.take_up_draw = base::BindLambdaForTesting([&] { return draws[drawn++]; });
++  std::vector<network::ResourceRequest> requests;
++  network_.SetInterceptor(base::BindLambdaForTesting(
++      [&](const network::ResourceRequest& r) { requests.push_back(r); }));
++  Publish();
++  auto client = Client();
++  EXPECT_FALSE(base::PathExists(config_.download_dir.AppendASCII(kTakeUpFile)));
++  const base::Time first = clock_.Now();
++  UpdateClient::Status status = Look(*client, /*install=*/true, /*asked=*/false);
++  EXPECT_EQ(status.reason, "take_up");
++  EXPECT_EQ(status.take_up_at, first + base::Seconds(kMostTakeUpWait.InSecondsF() * 0.123456789));
++  task_environment_.RunUntilIdle();
++  TakeUpRecord kept = ReadTakeUp(config_.download_dir);
++  EXPECT_EQ(kept.share, 0.123456789);
++  EXPECT_EQ(kept.version, data::kNewest);
++  EXPECT_EQ(kept.seen, first);
++  // Another look at the same release draws nothing.
++  clock_.Advance(base::Hours(1));
++  Look(*client, /*install=*/false, /*asked=*/false);
++  EXPECT_EQ(drawn, 1u);
++
++  // The next release: a share of its own, from its own first sight.
++  clock_.Advance(base::Hours(1));
++  const base::Time second = clock_.Now();
++  PublishChanged({{"\"version\": \"158.0.8127.4500\"", "\"version\": \"158.0.8127.4600\""},
++                  {"\"chromium_version\": \"158.0.8127.45\"",
++                   "\"chromium_version\": \"158.0.8127.46\""},
++                  {"\"serial\": 2026120100", "\"serial\": 2026120101"}});
++  status = Look(*client, /*install=*/false, /*asked=*/false);
++  ASSERT_EQ(status.state, State::kAvailable) << status.reason;
++  EXPECT_EQ(drawn, 2u);
++  task_environment_.RunUntilIdle();
++  kept = ReadTakeUp(config_.download_dir);
++  EXPECT_EQ(kept.share, 0.75);
++  EXPECT_EQ(kept.version, "158.0.8127.4600");
++  EXPECT_EQ(kept.seen, second);
++
++  const std::string log = ReadLog();
++  EXPECT_EQ(log.find("share"), std::string::npos);
++  EXPECT_EQ(log.find("123456"), std::string::npos);
++  EXPECT_EQ(log.find("0.75"), std::string::npos);
++  ASSERT_FALSE(requests.empty());
++  for (const network::ResourceRequest& r : requests) {
++    EXPECT_EQ(r.url.spec().find("123456"), std::string::npos) << r.url;
++    EXPECT_EQ(r.headers.ToString().find("123456"), std::string::npos) << r.url;
++    EXPECT_EQ(r.headers.ToString().find("0.75"), std::string::npos) << r.url;
++  }
 +}
 +
 +TEST_F(ThoronUpdateClientTest, AfterFourteenDaysWithoutAVerifiedLookTheStatusIsOverdue) {
@@ -49804,10 +50576,10 @@ index 0000000000000000000000000000000000000000..ebca47fc736b784514348a1ded393020
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.cc b/components/thoron_update/update_log.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a81ebd298abdad15690192af3bd73b4c0e0be127
+index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3af36f492
 --- /dev/null
 +++ b/components/thoron_update/update_log.cc
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,294 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49822,6 +50594,7 @@ index 0000000000000000000000000000000000000000..a81ebd298abdad15690192af3bd73b4c
 +#include "base/files/file_util.h"
 +#include "base/files/important_file_writer.h"
 +#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
 +#include "base/strings/string_util.h"
 +#include "base/strings/stringprintf.h"
 +
@@ -49853,6 +50626,14 @@ index 0000000000000000000000000000000000000000..a81ebd298abdad15690192af3bd73b4c
 +
 +std::string_view LogWord(std::string_view word, UpdateLogKind kind) {
 +  return IsLogWord(word, kind) ? word : std::string_view("invalid");
++}
++
++// The take-up record: three short lines.
++constexpr size_t kMostTakeUpBytes = 256;
++
++// A build version as the record keeps it: digits and dots.
++bool IsVersionText(std::string_view text) {
++  return IsLogWord(text, UpdateLogKind::kNumber);
 +}
 +
 +}  // namespace
@@ -50001,13 +50782,104 @@ index 0000000000000000000000000000000000000000..a81ebd298abdad15690192af3bd73b4c
 +  return !since.is_null() && now - since > kUpdateOverdueAfter;
 +}
 +
++base::TimeDelta TakeUpWait(double share) {
++  // Written so that a NaN fails it too.
++  if (!(share >= 0.0 && share <= 1.0)) {
++    return kMostTakeUpWait;
++  }
++  return std::min(kMostTakeUpWait, base::Seconds(kMostTakeUpWait.InSecondsF() * share));
++}
++
++base::Time TakeUpAt(base::Time seen, double share, base::Time now) {
++  const base::Time from = seen.is_null() || seen > now ? now : seen;
++  return from + TakeUpWait(share);
++}
++
++TakeUpRecord ReadTakeUp(const base::FilePath& folder) {
++  TakeUpRecord none;
++  std::string text;
++  if (folder.empty() || !base::ReadFileToStringWithMaxSize(folder.AppendASCII(kTakeUpFile), &text,
++                                                           kMostTakeUpBytes)) {
++    return none;
++  }
++  // Each known field is read on its own: a line this build does not know (a
++  // newer one's, after a copy went back from it) is let be, and a field whose
++  // value is not one is as missing.
++  TakeUpRecord read;
++  for (const std::string_view line :
++       base::SplitStringPiece(text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++    const size_t space = line.find(' ');
++    if (space == std::string_view::npos) {
++      continue;
++    }
++    const std::string_view word = line.substr(0, space);
++    const std::string value(line.substr(space + 1));
++    double share = -1.0;
++    int64_t seconds = 0;
++    if (word == "share" && base::StringToDouble(value, &share) && share >= 0.0) {
++      read.share = share;
++    } else if (word == "version" && IsVersionText(value)) {
++      read.version = value;
++    } else if (word == "seen" && base::StringToInt64(value, &seconds) && seconds > 0) {
++      read.seen = base::Time::UnixEpoch() + base::Seconds(seconds);
++    }
++  }
++  return read;
++}
++
++bool WriteTakeUp(const base::FilePath& folder, const TakeUpRecord& record) {
++  if (folder.empty() || !base::CreateDirectory(folder)) {
++    return false;
++  }
++  std::string text = "share " + base::NumberToString(record.share) + "\n";
++  if (!record.version.empty() && !record.seen.is_null()) {
++    text += "version " + record.version + "\n";
++    text += "seen " + base::NumberToString((record.seen - base::Time::UnixEpoch()).InSeconds()) +
++            "\n";
++  }
++  return base::ImportantFileWriter::WriteFileAtomically(folder.AppendASCII(kTakeUpFile), text);
++}
++
++bool NoteTakeUp(TakeUpRecord& record,
++                std::string_view version,
++                base::Time now,
++                base::FunctionRef<double()> draw) {
++  bool changed = false;
++  if (!record.version.empty() && record.version != version) {
++    // Another release: a share of its own, so the time a copy takes a
++    // release tells nothing of when it takes the next one.
++    record.share = -1.0;
++  }
++  if (record.share < 0.0) {
++    record.share = draw();
++    changed = true;
++  }
++  if (record.version != version || record.seen.is_null() || record.seen > now) {
++    record.version = std::string(version);
++    record.seen = now;
++    changed = true;
++  }
++  return changed;
++}
++
++base::Time TakeUpAtIn(const base::FilePath& folder,
++                      std::string_view version,
++                      base::Time now,
++                      base::FunctionRef<double()> draw) {
++  TakeUpRecord record = ReadTakeUp(folder);
++  if (NoteTakeUp(record, version, now, draw) && !WriteTakeUp(folder, record)) {
++    return now;
++  }
++  return TakeUpAt(record.seen, record.share, now);
++}
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.h b/components/thoron_update/update_log.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..fcb61255aaf2104c06981a2e238cfab7c2f89e34
+index 0000000000000000000000000000000000000000..ab157aea60a486a8a9e1dbdc3fa67ab3880d6b06
 --- /dev/null
 +++ b/components/thoron_update/update_log.h
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,170 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50021,6 +50893,7 @@ index 0000000000000000000000000000000000000000..fcb61255aaf2104c06981a2e238cfab7
 +#include <string>
 +#include <string_view>
 +
++#include "base/functional/function_ref.h"
 +#include "base/time/time.h"
 +
 +namespace base {
@@ -50114,15 +50987,75 @@ index 0000000000000000000000000000000000000000..fcb61255aaf2104c06981a2e238cfab7
 +// False for a null `since` and for a clock set back before it.
 +bool UpdateIsOverdue(base::Time since, base::Time now);
 +
++// P3.29: the staged take-up of a new release, for the browser's looks
++// (update_client.h) and the daily task of ThoronSetup. A copy that installs by
++// itself waits its share (0 to 1, drawn on the PC for each release and never
++// sent) of kMostTakeUpWait, counted from the moment it first saw the release.
++// No wait for a critical release or a look the person asked for.
++inline constexpr base::TimeDelta kMostTakeUpWait = base::Days(2);
++
++// The record both keep in the update folder, beside update.log: the file
++//   share 0.37
++//   version 160.0.8195.4600
++//   seen 1796130000
++// so every browser of a copy and its daily task wait one wait.
++inline constexpr char kTakeUpFile[] = "take-up";
++
++// The wait of a share; a share out of 0 to 1 (a damaged value) waits the
++// whole limit.
++base::TimeDelta TakeUpWait(double share);
++
++// When a copy that first saw the release at `seen` installs it by itself:
++// never later than kMostTakeUpWait after `now`; no first sight, or one dated
++// after `now` (a clock set back), counts from `now`.
++base::Time TakeUpAt(base::Time seen, double share, base::Time now);
++
++struct TakeUpRecord {
++  // -1: none drawn yet.
++  double share = -1.0;
++  // The release first seen, and when; empty and null before the first.
++  std::string version;
++  base::Time seen;
++};
++
++// The record in `folder`; a missing file gives none (share -1). Each field
++// is read on its own: a line this build does not know is let be, and a field
++// whose value is not one is as missing.
++TakeUpRecord ReadTakeUp(const base::FilePath& folder);
++
++// Writes the record into `folder` (made when missing), replacing the file at
++// once. False for an empty `folder` or when the write fails.
++bool WriteTakeUp(const base::FilePath& folder, const TakeUpRecord& record);
++
++// Notes a look's sight of `version` in `record`: a release other than the one
++// the record names gets a new share from `draw` and `now` as its first sight,
++// so no share lasts beyond one release; a record without a share (none yet, or
++// damaged) gets one from `draw`, and a record without a release keeps its share
++// for the first one; a first sight dated after `now` (a clock set back) counts
++// from `now`. True when the record changed and is to be written.
++bool NoteTakeUp(TakeUpRecord& record,
++                std::string_view version,
++                base::Time now,
++                base::FunctionRef<double()> draw);
++
++// For a program that may block on files (ThoronSetup's daily task): the record
++// in `folder` read, the sight of `version` noted, what changed written, and
++// when the copy installs the release by itself; `now` when the record cannot
++// be kept, so a wait that could never end is not waited.
++base::Time TakeUpAtIn(const base::FilePath& folder,
++                      std::string_view version,
++                      base::Time now,
++                      base::FunctionRef<double()> draw);
++
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_LOG_H_
 diff --git a/components/thoron_update/update_log_unittest.cc b/components/thoron_update/update_log_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5b9891fc7099aec896b3e7fc4cac0f6d99ee495c
+index 0000000000000000000000000000000000000000..498e476a15f27a2a8ee53918d72b5a1107bea8f9
 --- /dev/null
 +++ b/components/thoron_update/update_log_unittest.cc
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,395 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50435,6 +51368,85 @@ index 0000000000000000000000000000000000000000..5b9891fc7099aec896b3e7fc4cac0f6d
 +  const std::optional<LastVerified> read = ReadLastVerified(Folder(), later);
 +  ASSERT_TRUE(read);
 +  EXPECT_EQ(read->verified, later);
++}
++
++// P3.29: the take-up record every browser of a copy and its daily task share:
++// each release draws a share of its own at its first sight, a later look at
++// the same release draws nothing, a clock set back counts from now, a damaged
++// record draws again, and a record that cannot be kept waits nothing.
++TEST(ThoronUpdateTakeUpTest, EachReleaseDrawsItsShareInTheSharedRecord) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath folder = temp.GetPath().AppendASCII("Update");
++  std::vector<double> draws = {0.5, 0.25, 0.9, 0.1};
++  size_t drawn = 0;
++  auto draw = [&] { return draws[drawn++]; };
++  const base::Time first = base::Time::UnixEpoch() + base::Days(20000);
++  EXPECT_EQ(ReadTakeUp(folder).share, -1.0);
++
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4500", first, draw), first + base::Days(1));
++  TakeUpRecord kept = ReadTakeUp(folder);
++  EXPECT_EQ(kept.share, 0.5);
++  EXPECT_EQ(kept.version, "158.0.8127.4500");
++  EXPECT_EQ(kept.seen, first);
++  // A later look at the same release: the same first sight, nothing drawn.
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4500", first + base::Hours(30), draw),
++            first + base::Days(1));
++  EXPECT_EQ(drawn, 1u);
++  // The next release: its own share from its own first sight.
++  const base::Time later = first + base::Days(3);
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", later, draw), later + base::Hours(12));
++  EXPECT_EQ(drawn, 2u);
++  // A first sight dated after the clock (a clock set back) counts from now,
++  // with the same share.
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", first, draw), first + base::Hours(12));
++  EXPECT_EQ(drawn, 2u);
++
++  // A damaged record draws again; a share out of range waits the whole limit;
++  // a record that names no release keeps its share for the first one.
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile), "share x\n"));
++  EXPECT_EQ(ReadTakeUp(folder).share, -1.0);
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", first, draw),
++            first + base::Seconds(base::Days(2).InSecondsF() * 0.9));
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile), "share 7\n"));
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", first, draw), first + base::Days(2));
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile), "share 0\n"));
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", first, draw), first);
++  EXPECT_EQ(drawn, 3u);
++  // Without a folder to keep it in, nothing waits.
++  EXPECT_EQ(TakeUpAtIn(base::FilePath(), "158.0.8127.4600", first, draw), first);
++  // A version that is not one is as missing; the other fields are kept.
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile),
++                              "share 0.5\nversion C:\\x\nseen 1\n"));
++  kept = ReadTakeUp(folder);
++  EXPECT_EQ(kept.share, 0.5);
++  EXPECT_EQ(kept.version, "");
++  EXPECT_EQ(kept.seen, base::Time::UnixEpoch() + base::Seconds(1));
++}
++
++// P3.29: a line this build does not know (a newer build's, after the copy went
++// back from it, P3.30) is let be: the known fields are kept, so nothing is
++// drawn again and the newer record is not lost.
++TEST(ThoronUpdateTakeUpTest, ALineThisBuildDoesNotKnowIsLetBe) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath folder = temp.GetPath();
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile),
++                              "format 2\nshare 0.25\nversion 158.0.8127.4500\nwindow 3 days\n"
++                              "seen 1796130000\nnoise\n"));
++  const TakeUpRecord kept = ReadTakeUp(folder);
++  EXPECT_EQ(kept.share, 0.25);
++  EXPECT_EQ(kept.version, "158.0.8127.4500");
++  EXPECT_EQ(kept.seen, base::Time::UnixEpoch() + base::Seconds(1796130000));
++  size_t drawn = 0;
++  const base::Time now = kept.seen + base::Hours(1);
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4500", now,
++                       [&] {
++                         ++drawn;
++                         return 1.0;
++                       }),
++            kept.seen + base::Hours(12));
++  EXPECT_EQ(drawn, 0u);
 +}
 +
 +}  // namespace

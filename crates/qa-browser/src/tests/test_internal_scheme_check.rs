@@ -402,3 +402,29 @@ fn test_controls_are_described_where_they_ended() {
         "stayed on the http page, the page read it (IMG LOADED)"
     );
 }
+
+#[test]
+fn test_an_alias_with_a_navigation_on_its_way_or_another_new_tab_frame_fails() {
+    let mut rows = clean();
+    let target = format!("{}://version/", isc::SCHEMES[1]);
+    // the tab shows the http page but is still on its way somewhere chrome:'s is not
+    find(&mut rows, "page-link", &target).seen.pending = "about:blank#blocked".into();
+    // both open the same new tab, but the alias's has a frame chrome:'s has not
+    let reference = format!("{}://version/", isc::SCHEMES[0]);
+    let tab = isc::Seen {
+        url: "about:blank#blocked".into(),
+        ..isc::Seen::default()
+    };
+    find(&mut rows, "page-link-blank", &reference).child = Some(tab.clone());
+    let other = format!("{}://version/", isc::SCHEMES[2]);
+    find(&mut rows, "page-link-blank", &other).child = Some(tab.clone());
+    let mut framed = tab;
+    framed.frames.push("about:blank#blocked".into());
+    find(&mut rows, "page-link-blank", &target).child = Some(framed);
+    let found = isc::problems(&rows);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.iter().any(|p| p.contains("on its way to about:blank#blocked")));
+    assert!(found
+        .iter()
+        .any(|p| p.contains("new tab: about:blank#blocked, frame: about:blank#blocked")));
+}

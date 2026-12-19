@@ -402,21 +402,29 @@ index 9691b8f23fd279167ccdea2328658abfa0577c30..271cacde9df4a92e71e5059a79206de6
  
  #if DCHECK_IS_ON()
 diff --git a/content/common/url_schemes.cc b/content/common/url_schemes.cc
-index 072f185a1341bbd709ae4f0a3f8df781468e7cce..89b726e6795daf4b47d201a0e2b971a23c769852 100644
+index 072f185a1341bbd709ae4f0a3f8df781468e7cce..224dd61a4649747e583b548346a826b2136cb650 100644
 --- a/content/common/url_schemes.cc
 +++ b/content/common/url_schemes.cc
-@@ -24,6 +24,10 @@ namespace {
+@@ -24,6 +24,18 @@ namespace {
  
  bool g_registered_url_schemes = false;
  
 +// chrome:'s aliases: Thoron's own, and the inherited one a saved link may use.
++// The browser names the same two by hand, so an alias added or removed here
++// changes there too: chrome/browser/thorium_url_utils.cc (the rewrite to
++// chrome:), components/url_formatter/url_fixer.cc,
++// chrome/browser/extensions/extension_tab_util.cc,
++// chrome/browser/history/history_utils.cc,
++// chrome/browser/profiles/profile_io_data.cc,
++// chrome/browser/ui/incognito_allowed_url.cc and the SCHEMES of
++// crates/qa-browser/src/internal_scheme_check.rs.
 +constexpr const char* kChromeUIAliasSchemes[] = {kThoronUIScheme,
 +                                                 kThoriumUIScheme};
 +
  const char* const kDefaultSavableSchemes[] = {
    url::kAboutScheme,
    url::kBlobScheme,
-@@ -70,6 +74,9 @@ void RegisterContentSchemes(bool should_lock_registry) {
+@@ -70,6 +82,9 @@ void RegisterContentSchemes(bool should_lock_registry) {
  
    url::AddStandardScheme(kChromeDevToolsScheme, url::SCHEME_WITH_HOST);
    url::AddStandardScheme(kChromeUIScheme, url::SCHEME_WITH_HOST);
@@ -426,7 +434,7 @@ index 072f185a1341bbd709ae4f0a3f8df781468e7cce..89b726e6795daf4b47d201a0e2b971a2
    url::AddStandardScheme(kChromeUIUntrustedScheme, url::SCHEME_WITH_HOST);
    url::AddStandardScheme(kChromeErrorScheme, url::SCHEME_WITH_HOST);
    for (auto& scheme : schemes.standard_schemes)
-@@ -170,4 +177,8 @@ const std::vector<std::string>& GetServiceWorkerSchemes() {
+@@ -170,4 +185,8 @@ const std::vector<std::string>& GetServiceWorkerSchemes() {
    return GetMutableServiceWorkerSchemes();
  }
  

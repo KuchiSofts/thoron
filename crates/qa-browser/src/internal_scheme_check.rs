@@ -311,6 +311,10 @@ pub fn describe(row: &Row) -> String {
             short(&s.url)
         };
         let mut text = place;
+        // a navigation still on its way while the tab shows its committed page
+        if !s.url.is_empty() && !s.pending.is_empty() {
+            text.push_str(&format!(", on its way to {}", short(&s.pending)));
+        }
         // the frames other than the http page itself
         let frames: Vec<String> = s
             .frames
@@ -336,6 +340,13 @@ pub fn describe(row: &Row) -> String {
     };
     if let Some(child) = &row.child {
         out.push_str(&format!("; new tab: {}", short(place(child))));
+        if !child.url.is_empty() && !child.pending.is_empty() {
+            out.push_str(&format!(", on its way to {}", short(&child.pending)));
+        }
+        let frames: Vec<String> = child.frames.iter().map(|f| short(f)).collect();
+        if !frames.is_empty() {
+            out.push_str(&format!(", frame: {}", frames.join(" ")));
+        }
         if !child.nav_error.is_empty() {
             out.push_str(&format!(", error {}", child.nav_error));
         }

@@ -179,8 +179,8 @@ only tells. When the file cannot be written (a write-protected drive), the page 
 before. The update line follows the new mode at once, as if the page had just been opened: Automatic
 installs what is out (on a metered connection it waits, and **Check again** downloads it), Tell me says
 what is out, and Off says it did not look. Choosing Tell me or Off while an update downloads stops the
-download at once; what came so far is kept, and the next download in Automatic goes on from it. An install
-that already began finishes. Off takes the app menu's badge away, also after Thoron is started again. A copy
+download at once: what an earlier, broken download left is kept, and the download running at the change
+starts again later, in Automatic. An install that already began finishes. Off takes the app menu's badge away, also after Thoron is started again. A copy
 that already installed an update still offers its relaunch in every mode.
 
 Without the browser, Thoron's updater `thoron_update.exe`, which only the portable package holds in its

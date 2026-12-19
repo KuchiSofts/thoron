@@ -4303,7 +4303,7 @@ index 0000000000000000000000000000000000000000..8fe9811acaa6f4b8b341141ffc8cb09a
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_BADGE_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.cc b/chrome/browser/thoron_update/thoron_update_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a84b25833d7ce0f6ab33abb2aac023bf25e471f5
+index 0000000000000000000000000000000000000000..c994af81f3db47aa72485e463d96020153b2c774
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.cc
 @@ -0,0 +1,289 @@
@@ -4326,6 +4326,7 @@ index 0000000000000000000000000000000000000000..a84b25833d7ce0f6ab33abb2aac023bf
 +#include "base/path_service.h"
 +#include "base/process/launch.h"
 +#include "base/process/process.h"
++#include "base/task/lazy_thread_pool_task_runner.h"
 +#include "base/task/single_thread_task_runner.h"
 +#include "base/task/thread_pool.h"
 +#include "base/time/default_clock.h"
@@ -4351,6 +4352,12 @@ index 0000000000000000000000000000000000000000..a84b25833d7ce0f6ab33abb2aac023bf
 +constexpr char kManifestUrl[] = THORON_UPDATE_MANIFEST_URL;
 +constexpr char kChannel[] = THORON_UPDATE_CHANNEL;
 +constexpr char kVariant[] = THORON_UPDATE_VARIANT;
++
++// P3.26: the one sequence of every read and write of `update-mode`
++// (UpdateModeTaskRunner).
++base::LazyThreadPoolSequencedTaskRunner g_update_mode_task_runner =
++    LAZY_THREAD_POOL_SEQUENCED_TASK_RUNNER_INITIALIZER(
++        base::TaskTraits(base::MayBlock(), base::TaskPriority::USER_VISIBLE));
 +
 +constexpr base::TimeDelta kFirstLook = base::Minutes(10);
 +constexpr base::TimeDelta kBetweenLooks = base::Hours(5);
@@ -4413,13 +4420,9 @@ index 0000000000000000000000000000000000000000..a84b25833d7ce0f6ab33abb2aac023bf
 +void RunOnceInMode(thoron_update::UpdateMode mode);
 +
 +void RunOnceAndQuit() {
-+  if (SelfUpdatingFolder().empty()) {
-+    // A copy the package manager installed is updated by it.
-+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
-+                                                                base::BindOnce(&QuitOnce));
-+    return;
-+  }
-+  // The mode is a file: read on its own sequence, never on the UI thread.
++  // The mode is a file: read on its own sequence, never on the UI thread. A
++  // copy the package manager installed has the mode notify there
++  // (CurrentUpdateMode), so its run quits at once: apt updates it.
 +  UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
 +      FROM_HERE, base::BindOnce(&CurrentUpdateMode), base::BindOnce(&RunOnceInMode));
 +}
@@ -4462,10 +4465,7 @@ index 0000000000000000000000000000000000000000..a84b25833d7ce0f6ab33abb2aac023bf
 +}
 +
 +scoped_refptr<base::SequencedTaskRunner> UpdateModeTaskRunner() {
-+  static base::NoDestructor<scoped_refptr<base::SequencedTaskRunner>> runner(
-+      base::ThreadPool::CreateSequencedTaskRunner(
-+          {base::MayBlock(), base::TaskPriority::USER_VISIBLE}));
-+  return *runner;
++  return g_update_mode_task_runner.Get();
 +}
 +
 +base::FilePath SelfUpdatingFolder() {
@@ -4678,10 +4678,10 @@ index 0000000000000000000000000000000000000000..cb23547ad77d5dac68f746b76c13ebce
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b5540812ef4ca1f7663ec691c782c12548a7da00
+index 0000000000000000000000000000000000000000..cbe1fa1fa183a0b7404aa659bddc6c2fb2248e19
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,399 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4700,6 +4700,7 @@ index 0000000000000000000000000000000000000000..b5540812ef4ca1f7663ec691c782c125
 +#include "base/path_service.h"
 +#include "base/process/launch.h"
 +#include "base/process/process.h"
++#include "base/task/lazy_thread_pool_task_runner.h"
 +#include "base/task/single_thread_task_runner.h"
 +#include "base/task/thread_pool.h"
 +#include "base/time/default_clock.h"
@@ -4726,6 +4727,12 @@ index 0000000000000000000000000000000000000000..b5540812ef4ca1f7663ec691c782c125
 +constexpr char kManifestUrl[] = THORON_UPDATE_MANIFEST_URL;
 +constexpr char kChannel[] = THORON_UPDATE_CHANNEL;
 +constexpr char kVariant[] = THORON_UPDATE_VARIANT;
++
++// P3.26: the one sequence of every read and write of `update-mode`
++// (UpdateModeTaskRunner).
++base::LazyThreadPoolSequencedTaskRunner g_update_mode_task_runner =
++    LAZY_THREAD_POOL_SEQUENCED_TASK_RUNNER_INITIALIZER(
++        base::TaskTraits(base::MayBlock(), base::TaskPriority::USER_VISIBLE));
 +
 +constexpr base::TimeDelta kFirstLook = base::Minutes(10);
 +constexpr base::TimeDelta kBetweenLooks = base::Hours(5);
@@ -4965,10 +4972,7 @@ index 0000000000000000000000000000000000000000..b5540812ef4ca1f7663ec691c782c125
 +}
 +
 +scoped_refptr<base::SequencedTaskRunner> UpdateModeTaskRunner() {
-+  static base::NoDestructor<scoped_refptr<base::SequencedTaskRunner>> runner(
-+      base::ThreadPool::CreateSequencedTaskRunner(
-+          {base::MayBlock(), base::TaskPriority::USER_VISIBLE}));
-+  return *runner;
++  return g_update_mode_task_runner.Get();
 +}
 +
 +thoron_update::UpdateClient* Client() {
@@ -30934,10 +30938,10 @@ index 0000000000000000000000000000000000000000..a5d57bd2b6a8e9f90241f0ba04f34c4e
 +}
 diff --git a/components/thoron_update/BUILD.gn b/components/thoron_update/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..30f9bf4f9fb2a762206cf4b504197e3f68e936b9
+index 0000000000000000000000000000000000000000..2efe4ec25f33fa80a3e6d3124ea36f19a47cca58
 --- /dev/null
 +++ b/components/thoron_update/BUILD.gn
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,174 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -31029,6 +31033,7 @@ index 0000000000000000000000000000000000000000..30f9bf4f9fb2a762206cf4b504197e3f
 +    "//components/prefs:test_support",
 +    "//components/zucchini:zucchini_lib",
 +    "//crypto",
++    "//mojo/public/cpp/system",
 +    "//net",
 +    "//services/network:test_support",
 +    "//services/network/public/cpp",
@@ -46133,10 +46138,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..14d2ef8f614a84b2a2a4cc3ad4c2bab8f8d9ed87
+index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffca9ed6c3e
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1121 @@
+@@ -0,0 +1,1130 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46565,23 +46570,27 @@ index 0000000000000000000000000000000000000000..14d2ef8f614a84b2a2a4cc3ad4c2bab8
 +void UpdateClient::StopInstalling() {
 +  install_wanted_ = false;
 +  install_asked_ = false;
-+  // A download that runs stops at once; on a task of its own, as this may be
-+  // called from inside a status callback of that download.
++  // A download that runs on the network stops at once; on a task of its own,
++  // as this may be called from inside a status callback of that download.
 +  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
 +      FROM_HERE,
-+      base::BindOnce(&UpdateClient::StopDownloadForModeChange, look_weak_factory_.GetWeakPtr()));
++      base::BindOnce(&UpdateClient::StopDownloadForModeChange, weak_factory_.GetWeakPtr()));
 +}
 +
 +void UpdateClient::StopDownloadForModeChange() {
-+  if (!running_ || install_wanted_ || status_.state != State::kDownloading) {
++  // Only in the network phase, while the loader runs: a step on the thread
++  // pool (a part's size, a download taken in, a file checked) is let end,
++  // and the look stops at the next check of install_wanted_ (OnPartSize,
++  // DownloadNext, OnPlaced), so no file step writes after the look ended and
++  // its lock was let go.
++  if (!running_ || install_wanted_ || !loader_) {
 +    return;
 +  }
 +  download_check_timer_.Stop();
-+  // The part already on disk is kept, so a later automatic look goes on from it.
++  // What an earlier, broken download left (the .part) is kept, and a later
++  // automatic look goes on from it; what this attempt received (its
++  // .part.more) goes with the loader, and this download starts again later.
 +  loader_.reset();
-+  // What is still on its way for this look (a part's size, a download taken
-+  // in, a file checked) is dropped.
-+  look_weak_factory_.InvalidateWeakPtrs();
 +  FinishModeChanged();
 +}
 +
@@ -47023,10 +47032,15 @@ index 0000000000000000000000000000000000000000..14d2ef8f614a84b2a2a4cc3ad4c2bab8
 +            return size;
 +          },
 +          PartPath(), step_size_),
-+      base::BindOnce(&UpdateClient::OnPartSize, look_weak_factory_.GetWeakPtr()));
++      base::BindOnce(&UpdateClient::OnPartSize, weak_factory_.GetWeakPtr()));
 +}
 +
 +void UpdateClient::OnPartSize(int64_t had) {
++  // The mode changed away from automatic while the part was looked at (P3.26).
++  if (!install_wanted_) {
++    FinishModeChanged();
++    return;
++  }
 +  const DownloadStep& step = plan_[next_step_];
 +  had_ = had;
 +  if (had > 0) {
@@ -47053,7 +47067,7 @@ index 0000000000000000000000000000000000000000..14d2ef8f614a84b2a2a4cc3ad4c2bab8
 +      },
 +      weak_factory_.GetWeakPtr()));
 +  loader_->SetOnDownloadProgressCallback(
-+      base::BindRepeating(&UpdateClient::OnProgress, look_weak_factory_.GetWeakPtr()));
++      base::BindRepeating(&UpdateClient::OnProgress, weak_factory_.GetWeakPtr()));
 +  // One byte more than the manifest names is enough to tell a longer file. The
 +  // whole size, not the rest: a server may send it all again for a range, and
 +  // a part that grows too long is told by the check (PlaceVerifiedFile).
@@ -47063,7 +47077,7 @@ index 0000000000000000000000000000000000000000..14d2ef8f614a84b2a2a4cc3ad4c2bab8
 +                              &UpdateClient::OnDownloadCheck);
 +  loader_->DownloadToFile(
 +      loader_factory_.get(),
-+      base::BindOnce(&UpdateClient::OnDownloaded, look_weak_factory_.GetWeakPtr(), had),
++      base::BindOnce(&UpdateClient::OnDownloaded, weak_factory_.GetWeakPtr(), had),
 +      PartPath().AddExtensionASCII("more"), step.file.size + 1);
 +}
 +
@@ -47144,7 +47158,7 @@ index 0000000000000000000000000000000000000000..14d2ef8f614a84b2a2a4cc3ad4c2bab8
 +            return base::GetFileSize(part).value_or(0);
 +          },
 +          PartPath(), path, code, range_fits),
-+      base::BindOnce(&UpdateClient::OnTakenIn, look_weak_factory_.GetWeakPtr()));
++      base::BindOnce(&UpdateClient::OnTakenIn, weak_factory_.GetWeakPtr()));
 +}
 +
 +void UpdateClient::OnTakenIn(int64_t size) {
@@ -47164,7 +47178,7 @@ index 0000000000000000000000000000000000000000..14d2ef8f614a84b2a2a4cc3ad4c2bab8
 +  base::ThreadPool::PostTaskAndReplyWithResult(
 +      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
 +      base::BindOnce(&PlaceVerifiedFile, PartPath(), step.file, destination),
-+      base::BindOnce(&UpdateClient::OnPlaced, look_weak_factory_.GetWeakPtr(), destination));
++      base::BindOnce(&UpdateClient::OnPlaced, weak_factory_.GetWeakPtr(), destination));
 +}
 +
 +void UpdateClient::OnPlaced(base::FilePath placed, FileCheck check) {
@@ -47260,10 +47274,10 @@ index 0000000000000000000000000000000000000000..14d2ef8f614a84b2a2a4cc3ad4c2bab8
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..80b192bdf93542944373696d3dd03313fb7c4905
+index 0000000000000000000000000000000000000000..601dcf32e9e392e6c193e0e4c5c241742db95cef
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,375 @@
+@@ -0,0 +1,373 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47433,12 +47447,11 @@ index 0000000000000000000000000000000000000000..80b192bdf93542944373696d3dd03313
 +    StatusCallback on_answer;
 +  };
 +
-+  // What a look says of a release the copy passed over (P3.30).
-+  // What a look says of a release it stopped downloading because the update
-+  // mode was set to one that does not install (P3.26).
-+  static constexpr char kModeChangedDetail[] =
-+      "the update mode was changed while it downloaded, so it isn't installed";
++  // What a look says of a release it did not install because the update mode
++  // was set to one that does not install while it ran (P3.26).
++  static constexpr char kModeChangedDetail[] = "the update mode was changed, so it isn't installed";
 +
++  // What a look says of a release the copy passed over (P3.30).
 +  static constexpr char kPassedOverDetail[] =
 +      "it stopped at start on this computer three times in a row, so this copy went back to "
 +      "the version before, and it waits for the next release";
@@ -47516,10 +47529,12 @@ index 0000000000000000000000000000000000000000..80b192bdf93542944373696d3dd03313
 +  void Check(bool install, StatusCallback callback, bool asked = true);
 +
 +  // P3.26: the update mode was set to one that does not install. A look that
-+  // runs says what it finds and installs nothing: a download that runs stops
-+  // (its part is kept for a later look to go on from) and the look ends in
-+  // kAvailable with the reason "mode_changed"; an install that already began
-+  // goes on. A later Check(install=true) asks for the install again.
++  // runs says what it finds and installs nothing: a download on the network
++  // stops at once, a step on the files first ends, and the look ends in
++  // kAvailable with the reason "mode_changed". What an earlier, broken
++  // download left is kept; the download running at the change starts again
++  // later. An install that already began goes on. A later
++  // Check(install=true) asks for the install again.
 +  void StopInstalling();
 +
 +  // How often one download is tried before the next step of the plan.
@@ -47630,9 +47645,6 @@ index 0000000000000000000000000000000000000000..80b192bdf93542944373696d3dd03313
 +  size_t next_step_ = 0;
 +  int64_t step_size_ = 0;
 +
-+  // The replies of one look's download chain: dropped when a mode change
-+  // stops it (StopDownloadForModeChange).
-+  base::WeakPtrFactory<UpdateClient> look_weak_factory_{this};
 +  base::WeakPtrFactory<UpdateClient> weak_factory_{this};
 +};
 +
@@ -47931,10 +47943,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..57acf74d9cad5018c6a0bac3d9da63d5f45e3f42
+index 0000000000000000000000000000000000000000..ebca47fc736b784514348a1ded393020bbb4e080
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1423 @@
+@@ -0,0 +1,1497 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47946,6 +47958,7 @@ index 0000000000000000000000000000000000000000..57acf74d9cad5018c6a0bac3d9da63d5
 +#include <vector>
 +
 +#include "base/base64.h"
++#include "base/containers/span.h"
 +#include "base/files/file.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
@@ -47962,6 +47975,7 @@ index 0000000000000000000000000000000000000000..57acf74d9cad5018c6a0bac3d9da63d5
 +#include "base/time/time.h"
 +#include "build/build_config.h"
 +#include "crypto/hash.h"
++#include "mojo/public/cpp/system/data_pipe.h"
 +#include "components/prefs/testing_pref_service.h"
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/update_client_test_data.h"
@@ -48246,6 +48260,34 @@ index 0000000000000000000000000000000000000000..57acf74d9cad5018c6a0bac3d9da63d5
 +  EXPECT_EQ(installed_.size(), 1u);
 +}
 +
++// P3.26: the mode set away from automatic as the package's last bytes come:
++// the steps on the files end first, and nothing is left in the update folder.
++TEST_F(ThoronUpdateClientTest, AModeChangedAsTheDownloadEndsLeavesNothingBehind) {
++  Publish();
++  auto client = Client();
++  base::RunLoop loop;
++  UpdateClient::Status last;
++  bool stopped = false;
++  client->Check(/*install=*/true, base::BindLambdaForTesting([&](const UpdateClient::Status& status) {
++                  last = status;
++                  if (status.state == State::kDownloading && status.progress == 100 && !stopped) {
++                    stopped = true;
++                    client->StopInstalling();
++                  }
++                  if (status.state != State::kChecking && status.state != State::kDownloading &&
++                      status.state != State::kInstalling) {
++                    loop.Quit();
++                  }
++                }));
++  loop.Run();
++  task_environment_.RunUntilIdle();
++  EXPECT_TRUE(stopped);
++  EXPECT_EQ(last.state, State::kAvailable);
++  EXPECT_EQ(last.reason, "mode_changed");
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++}
++
 +// P3.26: the mode set away from automatic while the full package installs:
 +// the install goes on, as it already began.
 +TEST_F(ThoronUpdateClientTest, AModeChangedWhileInstallingLetsTheInstallEnd) {
@@ -48507,10 +48549,10 @@ index 0000000000000000000000000000000000000000..57acf74d9cad5018c6a0bac3d9da63d5
 +  EXPECT_TRUE(DownloadFolderIsEmpty());
 +}
 +
-+// P3.26: the mode set away from automatic in the middle of a download: the
-+// download stops, nothing more is asked for, the part is kept, and a later
-+// automatic look goes on from it.
-+TEST_F(ThoronUpdateClientResumeTest, AModeChangedInTheMiddleOfADownloadStopsItAndKeepsThePart) {
++// P3.26: the mode set away from automatic while the rest of a broken download
++// comes: the download stops, nothing more is asked for, what the broken
++// download left is kept, and a later automatic look goes on from it.
++TEST_F(ThoronUpdateClientResumeTest, AModeChangedAfterABrokenDownloadKeepsWhatItLeft) {
 +  const std::string whole = Bytes(data::kInstaller);
 +  bool answer_the_rest = false;
 +  Serve(base::BindLambdaForTesting([&](const std::string& range) {
@@ -48542,6 +48584,50 @@ index 0000000000000000000000000000000000000000..57acf74d9cad5018c6a0bac3d9da63d5
 +  answer_the_rest = true;
 +  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
 +  EXPECT_EQ(ranges_.back(), "bytes=1000-");
++  ASSERT_EQ(installed_.size(), 1u);
++  EXPECT_EQ(installed_[0], whole);
++}
++
++// P3.26: the mode set away from automatic while the first attempt receives:
++// what that attempt received goes, and the next automatic look starts the
++// download again from the beginning.
++TEST_F(ThoronUpdateClientResumeTest, AModeChangedDuringTheFirstAttemptStartsItAgainLater) {
++  const std::string whole = Bytes(data::kInstaller);
++  int asked = 0;
++  Serve(base::BindLambdaForTesting([&](const std::string& range) {
++    if (asked++ > 0) {
++      Answer(200, whole);
++    } else {
++      // The first one is left open, and its body is sent below.
++      network_.EraseResponse(GURL(data::kInstallerUrl));
++    }
++  }));
++  auto client = Client();
++  UpdateClient::Status last;
++  StartLook(*client, /*install=*/true, &last);
++  task_environment_.RunUntilIdle();
++  ASSERT_EQ(last.state, State::kDownloading);
++  ASSERT_EQ(network_.NumPending(), 1);
++  network::TestURLLoaderFactory::PendingRequest* pending = network_.GetPendingRequest(0);
++  ASSERT_TRUE(pending);
++  mojo::ScopedDataPipeProducerHandle producer;
++  mojo::ScopedDataPipeConsumerHandle consumer;
++  ASSERT_EQ(mojo::CreateDataPipe(whole.size(), producer, consumer), MOJO_RESULT_OK);
++  ASSERT_EQ(producer->WriteAllData(base::as_byte_span(whole).first(500u)), MOJO_RESULT_OK);
++  pending->client->OnReceiveResponse(network::CreateURLResponseHead(net::HTTP_OK),
++                                     std::move(consumer), std::nullopt);
++  task_environment_.RunUntilIdle();
++  ASSERT_EQ(last.state, State::kDownloading);
++  client->StopInstalling();
++  task_environment_.RunUntilIdle();
++  EXPECT_EQ(last.state, State::kAvailable);
++  EXPECT_EQ(last.reason, "mode_changed");
++  EXPECT_FALSE(base::PathExists(Part()));
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++  producer.reset();
++  // Automatic again: the download starts from the beginning.
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(ranges_, (std::vector<std::string>{"", ""}));
 +  ASSERT_EQ(installed_.size(), 1u);
 +  EXPECT_EQ(installed_[0], whole);
 +}

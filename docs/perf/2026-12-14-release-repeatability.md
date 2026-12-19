@@ -33,7 +33,7 @@ than 15.6 ms steps, profile copies, no proxy detection) and a quiet PC, the thre
 | memory_20_tabs_mb | 635.1 | 15.7 % | 15 | 632.7, 633.4, 635.5 | 0.4 % | yes |
 | idle_cpu_pct | 0.0 | 206.2 % | 15 | 0.0, 0.0, 0.0 | 37.5 % | yes |
 
-This run started 4 minutes after the SSE4 build had linked its last files, the first of the night. Its first
+This run started 4 minutes after the SSE4 build had linked its last files, the first run after a build. Its first
 series is 10 ms slower; the second and third agree within 1 %, and the SSE4 run straight after it agrees
 within 1.7 %. A second AVX2 run follows the soak tests and goes with the release.
 

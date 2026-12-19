@@ -601,7 +601,7 @@ What the drill showed:
 - The drill's build called itself Chromium in most of its menus and pages. `setup.py` had stopped at the
   two patches fixed by hand, so its string step never ran, and Thoron's identity step, which renames
   Thorium, found almost nothing to rename. None of the checks of that day looked at the product's name;
-  the About page's update states, checked the same evening (ROADMAP P3.9), showed "Chromium is up to
+  the About page's update states, checked the same day (ROADMAP P3.9), showed "Chromium is up to
   date". Fixed the same day: the two steps run on the tree, the identity step run again, the browser
   built again (13 minutes); the identity step now refuses such a tree, and `thoron-release release prepare` refuses a
   browser whose English strings do not name Thoron, or that trusts the updater's test key.
@@ -627,7 +627,7 @@ A real fast track: Chromium 159.0.8154.34 was Chrome's newest stable build on 20
 
 From day 0 to the owner's browser: 5 h 27 min.
 
-The owner then saw two things on the About page, and a second build followed the same evening (159.0.8154.3401,
+The owner then saw two things on the About page, and a second build followed the same day (159.0.8154.3401,
 about 3 hours, the build 110 minutes): the line under the version read "Based on Thoron 159.0.8154.34"
 (upstream's string step and Thoron's renaming had both reached that string, on every 159 build; the identity step
 now puts "Based on Chromium" back, and `prepare` refuses a build without it), and before any release exists the

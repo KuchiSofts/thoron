@@ -382,7 +382,7 @@ is the owner's call; a measurement on a real connection is still open. These num
 native blocker does cosmetic filtering and scriptlets (section 12), which will add work; the measurement
 is repeated when they are in.
 
-Measured in turns (2026-11-11, evening). The tool used to measure one configuration from start to end
+Measured in turns (2026-11-11). The tool used to measure one configuration from start to end
 before the next. On a desktop that is also used for other things that is not a fair comparison: if the
 machine gets busier half way, only the later configurations pay, and the same build gave the native
 blocker 10.2 % in one run and 8.6 % in the next. `thoron-qa-adblock-lists adblock-proof --turns N` now starts all
@@ -875,7 +875,7 @@ Checked (2026-11-11):
   the test pages load 10.2 % and 8.6 % faster than with uBlock Origin (306.1 against 340.8 ms, 325.3
   against 355.8 ms), with 30 % and 27 % less CPU and 25 to 109 MB less memory. The builds before measured
   6.5 % and 6.4 %. The two runs differ from each other as much as the builds do, so they could not say
-  whether the 10 % target is met. Measured in turns the same evening (9.1), the answer is 6.1 % faster
+  whether the 10 % target is met. Measured in turns the same day (9.1), the answer is 6.1 % faster
   with 15 % less CPU: the watcher on every request shows no cost, and the target is not met. The 10.2 %
   was the luck of the order the configurations ran in.
 - Real sites (`docs/perf/2026-11-11-native-adblock-breakage-p525.md`): 97 of the 99 could be compared.
@@ -929,7 +929,7 @@ Checked (2026-11-11):
   text with the native blocker against 3,782 with uBlock Origin, with the same nine requests blocked,
   on both loads; every earlier run had 3,782 for both. It could not be loaded again at once: minutes
   later the site answered both blockers with an empty page (its protection against automated visits
-  refused this machine). **Closed the same evening:** on the next run of the 99 sites, on a build that
+  refused this machine). **Closed the same day:** on the next run of the 99 sites, on a build that
   still has this step, the site let the machine in again and gave both blockers 3,782 characters with
   nine requests blocked each (`docs/perf/2026-11-11-native-adblock-breakage-p529.md`). The flag was the
   site tightening its protection, not this step.

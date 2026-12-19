@@ -27,7 +27,7 @@ fn passed() -> Value {
     json!({"done": true,
         "first": {"exit": "0", "said": "Thoron 0.1.1 is installed.", "folders": "159.0.8154.3400",
                   "temp_left": "0"},
-        "profile": {"window": true, "closed": true, "profile_made": true},
+        "profile": {"window": true, "closed": true, "profile_made": true, "marker": false},
         "next": {"exit": "0", "said": "Thoron 0.1.2 is installed.", "folders": "159.0.8154.3401", "temp_left": "0"},
         "start": {"marker": "", "window": true, "closed": true, "snapshots": "", "marker_left": false,
                   "snapshot_log": ""},
@@ -236,6 +236,16 @@ fn test_a_major_update_without_its_marker_or_its_snapshot_is_named() {
             "start: no Snapshots\\before-160.0.8195.4500 with its snapshot.json (['before-159.0.8154.3400'])",
             "start: update.log has no snapshot_taken of a profile ('snapshot_failed reason=not_verified')",
         ]
+    );
+}
+
+#[test]
+fn test_a_marker_there_before_the_daily_task_is_named() {
+    let (mut r, versions) = major();
+    r["profile"]["marker"] = json!(true);
+    assert_eq!(
+        problems(&object(r), &versions),
+        vec!["profile: pending-snapshot was there before the daily task ran, so its marker cannot be told apart"]
     );
 }
 
@@ -486,6 +496,7 @@ fn test_the_logon_runs_setup_for_each_step_and_records_what_it_left() {
                     ("window", Ps::Bool(true)),
                     ("closed", Ps::Bool(true)),
                     ("profile_made", Ps::Bool(true)),
+                    ("marker", Ps::Bool(false)),
                 ])
             ),
             ("next", found("0", "Thoron 0.1.2 is installed.", folders, "2")),

@@ -40,7 +40,8 @@ tests trusts; it reads a release from a folder (`--from-folder`) and says its ou
               network that is still coming up; ROADMAP P3.24): Setup looks again, checks A's installer against
               the signed manifest and runs it: exit 0, and A's version folder is installed
     profile   A started (Application\thoron.exe) and closed as a person closes it: User Data has its Local State,
-              a profile for B's snapshot
+              a profile for B's snapshot, and there is no Update\pending-snapshot yet, so the marker B's start
+              finds is the daily task's, never one of A's own updater
     next      release B, a newer build (--next must be newer than --first), installed over A by Setup with the
               daily task's switches (--scheduled --variant=win-x64-avx2, its installer silent, no dialog; the
               copy is named with --program-folder, which only the build for tests reads); the copy's take-up
@@ -328,6 +329,10 @@ fn use_profile(system: &dyn System, thoron: &str, r: &mut Ps) -> std::result::Re
             (
                 "profile_made",
                 Ps::Bool(system.exists(&logon::join(thoron, r"User Data\Local State"))),
+            ),
+            (
+                "marker",
+                Ps::Bool(system.exists(&logon::join(thoron, &format!(r"Update\{PENDING_SNAPSHOT}")))),
             ),
         ]),
     );
@@ -722,6 +727,11 @@ fn snapshot_problems(r: &Results, versions: &Versions) -> Vec<String> {
     if !uc::yes(r, PROFILE, "profile_made") {
         out.push(format!(
             "{PROFILE}: A's start made no profile (no User Data\\Local State)"
+        ));
+    }
+    if uc::yes(r, PROFILE, "marker") {
+        out.push(format!(
+            "{PROFILE}: {PENDING_SNAPSHOT} was there before the daily task ran, so its marker cannot be told apart"
         ));
     }
     if !uc::yes(r, START, "window") {

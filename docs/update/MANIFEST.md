@@ -470,7 +470,7 @@ thoron-update-manifest example --out example.json
   release, and such a look counts as a verified one (`last-verified`, ROADMAP P3.32).
 - A new release is taken up in turns (ROADMAP P3.29, from Thoron 0.1.11), so a halt still reaches most
   copies before they install the bad release. A look of the browser that would install by itself waits
-  this copy's share of `UpdateClient::kMostTakeUpWait` (48 hours, fixed in the code), counted from the first
+  this copy's share of `kMostTakeUpWait` (48 hours, fixed in the code, `update_log.h`), counted from the first
   look that saw the release's version (kept in `Local State` beside the serial: a renewal moves `published`
   and the serial, never that moment). The share is a random number from 0 to 1 made once on the PC and
   never sent; a damaged one waits the whole limit, and a first sight dated after the clock (a clock set

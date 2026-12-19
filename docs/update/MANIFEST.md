@@ -478,11 +478,16 @@ thoron-update-manifest example --out example.json
   one release tells the update host nothing of the next) and never sent or logged; a damaged one is drawn
   again, one out of range waits the whole limit, and a first sight dated after the clock (a clock set back)
   counts from now. The share, the release and its first sight are the file `take-up` in the update folder
-  (`update_log.h`, `kTakeUpFile`), read and written on the folder's sequence by every browser of the copy
-  and by the daily task of an installed copy (ThoronSetup `--scheduled`, exit 11 while it waits), so they
-  wait one wait. A copy without an update folder (installed for every user) never installs by itself and
-  keeps none. A release marked `critical` and a look the person asked for (the About page's Check again)
-  never wait. The manifest carries nothing for it (schema 1 is unchanged).
+  (`update_log.h`, `kTakeUpFile`), which every browser of the copy and the daily task of an installed copy
+  (ThoronSetup `--scheduled`, exit 11 while it waits) read and write, so as a rule they wait one wait. No
+  lock holds it between them: a browser writes it on its own sequence, ThoronSetup in its own process, and
+  each replaces the whole file, so when two of them see a new release at the same moment each may draw a
+  share and the last write is the one kept; the wait still never passes the limit. A record that cannot
+  be written waits nothing (in the browser and in ThoronSetup alike), rather than a wait drawn again at
+  every look. A line the build does not know is let be, so a copy that went back to an older version
+  (P3.30) keeps a newer build's record. A copy without an update folder (installed for every user) never
+  installs by itself and keeps none. A release marked `critical` and a look the person asked for (the
+  About page's Check again) never wait. The manifest carries nothing for it (schema 1 is unchanged).
 - Nobody has to remember the date: the workflow `signed-files-watch.yml` reads the live `update.json`
   every day with the public key of [`PUBLIC-KEYS.json`](../release/keys/PUBLIC-KEYS.json), and opens an
   issue when the file is missing, does not verify, or runs out in under 10 days. It holds no key.

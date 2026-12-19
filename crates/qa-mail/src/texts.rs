@@ -300,7 +300,9 @@ the server keeps the name of every file asked for, so a look and a download are 
                   the line under it gives the notice from the record, and nothing is asked for
     schedule      (with --schedule, about 11 minutes, in a window) "notify" without the About page: the
                   browser's own look 10 minutes after the start is in update.log as update_available, nothing
-                  is downloaded, and the app menu has the item "Thoron 0.1.2 is available" (UI Automation)
+                  is downloaded, and the app menu has the item "Thoron 0.1.2 is available" (UI Automation;
+                  read up to four times, and the line says how many browser processes it found and every
+                  error on the way)
 
 Every copy starts with a take-up record of a share of 0 in its update folder, so an automatic look installs at once.
 `--modes` runs only these. Exit status 0 only when every case shows its state.

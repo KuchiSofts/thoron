@@ -71,7 +71,9 @@ page says so ("it installs by itself within 13 hours") and its Check again butto
 marked critical never waits. The share is a random number drawn on your PC for each release, so the time your
 copy takes one release says nothing of when it takes the next; it is never sent anywhere and never written to
 `update.log`. It is kept with the release it belongs to and the time it was first seen in the file `take-up` in
-the update folder, which every browser of the copy and its daily task read, so they wait one wait. While the
+the update folder, which every browser of the copy and its daily task read, so they wait one wait (two of
+them seeing a release at the same moment may each draw a share, and the one written last counts; when the file
+cannot be written, the copy does not wait at all). While the
 copies take a release in turns, a release found to be bad can still be halted before most of them have it.
 
 **A version newer than the one on offer (from Thoron 0.1.11).** When the signed update information names an

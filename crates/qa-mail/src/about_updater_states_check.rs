@@ -628,6 +628,28 @@ pub const CRITICAL: &str = "important security update. thoron 0.1.2";
 pub const MENU_ITEM: &str = "Thoron 0.1.2 is available";
 /// The app menu button's short label for that release (P3.33).
 pub const MENU_LABEL: &str = "Update";
+/// How often the scheduled case reads the app menu before it says it found none.
+pub const MENU_TRIES: u32 = 4;
+
+/// Whether a button is the app menu's: its own name, or the short label of a badge on it (Chromium's
+/// IDS_APP_MENU_BUTTON_ERROR, IDS_APP_MENU_BUTTON_ACTION_REQUIRED for a global error of low severity, such as an
+/// extension added from outside, and IDS_APP_MENU_BUTTON_UPDATE for Thoron's release badge).
+pub fn is_app_menu_button(name: &str) -> bool {
+    name.contains("ustomize") || ["Error", "Action required", "Action Required", "Update"].contains(&name)
+}
+
+/// The ids of the processes running a program inside `folder`, or why they could not be listed (where
+/// [`browsers_in`] gives none).
+pub fn browsers_listed(folder: &Path) -> std::result::Result<Vec<u64>, String> {
+    match win32_process::list(None) {
+        Ok(found) => Ok(found
+            .iter()
+            .filter(|p| runs_inside(p.executable_path.as_deref(), folder))
+            .map(|p| u64::from(p.process_id))
+            .collect()),
+        Err(e) => Err(e.to_string()),
+    }
+}
 /// The words of a release a copy installs by itself once its turn comes, with a share of 1 (ROADMAP P3.29).
 pub const TAKE_UP: &str = "it installs by itself within 48 hours";
 /// The words of a copy newer than the release on offer, as a copy on a halted release is (P3.29).
@@ -1255,14 +1277,32 @@ pub fn mode_cases(
                 py::sleep(5.0);
             }
             let minutes = py::round((py::monotonic() - started) / 60.0, 1);
+            // the app menu, read up to four times; what was found and every error on the way are said, not
+            // taken for an empty menu
             let mut menu: Vec<String> = Vec::new();
             let mut pressed_on = Vec::new();
-            for pid in browsers_in(copy)? {
-                let Ok(pid32) = u32::try_from(pid) else { continue };
-                if let Some(found) = app_menu(pid32, &mut pressed_on) {
-                    menu = found;
+            let mut notes: Vec<String> = Vec::new();
+            for attempt in 1..=MENU_TRIES {
+                match browsers_listed(copy) {
+                    Err(e) => notes.push(format!("try {attempt}: the browser's processes were not listed ({e})")),
+                    Ok(pids) => {
+                        let count = pids.len();
+                        for pid in pids {
+                            let Ok(pid32) = u32::try_from(pid) else { continue };
+                            if let Some(found) = app_menu(pid32, &mut pressed_on, &mut notes) {
+                                menu = found;
+                                break;
+                            }
+                        }
+                        if menu.is_empty() {
+                            notes.push(format!("try {attempt}: {count} browser process(es), no app menu read"));
+                        }
+                    }
+                }
+                if !menu.is_empty() {
                     break;
                 }
+                py::sleep(5.0);
             }
             let lines: Vec<String> = text
                 .lines()
@@ -1272,22 +1312,23 @@ pub fn mode_cases(
             Ok((
                 minutes,
                 lines,
-                pressed_on,
+                (pressed_on, notes),
                 menu,
                 current_of(copy)?,
                 copy.join("Application").join(run.newer).exists(),
             ))
         })?;
-        let (minutes, lines, pressed_on, menu, current, newer_made) = found;
+        let (minutes, lines, (pressed_on, notes), menu, current, newer_made) = found;
         let (asked, downloaded) = asked_since(server, from, run.package);
         let _ = writeln!(
             out,
             "schedule: after {minutes} min the log says {}; asked for {}; menu button {}; menu items {}; current \
-             {current}",
+             {current}; menu read {}",
             texts(&lines),
             texts(&asked),
             texts(&pressed_on),
-            texts(&menu)
+            texts(&menu),
+            texts(&notes)
         );
         if !lines.iter().any(|l| l.contains("update_available")) {
             problems.push("schedule: tell me did not look on its own".into());
@@ -1814,17 +1855,19 @@ pub fn main(a: &Args, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 /// Opens the app menu of one browser process, by its button ("Customize and control Thoron", or the badge's short
 /// label), and reads its items; `None` when this process shows no such button or the menu stays closed.
 #[cfg(windows)]
-fn app_menu(pid32: u32, pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
-    let buttons = thoron_qa::win::buttons(pid32).unwrap_or_default();
-    // the app menu's button: "Customize and control Thoron", or its badge's short label ("Update" for
-    // Thoron's release badge, "Error" for another GlobalError), not Thoron's own toolbar buttons
-    let Some(button) = buttons
-        .iter()
-        .find(|b| b.name.contains("ustomize") || b.name == "Error" || b.name == "Update")
-    else {
+fn app_menu(pid32: u32, pressed_on: &mut Vec<String>, notes: &mut Vec<String>) -> Option<Vec<String>> {
+    let buttons = match thoron_qa::win::buttons(pid32) {
+        Ok(buttons) => buttons,
+        Err(e) => {
+            notes.push(format!("process {pid32}: its buttons were not read ({e})"));
+            return None;
+        }
+    };
+    // the app menu's button: "Customize and control Thoron", or the short label of a badge on it
+    let Some(button) = buttons.iter().find(|b| is_app_menu_button(&b.name)) else {
         if !buttons.is_empty() {
-            pressed_on.push(format!(
-                "none of {}",
+            notes.push(format!(
+                "process {pid32}: none of {}",
                 texts(&buttons.iter().map(|b| b.name.clone()).collect::<Vec<_>>())
             ));
         }
@@ -1836,22 +1879,42 @@ fn app_menu(pid32: u32, pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
     if let Some(&window) = thoron_qa::win::browser_windows(pid32).first() {
         let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
         thoron_qa::win::click(window, x, y);
-        let menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
-        if !menu.is_empty() {
-            thoron_qa::win::click(window, x, y);
-            return Some(menu);
+        match thoron_qa::win::menu_items(pid32) {
+            Ok(menu) if !menu.is_empty() => {
+                thoron_qa::win::click(window, x, y);
+                return Some(menu);
+            }
+            Ok(_) => notes.push(format!("process {pid32}: a click on {:?} showed no menu", button.name)),
+            Err(e) => notes.push(format!("process {pid32}: the menu was not read after a click ({e})")),
+        }
+    } else {
+        notes.push(format!("process {pid32}: no browser window to click"));
+    }
+    match thoron_qa::win::press_button(pid32, &button.name, 4) {
+        Ok(true) => {
+            let menu = match thoron_qa::win::menu_items(pid32) {
+                Ok(menu) => menu,
+                Err(e) => {
+                    notes.push(format!("process {pid32}: the menu was not read after a press ({e})"));
+                    Vec::new()
+                }
+            };
+            let _ = thoron_qa::win::press_button(pid32, &button.name, 2);
+            (!menu.is_empty()).then_some(menu)
+        }
+        Ok(false) => {
+            notes.push(format!("process {pid32}: {:?} was not pressed", button.name));
+            None
+        }
+        Err(e) => {
+            notes.push(format!("process {pid32}: {:?} was not pressed ({e})", button.name));
+            None
         }
     }
-    if thoron_qa::win::press_button(pid32, &button.name, 4).unwrap_or(false) {
-        let menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
-        let _ = thoron_qa::win::press_button(pid32, &button.name, 2);
-        return Some(menu);
-    }
-    None
 }
 
 /// The app menu is read by UI Automation, which only Windows has.
 #[cfg(not(windows))]
-fn app_menu(_pid32: u32, _pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
+fn app_menu(_pid32: u32, _pressed_on: &mut Vec<String>, _notes: &mut Vec<String>) -> Option<Vec<String>> {
     None
 }

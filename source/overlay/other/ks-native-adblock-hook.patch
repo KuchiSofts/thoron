@@ -46758,10 +46758,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..721e33e56357aab96c42b8ee351ec37136bf89dd
+index 0000000000000000000000000000000000000000..aa3b5ad36329a7f4fa2269aeee5ca46c36a2f839
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1267 @@
+@@ -0,0 +1,1283 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47342,20 +47342,33 @@ index 0000000000000000000000000000000000000000..721e33e56357aab96c42b8ee351ec371
 +  std::move(done).Run(page);
 +}
 +
-+base::Time UpdateClient::TakeUpAtFor(const BuildVersion& release) {
++void UpdateClient::NoteTakeUpThenDecide(const BuildVersion& release) {
 +  const base::Time now = clock_->Now();
++  // A copy without an update folder never installs by itself.
 +  if (config_.download_dir.empty()) {
-+    return now;
++    ContinueDecide(now);
++    return;
 +  }
 +  const bool changed = NoteTakeUp(take_up_, ToString(release), now, [this] {
 +    return config_.take_up_draw ? config_.take_up_draw.Run() : base::RandDouble();
 +  });
-+  if (changed) {
-+    // On the lock's sequence, after the read of this look and before the next.
-+    lock_task_runner_->PostTask(FROM_HERE, base::BindOnce(base::IgnoreResult(&WriteTakeUp),
-+                                                          config_.download_dir, take_up_));
++  if (!changed) {
++    ContinueDecide(TakeUpAt(take_up_.seen, take_up_.share, now));
++    return;
 +  }
-+  return TakeUpAt(take_up_.seen, take_up_.share, now);
++  // On the lock's sequence, after the read of this look and before the next;
++  // the look goes on once it is written.
++  lock_task_runner_->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce(&WriteTakeUp, config_.download_dir, take_up_),
++      base::BindOnce(&UpdateClient::OnTakeUpKept, weak_factory_.GetWeakPtr()));
++}
++
++void UpdateClient::OnTakeUpKept(bool kept) {
++  const base::Time now = clock_->Now();
++  // A record that cannot be kept is read again by the next look, which would
++  // draw and start the wait again: so, as ThoronSetup does, it waits nothing
++  // rather than for ever.
++  ContinueDecide(kept ? TakeUpAt(take_up_.seen, take_up_.share, now) : now);
 +}
 +
 +void UpdateClient::Log(std::string line) {
@@ -47647,7 +47660,10 @@ index 0000000000000000000000000000000000000000..721e33e56357aab96c42b8ee351ec371
 +  // P3.29: when this copy installs the release by itself. Its first sight of
 +  // the release is noted in every mode, so a copy set to automatic later
 +  // counts from that sight.
-+  const base::Time take_up_at = TakeUpAtFor(decision_->manifest->version);
++  NoteTakeUpThenDecide(decision_->manifest->version);
++}
++
++void UpdateClient::ContinueDecide(base::Time take_up_at) {
 +  // On a metered connection only a look the person asked for downloads. A
 +  // look that would not install anyway (the modes that only tell) says its
 +  // mode, not the connection.
@@ -48031,10 +48047,10 @@ index 0000000000000000000000000000000000000000..721e33e56357aab96c42b8ee351ec371
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..f400b3ddd7e5b162a3fea5636e81cbbfbc06e4d9
+index 0000000000000000000000000000000000000000..0d6703b697b1d3480db0119b007411bb042f8e1a
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,409 @@
+@@ -0,0 +1,414 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -48355,11 +48371,16 @@ index 0000000000000000000000000000000000000000..f400b3ddd7e5b162a3fea5636e81cbbf
 +  void OnLookBegun(LookStart start);
 +  void OnRecordForPage(base::OnceCallback<void(const Status&)> done,
 +                       std::optional<LastVerified> record);
-+  // P3.29: when this copy installs `release` by itself: from its first sight
-+  // of it, noted in the take-up record (update_log.h, kTakeUpFile), which is
-+  // written on the update folder's sequence when it changed. Without an update
-+  // folder (a copy that never installs by itself), now.
-+  base::Time TakeUpAtFor(const BuildVersion& release);
++  // P3.29: notes this look's sight of `release` in the take-up record
++  // (update_log.h, kTakeUpFile), writes what changed on the update folder's
++  // sequence, and goes on with ContinueDecide and the time this copy installs
++  // the release by itself: its turn, or now when the record could not be kept
++  // (no wait that could never end) or the copy has no update folder (it never
++  // installs by itself).
++  void NoteTakeUpThenDecide(const BuildVersion& release);
++  void OnTakeUpKept(bool kept);
++  // The rest of Decide, once the take-up is known.
++  void ContinueDecide(base::Time take_up_at);
 +
 +  void Fetch(const GURL& url,
 +             size_t most_bytes,
@@ -48736,10 +48757,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9677a9434afed446e569a414fc910a7995444c7
+index 0000000000000000000000000000000000000000..108a52db19d55ab04af1c9f58cf2067cff240c32
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1798 @@
+@@ -0,0 +1,1813 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50229,6 +50250,21 @@ index 0000000000000000000000000000000000000000..c9677a9434afed446e569a414fc910a7
 +  EXPECT_EQ(installed_.size(), 2u);
 +}
 +
++// P3.29: a take-up record that cannot be written (here a folder in its place)
++// would be read back as none by every look, which would draw again and start
++// the wait again for ever; so the copy waits nothing and installs, as
++// ThoronSetup does.
++TEST_F(ThoronUpdateClientTest, ATakeUpRecordThatCannotBeKeptWaitsNothing) {
++  Publish();
++  ASSERT_TRUE(base::CreateDirectory(config_.download_dir.AppendASCII(kTakeUpFile)));
++  config_.take_up_draw = base::BindRepeating([] { return 1.0; });
++  auto client = Client();
++  const UpdateClient::Status status = Look(*client, /*install=*/true, /*asked=*/false);
++  EXPECT_EQ(status.state, State::kReadyToRelaunch) << status.reason;
++  EXPECT_EQ(installed_.size(), 1u);
++  EXPECT_TRUE(status.take_up_at.is_null());
++}
++
 +// P3.29: each release gets a share of its own, drawn on this computer, kept
 +// for that release (a renewal does not draw again) and kept in the update
 +// folder's record that the daily task reads too; the share is never in the
@@ -50540,10 +50576,10 @@ index 0000000000000000000000000000000000000000..c9677a9434afed446e569a414fc910a7
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.cc b/components/thoron_update/update_log.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..aef7ddea766708461945f41d1019dcc3196fc38e
+index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3af36f492
 --- /dev/null
 +++ b/components/thoron_update/update_log.cc
-@@ -0,0 +1,296 @@
+@@ -0,0 +1,294 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50766,29 +50802,27 @@ index 0000000000000000000000000000000000000000..aef7ddea766708461945f41d1019dcc3
 +                                                           kMostTakeUpBytes)) {
 +    return none;
 +  }
++  // Each known field is read on its own: a line this build does not know (a
++  // newer one's, after a copy went back from it) is let be, and a field whose
++  // value is not one is as missing.
 +  TakeUpRecord read;
-+  bool has_share = false;
 +  for (const std::string_view line :
 +       base::SplitStringPiece(text, "\n", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
 +    const size_t space = line.find(' ');
 +    if (space == std::string_view::npos) {
-+      return none;
++      continue;
 +    }
 +    const std::string_view word = line.substr(0, space);
 +    const std::string value(line.substr(space + 1));
++    double share = -1.0;
 +    int64_t seconds = 0;
-+    if (word == "share" && base::StringToDouble(value, &read.share) && read.share >= 0.0) {
-+      has_share = true;
++    if (word == "share" && base::StringToDouble(value, &share) && share >= 0.0) {
++      read.share = share;
 +    } else if (word == "version" && IsVersionText(value)) {
 +      read.version = value;
 +    } else if (word == "seen" && base::StringToInt64(value, &seconds) && seconds > 0) {
 +      read.seen = base::Time::UnixEpoch() + base::Seconds(seconds);
-+    } else {
-+      return none;
 +    }
-+  }
-+  if (!has_share) {
-+    read.share = -1.0;
 +  }
 +  return read;
 +}
@@ -50842,10 +50876,10 @@ index 0000000000000000000000000000000000000000..aef7ddea766708461945f41d1019dcc3
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.h b/components/thoron_update/update_log.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..808948f1d16a69a983a044ccfec6feef739735e5
+index 0000000000000000000000000000000000000000..ab157aea60a486a8a9e1dbdc3fa67ab3880d6b06
 --- /dev/null
 +++ b/components/thoron_update/update_log.h
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,170 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50984,7 +51018,9 @@ index 0000000000000000000000000000000000000000..808948f1d16a69a983a044ccfec6feef
 +  base::Time seen;
 +};
 +
-+// The record in `folder`; a missing or damaged file gives none (share -1).
++// The record in `folder`; a missing file gives none (share -1). Each field
++// is read on its own: a line this build does not know is let be, and a field
++// whose value is not one is as missing.
 +TakeUpRecord ReadTakeUp(const base::FilePath& folder);
 +
 +// Writes the record into `folder` (made when missing), replacing the file at
@@ -51016,10 +51052,10 @@ index 0000000000000000000000000000000000000000..808948f1d16a69a983a044ccfec6feef
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_LOG_H_
 diff --git a/components/thoron_update/update_log_unittest.cc b/components/thoron_update/update_log_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c232b5a191909426aaa75e158e9ca6763f2ced6
+index 0000000000000000000000000000000000000000..498e476a15f27a2a8ee53918d72b5a1107bea8f9
 --- /dev/null
 +++ b/components/thoron_update/update_log_unittest.cc
-@@ -0,0 +1,367 @@
+@@ -0,0 +1,395 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -51379,10 +51415,38 @@ index 0000000000000000000000000000000000000000..3c232b5a191909426aaa75e158e9ca67
 +  EXPECT_EQ(drawn, 3u);
 +  // Without a folder to keep it in, nothing waits.
 +  EXPECT_EQ(TakeUpAtIn(base::FilePath(), "158.0.8127.4600", first, draw), first);
-+  // A version that is not one is not kept.
++  // A version that is not one is as missing; the other fields are kept.
 +  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile),
 +                              "share 0.5\nversion C:\\x\nseen 1\n"));
-+  EXPECT_EQ(ReadTakeUp(folder).share, -1.0);
++  kept = ReadTakeUp(folder);
++  EXPECT_EQ(kept.share, 0.5);
++  EXPECT_EQ(kept.version, "");
++  EXPECT_EQ(kept.seen, base::Time::UnixEpoch() + base::Seconds(1));
++}
++
++// P3.29: a line this build does not know (a newer build's, after the copy went
++// back from it, P3.30) is let be: the known fields are kept, so nothing is
++// drawn again and the newer record is not lost.
++TEST(ThoronUpdateTakeUpTest, ALineThisBuildDoesNotKnowIsLetBe) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath folder = temp.GetPath();
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII(kTakeUpFile),
++                              "format 2\nshare 0.25\nversion 158.0.8127.4500\nwindow 3 days\n"
++                              "seen 1796130000\nnoise\n"));
++  const TakeUpRecord kept = ReadTakeUp(folder);
++  EXPECT_EQ(kept.share, 0.25);
++  EXPECT_EQ(kept.version, "158.0.8127.4500");
++  EXPECT_EQ(kept.seen, base::Time::UnixEpoch() + base::Seconds(1796130000));
++  size_t drawn = 0;
++  const base::Time now = kept.seen + base::Hours(1);
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4500", now,
++                       [&] {
++                         ++drawn;
++                         return 1.0;
++                       }),
++            kept.seen + base::Hours(12));
++  EXPECT_EQ(drawn, 0u);
 +}
 +
 +}  // namespace

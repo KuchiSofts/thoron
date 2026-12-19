@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! The tests of `thoron-qa-adblock-lists adblock-icon-check`: Thoron adblock, its shield in the address bar and the
-//! toolbar: the offline check (ROADMAP P5.52, P5.71, P5.72).
+//! toolbar: the offline check (ROADMAP P5.52, P5.71, P5.72, P5.88, P5.90).
 
 use thoron_common::pyjson::{json, Value};
 
@@ -315,4 +315,44 @@ fn test_a_window_without_a_toolbar_counts_what_its_own_page_blocked() {
     let script = ic::popup_ad_image(ic::PAGE_HOST);
     assert!(script.contains("window.thoronPopup") && script.contains("new w.Image()"));
     assert!(script.contains(&format!("http://{}/ad.png", ic::PAGE_HOST)));
+}
+
+// P5.90: a window started with --app
+
+#[test]
+fn test_the_app_flag_window_is_handed_to_the_running_browser_on_a_page_of_its_own() {
+    let command = ic::app_flag_command(
+        std::path::Path::new("out/thoron.exe"),
+        std::path::Path::new("work/icon-1"),
+    );
+    assert_eq!(command[0], "out/thoron.exe");
+    // the running browser's user data folder: the second start hands the window over and ends
+    assert_eq!(command[1], "--user-data-dir=work/icon-1");
+    assert_eq!(
+        command[2],
+        format!("--app=http://{}{}", ic::PAGE_HOST, ic::APP_FLAG_PATH)
+    );
+    assert_eq!(command.len(), 3);
+    // not the pop-up's or the installed app's page: only this window's page asks for the ad image
+    assert_ne!(ic::app_flag_page(), format!("http://{}/page.html", ic::PAGE_HOST));
+    assert!(!ic::TOOLBARLESS.contains(&ic::APP_FLAG_KIND));
+}
+
+#[test]
+fn test_the_title_bars_shield_takes_a_real_press() {
+    assert!(ic::title_bar_problems(ic::APP_FLAG_KIND, ic::HTCLIENT).is_empty());
+    // the title bar (HTCAPTION): a press would drag the window instead
+    assert!(ic::title_bar_problems(ic::APP_FLAG_KIND, 2)[0].contains("title bar"));
+    // no answer from the window
+    assert_eq!(ic::title_bar_problems(ic::APP_FLAG_KIND, -1).len(), 1);
+}
+
+#[test]
+fn test_the_app_flag_window_closes_with_the_browser_running_on() {
+    assert!(ic::closed_problems(ic::APP_FLAG_KIND, true, true).is_empty());
+    assert!(ic::closed_problems(ic::APP_FLAG_KIND, false, true)[0].contains("still there"));
+    assert!(ic::closed_problems(ic::APP_FLAG_KIND, true, false)[0].contains("did not answer"));
+    assert_eq!(ic::closed_problems(ic::APP_FLAG_KIND, false, false).len(), 2);
+    // its shield is the title bar's, and the step's messages say so
+    assert!(ic::toolbarless_problems(ic::APP_FLAG_KIND, true, 0, -1)[0].contains("title bar's"));
 }

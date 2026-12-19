@@ -2499,6 +2499,26 @@ The owner's ask: the shield outside the address bar by default, and blocking on 
   `adblock-backup-check` expects `address-shield` off after a reset; `adblock-catalog-check` expects one
   shield in the preview. Their runs against the Thoron 0.1.10 build are still to do.
 
+### 12.80 The shield in the title bar of a window started with --app (P5.90, 2026-12-19)
+
+- A window started with `--app=<address>` for a page that is not an installed app is upstream's legacy app
+  window (`TYPE_APP`, or `TYPE_APP_POPUP` for its pop-ups, with no app controller). Upstream gives it a title
+  bar but neither a toolbar nor an address bar, so neither of the places of 12.79 and P5.88 is there.
+- The shield goes into the title bar, at the end of the title next to the window buttons: the toolbar's
+  shield button (`ThoronAdblockButton`) in a third place, `kTitleBar`. It is as large as the window's own
+  icon (16 px, with its count in the corner), always shown while the title is, and not moved with the
+  mouse. It draws on the same events as the toolbar's shield and has no timer. It is also the window's
+  menu opener, so the toolbar of such a window no longer gets the hidden button of P5.88.
+- The window's frame owns it (`BrowserFrameView`, shared by Windows and Linux): the frame that makes the
+  title adds it, shortens the title to make room, hides it with the title (full screen), answers the hit
+  test with HTCLIENT over it so that a press opens the menu instead of dragging the window, and removes it
+  when the browser view goes, since the frame outlives the browser view and the shield uses the browser's
+  tabs. Windows lays it out in `BrowserFrameViewWin::LayoutTitleBar`; the custom frame (Linux, and
+  Windows with a theme's frame) in `OpaqueBrowserFrameView::Layout`.
+- An installed app's window is unchanged: it keeps the address bar's shield in its own title bar (P5.88).
+- Checked: `adblock-icon-check` on Windows (one shield in the window, its menu, its count, the hit test,
+  closing the window). The Linux frames are written, not built.
+
 ## 13. Credits
 
 The procedural operators and the rest of the filter syntax are uBlock Origin's (with forms from Adblock

@@ -72,6 +72,15 @@ extern "system" {
     fn ScreenToClient(hwnd: Hwnd, point: *mut Point) -> i32;
     fn PostMessageW(hwnd: Hwnd, message: u32, wparam: usize, lparam: isize) -> i32;
     fn SendMessageW(hwnd: Hwnd, message: u32, wparam: usize, lparam: isize) -> isize;
+    fn SendMessageTimeoutW(
+        hwnd: Hwnd,
+        message: u32,
+        wparam: usize,
+        lparam: isize,
+        flags: u32,
+        timeout_ms: u32,
+        result: *mut usize,
+    ) -> isize;
     fn GetDlgItem(dialog: Hwnd, item: i32) -> Hwnd;
     fn GetWindowDC(hwnd: Hwnd) -> isize;
     fn ReleaseDC(hwnd: Hwnd, dc: isize) -> i32;
@@ -105,6 +114,9 @@ pub const WM_MOUSEMOVE: u32 = 0x0200;
 pub const WM_LBUTTONDOWN: u32 = 0x0201;
 pub const WM_LBUTTONUP: u32 = 0x0202;
 pub const MK_LBUTTON: usize = 0x0001;
+pub const WM_CLOSE: u32 = 0x0010;
+pub const WM_NCHITTEST: u32 = 0x0084;
+const SMTO_ABORTIFHUNG: u32 = 0x0002;
 const PW_RENDERFULLCONTENT: u32 = 2;
 
 unsafe extern "system" fn collect(hwnd: Hwnd, found: isize) -> i32 {
@@ -290,6 +302,38 @@ pub fn click(hwnd: Hwnd, x: i32, y: i32) {
     for (message, keys) in [(WM_MOUSEMOVE, 0), (WM_LBUTTONDOWN, MK_LBUTTON), (WM_LBUTTONUP, 0)] {
         post_mouse(hwnd, message, keys, x, y);
         py::sleep(0.06);
+    }
+}
+
+/// What `hwnd` answers Windows asking what is at a point on the screen (WM_NCHITTEST): 1 (HTCLIENT) where a press
+/// goes to the window's own content, 2 (HTCAPTION) on its title bar, which a press drags. The real mouse is not
+/// moved; -1 when the window did not answer within 5 s.
+pub fn hit_test(hwnd: Hwnd, x: i32, y: i32) -> i64 {
+    let mut result = 0usize;
+    // SAFETY: `result` is a valid usize the call writes the answer into; the message carries no pointer.
+    let sent = unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            WM_NCHITTEST,
+            0,
+            mouse_lparam(x, y),
+            SMTO_ABORTIFHUNG,
+            5000,
+            &mut result,
+        )
+    };
+    if sent == 0 {
+        return -1;
+    }
+    // the answer is a small signed number (HTERROR is -2)
+    result as isize as i64
+}
+
+/// `hwnd` asked to close, as its close button does; the real mouse is not moved.
+pub fn close(hwnd: Hwnd) {
+    // SAFETY: PostMessageW copies its arguments.
+    unsafe {
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
     }
 }
 

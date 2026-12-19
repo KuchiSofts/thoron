@@ -63,10 +63,21 @@ index 06d9f5b263c3034b868a2bd68faaac2ebece8c59..998a2b8447273b3a6878b411fd946120
        Imported From Firefox
      </message>
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index d0f119dab203b12e3f6f74a35e6671fb64c2e752..5ba1d940ce551ee2a2ed5f1195faa7ee647082fa 100644
+index d0f119dab203b12e3f6f74a35e6671fb64c2e752..ef122ed8f206a55bd8bfca7ec69984c124e4a6fe 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
-@@ -397,6 +397,13 @@
+@@ -272,6 +272,10 @@
+ #define IDC_TASK_MANAGER_SHORTCUT       40286
+ #define IDC_TASK_MANAGER_CONTEXT_MENU   40287
+ #define IDC_TASK_MANAGER_MAIN_MENU      40288
++// Thoron (ROADMAP P3.33): the app menu's item for a newer release that was not installed.
++// 40292 must stay unique in this file: the badge is found by this command (thoron_update_badge.cc)
++// and the app menu button tells it from other global errors by it (browser_app_menu_button.cc).
++#define IDC_THORON_UPDATE_AVAILABLE     40292
+ #define IDC_SHOW_HISTORY_SIDE_PANEL     40293
+ #define IDC_OPEN_GLIC                   40294
+ #define IDC_FIND_EXTENSIONS  40295
+@@ -397,6 +401,13 @@
  #define IDC_CONTENT_CONTEXT_USE_PASSKEY_FROM_ANOTHER_DEVICE 50194
  // Listen to this page context menu.
  #define IDC_CONTENT_CONTEXT_LISTEN_TO_THIS_PAGE 50195
@@ -145,10 +156,10 @@ index a6086876f801e1444f86b24a32ec2fa3c38f6a45..88ded9041df7ed9584b5f93e1efed1bc
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index 6b8aac23aed824ac8ae1245e0f2456374542c4fc..a9484ec4c70fff80a6443d368cead5623458de6f 100644
+index 1de4bb043bc59469e142a166b7b118d55bf67be0..f789b7ad9175f60d203b40a1b4f8d34f30f15651 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -3565,6 +3565,22 @@
+@@ -3583,6 +3583,22 @@
        <message name="IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX" desc="Checkbox for importing form data for autofill">
          Autofill form data
        </message>
@@ -171,7 +182,7 @@ index 6b8aac23aed824ac8ae1245e0f2456374542c4fc..a9484ec4c70fff80a6443d368cead562
  
        <message name="IDS_SETTINGS_IMPORT_CHOOSE_FILE" desc="Text for the Choose File on dialog">
          Choose File
-@@ -3575,6 +3591,22 @@
+@@ -3593,6 +3609,22 @@
        <message name="IDS_SETTINGS_IMPORT_SUCCESS" desc="Message displayed after settings and bookmarks have been imported">
          Your bookmarks and settings are ready
        </message>
@@ -3992,10 +4003,10 @@ index 0000000000000000000000000000000000000000..1582c3f5fbdd5dfd5d87a934e88f118d
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_WIN_H_
 diff --git a/chrome/browser/thoron_update/BUILD.gn b/chrome/browser/thoron_update/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..e28f69455f78fb4c08b2912a68b8b0767da4a374
+index 0000000000000000000000000000000000000000..c8e776fbb1d43600054c939a16ccc41312063a0d
 --- /dev/null
 +++ b/chrome/browser/thoron_update/BUILD.gn
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,58 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -4038,6 +4049,20 @@ index 0000000000000000000000000000000000000000..e28f69455f78fb4c08b2912a68b8b076
 +  if (is_win) {
 +    # An install for every user is told apart (install_static::IsSystemInstall).
 +    deps += [ "//chrome/install_static:install_static_util" ]
++  }
++  if (is_win || is_linux) {
++    # Thoron (ROADMAP P3.33): the app menu's badge for a release not installed.
++    sources += [
++      "thoron_update_badge.cc",
++      "thoron_update_badge.h",
++    ]
++    deps += [
++      "//chrome/app:command_ids",
++      "//chrome/browser/profiles:profile",
++      "//chrome/browser/ui/browser_window",
++      "//chrome/browser/ui/global_error",
++      "//ui/base",
++    ]
 +  }
 +}
 diff --git a/chrome/browser/thoron_update/args.gni b/chrome/browser/thoron_update/args.gni
@@ -4082,12 +4107,206 @@ index 0000000000000000000000000000000000000000..4a52e89eaa320a0965c67a4fdb246ffe
 +} else {
 +  thoron_update_variant = "$_os-x64-sse4"
 +}
+diff --git a/chrome/browser/thoron_update/thoron_update_badge.cc b/chrome/browser/thoron_update/thoron_update_badge.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..97f3fd01276b1234efed1f6a42ddb40ea4c8d0e6
+--- /dev/null
++++ b/chrome/browser/thoron_update/thoron_update_badge.cc
+@@ -0,0 +1,150 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/thoron_update/thoron_update_badge.h"
++
++#include <memory>
++#include <optional>
++#include <string>
++#include <utility>
++
++#include "base/no_destructor.h"
++#include "base/scoped_observation.h"
++#include "base/strings/utf_string_conversions.h"
++#include "chrome/app/chrome_command_ids.h"
++#include "chrome/browser/browser_process.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/profiles/profile_manager.h"
++#include "chrome/browser/profiles/profile_manager_observer.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/global_error/global_error.h"
++#include "chrome/browser/ui/global_error/global_error_service.h"
++#include "chrome/browser/ui/global_error/global_error_service_factory.h"
++#include "content/public/browser/browser_thread.h"
++#include "ui/base/window_open_disposition.h"
++#include "url/gurl.h"
++
++namespace thoron_update_badge {
++
++namespace {
++
++constexpr char kAboutPage[] = "chrome://settings/help";
++
++// The badge and its menu item. Its bubble is never shown: the About page says
++// the rest.
++class UpdateAvailableError : public GlobalError {
++ public:
++  explicit UpdateAvailableError(const thoron_update::UpdateClient::Status& answer) { Set(answer); }
++  UpdateAvailableError(const UpdateAvailableError&) = delete;
++  UpdateAvailableError& operator=(const UpdateAvailableError&) = delete;
++  ~UpdateAvailableError() override = default;
++
++  void Set(const thoron_update::UpdateClient::Status& answer) {
++    label_ = base::UTF8ToUTF16(thoron_update::UpdateClient::BadgeLabel(answer));
++    critical_ = answer.critical;
++  }
++
++  // GlobalError:
++  Severity GetSeverity() override { return critical_ ? SEVERITY_HIGH : SEVERITY_MEDIUM; }
++  bool HasMenuItem() override { return true; }
++  int MenuItemCommandID() override { return IDC_THORON_UPDATE_AVAILABLE; }
++  std::u16string MenuItemLabel() override { return label_; }
++  void ExecuteMenuItem(BrowserWindowInterface* browser) override {
++    browser->OpenGURL(GURL(kAboutPage), WindowOpenDisposition::kNewForegroundTab);
++  }
++  bool HasBubbleView() override { return false; }
++  bool HasShownBubbleView() override { return false; }
++  void ShowBubbleView(BrowserWindowInterface* browser) override {}
++  GlobalErrorBubbleViewBase* GetBubbleView() override { return nullptr; }
++
++ private:
++  std::u16string label_;
++  bool critical_ = false;
++};
++
++// The badge's state for the whole browser: the last answer that showed it, put
++// on every profile loaded now and on every profile loaded later.
++class BadgeState : public ProfileManagerObserver {
++ public:
++  BadgeState() = default;
++  BadgeState(const BadgeState&) = delete;
++  BadgeState& operator=(const BadgeState&) = delete;
++  ~BadgeState() override = default;
++
++  // Off: no answer shows the badge (SetMode).
++  bool off = false;
++
++  void Set(std::optional<thoron_update::UpdateClient::Status> shown) {
++    shown_ = std::move(shown);
++    ProfileManager* profiles = g_browser_process ? g_browser_process->profile_manager() : nullptr;
++    if (!profiles) {
++      return;
++    }
++    if (!observation_.IsObserving()) {
++      observation_.Observe(profiles);
++    }
++    for (Profile* profile : profiles->GetLoadedProfiles()) {
++      ApplyTo(profile);
++    }
++  }
++
++  // ProfileManagerObserver:
++  void OnProfileAdded(Profile* profile) override {
++    if (shown_) {
++      ApplyTo(profile);
++    }
++  }
++  void OnProfileManagerDestroying() override { observation_.Reset(); }
++
++ private:
++  // The badge is never changed in place: the one shown goes and a new one with
++  // the answer comes, so nothing else with the same command is ever taken
++  // for it.
++  void ApplyTo(Profile* profile) {
++    GlobalErrorService* service = GlobalErrorServiceFactory::GetForProfile(profile);
++    if (!service) {
++      return;
++    }
++    if (GlobalError* old =
++            service->GetGlobalErrorByMenuItemCommandID(IDC_THORON_UPDATE_AVAILABLE)) {
++      // Removing it updates the menu's icon.
++      std::unique_ptr<GlobalError> removed = service->RemoveGlobalError(old);
++    }
++    if (shown_) {
++      service->AddGlobalError(std::make_unique<UpdateAvailableError>(*shown_));
++    }
++  }
++
++  std::optional<thoron_update::UpdateClient::Status> shown_;
++  base::ScopedObservation<ProfileManager, ProfileManagerObserver> observation_{this};
++};
++
++BadgeState& TheBadge() {
++  static base::NoDestructor<BadgeState> state;
++  return *state;
++}
++
++}  // namespace
++
++void OnAnswer(const thoron_update::UpdateClient::Status& answer) {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  using Badge = thoron_update::UpdateClient::Badge;
++  const Badge change = thoron_update::UpdateClient::BadgeFor(answer);
++  if (change == Badge::kKeep || (change == Badge::kShow && TheBadge().off)) {
++    return;
++  }
++  TheBadge().Set(change == Badge::kShow
++                  ? std::optional<thoron_update::UpdateClient::Status>(answer)
++                  : std::nullopt);
++}
++
++void SetMode(thoron_update::UpdateMode mode) {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  BadgeState& badge = TheBadge();
++  badge.off = mode == thoron_update::UpdateMode::kOff;
++  if (badge.off) {
++    badge.Set(std::nullopt);
++  }
++}
++
++}  // namespace thoron_update_badge
+diff --git a/chrome/browser/thoron_update/thoron_update_badge.h b/chrome/browser/thoron_update/thoron_update_badge.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8fe9811acaa6f4b8b341141ffc8cb09ad1c2fb74
+--- /dev/null
++++ b/chrome/browser/thoron_update/thoron_update_badge.h
+@@ -0,0 +1,32 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_BADGE_H_
++#define CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_BADGE_H_
++
++#include "components/thoron_update/cli.h"
++#include "components/thoron_update/update_client.h"
++
++// ROADMAP P3.33: a newer release that this copy did not install by itself (an
++// install for every user, a metered connection, a .deb copy, the mode "tell
++// me") is announced with a badge on the app menu and a menu item that opens the
++// About page; a critical release has the badge of the highest severity. The
++// relaunch badge of an installed release stays Chromium's own (P3.6).
++namespace thoron_update_badge {
++
++// The answer of every look (UpdateClient::Config::on_answer); on the UI
++// thread. Every profile loaded now gets the badge, or loses it, and a profile
++// loaded later gets the last answer's badge.
++void OnAnswer(const thoron_update::UpdateClient::Status& answer);
++
++// The copy's update mode (P3.26), each time it is read or saved: by the
++// browser's looks on the schedule, the About page and the switch on it, so
++// also after a restart. Off takes the badge away from every profile, now and
++// later, and no answer brings it back until another mode is set: off tells
++// nothing on its own, and a look that was running when off was chosen still
++// ends with its answer. On the UI thread.
++void SetMode(thoron_update::UpdateMode mode);
++
++}  // namespace thoron_update_badge
++
++#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_BADGE_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.cc b/chrome/browser/thoron_update/thoron_update_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0b01285b35dd8bae763a8a9d253285dd2e623a67
+index 0000000000000000000000000000000000000000..c994af81f3db47aa72485e463d96020153b2c774
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.cc
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,289 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4107,13 +4326,16 @@ index 0000000000000000000000000000000000000000..0b01285b35dd8bae763a8a9d253285dd
 +#include "base/path_service.h"
 +#include "base/process/launch.h"
 +#include "base/process/process.h"
++#include "base/task/lazy_thread_pool_task_runner.h"
 +#include "base/task/single_thread_task_runner.h"
++#include "base/task/thread_pool.h"
 +#include "base/time/default_clock.h"
 +#include "base/time/time.h"
 +#include "base/version.h"
 +#include "base/version_info/version_info.h"
 +#include "chrome/browser/browser_process.h"
 +#include "chrome/browser/lifetime/application_lifetime.h"
++#include "chrome/browser/thoron_update/thoron_update_badge.h"
 +#include "chrome/browser/upgrade_detector/build_state.h"
 +#include "chrome/common/chrome_paths_internal.h"
 +#include "components/thoron_update/cli.h"
@@ -4131,18 +4353,36 @@ index 0000000000000000000000000000000000000000..0b01285b35dd8bae763a8a9d253285dd
 +constexpr char kChannel[] = THORON_UPDATE_CHANNEL;
 +constexpr char kVariant[] = THORON_UPDATE_VARIANT;
 +
++// P3.26: the one sequence of every read and write of `update-mode`
++// (UpdateModeTaskRunner).
++base::LazyThreadPoolSequencedTaskRunner g_update_mode_task_runner =
++    LAZY_THREAD_POOL_SEQUENCED_TASK_RUNNER_INITIALIZER(
++        base::TaskTraits(base::MayBlock(), base::TaskPriority::USER_VISIBLE));
++
 +constexpr base::TimeDelta kFirstLook = base::Minutes(10);
 +constexpr base::TimeDelta kBetweenLooks = base::Hours(5);
 +constexpr base::TimeDelta kMostUpdateTime = base::Minutes(15);
 +
-+void ScheduledLook() {
-+  const base::FilePath folder = SelfUpdatingFolder();
-+  if (!folder.empty() &&
-+      thoron_update::ReadUpdateMode(folder) == thoron_update::UpdateMode::kAuto) {
-+    Client()->Check(/*install=*/true, base::DoNothing(), /*asked=*/false);
++void ScheduledLook();
++
++void ScheduledLookInMode(thoron_update::UpdateMode mode) {
++  // The menu's badge follows the mode as read now, also after a restart.
++  thoron_update_badge::SetMode(mode);
++  // auto installs; notify only looks and tells (P3.33), as does a copy the
++  // package manager installed, which has no installer here; off asks nothing.
++  const thoron_update::LookPlan plan =
++      thoron_update::PlanLook(mode, thoron_update::LookTrigger::kSchedule);
++  if (plan.look) {
++    Client()->Check(plan.install, base::DoNothing(), plan.asked);
 +  }
 +  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
 +      FROM_HERE, base::BindOnce(&ScheduledLook), kBetweenLooks);
++}
++
++// The mode is a file: read on its own sequence, never on the UI thread.
++void ScheduledLook() {
++  UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce(&CurrentUpdateMode), base::BindOnce(&ScheduledLookInMode));
 +}
 +
 +// The relaunch badge (P3.6), as on Windows.
@@ -4177,27 +4417,56 @@ index 0000000000000000000000000000000000000000..0b01285b35dd8bae763a8a9d253285dd
 +  chrome::AttemptExit();
 +}
 +
++void RunOnceInMode(thoron_update::UpdateMode mode);
++
 +void RunOnceAndQuit() {
-+  if (SelfUpdatingFolder().empty()) {
-+    // A copy the package manager installed is updated by it.
++  // The mode is a file: read on its own sequence, never on the UI thread. A
++  // copy the package manager installed has the mode notify there
++  // (CurrentUpdateMode), so its run quits at once: apt updates it.
++  UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce(&CurrentUpdateMode), base::BindOnce(&RunOnceInMode));
++}
++
++void RunOnceInMode(thoron_update::UpdateMode mode) {
++  // The timer follows the mode too (P3.26): it only installs, as the daily task
++  // on Windows does. Off asks nothing, and in notify the browser's own looks
++  // tell (P3.33), so the timer's run quits at once.
++  const thoron_update::LookPlan plan =
++      thoron_update::PlanLook(mode, thoron_update::LookTrigger::kSchedule);
++  if (!plan.look || !plan.install) {
 +    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
 +                                                                base::BindOnce(&QuitOnce));
 +    return;
 +  }
 +  Client()->Check(
-+      /*install=*/true,
++      plan.install,
 +      base::BindRepeating([](const thoron_update::UpdateClient::Status& status) {
 +        if (IsAnswer(status.state)) {
 +          base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
 +              FROM_HERE, base::BindOnce(&QuitOnce));
 +        }
 +      }),
-+      /*asked=*/false);
++      plan.asked);
 +  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
 +      FROM_HERE, base::BindOnce(&QuitOnce), kMostScheduledRun);
 +}
 +
 +}  // namespace
++
++base::FilePath UpdateModeFolder() {
++  return SelfUpdatingFolder();
++}
++
++thoron_update::UpdateMode CurrentUpdateMode() {
++  const base::FilePath folder = SelfUpdatingFolder();
++  // A copy the package manager installed has no mode file: it only tells.
++  return folder.empty() ? thoron_update::UpdateMode::kNotify
++                        : thoron_update::ReadUpdateMode(folder);
++}
++
++scoped_refptr<base::SequencedTaskRunner> UpdateModeTaskRunner() {
++  return g_update_mode_task_runner.Get();
++}
 +
 +base::FilePath SelfUpdatingFolder() {
 +  base::FilePath exe;
@@ -4254,6 +4523,8 @@ index 0000000000000000000000000000000000000000..0b01285b35dd8bae763a8a9d253285dd
 +  config.variant =
 +      thoron_update::ParseVariant(kVariant).value_or(thoron_update::Variant::kLinuxX64Sse4);
 +  config.on_installed = base::BindRepeating(&TellBuildState);
++  // P3.33: a newer release not installed gets the app menu's badge.
++  config.on_answer = base::BindRepeating(&thoron_update_badge::OnAnswer);
 +  // A metered connection: the looks on a schedule download nothing then (P4.3).
 +  config.is_metered = base::BindRepeating([] {
 +    return net::NetworkChangeNotifier::GetConnectionCost() ==
@@ -4315,9 +4586,9 @@ index 0000000000000000000000000000000000000000..0b01285b35dd8bae763a8a9d253285dd
 +    return;
 +  }
 +  // As on Windows, the switch that keeps the browser from contacting anything
-+  // on its own keeps the updater quiet too; a copy the package manager
-+  // installed looks only when the About page is opened.
-+  if (command.HasSwitch("disable-background-networking") || SelfUpdatingFolder().empty()) {
++  // on its own keeps the updater quiet too. A copy the package manager
++  // installed looks on the schedule too and only tells (P3.33).
++  if (command.HasSwitch("disable-background-networking")) {
 +    return;
 +  }
 +  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
@@ -4327,10 +4598,10 @@ index 0000000000000000000000000000000000000000..0b01285b35dd8bae763a8a9d253285dd
 +}  // namespace thoron_update_linux
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.h b/chrome/browser/thoron_update/thoron_update_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e0f650b412c6a17359a5af40b23c4b25370f6d1
+index 0000000000000000000000000000000000000000..cb23547ad77d5dac68f746b76c13ebced7315f3b
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,74 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4338,6 +4609,9 @@ index 0000000000000000000000000000000000000000..0e0f650b412c6a17359a5af40b23c4b2
 +#define CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 +
 +#include <string>
++
++#include "base/memory/scoped_refptr.h"
++#include "base/task/sequenced_task_runner.h"
 +
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/update_client.h"
@@ -4374,9 +4648,24 @@ index 0000000000000000000000000000000000000000..0e0f650b412c6a17359a5af40b23c4b2
 +thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir);
 +
 +// The looks the copy takes on its own: a few minutes after the start, then
-+// every few hours, in the update mode `auto` only; none for a copy the package
-+// manager installed.
++// every few hours (cli.h, PlanLook): in the update mode `auto` they install, in
++// `notify` they only tell, in `off` there are none. A copy the package manager
++// installed only tells (P3.33).
 +void StartScheduledChecks();
++
++// P3.26: the folder whose file `update-mode` the person sets on the About page:
++// SelfUpdatingFolder, empty for a copy the package manager installed. Blocks.
++base::FilePath UpdateModeFolder();
++
++// The mode this copy's looks follow: the file's, or `notify` for a copy the
++// package manager installed. Blocks.
++thoron_update::UpdateMode CurrentUpdateMode();
++
++// P3.26: the one sequence on which every read and write of the file
++// `update-mode` runs (the About page, the browser's looks), so a read never
++// passes a write and the replies come in the order of the files' changes.
++scoped_refptr<base::SequencedTaskRunner> UpdateModeTaskRunner();
++
 +
 +// The update of a copy that updates itself: its own updater unpacks the
 +// version's folder of the checked package (thoron_update --apply-package), or
@@ -4389,10 +4678,10 @@ index 0000000000000000000000000000000000000000..0e0f650b412c6a17359a5af40b23c4b2
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2a818e36eed9a0f9913546049ce8356ccc69e86f
+index 0000000000000000000000000000000000000000..cbe1fa1fa183a0b7404aa659bddc6c2fb2248e19
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,399 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4411,6 +4700,7 @@ index 0000000000000000000000000000000000000000..2a818e36eed9a0f9913546049ce8356c
 +#include "base/path_service.h"
 +#include "base/process/launch.h"
 +#include "base/process/process.h"
++#include "base/task/lazy_thread_pool_task_runner.h"
 +#include "base/task/single_thread_task_runner.h"
 +#include "base/task/thread_pool.h"
 +#include "base/time/default_clock.h"
@@ -4418,6 +4708,7 @@ index 0000000000000000000000000000000000000000..2a818e36eed9a0f9913546049ce8356c
 +#include "base/version_info/version_info.h"
 +#include "base/version.h"
 +#include "chrome/browser/browser_process.h"
++#include "chrome/browser/thoron_update/thoron_update_badge.h"
 +#include "chrome/browser/upgrade_detector/build_state.h"
 +#include "chrome/common/chrome_paths_internal.h"
 +#include "chrome/install_static/install_util.h"
@@ -4436,6 +4727,12 @@ index 0000000000000000000000000000000000000000..2a818e36eed9a0f9913546049ce8356c
 +constexpr char kManifestUrl[] = THORON_UPDATE_MANIFEST_URL;
 +constexpr char kChannel[] = THORON_UPDATE_CHANNEL;
 +constexpr char kVariant[] = THORON_UPDATE_VARIANT;
++
++// P3.26: the one sequence of every read and write of `update-mode`
++// (UpdateModeTaskRunner).
++base::LazyThreadPoolSequencedTaskRunner g_update_mode_task_runner =
++    LAZY_THREAD_POOL_SEQUENCED_TASK_RUNNER_INITIALIZER(
++        base::TaskTraits(base::MayBlock(), base::TaskPriority::USER_VISIBLE));
 +
 +constexpr base::TimeDelta kFirstLook = base::Minutes(10);
 +constexpr base::TimeDelta kBetweenLooks = base::Hours(5);
@@ -4488,14 +4785,26 @@ index 0000000000000000000000000000000000000000..2a818e36eed9a0f9913546049ce8356c
 +  return *state;
 +}
 +
-+void ScheduledLook() {
-+  bool portable = false;
-+  const thoron_update::UpdateMode mode = thoron_update::ReadUpdateMode(ProgramFolder(&portable));
-+  if (mode == thoron_update::UpdateMode::kAuto) {
-+    Client()->Check(/*install=*/true, base::DoNothing(), /*asked=*/false);
++void ScheduledLook();
++
++void ScheduledLookInMode(thoron_update::UpdateMode mode) {
++  // The menu's badge follows the mode as read now, also after a restart.
++  thoron_update_badge::SetMode(mode);
++  const thoron_update::LookPlan plan =
++      thoron_update::PlanLook(mode, thoron_update::LookTrigger::kSchedule);
++  // auto installs; notify only looks and tells (P3.33), as does an install for
++  // every user, which has no installer to run; off asks nothing.
++  if (plan.look) {
++    Client()->Check(plan.install, base::DoNothing(), plan.asked);
 +  }
 +  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
 +      FROM_HERE, base::BindOnce(&ScheduledLook), kBetweenLooks);
++}
++
++// The mode is a file: read on its own sequence, never on the UI thread.
++void ScheduledLook() {
++  UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce(&CurrentUpdateMode), base::BindOnce(&ScheduledLookInMode));
 +}
 +
 +// The relaunch badge (P3.6): Chromium's build state learns of the installed
@@ -4616,6 +4925,8 @@ index 0000000000000000000000000000000000000000..2a818e36eed9a0f9913546049ce8356c
 +  config.variant =
 +      thoron_update::ParseVariant(kVariant).value_or(thoron_update::Variant::kWinX64Sse4);
 +  config.on_installed = base::BindRepeating(&TellBuildState);
++  // P3.33: a newer release not installed gets the app menu's badge.
++  config.on_answer = base::BindRepeating(&thoron_update_badge::OnAnswer);
 +  // A metered connection (a phone's hotspot, a data plan): the looks on a
 +  // schedule download nothing then (P4.3).
 +  config.is_metered = base::BindRepeating([] {
@@ -4643,6 +4954,25 @@ index 0000000000000000000000000000000000000000..2a818e36eed9a0f9913546049ce8356c
 +    config.install = base::BindRepeating(&RunInstaller);
 +  }
 +  return config;
++}
++
++base::FilePath UpdateModeFolder() {
++  // An install for every user keeps its mode in a folder only an
++  // administrator writes: it is theirs to set.
++  if (install_static::IsSystemInstall()) {
++    return base::FilePath();
++  }
++  bool portable = false;
++  return ProgramFolder(&portable);
++}
++
++thoron_update::UpdateMode CurrentUpdateMode() {
++  bool portable = false;
++  return thoron_update::ReadUpdateMode(ProgramFolder(&portable));
++}
++
++scoped_refptr<base::SequencedTaskRunner> UpdateModeTaskRunner() {
++  return g_update_mode_task_runner.Get();
 +}
 +
 +thoron_update::UpdateClient* Client() {
@@ -4753,10 +5083,10 @@ index 0000000000000000000000000000000000000000..2a818e36eed9a0f9913546049ce8356c
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..104185bbdfcd9575db6fbee93b33b47901a899fe
+index 0000000000000000000000000000000000000000..7eb2eca19aaeaf62abeb4c7d3d59a52c6b953dde
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,98 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4764,6 +5094,9 @@ index 0000000000000000000000000000000000000000..104185bbdfcd9575db6fbee93b33b479
 +#define CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_WIN_H_
 +
 +#include <string>
++
++#include "base/memory/scoped_refptr.h"
++#include "base/task/sequenced_task_runner.h"
 +
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/start_guard.h"
@@ -4817,9 +5150,23 @@ index 0000000000000000000000000000000000000000..104185bbdfcd9575db6fbee93b33b479
 +bool FellBack();
 +
 +// Starts the looks the copy takes on its own: a few minutes after the start,
-+// then every few hours, in the update mode `auto` only (cli.h). In `notify` and
-+// `off` it looks only when the person opens the About page.
++// then every few hours (cli.h, PlanLook): in the update mode `auto` they
++// install, in `notify` they only tell (P3.33), in `off` there are none.
 +void StartScheduledChecks();
++
++// P3.26: the folder whose file `update-mode` the person sets on the About page:
++// the program folder of an installed or a portable copy; empty for an install
++// for every user, whose mode is the administrator's. Blocks (a file check).
++base::FilePath UpdateModeFolder();
++
++// The mode this copy's looks follow (cli.h, ReadUpdateMode). Blocks.
++thoron_update::UpdateMode CurrentUpdateMode();
++
++// P3.26: the one sequence on which every read and write of the file
++// `update-mode` runs (the About page, the browser's looks), so a read never
++// passes a write and the replies come in the order of the files' changes.
++scoped_refptr<base::SequencedTaskRunner> UpdateModeTaskRunner();
++
 +
 +// Runs a checked installer of an installed copy and waits for it: true when it
 +// installed (a new version, or the same one repaired). Never with a profile:
@@ -7956,12 +8303,27 @@ index 5cc560e0f352128076d80bcbed7760097b024c8e..eea8d8c6e70b131d9886d4442c5b8f0c
    }
  }
  
+diff --git a/chrome/browser/ui/webui/help/version_updater.h b/chrome/browser/ui/webui/help/version_updater.h
+index cbf580ef3bc30b4bdd144da5b799f3fd05acab60..0fff424233847ebca27d9f593a6b88a99418dc59 100644
+--- a/chrome/browser/ui/webui/help/version_updater.h
++++ b/chrome/browser/ui/webui/help/version_updater.h
+@@ -100,6 +100,10 @@ class VersionUpdater {
+   virtual void CheckForUpdate(StatusCallback status_callback,
+                               PromoteCallback promote_callback) = 0;
+ 
++  // Thoron (ROADMAP P3.26): the next CheckForUpdate is the person's own (the
++  // About page's button), not the page being opened or shown again.
++  virtual void SetNextCheckAsked() {}
++
+ #if BUILDFLAG(IS_MAC)
+   // Make updates available for all users.
+   virtual void PromoteUpdater() = 0;
 diff --git a/chrome/browser/ui/webui/help/version_updater_thoron_linux.cc b/chrome/browser/ui/webui/help/version_updater_thoron_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6df624e2439d260e13e399c4644a681275ee4e35
+index 0000000000000000000000000000000000000000..4b837a42af305d2a4d41de25c9b5586e8f907182
 --- /dev/null
 +++ b/chrome/browser/ui/webui/help/version_updater_thoron_linux.cc
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,118 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -7976,6 +8338,7 @@ index 0000000000000000000000000000000000000000..6df624e2439d260e13e399c4644a6812
 +#include "base/functional/bind.h"
 +#include "base/memory/weak_ptr.h"
 +#include "base/strings/utf_string_conversions.h"
++#include "chrome/browser/thoron_update/thoron_update_badge.h"
 +#include "chrome/browser/thoron_update/thoron_update_linux.h"
 +#include "chrome/browser/ui/webui/help/version_updater.h"
 +
@@ -7991,18 +8354,54 @@ index 0000000000000000000000000000000000000000..6df624e2439d260e13e399c4644a6812
 +  // VersionUpdater:
 +  void CheckForUpdate(StatusCallback callback, PromoteCallback) override {
 +    callback_ = std::move(callback);
-+    // Opening the page is asking: a copy that updates itself installs what it
-+    // finds, in every mode; a .deb copy only says what is out.
-+    thoron_update_linux::Client()->Check(
-+        /*install=*/true,
-+        base::BindRepeating(&VersionUpdaterThoron::OnStatus, weak_factory_.GetWeakPtr()));
++    // P3.26: the page follows the copy's update mode. A look is the person's
++    // only when the page's button asked for it (SetNextCheckAsked); the page
++    // being opened, shown again or told of an installed version is not.
++    const thoron_update::LookTrigger trigger = next_asked_
++                                                   ? thoron_update::LookTrigger::kPersonAsked
++                                                   : thoron_update::LookTrigger::kPageOpened;
++    next_asked_ = false;
++    // The mode is a file: read on the one sequence of its reads and writes,
++    // never on the UI thread.
++    thoron_update_linux::UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
++        FROM_HERE, base::BindOnce(&thoron_update_linux::CurrentUpdateMode),
++        base::BindOnce(&VersionUpdaterThoron::CheckInMode, weak_factory_.GetWeakPtr(), trigger));
 +  }
 +
++  void SetNextCheckAsked() override { next_asked_ = true; }
++
 + private:
++  void CheckInMode(thoron_update::LookTrigger trigger, thoron_update::UpdateMode mode) {
++    mode_ = mode;
++    thoron_update_badge::SetMode(mode);
++    // A look asked for before (another mode) no longer writes this page's line.
++    status_weak_factory_.InvalidateWeakPtrs();
++    const thoron_update::LookPlan plan = thoron_update::PlanLook(mode_, trigger);
++    if (!plan.look) {
++      // An update already installed waits for its relaunch, whatever the mode.
++      const thoron_update::UpdateClient::Status& now = thoron_update_linux::Client()->status();
++      if (now.state == thoron_update::UpdateClient::State::kReadyToRelaunch) {
++        OnStatus(now);
++        return;
++      }
++      // Off: opening the page asks nothing.
++      Show(thoron_update::UpdateClient::NotLookedPage(), std::string());
++      return;
++    }
++    // auto installs (and waits on a metered connection unless the person
++    // asked); notify and off only say what is out.
++    thoron_update_linux::Client()->Check(
++        plan.install,
++        base::BindRepeating(&VersionUpdaterThoron::OnStatus, status_weak_factory_.GetWeakPtr()),
++        plan.asked);
++  }
++
 +  void OnStatus(const thoron_update::UpdateClient::Status& status) {
++    Show(thoron_update::UpdateClient::ForAboutPage(status, mode_), status.version);
++  }
++
++  void Show(const thoron_update::UpdateClient::Page& page, const std::string& version) {
 +    using Kind = thoron_update::UpdateClient::PageKind;
-+    const thoron_update::UpdateClient::Page page =
-+        thoron_update::UpdateClient::ForAboutPage(status);
 +    Status shown = FAILED;
 +    switch (page.kind) {
 +      case Kind::kChecking:
@@ -8027,11 +8426,14 @@ index 0000000000000000000000000000000000000000..6df624e2439d260e13e399c4644a6812
 +        shown = DISABLED;
 +        break;
 +    }
-+    callback_.Run(shown, page.progress, false, false, status.version, 0,
++    callback_.Run(shown, page.progress, false, false, version, 0,
 +                  base::UTF8ToUTF16(page.message));
 +  }
 +
 +  StatusCallback callback_;
++  bool next_asked_ = false;
++  thoron_update::UpdateMode mode_ = thoron_update::UpdateMode::kAuto;
++  base::WeakPtrFactory<VersionUpdaterThoron> status_weak_factory_{this};
 +  base::WeakPtrFactory<VersionUpdaterThoron> weak_factory_{this};
 +};
 +
@@ -8042,10 +8444,10 @@ index 0000000000000000000000000000000000000000..6df624e2439d260e13e399c4644a6812
 +}
 diff --git a/chrome/browser/ui/webui/help/version_updater_thoron_win.cc b/chrome/browser/ui/webui/help/version_updater_thoron_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1a6b50d5f31156d3373b20fc72eb4f04be80f38f
+index 0000000000000000000000000000000000000000..423267cb90e4404a88ace298cb9378b6f8236a70
 --- /dev/null
 +++ b/chrome/browser/ui/webui/help/version_updater_thoron_win.cc
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,117 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -8059,12 +8461,11 @@ index 0000000000000000000000000000000000000000..1a6b50d5f31156d3373b20fc72eb4f04
 +#include "base/functional/bind.h"
 +#include "base/memory/weak_ptr.h"
 +#include "base/strings/utf_string_conversions.h"
++#include "chrome/browser/thoron_update/thoron_update_badge.h"
 +#include "chrome/browser/thoron_update/thoron_update_win.h"
 +#include "chrome/browser/ui/webui/help/version_updater.h"
 +
 +namespace {
-+
-+using State = thoron_update::UpdateClient::State;
 +
 +class VersionUpdaterThoron : public VersionUpdater {
 + public:
@@ -8076,17 +8477,54 @@ index 0000000000000000000000000000000000000000..1a6b50d5f31156d3373b20fc72eb4f04
 +  // VersionUpdater:
 +  void CheckForUpdate(StatusCallback callback, PromoteCallback) override {
 +    callback_ = std::move(callback);
-+    // Opening the page is asking: it installs what it finds, in every mode.
-+    thoron_update_win::Client()->Check(
-+        /*install=*/true,
-+        base::BindRepeating(&VersionUpdaterThoron::OnStatus, weak_factory_.GetWeakPtr()));
++    // P3.26: the page follows the copy's update mode. A look is the person's
++    // only when the page's button asked for it (SetNextCheckAsked); the page
++    // being opened, shown again or told of an installed version is not.
++    const thoron_update::LookTrigger trigger = next_asked_
++                                                   ? thoron_update::LookTrigger::kPersonAsked
++                                                   : thoron_update::LookTrigger::kPageOpened;
++    next_asked_ = false;
++    // The mode is a file: read on the one sequence of its reads and writes,
++    // never on the UI thread.
++    thoron_update_win::UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
++        FROM_HERE, base::BindOnce(&thoron_update_win::CurrentUpdateMode),
++        base::BindOnce(&VersionUpdaterThoron::CheckInMode, weak_factory_.GetWeakPtr(), trigger));
 +  }
 +
++  void SetNextCheckAsked() override { next_asked_ = true; }
++
 + private:
++  void CheckInMode(thoron_update::LookTrigger trigger, thoron_update::UpdateMode mode) {
++    mode_ = mode;
++    thoron_update_badge::SetMode(mode);
++    // A look asked for before (another mode) no longer writes this page's line.
++    status_weak_factory_.InvalidateWeakPtrs();
++    const thoron_update::LookPlan plan = thoron_update::PlanLook(mode_, trigger);
++    if (!plan.look) {
++      // An update already installed waits for its relaunch, whatever the mode.
++      const thoron_update::UpdateClient::Status& now = thoron_update_win::Client()->status();
++      if (now.state == thoron_update::UpdateClient::State::kReadyToRelaunch) {
++        OnStatus(now);
++        return;
++      }
++      // Off: opening the page asks nothing.
++      Show(thoron_update::UpdateClient::NotLookedPage(), std::string());
++      return;
++    }
++    // auto installs (and waits on a metered connection unless the person
++    // asked); notify and off only say what is out.
++    thoron_update_win::Client()->Check(
++        plan.install,
++        base::BindRepeating(&VersionUpdaterThoron::OnStatus, status_weak_factory_.GetWeakPtr()),
++        plan.asked);
++  }
++
 +  void OnStatus(const thoron_update::UpdateClient::Status& status) {
++    Show(thoron_update::UpdateClient::ForAboutPage(status, mode_), status.version);
++  }
++
++  void Show(const thoron_update::UpdateClient::Page& page, const std::string& version) {
 +    using Kind = thoron_update::UpdateClient::PageKind;
-+    const thoron_update::UpdateClient::Page page =
-+        thoron_update::UpdateClient::ForAboutPage(status);
 +    Status shown = FAILED;
 +    switch (page.kind) {
 +      case Kind::kChecking:
@@ -8111,11 +8549,14 @@ index 0000000000000000000000000000000000000000..1a6b50d5f31156d3373b20fc72eb4f04
 +        shown = DISABLED;
 +        break;
 +    }
-+    callback_.Run(shown, page.progress, false, false, status.version, 0,
++    callback_.Run(shown, page.progress, false, false, version, 0,
 +                  base::UTF8ToUTF16(page.message));
 +  }
 +
 +  StatusCallback callback_;
++  bool next_asked_ = false;
++  thoron_update::UpdateMode mode_ = thoron_update::UpdateMode::kAuto;
++  base::WeakPtrFactory<VersionUpdaterThoron> status_weak_factory_{this};
 +  base::WeakPtrFactory<VersionUpdaterThoron> weak_factory_{this};
 +};
 +
@@ -8163,6 +8604,186 @@ index d4014302dcf9520c64e51e0be5c5d3992378ff61..8060d87e9669a35bb65711006f266c3b
    bool enable_animated_logo =
        base::FeatureList::IsEnabled(ntp_features::kNtpAnimatedDoodles) &&
        !gfx::Animation::PrefersReducedMotion();
+diff --git a/chrome/browser/ui/webui/settings/BUILD.gn b/chrome/browser/ui/webui/settings/BUILD.gn
+index f0596c82d3aa7fb3d12b978c4a260fd6277bb474..687f278077217160c5d5c96e3c7fc096cf7fbc2e 100644
+--- a/chrome/browser/ui/webui/settings/BUILD.gn
++++ b/chrome/browser/ui/webui/settings/BUILD.gn
+@@ -407,6 +407,11 @@ source_set("impl") {
+     deps += [ "//chrome/browser/win" ]
+   }
+ 
++  if (is_win || is_linux) {
++    # Thoron (ROADMAP P3.26): the update mode on the About page.
++    deps += [ "//chrome/browser/thoron_update" ]
++  }
++
+   if (is_linux) {
+     sources += [ "settings_utils_linux.cc" ]
+     deps += [
+diff --git a/chrome/browser/ui/webui/settings/about_handler.cc b/chrome/browser/ui/webui/settings/about_handler.cc
+index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..75418d9cb199153dbdc661d4c654a258aef42d3b 100644
+--- a/chrome/browser/ui/webui/settings/about_handler.cc
++++ b/chrome/browser/ui/webui/settings/about_handler.cc
+@@ -7,6 +7,7 @@
+ #include <stddef.h>
+ 
+ #include <limits>
++#include <optional>
+ #include <string>
+ #include <string_view>
+ 
+@@ -50,6 +51,15 @@
+ #include "ui/base/l10n/l10n_util.h"
+ #include "v8/include/v8-version-string.h"
+ 
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++#include "chrome/browser/thoron_update/thoron_update_badge.h"
++#endif
++#if BUILDFLAG(IS_WIN)
++#include "chrome/browser/thoron_update/thoron_update_win.h"
++#elif BUILDFLAG(IS_LINUX)
++#include "chrome/browser/thoron_update/thoron_update_linux.h"
++#endif
++
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include <optional>
+ 
+@@ -314,6 +324,17 @@ void AboutHandler::RegisterMessages() {
+   web_ui()->RegisterMessageCallback(
+       "openHelpPage", base::BindRepeating(&AboutHandler::HandleOpenHelpPage,
+                                           base::Unretained(this)));
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++  // Thoron (ROADMAP P3.26): the update mode on the About page.
++  web_ui()->RegisterMessageCallback(
++      "getThoronUpdateMode",
++      base::BindRepeating(&AboutHandler::HandleGetThoronUpdateMode,
++                          base::Unretained(this)));
++  web_ui()->RegisterMessageCallback(
++      "setThoronUpdateMode",
++      base::BindRepeating(&AboutHandler::HandleSetThoronUpdateMode,
++                          base::Unretained(this)));
++#endif
+ #if BUILDFLAG(IS_CHROMEOS)
+   web_ui()->RegisterMessageCallback(
+       "openDiagnostics",
+@@ -488,8 +509,97 @@ void AboutHandler::HandlePageReady(const base::ListValue& args) {
+   AllowJavascript();
+ }
+ 
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++namespace {
++
++#if BUILDFLAG(IS_WIN)
++namespace thoron_update_here = thoron_update_win;
++#else
++namespace thoron_update_here = thoron_update_linux;
++#endif
++
++// What the page shows: the mode's word, or "" when this copy has no mode the
++// person sets (an install for every user, a copy the package manager
++// installed). Reads files: on the thread pool.
++std::string ReadThoronUpdateModeForPage() {
++  if (thoron_update_here::UpdateModeFolder().empty()) {
++    return std::string();
++  }
++  return std::string(
++      thoron_update::UpdateModeName(thoron_update_here::CurrentUpdateMode()));
++}
++
++// Writes the file `update-mode` the browser's looks, the About page and the
++// daily task read. Only one of the three words is written.
++bool WriteThoronUpdateMode(thoron_update::UpdateMode mode) {
++  const base::FilePath folder = thoron_update_here::UpdateModeFolder();
++  return !folder.empty() && thoron_update::WriteUpdateMode(folder, mode);
++}
++
++// After the write, on the UI thread: a look that runs now installs nothing
++// more unless the mode is automatic, and off takes the menu's badge away
++// (P3.26, P3.33). Then the page is answered, when it is still open.
++void OnThoronUpdateModeWritten(thoron_update::UpdateMode mode,
++                               base::OnceCallback<void(bool)> answer_page,
++                               bool saved) {
++  if (saved) {
++    if (mode != thoron_update::UpdateMode::kAuto) {
++      thoron_update_here::Client()->StopInstalling();
++    }
++    thoron_update_badge::SetMode(mode);
++  }
++  std::move(answer_page).Run(saved);
++}
++
++}  // namespace
++
++void AboutHandler::HandleGetThoronUpdateMode(const base::ListValue& args) {
++  CHECK_EQ(1u, args.size());
++  AllowJavascript();
++  thoron_update_here::UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce(&ReadThoronUpdateModeForPage),
++      base::BindOnce(&AboutHandler::OnThoronUpdateMode,
++                     weak_factory_.GetWeakPtr(), args[0].GetString()));
++}
++
++void AboutHandler::HandleSetThoronUpdateMode(const base::ListValue& args) {
++  CHECK_EQ(2u, args.size());
++  AllowJavascript();
++  const std::string callback_id = args[0].GetString();
++  const std::optional<thoron_update::UpdateMode> mode =
++      args[1].is_string() ? thoron_update::ParseUpdateMode(args[1].GetString())
++                          : std::nullopt;
++  if (!mode) {
++    ResolveJavascriptCallback(base::Value(callback_id), base::Value(false));
++    return;
++  }
++  // What the new mode does to the updater runs whether or not this page is
++  // still open; only the page's answer needs the page.
++  thoron_update_here::UpdateModeTaskRunner()->PostTaskAndReplyWithResult(
++      FROM_HERE, base::BindOnce(&WriteThoronUpdateMode, *mode),
++      base::BindOnce(&OnThoronUpdateModeWritten, *mode,
++                     base::BindOnce(&AboutHandler::OnThoronUpdateModeSaved,
++                                    weak_factory_.GetWeakPtr(), callback_id)));
++}
++
++void AboutHandler::OnThoronUpdateMode(const std::string& callback_id,
++                                      std::string mode) {
++  ResolveJavascriptCallback(base::Value(callback_id), base::Value(mode));
++}
++
++void AboutHandler::OnThoronUpdateModeSaved(const std::string& callback_id,
++                                           bool saved) {
++  ResolveJavascriptCallback(base::Value(callback_id), base::Value(saved));
++}
++#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++
+ void AboutHandler::HandleRefreshUpdateStatus(const base::ListValue& args) {
+   AllowJavascript();
++  // Thoron (ROADMAP P3.26): the page's button says the look is the person's.
++  if (!args.empty() && args[0].is_string() && args[0].GetString() == "asked" &&
++      version_updater_) {
++    version_updater_->SetNextCheckAsked();
++  }
+   RefreshUpdateStatus();
+ }
+ 
+diff --git a/chrome/browser/ui/webui/settings/about_handler.h b/chrome/browser/ui/webui/settings/about_handler.h
+index d9b2085047ed09ed8f717f093919b1f472808e1f..825bd39617403f90dce19f418de3fd25802ff89a 100644
+--- a/chrome/browser/ui/webui/settings/about_handler.h
++++ b/chrome/browser/ui/webui/settings/about_handler.h
+@@ -66,6 +66,15 @@ class AboutHandler : public settings::SettingsPageUIHandler,
+   // update status. On other platforms, it will request and perform an update
+   // (if one is available).
+   void HandleRefreshUpdateStatus(const base::ListValue& args);
++
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++  // Thoron (ROADMAP P3.26): the copy's update mode, read and set on the About
++  // page; the file `update-mode` is read and written on the thread pool.
++  void HandleGetThoronUpdateMode(const base::ListValue& args);
++  void HandleSetThoronUpdateMode(const base::ListValue& args);
++  void OnThoronUpdateMode(const std::string& callback_id, std::string mode);
++  void OnThoronUpdateModeSaved(const std::string& callback_id, bool saved);
++#endif
+   void RefreshUpdateStatus();
+ 
+ #if BUILDFLAG(IS_MAC)
 diff --git a/chrome/browser/ui/webui/settings/import_data_handler.cc b/chrome/browser/ui/webui/settings/import_data_handler.cc
 index 9e8523ea452d31c56e1109ef18818e210889e5ee..74a21f369b5971c064b50a85bce48c4f75f31ae6 100644
 --- a/chrome/browser/ui/webui/settings/import_data_handler.cc
@@ -8210,7 +8831,7 @@ index 9e8523ea452d31c56e1109ef18818e210889e5ee..74a21f369b5971c064b50a85bce48c4f
      browser_profiles.Append(std::move(browser_profile));
    }
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index 282f98e127b50c5fb25fffd5b7600f3561e43bda..c082e5c930f05f081fc6ecd671fbeb4acc994fa0 100644
+index b0260116fd455c180b7bd034d2e542eff3d3325e..3374db878cf984a2cac4428b37498961a152cc50 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 @@ -111,6 +111,7 @@
@@ -8221,7 +8842,7 @@ index 282f98e127b50c5fb25fffd5b7600f3561e43bda..c082e5c930f05f081fc6ecd671fbeb4a
  #include "components/subresource_filter/core/browser/subresource_filter_features.h"
  #include "components/subscription_eligibility/subscription_eligibility_service.h"
  #include "components/supervised_user/core/common/features.h"
-@@ -1403,10 +1404,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
+@@ -1415,10 +1416,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
        {"importSearch", IDS_SETTINGS_IMPORT_SEARCH_ENGINES_CHECKBOX},
        {"importAutofillFormData",
         IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX},
@@ -8246,7 +8867,7 @@ index 282f98e127b50c5fb25fffd5b7600f3561e43bda..c082e5c930f05f081fc6ecd671fbeb4a
    };
    html_source->AddLocalizedStrings(kLocalizedStrings);
  }
-@@ -4279,6 +4294,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
+@@ -4291,6 +4306,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
    // The exception placeholder should not be translated. See
    // crbug.com/40700443.
    html_source->AddString("addSiteExceptionPlaceholder", "[*.]example.com");
@@ -30317,10 +30938,10 @@ index 0000000000000000000000000000000000000000..a5d57bd2b6a8e9f90241f0ba04f34c4e
 +}
 diff --git a/components/thoron_update/BUILD.gn b/components/thoron_update/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..30f9bf4f9fb2a762206cf4b504197e3f68e936b9
+index 0000000000000000000000000000000000000000..2efe4ec25f33fa80a3e6d3124ea36f19a47cca58
 --- /dev/null
 +++ b/components/thoron_update/BUILD.gn
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,174 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -30412,6 +31033,7 @@ index 0000000000000000000000000000000000000000..30f9bf4f9fb2a762206cf4b504197e3f
 +    "//components/prefs:test_support",
 +    "//components/zucchini:zucchini_lib",
 +    "//crypto",
++    "//mojo/public/cpp/system",
 +    "//net",
 +    "//services/network:test_support",
 +    "//services/network/public/cpp",
@@ -30513,10 +31135,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..3d9a5ec1b50ff96c9d8b7147ba0fe420ce11a7ea
+index 0000000000000000000000000000000000000000..288db4bf5b9030064663fe83223f5498abbba254
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,337 @@
+@@ -0,0 +1,343 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -30658,8 +31280,11 @@ index 0000000000000000000000000000000000000000..3d9a5ec1b50ff96c9d8b7147ba0fe420
 +  elsewhere is never appended, and a resumed file that does not verify is fetched once more whole (P4.3).
 +  Nothing waits for ever (P3.31): each of the three small files has 30 seconds, and a package download that
 +  receives less than 256 KiB in a minute is stopped; the look ends in an error and the next look runs.
-+  A look on a schedule downloads nothing on a metered connection; one the person asked for does. Once a
-+  version is installed it tells the browser (`on_installed`), which shows the relaunch badge (P3.6).
++  A look on a schedule, and the About page being opened, download nothing on a metered connection; one the
++  person asked for (the page's Check again button) does. Once a
++  version is installed it tells the browser (`on_installed`), which shows the relaunch badge (P3.6). The
++  answer of every look goes to `on_answer` too: a newer release not installed gets the app menu's badge
++  (`BadgeFor`, `BadgeLabel`; a `critical` release says so first), P3.33.
 +  After it installed a release with a higher major version (159 to 160), it writes `pending-snapshot` in
 +  the update folder, holding the version it ran (a number only); the install itself never opens a
 +  profile, and nothing about a snapshot can stop it (P3.27). Each
@@ -30807,9 +31432,12 @@ index 0000000000000000000000000000000000000000..3d9a5ec1b50ff96c9d8b7147ba0fe420
 +| 22 | `--check`: a newer release that this updater may not apply; `full:` names the package whose updater applies it, when there is one |
 +| 23 | `--check`: a newer release with nothing for this variant and kind |
 +
-+The modes: `auto` downloads and installs, and the new version starts with the next start; `notify` says a
-+newer version is there and installs when asked; `off` looks only when asked. A look the person asks for
-+always shows its answer.
++The modes: `auto` downloads and installs, and the new version starts with the next start; `notify` looks on
++the browser's schedule and says a newer version is there, never installing; `off` looks only when the
++person asks. What each look does in each mode is `PlanLook` (P3.26, P3.33): the browser's schedule, the
++About page being opened and its Check again button each get a plan (look or not, install or not, asked or
++not), unit-tested for all nine. The About page's switch writes the same file (`WriteUpdateMode`, one of the
++three words from `ParseUpdateMode`). A look the person asks for always shows its answer.
 +
 +## The launcher
 +
@@ -30856,10 +31484,10 @@ index 0000000000000000000000000000000000000000..3d9a5ec1b50ff96c9d8b7147ba0fe420
 +of the spec ("A signature to test against") is among them, under its own throwaway key.
 diff --git a/components/thoron_update/cli.cc b/components/thoron_update/cli.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c1b894984ac843598f4ac2079c075f5f4e5adf1e
+index 0000000000000000000000000000000000000000..a8aa4bd7b12361557655b1e471c18940cd8a8432
 --- /dev/null
 +++ b/components/thoron_update/cli.cc
-@@ -0,0 +1,724 @@
+@@ -0,0 +1,737 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -31486,24 +32114,39 @@ index 0000000000000000000000000000000000000000..c1b894984ac843598f4ac2079c075f5f
 +  return "auto";
 +}
 +
-+UpdateMode ReadUpdateMode(const base::FilePath& root) {
-+  std::string text;
-+  if (!base::ReadFileToStringWithMaxSize(root.AppendASCII(kModeFile), &text, 16)) {
++std::optional<UpdateMode> ParseUpdateMode(std::string_view name) {
++  if (name == "auto") {
 +    return UpdateMode::kAuto;
 +  }
-+  const std::string_view name = base::TrimWhitespaceASCII(text, base::TRIM_ALL);
 +  if (name == "notify") {
 +    return UpdateMode::kNotify;
 +  }
 +  if (name == "off") {
 +    return UpdateMode::kOff;
 +  }
-+  return UpdateMode::kAuto;
++  return std::nullopt;
++}
++
++UpdateMode ReadUpdateMode(const base::FilePath& root) {
++  std::string text;
++  if (!base::ReadFileToStringWithMaxSize(root.AppendASCII(kModeFile), &text, 16)) {
++    return UpdateMode::kAuto;
++  }
++  return ParseUpdateMode(base::TrimWhitespaceASCII(text, base::TRIM_ALL)).value_or(UpdateMode::kAuto);
 +}
 +
 +bool WriteUpdateMode(const base::FilePath& root, UpdateMode mode) {
 +  return base::ImportantFileWriter::WriteFileAtomically(
 +      root.AppendASCII(kModeFile), std::string(UpdateModeName(mode)) + "\n");
++}
++
++LookPlan PlanLook(UpdateMode mode, LookTrigger trigger) {
++  LookPlan plan;
++  plan.asked = trigger == LookTrigger::kPersonAsked;
++  // Off: nothing on its own, not even when the About page opens.
++  plan.look = mode != UpdateMode::kOff || plan.asked;
++  plan.install = plan.look && mode == UpdateMode::kAuto;
++  return plan;
 +}
 +
 +Action ActionFor(UpdateMode mode, Outcome outcome) {
@@ -31566,14 +32209,12 @@ index 0000000000000000000000000000000000000000..c1b894984ac843598f4ac2079c075f5f
 +      *out += std::string(UpdateModeName(ReadUpdateMode(root))) + "\n";
 +      return kExitOk;
 +    }
-+    if (name != "auto" && name != "notify" && name != "off") {
++    const std::optional<UpdateMode> mode = ParseUpdateMode(name);
++    if (!mode) {
 +      *out += "--mode is auto, notify or off\n";
 +      return kExitUsage;
 +    }
-+    const UpdateMode mode = name == "notify" ? UpdateMode::kNotify
-+                            : name == "off"  ? UpdateMode::kOff
-+                                             : UpdateMode::kAuto;
-+    if (!WriteUpdateMode(root, mode)) {
++    if (!WriteUpdateMode(root, *mode)) {
 +      return kExitIoError;
 +    }
 +    *out += name + "\n";
@@ -31586,10 +32227,10 @@ index 0000000000000000000000000000000000000000..c1b894984ac843598f4ac2079c075f5f
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/cli.h b/components/thoron_update/cli.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..291d74d94b47f8bb7d8dfdf82f29e819dbb00083
+index 0000000000000000000000000000000000000000..217246e3159df06a879f318edecc8e7733f559be
 --- /dev/null
 +++ b/components/thoron_update/cli.h
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,169 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -31692,16 +32333,37 @@ index 0000000000000000000000000000000000000000..291d74d94b47f8bb7d8dfdf82f29e819
 +// How a copy updates itself.
 +enum class UpdateMode {
 +  kAuto,    // downloads and installs; the new version starts with the next start
-+  kNotify,  // says a newer version is there; installs when asked
++  kNotify,  // looks on the schedule and says a newer version is there; never installs
 +  kOff,     // looks only when asked
 +};
 +
 +std::string_view UpdateModeName(UpdateMode mode);
++// "auto", "notify" or "off"; null for any other word.
++std::optional<UpdateMode> ParseUpdateMode(std::string_view name);
 +
 +// The mode kept in the program folder (the file `update-mode`); kAuto when
 +// none is kept or it is not one of the three.
 +UpdateMode ReadUpdateMode(const base::FilePath& root);
 +bool WriteUpdateMode(const base::FilePath& root, UpdateMode mode);
++
++// ROADMAP P3.26, P3.33: what starts a look of the browser.
++enum class LookTrigger {
++  kSchedule,     // the browser's own looks (10 minutes after the start, then every 5 hours)
++  kPageOpened,   // the About page was opened
++  kPersonAsked,  // the person pressed the About page's button
++};
++// What a look does in a mode: whether it fetches the manifest at all, whether
++// it installs what it finds, and whether it counts as asked by the person (a
++// look the person asked for downloads on a metered connection too, P4.3).
++struct LookPlan {
++  bool look = false;
++  bool install = false;
++  bool asked = false;
++};
++// auto: every look installs; opening the About page waits on a metered
++// connection like the schedule. notify: every look only tells. off: only the
++// button looks, and it only tells.
++LookPlan PlanLook(UpdateMode mode, LookTrigger trigger);
 +
 +// What a copy does with a decision in its mode, when it looked on its own (a
 +// look the person asked for always shows its answer).
@@ -31769,10 +32431,10 @@ index 0000000000000000000000000000000000000000..cba5f110a4048b3b56ed2d92c09e2f81
 +}
 diff --git a/components/thoron_update/cli_unittest.cc b/components/thoron_update/cli_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a5acd0b7343b8ec2aff480b620017197edc191c
+index 0000000000000000000000000000000000000000..542eeea65eef1cabc5c97d758a3762137ae00a64
 --- /dev/null
 +++ b/components/thoron_update/cli_unittest.cc
-@@ -0,0 +1,357 @@
+@@ -0,0 +1,419 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -32006,6 +32668,68 @@ index 0000000000000000000000000000000000000000..4a5acd0b7343b8ec2aff480b62001719
 +    EXPECT_EQ(ActionFor(mode, Outcome::kNoPackage), Action::kNothing);
 +  }
 +  EXPECT_EQ(ActionFor(UpdateMode::kOff, Outcome::kExpired), Action::kNothing);
++}
++
++// P3.26: the About page's switch sends one of the three words; nothing else
++// is ever written.
++TEST(ThoronUpdateModeTest, OnlyTheThreeWordsAreAMode) {
++  EXPECT_EQ(ParseUpdateMode("auto"), UpdateMode::kAuto);
++  EXPECT_EQ(ParseUpdateMode("notify"), UpdateMode::kNotify);
++  EXPECT_EQ(ParseUpdateMode("off"), UpdateMode::kOff);
++  for (const char* word : {"", "AUTO", "Off", "notify\n", " off", "sometimes"}) {
++    EXPECT_FALSE(ParseUpdateMode(word).has_value()) << word;
++  }
++  for (UpdateMode mode : {UpdateMode::kAuto, UpdateMode::kNotify, UpdateMode::kOff}) {
++    EXPECT_EQ(ParseUpdateMode(UpdateModeName(mode)), mode);
++  }
++}
++
++// P3.26: the mode chosen on the page is the file every reader takes: the
++// browser's looks, the About page and the daily task.
++TEST_F(ThoronUpdateCliTest, AModeWrittenIsTheModeRead) {
++  for (UpdateMode mode : {UpdateMode::kNotify, UpdateMode::kOff, UpdateMode::kAuto}) {
++    ASSERT_TRUE(WriteUpdateMode(dir_.GetPath(), mode));
++    EXPECT_EQ(ReadUpdateMode(dir_.GetPath()), mode);
++    std::string text;
++    ASSERT_TRUE(base::ReadFileToString(dir_.GetPath().AppendASCII("update-mode"), &text));
++    EXPECT_EQ(text, std::string(UpdateModeName(mode)) + "\n");
++  }
++  // A folder that cannot be written keeps nothing and says so.
++  EXPECT_FALSE(WriteUpdateMode(dir_.GetPath().AppendASCII("missing"), UpdateMode::kOff));
++}
++
++// P3.26, P3.33: what each mode lets a look do.
++TEST(ThoronUpdateModeTest, EachModeLooksAndInstallsOnlyAsItSays) {
++  using T = LookTrigger;
++  struct Want {
++    UpdateMode mode;
++    LookTrigger trigger;
++    bool look, install, asked;
++  };
++  const Want wants[] = {
++      // automatic: every look installs; only the button is asked (it then
++      // downloads on a metered connection too)
++      {UpdateMode::kAuto, T::kSchedule, true, true, false},
++      {UpdateMode::kAuto, T::kPageOpened, true, true, false},
++      {UpdateMode::kAuto, T::kPersonAsked, true, true, true},
++      // tell me: looks on the schedule and on the page, never installs
++      {UpdateMode::kNotify, T::kSchedule, true, false, false},
++      {UpdateMode::kNotify, T::kPageOpened, true, false, false},
++      {UpdateMode::kNotify, T::kPersonAsked, true, false, true},
++      // off: asks nothing, not even when the page opens; the button looks
++      // and only tells
++      {UpdateMode::kOff, T::kSchedule, false, false, false},
++      {UpdateMode::kOff, T::kPageOpened, false, false, false},
++      {UpdateMode::kOff, T::kPersonAsked, true, false, true},
++  };
++  for (const Want& want : wants) {
++    const LookPlan plan = PlanLook(want.mode, want.trigger);
++    SCOPED_TRACE(std::string(UpdateModeName(want.mode)) + " " +
++                 base::NumberToString(static_cast<int>(want.trigger)));
++    EXPECT_EQ(plan.look, want.look);
++    EXPECT_EQ(plan.install, want.install);
++    EXPECT_EQ(plan.asked, want.asked);
++  }
 +}
 +
 +// P4.6: an updater that is too old installs the release like an update when
@@ -45414,10 +46138,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1a52d763c
+index 0000000000000000000000000000000000000000..04e1a78c52c5febb2b59d6dd6bf41ffca9ed6c3e
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1000 @@
+@@ -0,0 +1,1130 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45434,6 +46158,7 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +#include "base/functional/bind.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
++#include "base/task/sequenced_task_runner.h"
 +#include "base/task/thread_pool.h"
 +#include "base/time/clock.h"
 +#include "base/time/time.h"
@@ -45622,7 +46347,7 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +}
 +
 +// static
-+UpdateClient::Page UpdateClient::ForAboutPage(const Status& status) {
++UpdateClient::Page UpdateClient::ForAboutPage(const Status& status, UpdateMode mode) {
 +  const std::string newest = status.thoron_version.empty()
 +                                 ? status.version
 +                                 : status.thoron_version + " (" + status.version + ")";
@@ -45648,13 +46373,23 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +      break;
 +    case State::kAvailable:
 +      page.kind = PageKind::kFailed;
-+      // Why it is not installed now, when there is a reason; else a portable
-+      // copy's own words.
-+      page.message = "Thoron " + newest +
-+                     (status.detail.empty()
-+                          ? " is available. This copy is updated by hand: close Thoron, then "
-+                            "replace everything in its folder except User Data with the new package."
-+                          : " is available: " + status.detail + ".");
++      // Why it is not installed now, when there is a reason; else the mode
++      // that only tells (P3.26); else a portable copy's own words.
++      if (!status.detail.empty()) {
++        page.message = "Thoron " + newest + " is available: " + status.detail + ".";
++      } else if (mode == UpdateMode::kNotify) {
++        page.message = "Thoron " + newest +
++                       " is available. Updates are set to tell you only, so it isn't installed: "
++                       "choose Automatic under Updates below to install it.";
++      } else if (mode == UpdateMode::kOff) {
++        page.message = "Thoron " + newest +
++                       " is available. Updates are off, so it isn't installed: choose Automatic "
++                       "under Updates below to install it.";
++      } else {
++        page.message = "Thoron " + newest +
++                       " is available. This copy is updated by hand: close Thoron, then replace "
++                       "everything in its folder except User Data with the new package.";
++      }
 +      break;
 +    case State::kNoPackage:
 +      page.kind = PageKind::kFailed;
@@ -45689,7 +46424,46 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +      page.message = "Another update of this copy is running; Thoron looks again later.";
 +      break;
 +  }
++  // P3.33: a critical release stands out.
++  if (status.critical && (status.state == State::kAvailable || status.state == State::kNoPackage ||
++                          status.state == State::kNeedsInstaller)) {
++    page.message = "Important security update. " + page.message;
++  }
 +  return page;
++}
++
++// static
++UpdateClient::Page UpdateClient::NotLookedPage() {
++  Page page;
++  page.kind = PageKind::kFailed;
++  page.message =
++      "Updates are off, so Thoron didn't look for a new version. Press Check again to look now, "
++      "or choose Automatic under Updates below.";
++  return page;
++}
++
++// static
++UpdateClient::Badge UpdateClient::BadgeFor(const Status& answer) {
++  switch (answer.state) {
++    case State::kAvailable:
++      // A release this copy went back from (P3.30) waits for the next one.
++      return answer.reason == "passed_over" ? Badge::kClear : Badge::kShow;
++    case State::kNeedsInstaller:
++      return Badge::kShow;
++    case State::kUpToDate:
++    case State::kReadyToRelaunch:
++    case State::kNoPackage:
++      return Badge::kClear;
++    default:
++      return Badge::kKeep;
++  }
++}
++
++// static
++std::string UpdateClient::BadgeLabel(const Status& answer) {
++  const std::string version = answer.thoron_version.empty() ? answer.version : answer.thoron_version;
++  return answer.critical ? "Important security update: Thoron " + version
++                         : "Thoron " + version + " is available";
 +}
 +
 +namespace {
@@ -45748,6 +46522,10 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +
 +void UpdateClient::Check(bool install, StatusCallback callback, bool asked) {
 +  asked_ = asked_ || asked;
++  // Only a look the person asked for that installs downloads on a metered
++  // connection: their Check again in tell me does not make a later look that
++  // joins it download (P3.26).
++  install_asked_ = install_asked_ || (asked && install);
 +  callbacks_.push_back(std::move(callback));
 +  // Without an installer (a portable copy, for now) a look only says what is there.
 +  install_wanted_ = install_wanted_ || (install && !config_.install.is_null());
@@ -45787,6 +46565,44 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +                        {{"asked", asked_ ? "yes" : "no", UpdateLogKind::kCode},
 +                         {"installed", ToString(config_.installed), UpdateLogKind::kNumber}})),
 +      base::BindOnce(&UpdateClient::OnLookBegun, weak_factory_.GetWeakPtr()));
++}
++
++void UpdateClient::StopInstalling() {
++  install_wanted_ = false;
++  install_asked_ = false;
++  // A download that runs on the network stops at once; on a task of its own,
++  // as this may be called from inside a status callback of that download.
++  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++      FROM_HERE,
++      base::BindOnce(&UpdateClient::StopDownloadForModeChange, weak_factory_.GetWeakPtr()));
++}
++
++void UpdateClient::StopDownloadForModeChange() {
++  // Only in the network phase, while the loader runs: a step on the thread
++  // pool (a part's size, a download taken in, a file checked) is let end,
++  // and the look stops at the next check of install_wanted_ (OnPartSize,
++  // DownloadNext, OnPlaced), so no file step writes after the look ended and
++  // its lock was let go.
++  if (!running_ || install_wanted_ || !loader_) {
++    return;
++  }
++  download_check_timer_.Stop();
++  // What an earlier, broken download left (the .part) is kept, and a later
++  // automatic look goes on from it; what this attempt received (its
++  // .part.more) goes with the loader, and this download starts again later.
++  loader_.reset();
++  FinishModeChanged();
++}
++
++void UpdateClient::FinishModeChanged() {
++  Status available;
++  available.state = State::kAvailable;
++  available.detail = kModeChangedDetail;
++  available.version = ToString(decision_->manifest->version);
++  available.thoron_version = decision_->manifest->thoron_version;
++  available.outcome = decision_->outcome;
++  available.reason = "mode_changed";
++  Finish(std::move(available));
 +}
 +
 +void UpdateClient::OnLookBegun(LastVerified record) {
@@ -45833,8 +46649,16 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +
 +void UpdateClient::Finish(Status status) {
 +  download_check_timer_.Stop();
++  // P3.33: a newer release the manifest marks `critical` stands out where it
++  // is said.
++  if (decision_ && decision_->manifest &&
++      (status.state == State::kAvailable || status.state == State::kNoPackage ||
++       status.state == State::kNeedsInstaller || status.state == State::kReadyToRelaunch)) {
++    status.critical = decision_->manifest->critical;
++  }
 +  // Only a look that ran is logged: not the answer of a copy that waits for a
 +  // relaunch, nor one that has no key.
++  const bool ran = running_;
 +  if (running_) {
 +    EndLook(status);
 +  }
@@ -45842,9 +46666,13 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +  running_ = false;
 +  install_wanted_ = false;
 +  asked_ = false;
++  install_asked_ = false;
 +  loader_.reset();
 +  Report(std::move(status));
 +  callbacks_.clear();
++  if (ran && config_.on_answer) {
++    config_.on_answer.Run(status_);
++  }
 +}
 +
 +void UpdateClient::Fail(State state, std::string detail, std::string_view reason) {
@@ -46072,8 +46900,11 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +    Finish(std::move(passed));
 +    return;
 +  }
-+  // On a metered connection only a look the person asked for downloads.
-+  const bool wait_for_connection = !asked_ && config_.is_metered && config_.is_metered.Run();
++  // On a metered connection only a look the person asked for downloads. A
++  // look that would not install anyway (the modes that only tell) says its
++  // mode, not the connection.
++  const bool wait_for_connection =
++      install_wanted_ && !install_asked_ && config_.is_metered && config_.is_metered.Run();
 +  if (!install_wanted_ || wait_for_connection) {
 +    Status available;
 +    if (wait_for_connection) {
@@ -46126,6 +46957,11 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +void UpdateClient::OnDownloadDirReady(DownloadDir dir) {
 +  // Held from here, so a look that ends at any step lets go of it (Finish).
 +  update_lock_ = std::move(dir.lock);
++  if (!install_wanted_ && dir.result != UpdateLock::kBusy &&
++      dir.result != UpdateLock::kNoFolder) {
++    FinishModeChanged();
++    return;
++  }
 +  if (dir.result == UpdateLock::kBusy) {
 +    Fail(State::kBusy, "another update of this copy is running", "busy");
 +    return;
@@ -46156,6 +46992,11 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +}
 +
 +void UpdateClient::DownloadNext() {
++  // The mode changed away from automatic: no next download (P3.26).
++  if (!install_wanted_) {
++    FinishModeChanged();
++    return;
++  }
 +  if (next_step_ >= plan_.size()) {
 +    Fail(State::kError,
 +         "The downloaded update didn't pass Thoron's security check, so it wasn't installed. "
@@ -46195,6 +47036,11 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +}
 +
 +void UpdateClient::OnPartSize(int64_t had) {
++  // The mode changed away from automatic while the part was looked at (P3.26).
++  if (!install_wanted_) {
++    FinishModeChanged();
++    return;
++  }
 +  const DownloadStep& step = plan_[next_step_];
 +  had_ = had;
 +  if (had > 0) {
@@ -46354,6 +47200,14 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +                    {{"version", ToString(decision_->manifest->version), UpdateLogKind::kNumber},
 +                     {"package", plan_[next_step_].delta ? "delta" : "full", UpdateLogKind::kCode},
 +                     {"installed", ToString(config_.installed), UpdateLogKind::kNumber}}));
++  // The mode changed away from automatic between the check of the package and
++  // its install (P3.26): it is said, not installed.
++  if (!install_wanted_) {
++    // On the lock's sequence, before a later look takes the folder again.
++    lock_task_runner_->PostTask(FROM_HERE, base::GetDeleteFileCallback(placed));
++    FinishModeChanged();
++    return;
++  }
 +  Status installing = status_;
 +  installing.state = State::kInstalling;
 +  installing.progress = 100;
@@ -46420,10 +47274,10 @@ index 0000000000000000000000000000000000000000..7baeefa469ce5c90ba1ea5fb2cbb7ce1
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef619a1b6d7db1c303647ed8c0c2b73a23ad0b8e
+index 0000000000000000000000000000000000000000..601dcf32e9e392e6c193e0e4c5c241742db95cef
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,333 @@
+@@ -0,0 +1,373 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46447,6 +47301,7 @@ index 0000000000000000000000000000000000000000..ef619a1b6d7db1c303647ed8c0c2b73a
 +#include "base/task/sequenced_task_runner.h"
 +#include "base/time/time.h"
 +#include "base/timer/timer.h"
++#include "components/thoron_update/cli.h"
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/package.h"
 +#include "components/thoron_update/update_log.h"
@@ -46535,6 +47390,9 @@ index 0000000000000000000000000000000000000000..ef619a1b6d7db1c303647ed8c0c2b73a
 +    // counted from the last one that did or else from this copy's first
 +    // look: the browser gives a notice.
 +    bool update_overdue = false;
++    // P3.33: the newer release is a security release that should not wait
++    // (the manifest's `critical`); set with a newer release only.
++    bool critical = false;
 +  };
 +  using StatusCallback = base::RepeatingCallback<void(const Status&)>;
 +
@@ -46583,7 +47441,15 @@ index 0000000000000000000000000000000000000000..ef619a1b6d7db1c303647ed8c0c2b73a
 +    // back from (start_guard.h, P3.30): a manifest naming exactly it is said,
 +    // never downloaded; any other release is taken as usual.
 +    std::optional<BuildVersion> passed_over;
++    // P3.33: called with the answer of every look that ran, whoever asked for
++    // it (the schedule or the About page): the browser shows the menu's badge
++    // for a newer release that was not installed.
++    StatusCallback on_answer;
 +  };
++
++  // What a look says of a release it did not install because the update mode
++  // was set to one that does not install while it ran (P3.26).
++  static constexpr char kModeChangedDetail[] = "the update mode was changed, so it isn't installed";
 +
 +  // What a look says of a release the copy passed over (P3.30).
 +  static constexpr char kPassedOverDetail[] =
@@ -46633,7 +47499,21 @@ index 0000000000000000000000000000000000000000..ef619a1b6d7db1c303647ed8c0c2b73a
 +    int progress = 0;
 +    std::string message;
 +  };
-+  static Page ForAboutPage(const Status& status);
++  // `mode`: the copy's update mode (P3.26), for the words of a newer release
++  // that was not installed.
++  static Page ForAboutPage(const Status& status, UpdateMode mode = UpdateMode::kAuto);
++  // What the About page shows when it did not look: the mode is off and the
++  // person has not asked (P3.26).
++  static Page NotLookedPage();
++
++  // P3.33: what the answer of a look does to the app menu's badge of a newer
++  // release this copy did not install by itself: show it, clear it (up to
++  // date, installed, nothing for this computer, a release passed over), or
++  // keep it as it is (a look that failed says nothing new of the release).
++  enum class Badge { kShow, kClear, kKeep };
++  static Badge BadgeFor(const Status& answer);
++  // The badge's menu item; a critical release says so first.
++  static std::string BadgeLabel(const Status& answer);
 +
 +  // The line update.log gets for the end of a look (P3.32): the event the
 +  // state names, the release's version and Thoron's version of it, the fixed
@@ -46647,6 +47527,15 @@ index 0000000000000000000000000000000000000000..ef619a1b6d7db1c303647ed8c0c2b73a
 +  // `asked`: the person asked (the About page); false for the looks on a
 +  // schedule, which download nothing on a metered connection.
 +  void Check(bool install, StatusCallback callback, bool asked = true);
++
++  // P3.26: the update mode was set to one that does not install. A look that
++  // runs says what it finds and installs nothing: a download on the network
++  // stops at once, a step on the files first ends, and the look ends in
++  // kAvailable with the reason "mode_changed". What an earlier, broken
++  // download left is kept; the download running at the change starts again
++  // later. An install that already began goes on. A later
++  // Check(install=true) asks for the install again.
++  void StopInstalling();
 +
 +  // How often one download is tried before the next step of the plan.
 +  static constexpr int kMostAttempts = 3;
@@ -46705,6 +47594,8 @@ index 0000000000000000000000000000000000000000..ef619a1b6d7db1c303647ed8c0c2b73a
 +  void OnDownloadCheck();
 +  void OnPlaced(base::FilePath placed, FileCheck check);
 +  void OnInstalled(bool installed);
++  void StopDownloadForModeChange();
++  void FinishModeChanged();
 +
 +  const Config config_;
 +  scoped_refptr<network::SharedURLLoaderFactory> loader_factory_;
@@ -46715,6 +47606,9 @@ index 0000000000000000000000000000000000000000..ef619a1b6d7db1c303647ed8c0c2b73a
 +  bool running_ = false;
 +  bool install_wanted_ = false;
 +  bool asked_ = false;
++  // The person asked for a look that installs: it downloads on a metered
++  // connection too.
++  bool install_asked_ = false;
 +  // What last-verified holds, as read at the start of the first look and kept
 +  // up to date since; null until then.
 +  LastVerified last_verified_;
@@ -47049,10 +47943,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c94793714bb1393a95d6b6eb2b57628bfc6d073
+index 0000000000000000000000000000000000000000..ebca47fc736b784514348a1ded393020bbb4e080
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1143 @@
+@@ -0,0 +1,1497 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47064,20 +47958,24 @@ index 0000000000000000000000000000000000000000..3c94793714bb1393a95d6b6eb2b57628
 +#include <vector>
 +
 +#include "base/base64.h"
++#include "base/containers/span.h"
 +#include "base/files/file.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/functional/bind.h"
++#include "base/functional/callback_helpers.h"
 +#include "base/run_loop.h"
 +#include "base/synchronization/lock.h"
 +#include "base/test/bind.h"
 +#include "base/test/simple_test_clock.h"
 +#include "base/test/task_environment.h"
 +#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
 +#include "base/time/time.h"
 +#include "build/build_config.h"
 +#include "crypto/hash.h"
++#include "mojo/public/cpp/system/data_pipe.h"
 +#include "components/prefs/testing_pref_service.h"
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/update_client_test_data.h"
@@ -47180,7 +48078,7 @@ index 0000000000000000000000000000000000000000..3c94793714bb1393a95d6b6eb2b57628
 +  }
 +
 +  // A look, to its last state; every state it went through is in `states_`.
-+  UpdateClient::Status Look(UpdateClient& client, bool install) {
++  UpdateClient::Status Look(UpdateClient& client, bool install, bool asked = true) {
 +    base::RunLoop loop;
 +    UpdateClient::Status last;
 +    states_.clear();
@@ -47193,7 +48091,8 @@ index 0000000000000000000000000000000000000000..3c94793714bb1393a95d6b6eb2b57628
 +                       status.state != State::kInstalling) {
 +                     loop.Quit();
 +                   }
-+                 }));
++                 }),
++                 asked);
 +    loop.Run();
 +    return last;
 +  }
@@ -47282,6 +48181,272 @@ index 0000000000000000000000000000000000000000..3c94793714bb1393a95d6b6eb2b57628
 +  EXPECT_EQ(UpdateClient::ForAboutPage(status).message,
 +            "Thoron 0.1.2 (" + std::string(data::kNewest) +
 +                ") is available: this copy is installed for every user of this computer.");
++}
++
++// P3.26: the About page says why a newer release was not installed in the
++// mode that only tells, and with updates off; the portable words stay for a
++// copy in the automatic mode that has no reason of its own.
++TEST_F(ThoronUpdateClientTest, AReleaseNotInstalledSaysTheMode) {
++  Publish();
++  const UpdateClient::Status status = Look(*Client(), /*install=*/false);
++  ASSERT_EQ(status.state, State::kAvailable);
++  EXPECT_FALSE(status.critical);
++  const std::string newest = "Thoron 0.1.2 (" + std::string(data::kNewest) + ") is available. ";
++  EXPECT_EQ(UpdateClient::ForAboutPage(status, UpdateMode::kNotify).message,
++            newest + "Updates are set to tell you only, so it isn't installed: choose Automatic "
++                     "under Updates below to install it.");
++  EXPECT_EQ(UpdateClient::ForAboutPage(status, UpdateMode::kOff).message,
++            newest + "Updates are off, so it isn't installed: choose Automatic under Updates "
++                     "below to install it.");
++  EXPECT_NE(UpdateClient::ForAboutPage(status, UpdateMode::kAuto).message.find("updated by hand"),
++            std::string::npos);
++  for (UpdateMode mode : {UpdateMode::kAuto, UpdateMode::kNotify, UpdateMode::kOff}) {
++    EXPECT_EQ(UpdateClient::ForAboutPage(status, mode).kind, UpdateClient::PageKind::kFailed);
++  }
++  // A reason of the copy (a metered connection, which only an automatic look
++  // gives) is said instead of the mode.
++  UpdateClient::Status metered = status;
++  metered.detail = "it downloads once this computer is on a network that isn't metered";
++  EXPECT_EQ(UpdateClient::ForAboutPage(metered, UpdateMode::kAuto).message,
++            "Thoron 0.1.2 (" + std::string(data::kNewest) + ") is available: " + metered.detail +
++                ".");
++}
++
++// P3.26: on a metered connection a look that only tells (tell me, off) says
++// its mode; the connection is no reason, as it would not download anyway.
++TEST_F(ThoronUpdateClientTest, OnAMeteredConnectionALookThatOnlyTellsSaysItsMode) {
++  Publish();
++  config_.is_metered = base::BindRepeating([] { return true; });
++  const UpdateClient::Status status = Look(*Client(), /*install=*/false, /*asked=*/false);
++  ASSERT_EQ(status.state, State::kAvailable);
++  EXPECT_EQ(status.detail, "");
++  EXPECT_NE(status.reason, "metered");
++  EXPECT_NE(UpdateClient::ForAboutPage(status, UpdateMode::kNotify)
++                .message.find("Updates are set to tell you only"),
++            std::string::npos);
++  EXPECT_TRUE(installed_.empty());
++}
++
++// P3.26: the mode set away from automatic while the package downloads: the
++// release is said, not installed, and the downloaded package is not kept.
++TEST_F(ThoronUpdateClientTest, AModeThatStopsInstallingStopsTheLookThatRuns) {
++  Publish();
++  auto client = Client();
++  base::RunLoop loop;
++  UpdateClient::Status last;
++  bool stopped = false;
++  client->Check(/*install=*/true, base::BindLambdaForTesting([&](const UpdateClient::Status& status) {
++                  last = status;
++                  if (status.state == State::kDownloading && !stopped) {
++                    stopped = true;
++                    client->StopInstalling();
++                  }
++                  if (status.state != State::kChecking && status.state != State::kDownloading &&
++                      status.state != State::kInstalling) {
++                    loop.Quit();
++                  }
++                }));
++  loop.Run();
++  EXPECT_TRUE(stopped);
++  EXPECT_EQ(last.state, State::kAvailable);
++  EXPECT_EQ(last.reason, "mode_changed");
++  EXPECT_EQ(last.detail, UpdateClient::kModeChangedDetail);
++  // Said as itself on the About page, not as a portable copy's release.
++  EXPECT_NE(UpdateClient::ForAboutPage(last, UpdateMode::kAuto).message.find("mode was changed"),
++            std::string::npos);
++  EXPECT_TRUE(installed_.empty());
++  // A later look that installs installs again.
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(installed_.size(), 1u);
++}
++
++// P3.26: the mode set away from automatic as the package's last bytes come:
++// the steps on the files end first, and nothing is left in the update folder.
++TEST_F(ThoronUpdateClientTest, AModeChangedAsTheDownloadEndsLeavesNothingBehind) {
++  Publish();
++  auto client = Client();
++  base::RunLoop loop;
++  UpdateClient::Status last;
++  bool stopped = false;
++  client->Check(/*install=*/true, base::BindLambdaForTesting([&](const UpdateClient::Status& status) {
++                  last = status;
++                  if (status.state == State::kDownloading && status.progress == 100 && !stopped) {
++                    stopped = true;
++                    client->StopInstalling();
++                  }
++                  if (status.state != State::kChecking && status.state != State::kDownloading &&
++                      status.state != State::kInstalling) {
++                    loop.Quit();
++                  }
++                }));
++  loop.Run();
++  task_environment_.RunUntilIdle();
++  EXPECT_TRUE(stopped);
++  EXPECT_EQ(last.state, State::kAvailable);
++  EXPECT_EQ(last.reason, "mode_changed");
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++}
++
++// P3.26: the mode set away from automatic while the full package installs:
++// the install goes on, as it already began.
++TEST_F(ThoronUpdateClientTest, AModeChangedWhileInstallingLetsTheInstallEnd) {
++  Publish();
++  auto client = Client();
++  base::RunLoop loop;
++  UpdateClient::Status last;
++  client->Check(/*install=*/true, base::BindLambdaForTesting([&](const UpdateClient::Status& status) {
++                  last = status;
++                  if (status.state == State::kInstalling) {
++                    client->StopInstalling();
++                  }
++                  if (status.state != State::kChecking && status.state != State::kDownloading &&
++                      status.state != State::kInstalling) {
++                    loop.Quit();
++                  }
++                }));
++  loop.Run();
++  EXPECT_EQ(last.state, State::kReadyToRelaunch);
++  EXPECT_EQ(installed_.size(), 1u);
++}
++
++// P3.26: the mode set away from automatic while a delta installs that does not
++// install: the full package is not downloaded after it.
++TEST_F(ThoronUpdateClientTest, AModeChangedBetweenTheDeltaAndTheFullPackageStopsThere) {
++  Publish();
++  fail_delta_ = true;
++  std::vector<GURL> asked;
++  network_.SetInterceptor(
++      base::BindLambdaForTesting([&](const network::ResourceRequest& r) { asked.push_back(r.url); }));
++  auto client = Client();
++  base::RunLoop loop;
++  UpdateClient::Status last;
++  client->Check(/*install=*/true, base::BindLambdaForTesting([&](const UpdateClient::Status& status) {
++                  last = status;
++                  if (status.state == State::kInstalling) {
++                    client->StopInstalling();
++                  }
++                  if (status.state != State::kChecking && status.state != State::kDownloading &&
++                      status.state != State::kInstalling) {
++                    loop.Quit();
++                  }
++                }));
++  loop.Run();
++  EXPECT_EQ(last.state, State::kAvailable);
++  EXPECT_EQ(last.reason, "mode_changed");
++  // The delta was tried; the full package was never asked for.
++  ASSERT_EQ(deltas_.size(), 1u);
++  EXPECT_TRUE(deltas_[0]);
++  EXPECT_EQ(std::count(asked.begin(), asked.end(), GURL(data::kDeltaUrl)), 1);
++  EXPECT_EQ(std::count(asked.begin(), asked.end(), GURL(data::kInstallerUrl)), 0);
++}
++
++// P3.26: a Check again in tell me (asked, not installing) that a look of the
++// schedule in automatic joins does not make it download on a metered
++// connection: only asking for an install does.
++TEST_F(ThoronUpdateClientTest, AskingInTellMeDoesNotLetAJoinedLookDownloadOnAMeteredConnection) {
++  Publish();
++  config_.is_metered = base::BindRepeating([] { return true; });
++  auto client = Client();
++  base::RunLoop loop;
++  UpdateClient::Status last;
++  auto record = base::BindLambdaForTesting([&](const UpdateClient::Status& status) {
++    last = status;
++    if (status.state != State::kChecking && status.state != State::kDownloading &&
++        status.state != State::kInstalling) {
++      loop.Quit();
++    }
++  });
++  client->Check(/*install=*/false, record, /*asked=*/true);
++  client->Check(/*install=*/true, base::DoNothing(), /*asked=*/false);
++  loop.Run();
++  EXPECT_EQ(last.state, State::kAvailable);
++  EXPECT_EQ(last.reason, "metered");
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++}
++
++// P3.26: with updates off, opening the About page asks nothing and says so.
++TEST_F(ThoronUpdateClientTest, ThePageThatDidNotLookSaysUpdatesAreOff) {
++  const UpdateClient::Page page = UpdateClient::NotLookedPage();
++  EXPECT_EQ(page.kind, UpdateClient::PageKind::kFailed);
++  EXPECT_EQ(page.message,
++            "Updates are off, so Thoron didn't look for a new version. Press Check again to look "
++            "now, or choose Automatic under Updates below.");
++}
++
++// P3.33: a critical release stands out where it is said; nowhere else.
++TEST_F(ThoronUpdateClientTest, ACriticalReleaseStandsOut) {
++  UpdateClient::Status status;
++  status.version = data::kNewest;
++  status.thoron_version = "0.1.2";
++  status.critical = true;
++  for (State state : {State::kAvailable, State::kNoPackage, State::kNeedsInstaller}) {
++    status.state = state;
++    EXPECT_TRUE(base::StartsWith(UpdateClient::ForAboutPage(status, UpdateMode::kNotify).message,
++                                 "Important security update. Thoron 0.1.2"))
++        << static_cast<int>(state);
++  }
++  status.state = State::kUpToDate;
++  EXPECT_EQ(UpdateClient::ForAboutPage(status).message, "");
++  status.state = State::kAvailable;
++  status.critical = false;
++  EXPECT_TRUE(base::StartsWith(UpdateClient::ForAboutPage(status, UpdateMode::kNotify).message,
++                               "Thoron 0.1.2"));
++}
++
++// P3.33: the app menu's badge shows a newer release not installed, goes once
++// the copy is up to date or installed it, and stays through a failed look.
++TEST_F(ThoronUpdateClientTest, TheBadgeFollowsTheAnswers) {
++  using Badge = UpdateClient::Badge;
++  UpdateClient::Status answer;
++  answer.version = data::kNewest;
++  answer.thoron_version = "0.1.2";
++  const std::pair<State, Badge> wants[] = {
++      {State::kAvailable, Badge::kShow},        {State::kNeedsInstaller, Badge::kShow},
++      {State::kUpToDate, Badge::kClear},        {State::kReadyToRelaunch, Badge::kClear},
++      {State::kNoPackage, Badge::kClear},       {State::kError, Badge::kKeep},
++      {State::kCannotVerify, Badge::kKeep},     {State::kBusy, Badge::kKeep},
++      {State::kDisabled, Badge::kKeep},         {State::kChecking, Badge::kKeep},
++  };
++  for (const auto& [state, badge] : wants) {
++    answer.state = state;
++    EXPECT_EQ(UpdateClient::BadgeFor(answer), badge) << static_cast<int>(state);
++  }
++  answer.state = State::kAvailable;
++  answer.reason = "passed_over";
++  EXPECT_EQ(UpdateClient::BadgeFor(answer), Badge::kClear);
++  EXPECT_EQ(UpdateClient::BadgeLabel(answer), "Thoron 0.1.2 is available");
++  answer.critical = true;
++  EXPECT_EQ(UpdateClient::BadgeLabel(answer), "Important security update: Thoron 0.1.2");
++}
++
++// P3.33: the mode that only tells looks without installing or downloading,
++// also on a metered connection.
++TEST_F(ThoronUpdateClientTest, ALookThatOnlyTellsDownloadsNothing) {
++  Publish();
++  config_.is_metered = base::BindRepeating([] { return true; });
++  const UpdateClient::Status status = Look(*Client(), /*install=*/false, /*asked=*/false);
++  EXPECT_EQ(status.state, State::kAvailable);
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++}
++
++// P3.33: every look that ran gives its answer to the browser's badge, once,
++// whoever asked for it; the answer of a copy that waits for a relaunch is not a
++// new look.
++TEST_F(ThoronUpdateClientTest, EveryLookThatRanGivesItsAnswerOnce) {
++  Publish();
++  std::vector<State> answers;
++  config_.on_answer = base::BindLambdaForTesting(
++      [&](const UpdateClient::Status& status) { answers.push_back(status.state); });
++  auto client = Client();
++  EXPECT_EQ(Look(*client, /*install=*/false, /*asked=*/false).state, State::kAvailable);
++  EXPECT_EQ(answers, (std::vector<State>{State::kAvailable}));
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(answers, (std::vector<State>{State::kAvailable, State::kReadyToRelaunch}));
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(answers.size(), 2u);
 +}
 +
 +TEST_F(ThoronUpdateClientTest, ALookWithoutInstallingSaysWhatIsThere) {
@@ -47382,6 +48547,89 @@ index 0000000000000000000000000000000000000000..3c94793714bb1393a95d6b6eb2b57628
 +  ASSERT_EQ(installed_.size(), 1u);
 +  EXPECT_EQ(installed_[0], whole);
 +  EXPECT_TRUE(DownloadFolderIsEmpty());
++}
++
++// P3.26: the mode set away from automatic while the rest of a broken download
++// comes: the download stops, nothing more is asked for, what the broken
++// download left is kept, and a later automatic look goes on from it.
++TEST_F(ThoronUpdateClientResumeTest, AModeChangedAfterABrokenDownloadKeepsWhatItLeft) {
++  const std::string whole = Bytes(data::kInstaller);
++  bool answer_the_rest = false;
++  Serve(base::BindLambdaForTesting([&](const std::string& range) {
++    if (range.empty()) {
++      Answer(200, whole.substr(0, 1000));  // the connection ended early
++    } else if (answer_the_rest) {
++      Answer(206, whole.substr(1000), "bytes 1000-2047/2048");
++    } else {
++      // The rest never comes while the mode is changed.
++      network_.EraseResponse(GURL(data::kInstallerUrl));
++    }
++  }));
++  auto client = Client();
++  UpdateClient::Status last;
++  StartLook(*client, /*install=*/true, &last);
++  task_environment_.RunUntilIdle();
++  ASSERT_EQ(last.state, State::kDownloading);
++  ASSERT_EQ(ranges_, (std::vector<std::string>{"", "bytes=1000-"}));
++  client->StopInstalling();
++  task_environment_.RunUntilIdle();
++  EXPECT_EQ(last.state, State::kAvailable);
++  EXPECT_EQ(last.reason, "mode_changed");
++  // Nothing more is asked for, also after the download check's time.
++  task_environment_.FastForwardBy(UpdateClient::kDownloadCheckEvery * 2);
++  EXPECT_EQ(ranges_.size(), 2u);
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_EQ(base::GetFileSize(Part()).value_or(0), 1000);
++  // Automatic again: the look goes on from the part.
++  answer_the_rest = true;
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(ranges_.back(), "bytes=1000-");
++  ASSERT_EQ(installed_.size(), 1u);
++  EXPECT_EQ(installed_[0], whole);
++}
++
++// P3.26: the mode set away from automatic while the first attempt receives:
++// what that attempt received goes, and the next automatic look starts the
++// download again from the beginning.
++TEST_F(ThoronUpdateClientResumeTest, AModeChangedDuringTheFirstAttemptStartsItAgainLater) {
++  const std::string whole = Bytes(data::kInstaller);
++  int asked = 0;
++  Serve(base::BindLambdaForTesting([&](const std::string& range) {
++    if (asked++ > 0) {
++      Answer(200, whole);
++    } else {
++      // The first one is left open, and its body is sent below.
++      network_.EraseResponse(GURL(data::kInstallerUrl));
++    }
++  }));
++  auto client = Client();
++  UpdateClient::Status last;
++  StartLook(*client, /*install=*/true, &last);
++  task_environment_.RunUntilIdle();
++  ASSERT_EQ(last.state, State::kDownloading);
++  ASSERT_EQ(network_.NumPending(), 1);
++  network::TestURLLoaderFactory::PendingRequest* pending = network_.GetPendingRequest(0);
++  ASSERT_TRUE(pending);
++  mojo::ScopedDataPipeProducerHandle producer;
++  mojo::ScopedDataPipeConsumerHandle consumer;
++  ASSERT_EQ(mojo::CreateDataPipe(whole.size(), producer, consumer), MOJO_RESULT_OK);
++  ASSERT_EQ(producer->WriteAllData(base::as_byte_span(whole).first(500u)), MOJO_RESULT_OK);
++  pending->client->OnReceiveResponse(network::CreateURLResponseHead(net::HTTP_OK),
++                                     std::move(consumer), std::nullopt);
++  task_environment_.RunUntilIdle();
++  ASSERT_EQ(last.state, State::kDownloading);
++  client->StopInstalling();
++  task_environment_.RunUntilIdle();
++  EXPECT_EQ(last.state, State::kAvailable);
++  EXPECT_EQ(last.reason, "mode_changed");
++  EXPECT_FALSE(base::PathExists(Part()));
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++  producer.reset();
++  // Automatic again: the download starts from the beginning.
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(ranges_, (std::vector<std::string>{"", ""}));
++  ASSERT_EQ(installed_.size(), 1u);
++  EXPECT_EQ(installed_[0], whole);
 +}
 +
 +TEST_F(ThoronUpdateClientResumeTest, AServerThatSendsItAllAgainIsFineToo) {

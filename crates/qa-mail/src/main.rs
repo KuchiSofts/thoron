@@ -171,6 +171,12 @@ fn about_updater_states(argv: &[String]) -> ExitCode {
             "sign with this private key (a release build, which trusts the real key); by default the published \
              test key",
         ),
+        Opt::new("--modes", Kind::Flag)
+            .help("only the update mode cases (ROADMAP P3.26, P3.33), not the line's other states"),
+        Opt::new("--schedule", Kind::Flag).help(
+            "also the look of the mode tell me on the browser's own schedule and the app menu's badge: about 11 \
+             minutes, in a window",
+        ),
     ];
     let parsed = match parse(
         &format!("{PROGRAM} {name}"),
@@ -188,6 +194,10 @@ fn about_updater_states(argv: &[String]) -> ExitCode {
         work: path(&parsed, "--work"),
         through_proxy: parsed.flag("--through-proxy"),
         manifest_key: parsed.get("--manifest-key").map(PathBuf::from),
+        modes: about_updater_states_check::Modes {
+            only: parsed.flag("--modes"),
+            schedule: parsed.flag("--schedule"),
+        },
     };
     done(about_updater_states_check::main(
         &a,

@@ -91,6 +91,9 @@ pub struct Served {
     pub package_rate: u64,
     /// The status the manifest is answered with in place of the file (a server error); 0: none.
     pub manifest_status: u16,
+    /// The name of each file asked for, in order (ROADMAP P3.26: whether a look happened, and whether it
+    /// downloaded).
+    pub requested: Vec<String>,
 }
 
 /// github.com on 127.0.0.1, over HTTPS: the manifest and its signature of the case, and the packages by name;
@@ -108,7 +111,8 @@ fn answer(request: &http::Request, reply: &mut http::Responder, served: &Mutex<S
     let path = &request.path;
     let name = path.rsplit('/').next().unwrap_or("").to_string();
     let failing = {
-        let s = served.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = served.lock().unwrap_or_else(|e| e.into_inner());
+        s.requested.push(name.clone());
         if name == "update.json" {
             s.manifest_status
         } else {
@@ -547,6 +551,466 @@ pub fn watch(
     Ok(seen)
 }
 
+// --- the update modes (ROADMAP P3.26, P3.33) -----------------------------------------------------------------
+
+/// Every element of the page, shadow roots included, as `all` (the start of the scripts below).
+const FIND_ALL: &str = "const all = []; const walk = (root) => { for (const el of root.querySelectorAll('*')) \
+                        { all.push(el); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(document);";
+
+/// The About page's update mode switch set to `mode` as a person does (its change event): "set", or "no switch".
+pub fn js_set_mode(mode: &str) -> String {
+    format!(
+        "(() => {{ {FIND_ALL} const s = all.find(el => el.id === 'thoronUpdateModeSelect'); \
+         if (!s) return 'no switch'; s.value = {mode:?}; \
+         s.dispatchEvent(new Event('change', {{bubbles: true}})); return 'set'; }})()"
+    )
+}
+
+/// The switch's value, or "" when the page has none.
+pub fn js_switch() -> String {
+    format!(
+        "(() => {{ {FIND_ALL} const s = all.find(el => el.id === 'thoronUpdateModeSelect'); \
+         return s ? s.value : ''; }})()"
+    )
+}
+
+/// The page's Check again button pressed: "pressed", or "hidden" when it is not shown.
+pub fn js_press_check_again() -> String {
+    format!(
+        "(() => {{ {FIND_ALL} const b = all.find(el => el.id === 'checkAgain'); \
+         if (!b || b.hidden || b.getBoundingClientRect().width === 0) return 'hidden'; \
+         b.click(); return 'pressed'; }})()"
+    )
+}
+
+/// The settings page shown on another section and back on About, in the same page (its own router), as a
+/// person moves through the settings.
+pub const JS_AWAY: &str = "(() => { history.pushState({}, '', '/appearance'); \
+                           dispatchEvent(new PopStateEvent('popstate')); return 'away'; })()";
+pub const JS_BACK: &str = "(() => { history.back(); return 'back'; })()";
+
+/// The words each mode's line says.
+pub const TELL_ONLY: &str = "updates are set to tell you only, so it isn't installed";
+pub const OFF_NOT_LOOKED: &str = "updates are off, so thoron didn't look";
+pub const OFF_TOLD: &str = "updates are off, so it isn't installed";
+pub const CRITICAL: &str = "important security update. thoron 0.1.2";
+/// The app menu's item of a release not installed (P3.33).
+pub const MENU_ITEM: &str = "Thoron 0.1.2 is available";
+/// The app menu button's short label for that release (P3.33).
+pub const MENU_LABEL: &str = "Update";
+
+/// A script's value as text ("" for none).
+fn evaluate(ws: &mut WebSocket, expression: &str) -> Result<String> {
+    let reply = ws.call(
+        "Runtime.evaluate",
+        json!({"expression": expression, "returnByValue": true}),
+    )?;
+    Ok(py::get_of(at(&reply, "result")?, "value")?
+        .map(py::str)
+        .unwrap_or_default())
+}
+
+/// The About page's update line now: its text when it is shown, else "".
+fn update_line(ws: &mut WebSocket) -> Result<String> {
+    let reply = ws.call(
+        "Runtime.evaluate",
+        json!({"expression": READ_STATUS, "returnByValue": true}),
+    )?;
+    let status = loads_or(
+        py::get_of(at(&reply, "result")?, "value")?.unwrap_or(&thoron_common::pyjson::NULL),
+        "{}",
+    )?;
+    let text = if py::truthy_of(py::get_of(&status, "shown")?) {
+        py::get_of(&status, "text")?.cloned().unwrap_or_else(|| json!(""))
+    } else {
+        json!("")
+    };
+    if py::truthy(&text) {
+        py::text_for_re(&text)
+    } else {
+        Ok(String::new())
+    }
+}
+
+/// The line read every 0.3 s until it matches `words` or `seconds` pass; each new text with when it came.
+fn wait_line(ws: &mut WebSocket, words: &str, seconds: f64) -> Result<Vec<(f64, String)>> {
+    let found = pattern(words);
+    let started = py::monotonic();
+    let mut seen: Vec<(f64, String)> = Vec::new();
+    while py::monotonic() - started < seconds {
+        let text = update_line(ws)?;
+        if !text.is_empty() && seen.last().is_none_or(|(_, last)| *last != text) {
+            seen.push((py::round(py::monotonic() - started, 1), text.clone()));
+        }
+        if found.is_match(&text) {
+            break;
+        }
+        py::sleep(0.3);
+    }
+    Ok(seen)
+}
+
+/// Whether the last line seen says `words`.
+fn ends_with_words(seen: &[(f64, String)], words: &str) -> bool {
+    let found = pattern(words);
+    seen.last().is_some_and(|(_, text)| found.is_match(text))
+}
+
+/// The copy's update mode file, as the switch and `thoron_update --mode` write it.
+fn mode_file(copy: &Path) -> PathBuf {
+    copy.join("Application").join("update-mode")
+}
+
+/// The first line of the copy's `current`: the version that starts.
+fn current_of(copy: &Path) -> Result<String> {
+    let file = copy.join("Application").join("current");
+    if !file.is_file() {
+        return Ok(String::new());
+    }
+    let text = files::read_text(&file)?;
+    Ok(py::strip(text.split('\n').next().unwrap_or("")).to_string())
+}
+
+/// What one mode case needs of the run.
+pub struct ModeRun<'a> {
+    pub base: &'a Path,
+    pub root: &'a Path,
+    pub port: u16,
+    pub spki: &'a str,
+    pub proxy_port: Option<u16>,
+    pub version: &'a str,
+    pub newer: &'a str,
+    pub package: &'a str,
+}
+
+/// A fresh copy in `mode` ("" leaves the file out: automatic), started (headless unless `window`; with the
+/// browser's own looks only when `schedule`), with DevTools on its first tab; what `body` finds, then the copy
+/// closed.
+fn with_copy<T>(
+    run: &ModeRun,
+    name: &str,
+    mode: &str,
+    window: bool,
+    schedule: bool,
+    body: impl FnOnce(&Path, &mut WebSocket) -> Result<T>,
+) -> Result<T> {
+    let copy = copy_portable(run.base, &run.root.join(name))?;
+    if !mode.is_empty() {
+        std::fs::write(mode_file(&copy), format!("{mode}\n"))?;
+    }
+    let mut args = browser_args(&copy, run.port, run.spki, run.proxy_port);
+    if window {
+        args.retain(|a| a != "--headless=new");
+    }
+    if schedule {
+        args.retain(|a| a != "--disable-background-networking");
+    }
+    bench::spawn(&args, false)?;
+    let mut devtools = None;
+    let result = (|| -> Result<T> {
+        let port = devtools_port(&copy.join("User Data"))?;
+        devtools = Some(port);
+        let target = open(port, "about:blank")?;
+        let mut ws = WebSocket::of_target(&target, 30.0)?;
+        let found = body(&copy, &mut ws);
+        ws.close();
+        found
+    })();
+    close_copy(devtools, &copy)?;
+    result
+}
+
+/// The files asked for since `from`, and whether the package is among them.
+fn asked_since(server: &Server, from: usize, package: &str) -> (Vec<String>, bool) {
+    let requested = server.served().requested.clone();
+    let since: Vec<String> = requested.into_iter().skip(from).collect();
+    let downloaded = since.iter().any(|n| n == package);
+    (since, downloaded)
+}
+
+/// The mode cases (ROADMAP P3.26, P3.33) on portable copies; the problems found. A newer release with its
+/// package is served throughout (a critical one for its own case).
+#[allow(clippy::too_many_arguments)]
+pub fn mode_cases(
+    run: &ModeRun,
+    server: &Server,
+    release: &(Vec<u8>, Vec<u8>),
+    critical: &(Vec<u8>, Vec<u8>),
+    package_body: Body,
+    schedule: bool,
+    out: &mut dyn Write,
+) -> Result<Vec<String>> {
+    let mut problems: Vec<String> = Vec::new();
+    let serve = |manifest: &(Vec<u8>, Vec<u8>)| {
+        let mut served = server.served();
+        served.manifest_delay = 0.0;
+        served.package_rate = 0;
+        served.manifest_status = 0;
+        served.files = HashMap::from([
+            ("update.json".to_string(), Body::Bytes(manifest.0.clone())),
+            ("update.json.sig".to_string(), Body::Bytes(manifest.1.clone())),
+            (run.package.to_string(), package_body.clone()),
+        ]);
+        served.requested.len()
+    };
+    let stays = |copy: &Path, name: &str, problems: &mut Vec<String>| -> Result<String> {
+        let current = current_of(copy)?;
+        if current != run.version || copy.join("Application").join(run.newer).exists() {
+            problems.push(format!(
+                "{name}: the copy changed its version (current {}, the newer folder {})",
+                thoron_common::python::repr(&current),
+                if copy.join("Application").join(run.newer).exists() {
+                    "made"
+                } else {
+                    "absent"
+                }
+            ));
+        }
+        Ok(current)
+    };
+
+    // tell me: opening the page looks and only says so
+    let from = serve(release);
+    let (seen, switch, current) = with_copy(run, "mode-notify", "notify", false, false, |copy, ws| {
+        ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+        let seen = wait_line(ws, TELL_ONLY, 40.0)?;
+        let switch = evaluate(ws, &js_switch())?;
+        py::sleep(3.0);
+        Ok((seen, switch, current_of(copy)?))
+    })?;
+    let (asked, downloaded) = asked_since(server, from, run.package);
+    let _ = writeln!(
+        out,
+        "mode notify: {}; switch {switch:?}; asked for {}; current {current}",
+        seen_repr(&seen),
+        texts(&asked)
+    );
+    if !ends_with_words(&seen, TELL_ONLY) {
+        problems.push(format!(
+            "mode notify: the line never said it only tells ({})",
+            seen_repr(&seen)
+        ));
+    }
+    if switch != "notify" {
+        problems.push(format!("mode notify: the switch shows {switch:?}, not \"notify\""));
+    }
+    if !asked.iter().any(|n| n == "update.json") || downloaded {
+        problems.push(format!(
+            "mode notify: a look that only tells asked for {}",
+            texts(&asked)
+        ));
+    }
+    if current != run.version {
+        problems.push(format!(
+            "mode notify: the copy's current version is {current}, not {}",
+            run.version
+        ));
+    }
+
+    // off: opening the page, and coming back to it, asks nothing; the button looks and only tells
+    let from = serve(release);
+    let (opened, after_moving, told, pressed, asked_opened, current) =
+        with_copy(run, "mode-off", "off", false, false, |copy, ws| {
+            ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+            let opened = wait_line(ws, OFF_NOT_LOOKED, 20.0)?;
+            py::sleep(2.0);
+            evaluate(ws, JS_AWAY)?;
+            py::sleep(2.0);
+            evaluate(ws, JS_BACK)?;
+            py::sleep(3.0);
+            let after_moving = update_line(ws)?;
+            let asked_opened = asked_since(server, from, run.package).0;
+            let pressed = evaluate(ws, &js_press_check_again())?;
+            let told = wait_line(ws, OFF_TOLD, 40.0)?;
+            py::sleep(3.0);
+            Ok((opened, after_moving, told, pressed, asked_opened, current_of(copy)?))
+        })?;
+    let (asked, downloaded) = asked_since(server, from, run.package);
+    let _ = writeln!(
+        out,
+        "mode off: opened {}; after another section and back {:?}; asked for {} before the button; button \
+         {pressed}; then {}; asked for {} in all; current {current}",
+        seen_repr(&opened),
+        after_moving,
+        texts(&asked_opened),
+        seen_repr(&told),
+        texts(&asked)
+    );
+    if !ends_with_words(&opened, OFF_NOT_LOOKED) {
+        problems.push(format!(
+            "mode off: opening the page did not say it did not look ({})",
+            seen_repr(&opened)
+        ));
+    }
+    if !asked_opened.is_empty() {
+        problems.push(format!(
+            "mode off: opening the page, or coming back to it, asked for {}",
+            texts(&asked_opened)
+        ));
+    }
+    if pressed != "pressed" || !ends_with_words(&told, OFF_TOLD) {
+        problems.push(format!(
+            "mode off: the button ({pressed}) did not look and tell ({})",
+            seen_repr(&told)
+        ));
+    }
+    if downloaded {
+        problems.push(format!("mode off: the look asked for the package ({})", texts(&asked)));
+    }
+    if current != run.version {
+        problems.push(format!(
+            "mode off: the copy's current version is {current}, not {}",
+            run.version
+        ));
+    }
+
+    // a critical release stands out
+    let from = serve(critical);
+    let seen = with_copy(run, "mode-critical", "notify", false, false, |copy, ws| {
+        ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+        let seen = wait_line(ws, CRITICAL, 40.0)?;
+        stays(copy, "critical", &mut problems)?;
+        Ok(seen)
+    })?;
+    let (asked, downloaded) = asked_since(server, from, run.package);
+    let _ = writeln!(out, "critical: {}; asked for {}", seen_repr(&seen), texts(&asked));
+    if !ends_with_words(&seen, CRITICAL) {
+        problems.push(format!("critical: the line does not stand out ({})", seen_repr(&seen)));
+    }
+    if downloaded {
+        problems.push("critical: tell me downloaded the package".into());
+    }
+
+    // the switch writes the file; automatic then installs at once
+    let from = serve(release);
+    let (steps, seen, current) = with_copy(run, "mode-switch", "notify", false, false, |copy, ws| {
+        ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+        let mut steps: Vec<String> = Vec::new();
+        let first = wait_line(ws, TELL_ONLY, 40.0)?;
+        steps.push(format!("opened {}", seen_repr(&first)));
+        for mode in ["off", "notify", "auto"] {
+            let set = evaluate(ws, &js_set_mode(mode))?;
+            py::sleep(1.5);
+            let kept = std::fs::read_to_string(mode_file(copy)).unwrap_or_default();
+            steps.push(format!("{mode}: {set}, file {kept:?}"));
+            if kept != format!("{mode}\n") {
+                problems.push(format!("switch: choosing {mode} left the file {kept:?}"));
+            }
+            // the line follows the mode at once: off replaces what tell me said, tell me says so again
+            let words = match mode {
+                "off" => Some(OFF_NOT_LOOKED),
+                "notify" => Some(TELL_ONLY),
+                _ => None,
+            };
+            if let Some(words) = words {
+                let line = wait_line(ws, words, 20.0)?;
+                steps.push(format!("{mode} line {}", seen_repr(&line)));
+                if !ends_with_words(&line, words) {
+                    problems.push(format!("switch: after {mode} the line is {}", seen_repr(&line)));
+                }
+            }
+        }
+        let seen = wait_line(ws, "relaunch", 180.0)?;
+        // an update installed and waiting for its relaunch still offers it with updates off
+        if ends_with_words(&seen, "relaunch") {
+            let set = evaluate(ws, &js_set_mode("off"))?;
+            py::sleep(1.5);
+            let line = update_line(ws)?;
+            steps.push(format!("off after the install: {set}, line {line:?}"));
+            if !pattern("relaunch").is_match(&line) {
+                problems.push(format!("switch: off after the install hides the relaunch ({line:?})"));
+            }
+        }
+        Ok((steps, seen, current_of(copy)?))
+    })?;
+    let (asked, downloaded) = asked_since(server, from, run.package);
+    let _ = writeln!(
+        out,
+        "switch: {}; after automatic {}; asked for {}; current {current}",
+        steps.join("; "),
+        seen_repr(&seen),
+        texts(&asked)
+    );
+    if !downloaded || current != run.newer {
+        problems.push(format!(
+            "switch: automatic did not install ({}, current {current})",
+            seen_repr(&seen)
+        ));
+    }
+
+    if schedule {
+        // tell me looks on the browser's own schedule (10 minutes after the start) and only tells: the app menu's
+        // badge and item, in a window, with the About page never opened
+        let from = serve(release);
+        let found = with_copy(run, "mode-schedule", "notify", true, true, |copy, _ws| {
+            let log = copy.join("Application").join("Update").join("update.log");
+            let started = py::monotonic();
+            let mut text = String::new();
+            while py::monotonic() - started < 13.0 * 60.0 {
+                text = std::fs::read_to_string(&log).unwrap_or_default();
+                if text.contains("update_available") {
+                    break;
+                }
+                py::sleep(5.0);
+            }
+            let minutes = py::round((py::monotonic() - started) / 60.0, 1);
+            let mut menu: Vec<String> = Vec::new();
+            let mut pressed_on = Vec::new();
+            for pid in browsers_in(copy)? {
+                let Ok(pid32) = u32::try_from(pid) else { continue };
+                if let Some(found) = app_menu(pid32, &mut pressed_on) {
+                    menu = found;
+                    break;
+                }
+            }
+            let lines: Vec<String> = text
+                .lines()
+                .filter(|l| l.contains("look_started") || l.contains("update_available") || l.contains("installed"))
+                .map(String::from)
+                .collect();
+            Ok((
+                minutes,
+                lines,
+                pressed_on,
+                menu,
+                current_of(copy)?,
+                copy.join("Application").join(run.newer).exists(),
+            ))
+        })?;
+        let (minutes, lines, pressed_on, menu, current, newer_made) = found;
+        let (asked, downloaded) = asked_since(server, from, run.package);
+        let _ = writeln!(
+            out,
+            "schedule: after {minutes} min the log says {}; asked for {}; menu button {}; menu items {}; current \
+             {current}",
+            texts(&lines),
+            texts(&asked),
+            texts(&pressed_on),
+            texts(&menu)
+        );
+        if !lines.iter().any(|l| l.contains("update_available")) {
+            problems.push("schedule: tell me did not look on its own".into());
+        }
+        if downloaded || current != run.version || newer_made {
+            problems.push("schedule: tell me installed or downloaded".into());
+        }
+        // the badge's short label says "Update", not "Error" (browser_app_menu_button.cc)
+        if !pressed_on.iter().any(|b| b == MENU_LABEL) {
+            problems.push(format!(
+                "schedule: the app menu button is not {MENU_LABEL:?} ({})",
+                texts(&pressed_on)
+            ));
+        }
+        if !menu.iter().any(|m| m == MENU_ITEM) {
+            problems.push(format!(
+                "schedule: the app menu has no {MENU_ITEM:?} ({})",
+                texts(&menu)
+            ));
+        }
+    }
+    Ok(problems)
+}
+
 /// `made.stdout[-300:]`: the last 300 characters.
 fn last300(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -619,6 +1083,7 @@ fn packages(variant: &str, kind: &str, entry: Value) -> Value {
 }
 
 /// `run(chrome_bin, launcher, updater, work, key, through_proxy)`: every case; the problems found.
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     chrome_bin: &Path,
     launcher: &Path,
@@ -626,6 +1091,7 @@ pub fn run(
     work: &Path,
     key: &[u8; 32],
     through_proxy: bool,
+    modes: Modes,
     out: &mut dyn Write,
 ) -> Result<Vec<String>> {
     let other = if *key == test_key() { other_key() } else { test_key() };
@@ -701,6 +1167,31 @@ pub fn run(
             }
             Ok(())
         };
+
+    if modes.only {
+        drop(case_run);
+        let problems = run_modes(
+            &base,
+            &root,
+            &server,
+            &spki,
+            proxy_port,
+            &version,
+            &newer,
+            &newer_package,
+            key,
+            modes,
+            out,
+        )?;
+        if let Some(proxy) = proxy.as_mut() {
+            proxy.shutdown();
+        }
+        server.shutdown();
+        if problems.is_empty() {
+            files::rmtree(&root);
+        }
+        return Ok(problems);
+    }
 
     let avx2 = packages(VARIANT, "portable", entry(&package, &format!("v{THORON_VERSION}"))?);
     case_run(
@@ -826,6 +1317,19 @@ pub fn run(
             problems.push("proxy: the browser never asked it for github.com".into());
         }
     }
+    problems.extend(run_modes(
+        &base,
+        &root,
+        &server,
+        &spki,
+        proxy_port,
+        &version,
+        &newer,
+        &newer_package,
+        key,
+        modes,
+        out,
+    )?);
     if let Some(proxy) = proxy.as_mut() {
         proxy.shutdown();
     }
@@ -836,6 +1340,66 @@ pub fn run(
     Ok(problems)
 }
 
+/// Which of the mode cases run (ROADMAP P3.26, P3.33).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modes {
+    /// Only the mode cases, not the line's other states.
+    pub only: bool,
+    /// Also the look on the browser's schedule and the app menu's badge: about 11 minutes, in a window.
+    pub schedule: bool,
+}
+
+/// The manifests of the mode cases (a newer release with its portable package, and the same release marked
+/// critical), then the cases.
+#[allow(clippy::too_many_arguments)]
+fn run_modes(
+    base: &Path,
+    root: &Path,
+    server: &Server,
+    spki: &str,
+    proxy_port: Option<u16>,
+    version: &str,
+    newer: &str,
+    newer_package: &Path,
+    key: &[u8; 32],
+    modes: Modes,
+    out: &mut dyn Write,
+) -> Result<Vec<String>> {
+    let newer_entry = packages(VARIANT, "portable", entry(newer_package, "v0.1.2")?);
+    let release = signed(newer, &newer_entry, Some(version), key, "0.1.2")?;
+    let critical = thoron_qa::about_updater_states_check::signed_release(
+        newer,
+        newer_entry.clone(),
+        Some(version),
+        key,
+        "0.1.2",
+        true,
+    )?;
+    let package = newer_package
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let run = ModeRun {
+        base,
+        root,
+        port: server.port,
+        spki,
+        proxy_port,
+        version,
+        newer,
+        package: &package,
+    };
+    mode_cases(
+        &run,
+        server,
+        &release,
+        &critical,
+        Body::File(newer_package.to_path_buf()),
+        modes.schedule,
+        out,
+    )
+}
+
 /// The command line of the check, as read.
 pub struct Args {
     pub chrome_bin: PathBuf,
@@ -844,6 +1408,7 @@ pub struct Args {
     pub work: PathBuf,
     pub through_proxy: bool,
     pub manifest_key: Option<PathBuf>,
+    pub modes: Modes,
 }
 
 /// What the tests change: whether this is Windows, and the run itself.
@@ -923,6 +1488,7 @@ pub fn run_args(a: &Args, key: &[u8; 32], out: &mut dyn Write) -> Result<Vec<Str
         &resolve(&a.work),
         key,
         a.through_proxy,
+        a.modes,
         out,
     )
 }
@@ -938,4 +1504,49 @@ pub fn main(a: &Args, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         out,
         err,
     )
+}
+
+/// Opens the app menu of one browser process, by its button ("Customize and control Thoron", or the badge's short
+/// label), and reads its items; `None` when this process shows no such button or the menu stays closed.
+#[cfg(windows)]
+fn app_menu(pid32: u32, pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
+    let buttons = thoron_qa::win::buttons(pid32).unwrap_or_default();
+    // the app menu's button: "Customize and control Thoron", or its badge's short label ("Update" for
+    // Thoron's release badge, "Error" for another GlobalError), not Thoron's own toolbar buttons
+    let Some(button) = buttons
+        .iter()
+        .find(|b| b.name.contains("ustomize") || b.name == "Error" || b.name == "Update")
+    else {
+        if !buttons.is_empty() {
+            pressed_on.push(format!(
+                "none of {}",
+                texts(&buttons.iter().map(|b| b.name.clone()).collect::<Vec<_>>())
+            ));
+        }
+        return None;
+    };
+    pressed_on.push(button.name.clone());
+    // a click on the button's middle, as a person gives it (UI Automation's Invoke opens no menu
+    // that can be read); the press by UI Automation only when the click showed nothing
+    if let Some(&window) = thoron_qa::win::browser_windows(pid32).first() {
+        let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
+        thoron_qa::win::click(window, x, y);
+        let menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
+        if !menu.is_empty() {
+            thoron_qa::win::click(window, x, y);
+            return Some(menu);
+        }
+    }
+    if thoron_qa::win::press_button(pid32, &button.name, 4).unwrap_or(false) {
+        let menu = thoron_qa::win::menu_items(pid32).unwrap_or_default();
+        let _ = thoron_qa::win::press_button(pid32, &button.name, 2);
+        return Some(menu);
+    }
+    None
+}
+
+/// The app menu is read by UI Automation, which only Windows has.
+#[cfg(not(windows))]
+fn app_menu(_pid32: u32, _pressed_on: &mut Vec<String>) -> Option<Vec<String>> {
+    None
 }

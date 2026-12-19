@@ -97,6 +97,7 @@ fn test_a_key_file_signs_the_cases_in_place_of_the_test_key() {
         work: tmp.path().to_path_buf(),
         through_proxy: false,
         manifest_key,
+        modes: Default::default(),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     assert_eq!(main_with(&hooks, &args(Some(key_file.clone())), &mut out, &mut err), 0);
@@ -423,4 +424,18 @@ fn test_the_server_reads_requests_as_python_s_handler_does() {
         doubled.starts_with("HTTP/1.1 200 OK\r\n") && doubled.ends_with("\r\n\r\n{}"),
         "{doubled}"
     );
+}
+
+// ROADMAP P3.26: the page's switch is set as a person sets it, with only the three words.
+#[test]
+fn the_switch_scripts_name_the_page_s_own_elements() {
+    let set = js_set_mode("notify");
+    assert!(set.contains("el.id === 'thoronUpdateModeSelect'"));
+    assert!(set.contains("s.value = \"notify\";"));
+    assert!(set.contains("new Event('change', {bubbles: true})"));
+    assert!(js_switch().contains("thoronUpdateModeSelect"));
+    assert!(js_press_check_again().contains("el.id === 'checkAgain'"));
+    for words in [TELL_ONLY, OFF_NOT_LOOKED, OFF_TOLD, CRITICAL] {
+        assert!(pattern(words).is_match(&words.to_uppercase()), "{words}");
+    }
 }

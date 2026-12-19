@@ -1600,10 +1600,10 @@ index 170fb7a7c5ab892f7616d612202584daefa06373..698f1b1fedf54056f9658697bd5b22d8
      toast_registry_->RegisterToast(
          ToastId::kDictationNoMicrophoneError,
 diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
-index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc5545fa3720f 100644
+index eb28551dc6f1f9d93beca44e1b944d8d324272c7..da789ca48e3b9ad31958de7bba9e75f6a5d7768c 100644
 --- a/chrome/browser/ui/toolbar/app_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/app_menu_model.cc
-@@ -376,16 +376,24 @@ SigninSectionInfo ComputeSigninSectionInfo(Profile* profile) {
+@@ -379,16 +379,24 @@ SigninSectionInfo ComputeSigninSectionInfo(Profile* profile) {
          case syncer::SyncService::UserActionableError::kNeedsClientUpgrade:
            info.command_id = IDC_UPGRADE_DIALOG;
            info.has_actionable_error = true;
@@ -1634,7 +1634,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
            break;
          case syncer::SyncService::UserActionableError::
              kNeedsSettingsConfirmation:
-@@ -393,9 +401,13 @@ SigninSectionInfo ComputeSigninSectionInfo(Profile* profile) {
+@@ -396,9 +404,13 @@ SigninSectionInfo ComputeSigninSectionInfo(Profile* profile) {
            // Only shown for "Sync-the-feature".
            info.command_id = IDC_SHOW_SYNC_SETTINGS;
            info.has_actionable_error = true;
@@ -1651,7 +1651,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
            break;
          case syncer::SyncService::UserActionableError::kBookmarksLimitExceeded:
            // For this specific error (as opposed to all others), there is no
-@@ -723,13 +735,18 @@ void ProfileSubMenuModel::BuildCustomizeProfileRow(Profile* profile) {
+@@ -726,13 +738,18 @@ void ProfileSubMenuModel::BuildCustomizeProfileRow(Profile* profile) {
  }
  
  void ProfileSubMenuModel::BuildCloseProfileRow(Profile* profile) {
@@ -1673,7 +1673,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
                        ui::kColorMenuIcon, kDefaultIconSize));
  }
  
-@@ -1016,8 +1033,12 @@ void HelpMenuModel::Build(BrowserWindowInterface* browser) {
+@@ -1023,8 +1040,12 @@ void HelpMenuModel::Build(BrowserWindowInterface* browser) {
      if (feedback::ReportUnsafeSiteDialog::IsEnabled(*browser->GetProfile())) {
        AddItemWithStringIdAndVectorIcon(
            this, IDC_REPORT_UNSAFE_SITE, IDS_REPORT_UNSAFE_SITE,
@@ -1688,7 +1688,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
        SetElementIdentifierAt(
            GetIndexOfCommandId(IDC_REPORT_UNSAFE_SITE).value(),
            HelpMenuModel::kReportUnsafeSiteMenuItem);
-@@ -1210,9 +1231,14 @@ void ExtensionsMenuModel::Build(BrowserWindowInterface* browser) {
+@@ -1217,9 +1238,14 @@ void ExtensionsMenuModel::Build(BrowserWindowInterface* browser) {
    AddItemWithStringIdAndVectorIcon(
        this, IDC_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS,
        IDS_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS_ITEM,
@@ -1706,7 +1706,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
    SetElementIdentifierAt(
        GetIndexOfCommandId(IDC_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS).value(),
        kManageExtensionsMenuItem);
-@@ -2168,6 +2194,9 @@ void AppMenuModel::Build() {
+@@ -2175,6 +2201,9 @@ void AppMenuModel::Build() {
    // Build (and, by extension, Init) should only be called once.
    CHECK_EQ(0u, GetItemCount(), base::NotFatalUntil::M162);
  
@@ -1716,7 +1716,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
    bool has_scheduled_restart_item = false;
    if (app_menu_icon_controller_ &&
        app_menu_icon_controller_->GetTypeAndSeverity().type ==
-@@ -2176,7 +2205,10 @@ void AppMenuModel::Build() {
+@@ -2183,7 +2212,10 @@ void AppMenuModel::Build() {
      const auto update_icon = ui::ImageModel::FromVectorIcon(
          features::IsRoundedIconsEnabled()
              ? kRocketLaunchIcon
@@ -1728,7 +1728,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
          ui::kColorMenuIconOnEmphasizedBackground, kDefaultIconSize);
      if (browser_defaults::kShowUpgradeMenuItem) {
        AddItemWithIcon(IDC_UPGRADE_DIALOG, GetUpgradeDialogTitleText(),
-@@ -2211,8 +2243,12 @@ void AppMenuModel::Build() {
+@@ -2218,8 +2250,12 @@ void AppMenuModel::Build() {
    if (!browser_->GetProfile()->IsGuestSession()) {
      AddItemWithStringIdAndVectorIcon(
          this, IDC_NEW_INCOGNITO_WINDOW, IDS_NEW_INCOGNITO_WINDOW,
@@ -1743,7 +1743,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
      SetElementIdentifierAt(
          GetIndexOfCommandId(IDC_NEW_INCOGNITO_WINDOW).value(),
          kIncognitoMenuItem);
-@@ -2353,9 +2389,13 @@ void AppMenuModel::Build() {
+@@ -2360,9 +2396,13 @@ void AppMenuModel::Build() {
                   browser_->GetProfile())) {
      AddItemWithStringIdAndVectorIcon(
          this, IDC_FIND_EXTENSIONS, IDS_FIND_EXTENSIONS,
@@ -1760,7 +1760,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
      SetElementIdentifierAt(GetIndexOfCommandId(IDC_FIND_EXTENSIONS).value(),
                             ExtensionsMenuModel::kVisitChromeWebStoreMenuItem);
    } else {
-@@ -2363,9 +2403,13 @@ void AppMenuModel::Build() {
+@@ -2370,9 +2410,13 @@ void AppMenuModel::Build() {
      AddSubMenuWithStringIdAndVectorIcon(
          this, kExtensionsSubmenuPlaceholder, IDS_EXTENSIONS_SUBMENU,
          sub_menus_.back().get(),
@@ -1777,7 +1777,7 @@ index b4065973767fa274c7b82ce509d0aed5cebdb819..26c2578277dd8c6cae768134829dc554
      SetElementIdentifierAt(
          GetIndexOfCommandId(kExtensionsSubmenuPlaceholder).value(),
          kExtensionsMenuItem);
-@@ -2373,7 +2417,10 @@ void AppMenuModel::Build() {
+@@ -2380,7 +2424,10 @@ void AppMenuModel::Build() {
  
    AddItemWithStringIdAndVectorIcon(
        this, IDC_CLEAR_BROWSING_DATA, IDS_CLEAR_BROWSING_DATA,
@@ -3827,7 +3827,7 @@ index a0e233868b57bdc9f20ddfbecf2a88f02a0b5758..c73e91e3dc29eb43647805358130e2bd
                         ? vector_icons::kArrowForwardIcon
                         : kForwardArrowTouchOldIcon);
 diff --git a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
-index e0a1557cae79c1a97bb1fa1681dc7ed0cf45e375..46da997bc0105c6c9df4f31ec9cb425833a6683d 100644
+index e0a1557cae79c1a97bb1fa1681dc7ed0cf45e375..635b5a411fbb9df1eb3a3fb119f50e4b80a55521 100644
 --- a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
 +++ b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
 @@ -1,4 +1,4 @@
@@ -3836,7 +3836,7 @@ index e0a1557cae79c1a97bb1fa1681dc7ed0cf45e375..46da997bc0105c6c9df4f31ec9cb4258
  // Use of this source code is governed by a BSD-style license that can be
  // found in the LICENSE file.
  
-@@ -6,6 +6,7 @@
+@@ -6,12 +6,18 @@
  
  #include <set>
  
@@ -3844,7 +3844,65 @@ index e0a1557cae79c1a97bb1fa1681dc7ed0cf45e375..46da997bc0105c6c9df4f31ec9cb4258
  #include "base/feature_list.h"
  #include "base/functional/bind.h"
  #include "base/location.h"
-@@ -151,13 +152,22 @@ void BrowserAppMenuButton::UpdateThemeBasedState() {
+ #include "base/task/single_thread_task_runner.h"
+ #include "base/time/time.h"
+ #include "build/branding_buildflags.h"
++#include "chrome/app/chrome_command_ids.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/global_error/global_error.h"
++#include "chrome/browser/ui/global_error/global_error_service.h"
++#include "chrome/browser/ui/global_error/global_error_service_factory.h"
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/app_menu/action_app_menu.h"
+@@ -21,10 +27,12 @@
+ #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+ #include "chrome/grit/browser_resources.h"
++#include "chrome/grit/generated_resources.h"
+ #include "components/feature_engagement/public/feature_constants.h"
+ #include "third_party/skia/include/core/SkColor.h"
+ #include "ui/accessibility/ax_action_data.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
++#include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/resource/resource_bundle.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/compositor/layer.h"
+@@ -52,6 +60,21 @@
+ 
+ namespace {
+ constexpr int kHideTextForFlexPadding = 4;
++
++// Thoron: a release that is out but not installed by itself (ROADMAP P3.33) is shown as a global error so that
++// nothing offers a relaunch. When it is the error the button shows, the button says update, not error.
++bool ShowsThoronUpdateBadge(BrowserWindowInterface* browser,
++                            AppMenuIconController::IconType type) {
++  if (type != AppMenuIconController::IconType::kGlobalError || !browser) {
++    return false;
++  }
++  GlobalErrorService* service =
++      GlobalErrorServiceFactory::GetForProfile(browser->GetProfile());
++  GlobalError* error =
++      service ? service->GetHighestSeverityGlobalErrorWithAppMenuItem()
++              : nullptr;
++  return error && error->MenuItemCommandID() == IDC_THORON_UPDATE_AVAILABLE;
++}
+ }  // namespace
+ 
+ // static
+@@ -76,7 +99,10 @@ void BrowserAppMenuButton::SetTypeAndSeverity(
+     AppMenuIconController::TypeAndSeverity type_and_severity) {
+   type_and_severity_ = type_and_severity;
+   GetViewAccessibility().SetName(
+-      AppMenuIconController::GetIconAccessibleName(type_and_severity_.type));
++      ShowsThoronUpdateBadge(toolbar_view_->browser(), type_and_severity_.type)
++          ? AppMenuIconController::GetIconAccessibleName(
++                AppMenuIconController::IconType::kUpgradeNotification)
++          : AppMenuIconController::GetIconAccessibleName(type_and_severity_.type));
+   UpdateThemeBasedState();
+ }
+ 
+@@ -151,13 +177,22 @@ void BrowserAppMenuButton::UpdateThemeBasedState() {
  }
  
  void BrowserAppMenuButton::UpdateIcon() {
@@ -3871,6 +3929,23 @@ index e0a1557cae79c1a97bb1fa1681dc7ed0cf45e375..46da997bc0105c6c9df4f31ec9cb4258
  
    for (auto state : kButtonStates) {
      SkColor icon_color = GetForegroundColor(state);
+@@ -210,6 +245,16 @@ SkColor BrowserAppMenuButton::GetForegroundColor(ButtonState state) const {
+ }
+ 
+ void BrowserAppMenuButton::UpdateTextAndHighlightColor() {
++  if (type_and_severity_.severity != AppMenuIconController::Severity::kNone &&
++      ShowsThoronUpdateBadge(toolbar_view_->browser(), type_and_severity_.type)) {
++    // Thoron: the update badge (ROADMAP P3.33) is labelled like an update.
++    SetTooltipText(AppMenuIconController::GetIconTooltip(
++        AppMenuIconController::IconType::kUpgradeNotification,
++        type_and_severity_.severity));
++    SetHighlight(l10n_util::GetStringUTF16(IDS_APP_MENU_BUTTON_UPDATE),
++                 GetHighlightColor());
++    return;
++  }
+   const std::u16string text = AppMenuIconController::GetIconLabel(
+       type_and_severity_.type, type_and_severity_.severity);
+   SetTooltipText(AppMenuIconController::GetIconTooltip(
 diff --git a/chrome/browser/ui/views/toolbar/home_button.cc b/chrome/browser/ui/views/toolbar/home_button.cc
 index ec1753373cff4ce5e2d77933e64da6ef82f72e9a..e453191a2d955f5a9fee99cf3afcc90c38c39b71 100644
 --- a/chrome/browser/ui/views/toolbar/home_button.cc

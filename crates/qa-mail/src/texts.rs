@@ -276,7 +276,22 @@ the proxy must have carried the tunnel to github.com. A proxy that asks for a si
 With `--manifest-key <file>` (ROADMAP P3.20) the build is a release build, which trusts Thoron's real key, and
 the manifests are signed with that key's private half, read from the file the key ceremony unlocked
 (docs/release/KEYS.md; never printed, never copied). The "cannot verify" case is then signed with the test key.
-Exit status 0 only when every case shows its state.
+
+Then the update modes (ROADMAP P3.26, P3.33), each on a fresh copy with a newer release and its package served;
+the server keeps the name of every file asked for, so a look and a download are told apart:
+
+    mode notify   update-mode "notify": the page says it only tells, its switch shows "notify", the manifest is
+                  asked for and the package never; the copy keeps its version
+    mode off      update-mode "off": opening the page says it did not look and asks for nothing, nor does
+                  another section and back; the Check again button looks and only tells (no package)
+    critical      the same release marked critical, in "notify": the line begins "Important security update."
+    switch        the page's switch set to off, notify, then auto: each writes Application\update-mode; auto
+                  then installs the release (the line asks for a relaunch, `current` names it)
+    schedule      (with --schedule, about 11 minutes, in a window) "notify" without the About page: the
+                  browser's own look 10 minutes after the start is in update.log as update_available, nothing
+                  is downloaded, and the app menu has the item "Thoron 0.1.2 is available" (UI Automation)
+
+`--modes` runs only these. Exit status 0 only when every case shows its state.
 "#;
 
 /// The help of `thoron-qa-mail thoron-setup-check`.

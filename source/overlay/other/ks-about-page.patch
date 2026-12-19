@@ -10,10 +10,10 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index c8b580b62400227c47a3f36b1383708f6da183f5..6b8aac23aed824ac8ae1245e0f2456374542c4fc 100644
+index c8b580b62400227c47a3f36b1383708f6da183f5..1de4bb043bc59469e142a166b7b118d55bf67be0 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -50,6 +50,18 @@
+@@ -50,6 +50,36 @@
      <message name="IDS_SETTINGS_ABOUT_PAGE_LEARN_MORE_SYSTEM_REQUIREMENTS" desc="The accessibility label for a 'Learn more' link next to an error message about how the user's operating system is not supported.">
        Learn more about system requirements
      </message>
@@ -29,11 +29,43 @@ index c8b580b62400227c47a3f36b1383708f6da183f5..6b8aac23aed824ac8ae1245e0f245637
 +    <message name="IDS_SETTINGS_ABOUT_THORON_CHECK_AGAIN" desc="About page: the button that looks for updates once more after a look failed.">
 +      Check again
 +    </message>
++    <message name="IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE" desc="About page: the label of the update mode switch (ROADMAP P3.26).">
++      Updates
++    </message>
++    <message name="IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_HELP" desc="About page: what the three update modes do.">
++      Automatic installs new versions. Tell me only says when one is out. Off looks only when you press Check again.
++    </message>
++    <message name="IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_NOT_SAVED" desc="About page: the update mode could not be written, for example on a write-protected drive.">
++      The update mode could not be saved. Thoron keeps the one before.
++    </message>
++    <message name="IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_AUTO" desc="About page: the update mode that downloads and installs new versions.">
++      Automatic
++    </message>
++    <message name="IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_NOTIFY" desc="About page: the update mode that only says a new version is out.">
++      Tell me
++    </message>
++    <message name="IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_OFF" desc="About page: the update mode that never looks on its own.">
++      Off
++    </message>
      <if expr="_google_chrome">
        <message name="IDS_SETTINGS_ABOUT_PAGE_PRIVACY_POLICY" desc="Text of the button which allows the user to open the privacy policy.">
          Privacy policy
+diff --git a/chrome/browser/resources/settings/about_page/about_page.css b/chrome/browser/resources/settings/about_page/about_page.css
+index b835468edc00631c6b6ab11f82b912aefdd0de97..6542705cb68457d64b7077e08bd91525495b5642 100644
+--- a/chrome/browser/resources/settings/about_page/about_page.css
++++ b/chrome/browser/resources/settings/about_page/about_page.css
+@@ -6,7 +6,8 @@
+  * #type=style-lit
+  * #import=../settings_shared_lit.css.js
+  * #import=chrome://resources/cr_elements/cr_shared_style_lit.css.js
+- * #include=cr-shared-style-lit settings-shared-lit
++ * #import=chrome://resources/cr_elements/md_select_lit.css.js
++ * #include=cr-shared-style-lit settings-shared-lit md-select-lit
+  * #css_wrapper_metadata_end */
+ 
+ :host {
 diff --git a/chrome/browser/resources/settings/about_page/about_page.html.ts b/chrome/browser/resources/settings/about_page/about_page.html.ts
-index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..7ce34c59bf0e7c43169fa6af75dbe4036ad9e1fc 100644
+index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..01c5264b5e0d43f10d69c1faad4fe50721992d53 100644
 --- a/chrome/browser/resources/settings/about_page/about_page.html.ts
 +++ b/chrome/browser/resources/settings/about_page/about_page.html.ts
 @@ -59,7 +59,7 @@ export function getHtml(this: SettingsAboutPageElement) {
@@ -53,7 +85,7 @@ index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..7ce34c59bf0e7c43169fa6af75dbe403
      </div>
  <if expr="not is_chromeos">
      <div class="separator" ?hidden="${!this.showButtonContainer_}"></div>
-@@ -83,6 +84,10 @@ export function getHtml(this: SettingsAboutPageElement) {
+@@ -83,9 +84,43 @@ export function getHtml(this: SettingsAboutPageElement) {
            @click="${this.onRelaunchClick_}">
          $i18n{aboutRelaunch}
        </cr-button>
@@ -64,7 +96,40 @@ index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..7ce34c59bf0e7c43169fa6af75dbe403
      </span>
  </if>
    </div>
-@@ -102,6 +107,10 @@ ${this.settingsRefresh2026Enabled_ ? html`
++<if expr="is_win or is_linux">
++  ${this.thoronUpdateMode_ ? html`
++    <div id="thoronUpdateModeRow" class="cr-row two-line">
++      <div class="flex cr-padded-text">
++        <div id="thoronUpdateModeLabel">$i18n{aboutThoronUpdateMode}</div>
++        <div class="secondary" ?hidden="${this.thoronUpdateModeFailed_}">
++          $i18n{aboutThoronUpdateModeHelp}
++        </div>
++        <div id="thoronUpdateModeNotSaved" class="secondary"
++            ?hidden="${!this.thoronUpdateModeFailed_}">
++          $i18n{aboutThoronUpdateModeNotSaved}
++        </div>
++      </div>
++      <select id="thoronUpdateModeSelect" class="md-select"
++          aria-labelledby="thoronUpdateModeLabel"
++          @change="${this.onThoronUpdateModeChange_}">
++        <option value="auto" ?selected="${this.thoronUpdateMode_ === 'auto'}">
++          $i18n{aboutThoronUpdateModeAuto}
++        </option>
++        <option value="notify"
++            ?selected="${this.thoronUpdateMode_ === 'notify'}">
++          $i18n{aboutThoronUpdateModeNotify}
++        </option>
++        <option value="off" ?selected="${this.thoronUpdateMode_ === 'off'}">
++          $i18n{aboutThoronUpdateModeOff}
++        </option>
++      </select>
++    </div>
++  ` : ''}
++</if>
+   ${!this.settingsRefresh2026Enabled_ ? getActionRowsHtml.bind(this)() : ''}
+ </settings-section>
+ 
+@@ -102,6 +137,10 @@ ${this.settingsRefresh2026Enabled_ ? html`
          $i18n{aboutProductTitle}
        </div>
        <div class="secondary">$i18n{aboutProductCopyright}</div>
@@ -76,27 +141,52 @@ index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..7ce34c59bf0e7c43169fa6af75dbe403
  
      <div class="info-section">
 diff --git a/chrome/browser/resources/settings/about_page/about_page.ts b/chrome/browser/resources/settings/about_page/about_page.ts
-index 528bbe93162a184ebd81a645e539edf0937a5548..29149c9f70a2abfdee37c2fff135d336a02b4882 100644
+index 528bbe93162a184ebd81a645e539edf0937a5548..5c58a61a2bb5edf869f0c175f35e9e31d5040aef 100644
 --- a/chrome/browser/resources/settings/about_page/about_page.ts
 +++ b/chrome/browser/resources/settings/about_page/about_page.ts
-@@ -90,6 +90,7 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -90,6 +90,12 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
        showUpdateStatus_: {type: Boolean},
        showButtonContainer_: {type: Boolean},
        showRelaunch_: {type: Boolean},
 +      showCheckAgain_: {type: Boolean},
++      // </if>
++
++      // <if expr="is_win or is_linux">
++      thoronUpdateMode_: {type: String},
++      thoronUpdateModeFailed_: {type: Boolean},
        // </if>
  
        settingsRefresh2026Enabled_: {type: Boolean},
-@@ -127,6 +128,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -127,6 +133,15 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
    protected accessor showUpdateStatus_: boolean = false;
    protected accessor showButtonContainer_: boolean = false;
    protected accessor showRelaunch_: boolean = false;
 +  // Thoron: after a look for updates failed, a button looks once more.
 +  protected accessor showCheckAgain_: boolean = false;
++  // </if>
++
++  // <if expr="is_win or is_linux">
++  // Thoron (ROADMAP P3.26): the update mode, 'auto', 'notify' or 'off'; ''
++  // hides the switch (a copy whose mode is not the person's to set).
++  protected accessor thoronUpdateMode_: string = '';
++  protected accessor thoronUpdateModeFailed_: boolean = false;
    // </if>
  
    protected accessor settingsRefresh2026Enabled_: boolean =
-@@ -172,12 +175,14 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -151,6 +166,12 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+     this.startListening_();
+     // </if>
+ 
++    // <if expr="is_win or is_linux">
++    this.aboutBrowserProxy_.getThoronUpdateMode().then(mode => {
++      this.thoronUpdateMode_ = mode;
++    });
++    // </if>
++
+     // <if expr="_google_chrome">
+     if (!this.feedbackDisabledDialogEnabled_) {
+       this.mirrorPref('feedback_allowed', 'feedbackAllowedPref_');
+@@ -172,12 +193,14 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
  
      if (changedPrivateProperties.has('currentUpdateStatusEvent_')) {
        this.showRelaunch_ = this.checkStatus_(UpdateStatus.NEARLY_UPDATED);
@@ -113,18 +203,38 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..29149c9f70a2abfdee37c2fff135d336
      }
    }
    // </if>
-@@ -242,6 +247,10 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -242,6 +265,30 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
      this.performRestart(RestartType.RELAUNCH);
    }
  
 +  protected onCheckAgainClick_() {
-+    this.aboutBrowserProxy_.refreshUpdateStatus();
++    this.aboutBrowserProxy_.refreshUpdateStatus(/*asked=*/ true);
 +  }
++
++  // <if expr="is_win or is_linux">
++  protected async onThoronUpdateModeChange_(e: Event) {
++    const select = e.target as HTMLSelectElement;
++    const wanted = select.value;
++    const saved =
++        await this.aboutBrowserProxy_.setThoronUpdateMode(wanted);
++    this.thoronUpdateModeFailed_ = !saved;
++    if (saved) {
++      this.thoronUpdateMode_ = wanted;
++      // The line follows the new mode, as it does when the page is opened:
++      // Automatic installs what it finds (not on a metered connection), tell
++      // me and off only say what is out. Choosing a mode is not asking for a
++      // download.
++      this.aboutBrowserProxy_.refreshUpdateStatus();
++    } else {
++      select.value = this.thoronUpdateMode_;
++    }
++  }
++  // </if>
 +
    private updateShowUpdateStatus_() {
      if (this.obsoleteSystemInfo_.endOfLine) {
        this.showUpdateStatus_ = false;
-@@ -251,8 +260,16 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -251,8 +298,16 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
          this.currentUpdateStatusEvent_!.status !== UpdateStatus.DISABLED;
    }
  
@@ -142,7 +252,7 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..29149c9f70a2abfdee37c2fff135d336
    }
  
    protected getUpdateStatusMessage_(): TrustedHTML {
-@@ -311,6 +328,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -311,6 +366,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
        case UpdateStatus.DISABLED_BY_ADMIN:
          return 'cr20:domain';
        case UpdateStatus.FAILED:
@@ -151,8 +261,77 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..29149c9f70a2abfdee37c2fff135d336
          return 'cr:error-filled';
        case UpdateStatus.UPDATED:
        case UpdateStatus.NEARLY_UPDATED:
+diff --git a/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts b/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts
+index 10bea4664af533ce109211c0ce8ec71f1fbc6ae2..4ca890ae515a5846b330748d544d4fab52990369 100644
+--- a/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts
++++ b/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts
+@@ -7,6 +7,10 @@
+  * the browser.
+  */
+ 
++// <if expr="is_win or is_linux">
++import {sendWithPromise} from 'chrome://resources/js/cr.js';
++// </if>
++
+ /**
+  * Enumeration of all possible update statuses. The string literals must match
+  * the ones defined at |AboutHandler::UpdateStatusToString|.
+@@ -54,11 +58,22 @@ export interface AboutPageBrowserProxy {
+    * Request update status from the browser. It results in one or more
+    * 'update-status-changed' WebUI events.
+    */
+-  refreshUpdateStatus(): void;
++  refreshUpdateStatus(asked?: boolean): void;
+ 
+   /** Opens the help page. */
+   openHelpPage(): void;
+ 
++  // <if expr="is_win or is_linux">
++  /**
++   * Thoron (ROADMAP P3.26): the copy's update mode, 'auto', 'notify' or
++   * 'off'; '' when it is not the person's to set.
++   */
++  getThoronUpdateMode(): Promise<string>;
++
++  /** Saves the update mode; resolves to whether it was written. */
++  setThoronUpdateMode(mode: string): Promise<boolean>;
++  // </if>
++
+   // <if expr="_google_chrome">
+   /**
+    * Opens the feedback dialog.
+@@ -80,8 +95,10 @@ export class AboutPageBrowserProxyImpl implements AboutPageBrowserProxy {
+     chrome.send('aboutPageReady');
+   }
+ 
+-  refreshUpdateStatus() {
+-    chrome.send('refreshUpdateStatus');
++  // Thoron (ROADMAP P3.26): `asked` when the person pressed a button; the
++  // page being opened or shown again is not asking.
++  refreshUpdateStatus(asked?: boolean) {
++    chrome.send('refreshUpdateStatus', asked ? ['asked'] : []);
+   }
+ 
+   // <if expr="_google_chrome and is_macosx">
+@@ -94,6 +111,16 @@ export class AboutPageBrowserProxyImpl implements AboutPageBrowserProxy {
+     chrome.send('openHelpPage');
+   }
+ 
++  // <if expr="is_win or is_linux">
++  getThoronUpdateMode() {
++    return sendWithPromise<string>('getThoronUpdateMode');
++  }
++
++  setThoronUpdateMode(mode: string) {
++    return sendWithPromise<boolean>('setThoronUpdateMode', mode);
++  }
++  // </if>
++
+   // <if expr="_google_chrome">
+   openFeedbackDialog() {
+     chrome.send('openFeedbackDialog');
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index 417b0088bfee2aaebd3ce51f478fd1e124a94eb8..282f98e127b50c5fb25fffd5b7600f3561e43bda 100644
+index 417b0088bfee2aaebd3ce51f478fd1e124a94eb8..b0260116fd455c180b7bd034d2e542eff3d3325e 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 @@ -17,7 +17,10 @@
@@ -193,7 +372,7 @@ index 417b0088bfee2aaebd3ce51f478fd1e124a94eb8..282f98e127b50c5fb25fffd5b7600f35
  void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
    // Top level About Page strings.
    static constexpr webui::LocalizedString kLocalizedStrings[] = {
-@@ -353,6 +369,23 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
+@@ -353,6 +369,35 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
    std::u16string browser_version = VersionUI::GetAnnotatedVersionStringForUi();
  
    html_source->AddString("aboutBrowserVersion", browser_version);
@@ -209,6 +388,18 @@ index 417b0088bfee2aaebd3ce51f478fd1e124a94eb8..282f98e127b50c5fb25fffd5b7600f35
 +                         "https://github.com/KuchiSofts/thoron/releases");
 +  html_source->AddLocalizedString("aboutThoronCheckAgain",
 +                                  IDS_SETTINGS_ABOUT_THORON_CHECK_AGAIN);
++  // Thoron (ROADMAP P3.26): the update mode switch.
++  static constexpr webui::LocalizedString kThoronUpdateModeStrings[] = {
++      {"aboutThoronUpdateMode", IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE},
++      {"aboutThoronUpdateModeHelp", IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_HELP},
++      {"aboutThoronUpdateModeNotSaved",
++       IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_NOT_SAVED},
++      {"aboutThoronUpdateModeAuto", IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_AUTO},
++      {"aboutThoronUpdateModeNotify",
++       IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_NOTIFY},
++      {"aboutThoronUpdateModeOff", IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_OFF},
++  };
++  html_source->AddLocalizedStrings(kThoronUpdateModeStrings);
 +  // What each update message means and what to do: Thoron's own help, not
 +  // Google's.
 +  html_source->AddString(

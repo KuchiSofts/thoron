@@ -129,6 +129,16 @@ date! Relaunch Thoron to finish updating"; meanwhile the installer had run while
 `new_thoron.exe` was gone and the About page said "Thoron is up to date"; a file put into the profile was
 still there and the profile check (`thoron-profile-check`) found the profile 1:1.
 
+**A build with the staged take-up waits its turn first** (P3.38, P3.29; 2026-12-19, a test-key build of Thoron
+0.1.11, 160.0.8195.4500 updated to 160.0.8195.4501). The check gives the installed copy a share of 1 in its
+take-up record (`Update\take-up` beside `Application`) before the start that opens the About page. The page
+said "Thoron 0.1.2 (160.0.8195.4501) is available: it installs by itself within 48 hours, as copies take a new
+version in turns; press Check again to install it now."; the installer was not asked for, nothing was
+installed, and `update.log` had the look with `reason=take_up`. Check again was pressed: "Updating Thoron"
+with its percentage, the relaunch line, `new_thoron.exe` beside `thoron.exe`, then after the relaunch
+160.0.8195.4501, "Thoron is up to date" and the profile 1:1. An older build without the take-up installs at
+once, and the check says so in a NOTE.
+
 **The same behind a proxy that asks for a Windows sign-in** (`--through-ntlm-proxy`, P4.3; 2026-11-24): the
 browser had no route but a proxy on the Sandbox's loopback, which answered every request with "407, sign in
 with NTLM", sent an NTLM challenge for a made-up domain and opened the tunnel to the stand-in for github.com

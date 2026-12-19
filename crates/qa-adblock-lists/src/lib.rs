@@ -15,7 +15,8 @@
 //! - [`adblock_breakage`]: breakage and load times on popular sites, ONLINE (P5.17);
 //! - [`adblock_trust_check`]: "Allow custom filters requiring trust" (P5.48);
 //! - [`adblock_i18n_check`]: the blocker's pages in the browser's language (P5.51);
-//! - [`adblock_icon_check`]: the shield in the address bar and the toolbar, Windows only (P5.52, P5.71-P5.73);
+//! - [`adblock_icon_check`]: the shield in the address bar, the toolbar and the title bar, Windows only (P5.52,
+//!   P5.71-P5.73, P5.88, P5.90);
 //! - [`adblock_context_check`]: the context menu's items, Windows only (P5.41, P5.53, P5.64, P5.46);
 //! - [`ui_look_check`]: pictures of the hand-ported upstream UI options, Windows only (P2.23);
 //! - [`windows_security_check`]: Windows Security prompts brought to the front, Windows only (P5.74).

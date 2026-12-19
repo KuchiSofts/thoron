@@ -2,10 +2,10 @@
 // LICENSE file.
 
 //! `thoron-qa-adblock-lists adblock-icon-check`: Thoron adblock, its shield in the address bar and in the toolbar,
-//! checked end to end and offline (ROADMAP P5.52, P5.71, P5.72, P5.73, P5.88). Windows only. The browser runs with a window,
-//! off the screen; the shield is found with UI Automation and clicked with the mouse messages a click sends to the
-//! window (the real mouse is not moved); a picture is taken of the browser's own window only. The steps and the
-//! command line: [`crate::texts::ICON_DOC`]. Its [`toolbar_buttons`], [`row`], [`windows`] and [`menu_window`]
+//! checked end to end and offline (ROADMAP P5.52, P5.71, P5.72, P5.73, P5.88, P5.90). Windows only. The browser runs
+//! with a window, off the screen; the shield is found with UI Automation and clicked with the mouse messages a click
+//! sends to the window (the real mouse is not moved); a picture is taken of the browser's own window only. The steps
+//! and the command line: [`crate::texts::ICON_DOC`]. Its [`toolbar_buttons`], [`row`], [`windows`] and [`menu_window`]
 //! are what the mail place check uses too.
 
 use std::io::Write;
@@ -163,9 +163,18 @@ pub fn slow_problems(opened_ms: &[i64]) -> Vec<String> {
 }
 
 /// P5.88: the windows without a toolbar the check opens, as the step names them: a pop-up the page opens, and the
-/// window of the page installed as an app. (A window started with `--app` alone, an app that is not installed, has
-/// neither an address bar nor a title bar with icons: no shield can show there.)
+/// window of the page installed as an app. A window started with `--app` alone is [`APP_FLAG_KIND`] (P5.90).
 pub const TOOLBARLESS: [&str; 2] = ["pop-up", "app window"];
+/// P5.90: a window started with `--app`, for a page that is not an installed app: upstream gives it neither a
+/// toolbar nor an address bar, and Thoron shows the shield in its title bar.
+pub const APP_FLAG_KIND: &str = "--app window";
+/// Its page has a path of its own, so that only that window's page asks for the ad image (the server answers
+/// every path with the test page).
+pub const APP_FLAG_PATH: &str = "/app-flag.html";
+/// What Windows is told is at a point where a press goes to the window's own content (WM_NCHITTEST).
+pub const HTCLIENT: i64 = 1;
+/// What Windows is told is at a point of the title bar, which a press drags.
+pub const HTCAPTION: i64 = 2;
 /// The page a window without a toolbar shows, and the size it is opened at (wider than the menu's window, which
 /// is how the menu is told from it).
 pub const POPUP_SIZE: (i32, i32) = (560, 460);
@@ -243,9 +252,9 @@ pub fn toolbarless_count_problems(kind: &str, said: &str) -> Vec<String> {
     )]
 }
 
-/// `kind` is a window without a toolbar (P5.88): whether it opened, how many shields it has (the address bar's
-/// is expected, whatever "Where the shield is" says, here "in the toolbar only"), and how long its menu took to
-/// open after a click on it (-1: it did not).
+/// `kind` is a window without a toolbar (P5.88): whether it opened, how many shields it has (the address bar's,
+/// or the title bar's, is expected, whatever "Where the shield is" says, here "in the toolbar only"), and how
+/// long its menu took to open after a click on it (-1: it did not).
 pub fn toolbarless_problems(kind: &str, opened: bool, shields: usize, menu_ms: i64) -> Vec<String> {
     if !opened {
         return vec![format!("{kind}: no {kind} opened")];
@@ -253,7 +262,7 @@ pub fn toolbarless_problems(kind: &str, opened: bool, shields: usize, menu_ms: i
     let mut out = Vec::new();
     if shields != 1 {
         out.push(format!(
-            "{kind}: {shields} shield(s) in it, one expected: the address bar's, as it has no toolbar"
+            "{kind}: {shields} shield(s) in it, one expected: its address bar's or title bar's, as it has no toolbar"
         ));
     }
     if shields > 0 && menu_ms < 0 {
@@ -261,6 +270,71 @@ pub fn toolbarless_problems(kind: &str, opened: bool, shields: usize, menu_ms: i
     }
     if menu_ms > SLOW_MS {
         out.push(format!("{kind}: the menu took {menu_ms} ms to open"));
+    }
+    out
+}
+
+/// The page the window started with `--app` shows (P5.90).
+pub fn app_flag_page() -> String {
+    format!("http://{PAGE_HOST}{APP_FLAG_PATH}")
+}
+
+/// The command line that opens [`app_flag_page`] in a window started with `--app`, as a shortcut does: the
+/// browser again, on the running browser's user data folder, so it hands the window to the running browser and
+/// ends.
+pub fn app_flag_command(browser: &Path, profile: &Path) -> Vec<String> {
+    vec![
+        browser.display().to_string(),
+        format!("--user-data-dir={}", profile.display()),
+        format!("--app={}", app_flag_page()),
+    ]
+}
+
+/// P5.90: Windows asked what is at the middle of the title bar's shield (`hit`, WM_NCHITTEST) must hear "the
+/// window's content" (HTCLIENT), so that a real press opens the menu instead of dragging the window. The check's
+/// own clicks are posted to the window and never ask, so they would not show it. One shield's width left of it
+/// (`beside`, the title) it must hear "the title bar" (HTCAPTION): the shield is in the title bar, and the
+/// question can be answered otherwise. On the shield's top row (`edge`: inside the shield, near its left side,
+/// and one shield's width left of it, on the title), where the window's top resize edge also runs: where the
+/// title there answers a resize edge (HTTOP), the shield must answer the same, so that edge still resizes the
+/// window; where the title answers the title bar, the shield's top lies below the edge and nothing more is asked.
+pub fn title_bar_problems(kind: &str, hit: i64, beside: i64, edge: (i64, i64)) -> Vec<String> {
+    let mut out = Vec::new();
+    if hit != HTCLIENT {
+        out.push(format!(
+            "{kind} title bar: Windows is told {hit} at the shield, not {HTCLIENT} (the window's content): a press \
+             there would not reach it"
+        ));
+    }
+    if beside != HTCAPTION {
+        out.push(format!(
+            "{kind} title bar: Windows is told {beside} left of the shield, not {HTCAPTION} (the title bar): the \
+             shield is not in a title bar"
+        ));
+    }
+    let (above, above_title) = edge;
+    if above_title != HTCAPTION && above != above_title {
+        out.push(format!(
+            "{kind} title bar: Windows is told {above} on the shield's top row and {above_title} beside it on the \
+             title: the window's top edge does not work over the shield as it does over the title"
+        ));
+    }
+    out
+}
+
+/// P5.90: the window closed (`gone`), and the browser still answered afterwards (`answered`): the title bar's
+/// shield goes with its window's browser.
+pub fn closed_problems(kind: &str, gone: bool, answered: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    if !gone {
+        out.push(format!(
+            "{kind} closed: the window was asked to close and is still there"
+        ));
+    }
+    if !answered {
+        out.push(format!(
+            "{kind} closed: the browser did not answer after the window closed"
+        ));
     }
     out
 }
@@ -700,7 +774,7 @@ mod windows {
         }
     }
 
-    fn steps(port: u16, pid: u32, host: &str, page_port: u16, report: &mut Steps) -> Result<()> {
+    fn steps(port: u16, pid: u32, host: &str, page_port: u16, relay: &[String], report: &mut Steps) -> Result<()> {
         let b = Browser { pid };
         let target = open(port, &format!("http://{PAGE_HOST}/page.html"))?;
         py::sleep(SETTLE_S);
@@ -783,7 +857,8 @@ mod windows {
             common::activate(port, &common::target_id(&target)?)?;
             let mut sws = WebSocket::new(&common::ws_url(&settings)?)?;
             let result = settings_steps(&b, &main, &mut sws, report)
-                .and_then(|()| toolbarless_steps(&b, port, page_port, host, &mut ws, &mut sws, report));
+                .and_then(|()| toolbarless_steps(&b, port, page_port, host, &mut ws, &mut sws, report))
+                .and_then(|()| app_flag_steps(&b, port, host, relay, report));
             sws.close();
             result
         })();
@@ -915,30 +990,92 @@ mod windows {
         let window = new_window(b.pid, &known);
         // the app window's own page asks for the ad image: every page of the app's address does (the tab it was
         // installed from too), as the target the launch names is not listed by its id
-        let mut block_app = || -> Result<()> {
-            let targets = thoron_qa::http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
-            let pages: Vec<Value> = targets
-                .as_list()
-                .map(|all| {
-                    all.iter()
-                        .filter(|t| t.get("type").map(py::str).as_deref() == Some("page"))
-                        .filter(|t| t.get("url").map(py::str).as_deref() == Some(app.as_str()))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            if pages.is_empty() {
-                return Err(Error::Runtime(format!("no page of {app} among the targets")));
-            }
-            for page in &pages {
-                let mut pws = WebSocket::new(&common::ws_url(page)?)?;
-                let done = pws.evaluate(&ad_image(host)).map(|_| ());
-                pws.close();
-                done?;
-            }
-            Ok(())
-        };
+        let mut block_app = || ask_ad_image_in(port, &app, host);
         toolbarless_step(b, TOOLBARLESS[1], window, &mut block_app, report)
+    }
+
+    /// Every page of the browser at `url` asks for the ad image ([`ad_image`]).
+    fn ask_ad_image_in(port: u16, url: &str, host: &str) -> Result<()> {
+        let targets = thoron_qa::http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
+        let pages: Vec<Value> = targets
+            .as_list()
+            .map(|all| {
+                all.iter()
+                    .filter(|t| t.get("type").map(py::str).as_deref() == Some("page"))
+                    .filter(|t| t.get("url").map(py::str).as_deref() == Some(url))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        if pages.is_empty() {
+            return Err(Error::Runtime(format!("no page of {url} among the targets")));
+        }
+        for page in &pages {
+            let mut pws = WebSocket::new(&common::ws_url(page)?)?;
+            let done = pws.evaluate(&ad_image(host)).map(|_| ());
+            pws.close();
+            done?;
+        }
+        Ok(())
+    }
+
+    /// P5.90: a window started with `--app`, for a page that is not an installed app, has neither a toolbar nor
+    /// an address bar: its title bar shows the shield, with its count, and a click on it opens the menu. Windows
+    /// takes a press on it as one on the window's content, and the window closes with the browser running on.
+    fn app_flag_steps(b: &Browser, port: u16, host: &str, relay: &[String], report: &mut Steps) -> Result<()> {
+        let kind = APP_FLAG_KIND;
+        let known = windows(b.pid);
+        // the browser started again with --app hands the window to the running one and ends
+        let mut handed = thoron_qa::bench::spawn(relay, false)?;
+        if handed.wait_timeout(30.0).is_err() {
+            handed.kill();
+        }
+        let window = new_window(b.pid, &known);
+        let page = app_flag_page();
+        let mut block = || ask_ad_image_in(port, &page, host);
+        toolbarless_step(b, kind, window, &mut block, report)?;
+        let Some(hwnd) = window else {
+            return Ok(());
+        };
+        if let Some(shield) = shields_in(b, hwnd)?.first() {
+            let (x, y) = (need(shield, "x")? as i32, need(shield, "y")? as i32);
+            let w = need(shield, "w")? as i32;
+            let hit = win::hit_test(hwnd, x, y);
+            let beside = win::hit_test(hwnd, x - w, y);
+            // the shield's top row (it is square), near its left side: inside the shield and, on this PC, inside
+            // the window's top resize edge; near the left side because Windows' area of the window buttons can
+            // reach over the shield's right side in a window made off every screen, as this check's are
+            let (left, top) = (x - w / 2 + 2, y - w / 2 + 1);
+            let edge = (win::hit_test(hwnd, left, top), win::hit_test(hwnd, left - w, top));
+            report.report(
+                &format!("{kind} title bar"),
+                title_bar_problems(kind, hit, beside, edge),
+                &format!(
+                    "hit test {hit} at the shield, {beside} left of it; on the shield's top row {} on it, {} beside it \
+                     on the title",
+                    edge.0, edge.1
+                ),
+            );
+        }
+        win::close(hwnd);
+        py::sleep(SETTLE_S);
+        let gone = !windows(b.pid).contains(&hwnd);
+        let answered = thoron_qa::http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)
+            .and_then(|version| common::ws_url(&version))
+            .and_then(|url| {
+                let mut bws = WebSocket::new(&url)?;
+                let reply = bws.call("Target.getTargets", json!({}));
+                bws.close();
+                reply
+            })
+            .is_ok();
+        let b2 = |x: bool| if x { "True" } else { "False" };
+        report.report(
+            &format!("{kind} closed"),
+            closed_problems(kind, gone, answered),
+            &format!("closed {}, browser answers {}", b2(gone), b2(answered)),
+        );
+        Ok(())
     }
 
     fn settings_steps(b: &Browser, main: &[Hwnd], sws: &mut WebSocket, report: &mut Steps) -> Result<()> {
@@ -1067,7 +1204,14 @@ mod windows {
         let result = (|| -> Result<()> {
             let p = devtools_port(&profile)?;
             port = Some(p);
-            steps(p, pid, host, server.port, &mut report)
+            steps(
+                p,
+                pid,
+                host,
+                server.port,
+                &app_flag_command(browser, &profile),
+                &mut report,
+            )
         })();
         let caught = |e: &Error| common::caught_key(e) || matches!(e, Error::Expired(_));
         if let Err(e) = &result {

@@ -294,8 +294,10 @@ pub fn app_flag_command(browser: &Path, profile: &Path) -> Vec<String> {
 /// window's content" (HTCLIENT), so that a real press opens the menu instead of dragging the window. The check's
 /// own clicks are posted to the window and never ask, so they would not show it. One shield's width left of it
 /// (`beside`, the title) it must hear "the title bar" (HTCAPTION): the shield is in the title bar, and the
-/// question can be answered otherwise.
-pub fn title_bar_problems(kind: &str, hit: i64, beside: i64) -> Vec<String> {
+/// question can be answered otherwise. On the window's top edge (`edge`: above the shield, and above the title
+/// one shield's width left of it) the answer above the shield must be the one above the title (the top edge,
+/// which resizes a restored window), never the window's content.
+pub fn title_bar_problems(kind: &str, hit: i64, beside: i64, edge: (i64, i64)) -> Vec<String> {
     let mut out = Vec::new();
     if hit != HTCLIENT {
         out.push(format!(
@@ -307,6 +309,13 @@ pub fn title_bar_problems(kind: &str, hit: i64, beside: i64) -> Vec<String> {
         out.push(format!(
             "{kind} title bar: Windows is told {beside} left of the shield, not {HTCAPTION} (the title bar): the \
              shield is not in a title bar"
+        ));
+    }
+    let (above, above_title) = edge;
+    if above == HTCLIENT || above != above_title {
+        out.push(format!(
+            "{kind} title bar: Windows is told {above} on the top edge above the shield and {above_title} above the \
+             title: the edge above the shield does not work as the rest of the top edge"
         ));
     }
     out
@@ -1029,12 +1038,20 @@ mod windows {
         };
         if let Some(shield) = shields_in(b, hwnd)?.first() {
             let (x, y) = (need(shield, "x")? as i32, need(shield, "y")? as i32);
+            let w = need(shield, "w")? as i32;
             let hit = win::hit_test(hwnd, x, y);
-            let beside = win::hit_test(hwnd, x - need(shield, "w")? as i32, y);
+            let beside = win::hit_test(hwnd, x - w, y);
+            // two pixels below the window's top, inside its top resize edge
+            let top = win::window_rect(hwnd).top + 2;
+            let edge = (win::hit_test(hwnd, x, top), win::hit_test(hwnd, x - w, top));
             report.report(
                 &format!("{kind} title bar"),
-                title_bar_problems(kind, hit, beside),
-                &format!("hit test {hit} at the shield, {beside} left of it"),
+                title_bar_problems(kind, hit, beside, edge),
+                &format!(
+                    "hit test {hit} at the shield, {beside} left of it; on the top edge {} above it, {} above the \
+                     title",
+                    edge.0, edge.1
+                ),
             );
         }
         win::close(hwnd);

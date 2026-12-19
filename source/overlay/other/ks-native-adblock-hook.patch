@@ -5673,7 +5673,7 @@ index df5b77eccfcf7deb7f027a51e60d5ff3412bc3f5..415d3e91c95a943adf8e19640545c942
  }
  
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view.cc b/chrome/browser/ui/views/frame/browser_frame_view.cc
-index 46dea4628254ad4ab9727eb7fd37a9aa8e039934..ad40cfc6d927ea7b67361a8c841c16985f460e11 100644
+index 46dea4628254ad4ab9727eb7fd37a9aa8e039934..8b9f2bf80cef6dc20f6b76284a977e37cb72ec8c 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_frame_view.cc
 @@ -4,9 +4,13 @@
@@ -5698,21 +5698,16 @@ index 46dea4628254ad4ab9727eb7fd37a9aa8e039934..ad40cfc6d927ea7b67361a8c841c1698
  #include "ui/base/metadata/metadata_impl_macros.h"
  #include "ui/base/theme_provider.h"
  #include "ui/color/color_id.h"
-@@ -385,6 +390,60 @@ views::View::Views BrowserFrameView::GetChildrenInZOrder() {
+@@ -385,6 +390,56 @@ views::View::Views BrowserFrameView::GetChildrenInZOrder() {
    return views;
  }
  
-+int BrowserFrameView::NonClientHitTest(const gfx::Point& point) {
-+  // Thoron (P5.90): a press on the title bar's shield opens its menu; it does
-+  // not drag the window. `point` is in the parent's coordinates, as the
-+  // frames' own hit tests take it.
-+  if (thoron_adblock_shield_ && thoron_adblock_shield_->GetVisible() &&
-+      parent() &&
-+      thoron_adblock_shield_->HitTestPoint(views::View::ConvertPointToTarget(
-+          parent(), thoron_adblock_shield_.get(), point))) {
-+    return HTCLIENT;
-+  }
-+  return FrameView::NonClientHitTest(point);
++bool BrowserFrameView::HitsThoronAdblockShield(
++    const gfx::Point& point) const {
++  return thoron_adblock_shield_ && thoron_adblock_shield_->GetVisible() &&
++         parent() &&
++         thoron_adblock_shield_->HitTestPoint(views::View::ConvertPointToTarget(
++             parent(), thoron_adblock_shield_.get(), point));
 +}
 +
 +void BrowserFrameView::SetThoronAdblockShield(
@@ -5721,8 +5716,9 @@ index 46dea4628254ad4ab9727eb7fd37a9aa8e039934..ad40cfc6d927ea7b67361a8c841c1698
 +    return;
 +  }
 +  thoron_adblock_shield_ = AddChildView(std::move(shield));
-+  // It shows the browser's tabs and opens its menu: it goes before the
-+  // browser does, with the browser view (destroyed before this frame).
++  // It shows the browser's tabs and opens its menu. It is a child of this
++  // frame and goes with it; should the browser view be deleted while this
++  // frame lives on, the shield goes with that view.
 +  browser_view_.SetIsDeletingCallback(base::BindOnce(
 +      &BrowserFrameView::RemoveThoronAdblockShield, base::Unretained(this)));
 +}
@@ -5760,7 +5756,7 @@ index 46dea4628254ad4ab9727eb7fd37a9aa8e039934..ad40cfc6d927ea7b67361a8c841c1698
  // Sending the WM_NCPOINTERDOWN, WM_NCPOINTERUPDATE, and WM_NCPOINTERUP to the
  // default window proc does not bring up the system menu on long press, so we
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view.h b/chrome/browser/ui/views/frame/browser_frame_view.h
-index 223342ef02d27f84058f069556e216e1a1b65424..8bb7e9f932fa0846ac29326d1e184930ee9ab12b 100644
+index 223342ef02d27f84058f069556e216e1a1b65424..23ca7ce39f3602b7c9fe0f37323c1786dcaef1cd 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view.h
 +++ b/chrome/browser/ui/views/frame/browser_frame_view.h
 @@ -5,6 +5,7 @@
@@ -5771,12 +5767,8 @@ index 223342ef02d27f84058f069556e216e1a1b65424..8bb7e9f932fa0846ac29326d1e184930
  #include <ostream>
  #include <utility>
  
-@@ -200,8 +201,19 @@ class BrowserFrameView : public views::FrameView {
-   // views::FrameView:
-   void Layout(PassKey) override;
+@@ -202,6 +203,19 @@ class BrowserFrameView : public views::FrameView {
    Views GetChildrenInZOrder() override;
-+  // Thoron (P5.90): the title bar's shield is pressed, not the title bar.
-+  int NonClientHitTest(const gfx::Point& point) override;
  
   protected:
 +  // Thoron (P5.90): Thoron adblock's shield in the title bar of a window that
@@ -5784,14 +5776,18 @@ index 223342ef02d27f84058f069556e216e1a1b65424..8bb7e9f932fa0846ac29326d1e184930
 +  // frame that makes the window's title adds `shield` (null: none) and lays
 +  // it out at the end of the title's place (`title_space`), hidden with the
 +  // title (`shown` false); the place left for the title is returned. The
-+  // shield goes with the browser view, which may be destroyed first.
++  // shield never outlives the browser view. A frame's hit test asks
++  // `HitsThoronAdblockShield` after its resize edges: a press on the shield
++  // opens its menu and does not drag the window, and the edge above it still
++  // resizes a restored window. `point` is in the parent's coordinates.
 +  void SetThoronAdblockShield(std::unique_ptr<views::View> shield);
 +  gfx::Rect LayoutThoronAdblockShield(bool shown, const gfx::Rect& title_space);
++  bool HitsThoronAdblockShield(const gfx::Point& point) const;
 +
    // Called when `frame_`'s "paint as active" state has changed.
    virtual void PaintAsActiveChanged();
  
-@@ -272,6 +284,10 @@ class BrowserFrameView : public views::FrameView {
+@@ -272,6 +286,10 @@ class BrowserFrameView : public views::FrameView {
    // Subscription to receive notifications when the frame's PaintAsActive state
    // changes.
    base::CallbackListSubscription paint_as_active_subscription_;
@@ -5803,7 +5799,7 @@ index 223342ef02d27f84058f069556e216e1a1b65424..8bb7e9f932fa0846ac29326d1e184930
  
  namespace chrome {
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view_win.cc b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
-index e83d9905a8d4c2ac76043ed568ed8ed6eb3a2bfb..3f5e4d83d02deb72dc5201024348dbd9b0f4c6a1 100644
+index e83d9905a8d4c2ac76043ed568ed8ed6eb3a2bfb..cb4b6d2d4ac808c11a4c726e401e3a8abb8dbba5 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view_win.cc
 +++ b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
 @@ -30,6 +30,7 @@
@@ -5824,7 +5820,21 @@ index e83d9905a8d4c2ac76043ed568ed8ed6eb3a2bfb..3f5e4d83d02deb72dc5201024348dbd9
    }
  
    caption_button_container_ =
-@@ -694,6 +698,8 @@ void BrowserFrameViewWin::LayoutTitleBar() {
+@@ -304,6 +308,13 @@ int BrowserFrameViewWin::NonClientHitTest(const gfx::Point& point) {
+       top_border_thickness, kResizeCornerWidth - FrameBorderThickness(),
+       browser_widget()->widget_delegate()->CanResize());
+ 
++  // Thoron (P5.90): the title bar's shield is pressed, not dragged; the top
++  // edge above it still resizes a restored window.
++  if (HitsThoronAdblockShield(point)) {
++    return (window_component != HTNOWHERE && !IsMaximized()) ? window_component
++                                                             : HTCLIENT;
++  }
++
+   const int frame_component =
+       browser_widget()->client_view()->NonClientHitTest(point);
+ 
+@@ -694,6 +705,8 @@ void BrowserFrameViewWin::LayoutTitleBar() {
    SafeInvoke(window_icon_.get()).Then(&views::View::SetVisible, show_icon);
    SafeInvoke(window_title_.get()).Then(&views::View::SetVisible, show_title);
    if (!show_icon && !show_title) {
@@ -5833,7 +5843,7 @@ index e83d9905a8d4c2ac76043ed568ed8ed6eb3a2bfb..3f5e4d83d02deb72dc5201024348dbd9
      return;
    }
  
-@@ -720,13 +726,17 @@ void BrowserFrameViewWin::LayoutTitleBar() {
+@@ -720,13 +733,17 @@ void BrowserFrameViewWin::LayoutTitleBar() {
      next_leading_x = window_icon_bounds.right() + kIconTitleSpacing;
    }
  
@@ -5858,7 +5868,7 @@ index e83d9905a8d4c2ac76043ed568ed8ed6eb3a2bfb..3f5e4d83d02deb72dc5201024348dbd9
  }
  
 diff --git a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
-index 5024cba05b4d96a6f3814d0016530f7e607227f6..56b2bc6fe562621fc976ed2492dbc2db1dbcc7c9 100644
+index 5024cba05b4d96a6f3814d0016530f7e607227f6..210dae8463556194d33cb76774c719d91871e632 100644
 --- a/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
 +++ b/chrome/browser/ui/views/frame/opaque_browser_frame_view.cc
 @@ -22,6 +22,7 @@
@@ -5896,6 +5906,18 @@ index 5024cba05b4d96a6f3814d0016530f7e607227f6..56b2bc6fe562621fc976ed2492dbc2db
 +
  gfx::Rect OpaqueBrowserFrameView::GetBoundsForClientView() const {
    return layout_->client_view_bounds();
+ }
+@@ -435,6 +450,11 @@ int OpaqueBrowserFrameView::NonClientHitTest(const gfx::Point& point) {
+   int window_component =
+       GetHTComponentForFrame(point, resize_border, kResizeAreaCornerSize,
+                              kResizeAreaCornerSize, delegate->CanResize());
++  // Thoron (P5.90): the title bar's shield is pressed, not dragged; the
++  // window's edges around it still resize it.
++  if (window_component == HTNOWHERE && HitsThoronAdblockShield(point)) {
++    return HTCLIENT;
++  }
+   // Fall back to the caption if no other component matches.
+   return (window_component == HTNOWHERE) ? HTCAPTION : window_component;
  }
 diff --git a/chrome/browser/ui/views/frame/opaque_browser_frame_view.h b/chrome/browser/ui/views/frame/opaque_browser_frame_view.h
 index a553901ea710d5764abee86b8f03c55f9fc875ca..1649ac4fae11f6ada74120a8c2c3c3380f8aebed 100644

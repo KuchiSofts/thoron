@@ -402,7 +402,7 @@ index 9691b8f23fd279167ccdea2328658abfa0577c30..271cacde9df4a92e71e5059a79206de6
  
  #if DCHECK_IS_ON()
 diff --git a/content/common/url_schemes.cc b/content/common/url_schemes.cc
-index 072f185a1341bbd709ae4f0a3f8df781468e7cce..224dd61a4649747e583b548346a826b2136cb650 100644
+index 072f185a1341bbd709ae4f0a3f8df781468e7cce..e6dee2f6eedaeb5f22b65c64ddc6356c1efab126 100644
 --- a/content/common/url_schemes.cc
 +++ b/content/common/url_schemes.cc
 @@ -24,6 +24,18 @@ namespace {
@@ -411,8 +411,8 @@ index 072f185a1341bbd709ae4f0a3f8df781468e7cce..224dd61a4649747e583b548346a826b2
  
 +// chrome:'s aliases: Thoron's own, and the inherited one a saved link may use.
 +// The browser names the same two by hand, so an alias added or removed here
-+// changes there too: chrome/browser/thorium_url_utils.cc (the rewrite to
-+// chrome:), components/url_formatter/url_fixer.cc,
++// changes there too: HasAliasScheme and RewriteInternalURLAlias (the rewrite
++// to chrome:), components/url_formatter/url_fixer.cc,
 +// chrome/browser/extensions/extension_tab_util.cc,
 +// chrome/browser/history/history_utils.cc,
 +// chrome/browser/profiles/profile_io_data.cc,

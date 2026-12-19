@@ -14,7 +14,7 @@ use std::process::Command;
 
 use thoron_common::pyjson::json;
 use thoron_common::sha256;
-use thoron_qa::about_updater_states_check::manifest_error;
+use thoron_qa::about_updater_states_check::{manifest_error, seed_take_up_share};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::process::Process;
 use thoron_qa::{files, py};
@@ -325,10 +325,7 @@ pub fn run(setup: &Path, stand_in: &Path, work: &Path, out: &mut dyn Write) -> R
                 files::write_text(&program_folder.join("update-mode"), &format!("{mode}\n"))?;
             }
             // P3.29: the take-up record the daily looks share, in the update folder beside the program folders
-            let update = work.join("Update");
-            std::fs::create_dir_all(&update)?;
-            let share = case.how.share.unwrap_or(0.0);
-            files::write_text(&update.join("take-up"), &format!("share {share}\n"))?;
+            seed_take_up_share(&work.join("Update"), case.how.share.unwrap_or(0.0))?;
             extra.push(format!("--program-folder={}", program_folder.display()));
         }
         let (code, said) = run_setup(setup, &folder, &work.join("message.txt"), &extra)?;

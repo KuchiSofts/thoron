@@ -30,7 +30,7 @@ use thoron_common::pyjson::Value as ManifestValue;
 use thoron_common::pyjson::{json, Map, Text, Value};
 use thoron_common::tls;
 use thoron_qa::about_updater_check::READ_STATUS;
-use thoron_qa::about_updater_states_check::{self as st, GH_REPO, VARIANT};
+use thoron_qa::about_updater_states_check::{self as st, asks_relaunch, waits_its_turn, GH_REPO, VARIANT};
 
 /// The release variant an installer is for, read from its name (`thoron_SSE4.2_mini_installer.exe`,
 /// `thoron-<version>-win-x64-sse4-installer.exe`): the manifest must name the variant the installed copy is,
@@ -55,6 +55,7 @@ use thoron_qa::{files, http, py};
 
 use crate::logon::{self, Start, System};
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
+use crate::update_checks as uc;
 
 /// The stand-in for github.com, on the Sandbox's own 127.0.0.1.
 pub const PORT: u16 = 4443;
@@ -64,6 +65,12 @@ pub const DEVTOOLS: u16 = 9335;
 pub const NEWER_THORON: &str = "0.1.2";
 /// The proxy that asks for an NTLM sign-in.
 pub const PROXY_PORT: u16 = 3128;
+/// `--portable` (ROADMAP P3.36): the DevTools port of the copy's second browser.
+pub const SECOND_DEVTOOLS: u16 = 9336;
+/// `--portable`: the second browser's profile folder in the copy (no space: it is one argument).
+pub const SECOND_PROFILE: &str = "second-profile";
+/// `--portable`: the words of a look that found another update of the copy running (update.log's `busy`).
+pub const BUSY: &str = "busy";
 /// The programs the Sandbox runs, copied in from `--tools`: each with its cargo package.
 pub const PROGRAMS: [(&str, &str); 2] = [
     (INSIDE_PROGRAM, "thoron-qa-sandbox"),
@@ -81,12 +88,34 @@ release's, that names the newer build's installer as the package of an installed
 
     first start  Thoron starts, makes its profile and is closed; a file is put into the profile, and
                  thoron-profile-check takes its snapshot
-    update       Thoron starts again and its About page is opened, which asks the updater to look: the line
-                 says "checking", then "updating" with its percentage, then asks for a relaunch; the installer
-                 ran while Thoron was running (Chromium's in-use update: new_thoron.exe beside thoron.exe)
+    update       Thoron starts again and its About page is opened, which asks the updater to look. An older
+                 build with the staged take-up (from Thoron 0.1.11, ROADMAP P3.29) waits its turn first: the
+                 check gives the copy a share of 1 (the whole 48 hours) in its take-up record
+                 (`Update\take-up` beside `Application`), so the line says it installs by itself within 48
+                 hours, nothing is downloaded or installed, and update.log has the look (`reason=take_up`); then
+                 Check again is pressed, as a person asks. The line says "checking", then "updating" with its
+                 percentage, then asks for a relaunch; the installer ran while Thoron was running (Chromium's
+                 in-use update: new_thoron.exe beside thoron.exe). An older build without the take-up installs
+                 at once, and a NOTE says it did not wait
     relaunch     Thoron is closed and started again: thoron.exe is the newer build, new_thoron.exe is gone, the
                  About page says it is up to date
     profile      the file is still there, and thoron-profile-check finds the profile 1:1
+
+With --portable (ROADMAP P3.36), two browsers of one portable copy update it at once instead. The older build's
+package (its .zip, as `thoron-release portable build` makes it) is unpacked, with a take-up record that holds a
+share of 0 (it installs at once); --newer is the newer build's package, the manifest's `portable` entry (sent at
+about 30 MB a second, so the two looks meet). Then:
+
+    two at once  two browsers of the copy start, the launcher (the copy's profile, DevTools 9335) and the
+                 version's thoron.exe with a profile of its own (9336), and both About pages are opened at once,
+                 so both look to install. One holds the update folder's lock, downloads, installs and asks for a
+                 relaunch; the other finds the update busy (update.log: `busy`), which ends its look without a
+                 line. Its tab then leaves the About page and opens it again (`drive again`), a new look: it
+                 downloads again, the install answers that the version is already current, and its line asks
+                 for a relaunch too, not that the update couldn't be installed
+    relaunch     both are closed and the launcher starts the copy again: `current` names the next version, then
+                 the older one, no staging folder is left, the next version runs and its About page says it is
+                 up to date
 
 The build must trust the key the manifest is signed with: a release build holds Thoron's key, so give its private
 half with `--manifest-key` (the file the key ceremony unlocked; never printed); a build that trusts the published
@@ -99,6 +128,8 @@ default the folder of this program).
     thoron-qa-sandbox sandbox-browser-update-check --installer <older thoron_AVX2_mini_installer.exe>
         --newer <newer thoron_AVX2_mini_installer.exe> --work <scratch dir> [--manifest-key <file>]
         [--tools <folder>]
+    thoron-qa-sandbox sandbox-browser-update-check --portable <older thoron-*-portable.zip>
+        --newer <newer thoron-*-portable.zip> --work <scratch dir> [--manifest-key <file>] [--tools <folder>]
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
 "#;
 
@@ -143,7 +174,8 @@ pub fn browser_flags(ntlm_proxy: bool) -> Vec<String> {
     flags
 }
 
-/// `browser-update-logon <direct|ntlm>`, what the Sandbox runs at logon (run.ps1 was): the older Thoron
+/// `browser-update-logon <direct|ntlm|portable>`, what the Sandbox runs at logon (run.ps1 was; `portable`: the
+/// steps of `--portable`). Otherwise: the older Thoron
 /// installed; the stand-in for github.com started; Thoron started and closed, the profile marked and its snapshot
 /// taken; the update driven from the About page (`drive update`), Thoron relaunched and read again (`drive
 /// after`); the profile compared. Each step is written to out\results.json as it is reached (its time to
@@ -153,16 +185,22 @@ pub fn logon(system: &dyn System, mode: Option<&str>, out: &mut dyn Write) -> u8
     if let Some(code) = logon::outside_sandbox(system, out) {
         return code;
     }
-    let ntlm_proxy = match mode {
-        Some("direct") => false,
-        Some("ntlm") => true,
+    let (ntlm_proxy, portable) = match mode {
+        Some("direct") => (false, false),
+        Some("ntlm") => (true, false),
+        Some("portable") => (false, true),
         _ => {
-            eprintln!("usage: {INSIDE_PROGRAM} {LOGON} <direct|ntlm>");
+            eprintln!("usage: {INSIDE_PROGRAM} {LOGON} <direct|ntlm|portable>");
             return 2;
         }
     };
     let mut r = Ps::Ordered(Vec::new());
-    if let Err(error) = steps(system, ntlm_proxy, &mut r) {
+    let done = if portable {
+        portable_steps(system, &mut r)
+    } else {
+        steps(system, ntlm_proxy, &mut r)
+    };
+    if let Err(error) = done {
         r.set("error", Ps::Str(error));
     }
     r.set("done", Ps::Bool(true));
@@ -217,41 +255,57 @@ fn running(system: &dyn System) -> bool {
 /// The script's `Start-Thoron`: Thoron started with the flags, then up to 90 s for a page of it in DevTools;
 /// whether there is one. Err: Start-Process threw.
 fn start_thoron(system: &dyn System, exe: &str, flags: &[String]) -> Step<bool> {
+    start_thoron_at(system, exe, flags, DEVTOOLS)
+}
+
+/// [`start_thoron`] for a browser with its DevTools on `port`.
+fn start_thoron_at(system: &dyn System, exe: &str, flags: &[String], port: u16) -> Step<bool> {
     trace(system, &format!("start {exe}"));
     system
         .start(exe, flags, &Start::default())
         .map_err(|e| logon::start_failed(&e))?;
     let end = system.now_ms() + 90_000;
-    while logon::page_tabs(system, DEVTOOLS).is_empty() && system.now_ms() < end {
+    while logon::page_tabs(system, port).is_empty() && system.now_ms() < end {
         system.sleep(2000);
     }
-    Ok(!logon::page_tabs(system, DEVTOOLS).is_empty())
+    Ok(!logon::page_tabs(system, port).is_empty())
 }
 
 /// The script's `Drive`: `drive <what>` with a hard limit (its time and 60 s more); whatever it saw is in its
 /// JSON file, also when it had to be stopped. None: no file, or one that is not JSON. Err: it could not start.
 fn drive(system: &dyn System, what: &str, seconds: u64) -> Step<Option<Ps>> {
-    let file = out_path(&format!("drive-{what}.json"));
+    let p = start_drive(system, what, DEVTOOLS, what)?;
+    if !system.wait(p, Some((seconds + 60) * 1000)) {
+        trace(system, &format!("drive {what} stopped after {} s", seconds + 60));
+        system.kill(p);
+    }
+    Ok(drive_found(system, what))
+}
+
+/// `drive <what> <port>` started, what it sees going to `drive-<name>.json`: the process. Err: it could not start.
+fn start_drive(system: &dyn System, what: &str, port: u16, name: &str) -> Step<usize> {
+    let file = out_path(&format!("drive-{name}.json"));
     trace(system, &format!("drive {what}"));
     let how = Start {
         no_new_window: true,
-        stderr: Some(out_path(&format!("drive-{what}-err.txt"))),
+        stderr: Some(out_path(&format!("drive-{name}-err.txt"))),
         ..Start::default()
     };
     let args = [
         "drive".to_string(),
         what.to_string(),
-        DEVTOOLS.to_string(),
+        port.to_string(),
         format!("\"{file}\""),
     ];
-    let p = system
+    system
         .start(&logon::inside_program(), &args, &how)
-        .map_err(|e| logon::start_failed(&e))?;
-    if !system.wait(p, Some((seconds + 60) * 1000)) {
-        trace(system, &format!("drive {what} stopped after {} s", seconds + 60));
-        system.kill(p);
-    }
-    Ok(logon::read_text(system, &file).and_then(|text| powershell::convert_from_json(&text).ok()))
+        .map_err(|e| logon::start_failed(&e))
+}
+
+/// What the drive that wrote `drive-<name>.json` saw; None: no file, or one that is not JSON.
+fn drive_found(system: &dyn System, name: &str) -> Option<Ps> {
+    logon::read_text(system, &out_path(&format!("drive-{name}.json")))
+        .and_then(|text| powershell::convert_from_json(&text).ok())
 }
 
 /// The script's `Stop-Thoron`: a normal exit of the whole browser through DevTools, as from its menu (`drive
@@ -331,6 +385,138 @@ fn folders_in(system: &dyn System, app: &str) -> Ps {
     }
 }
 
+/// The stand-in for github.com started; it makes its certificate and writes the hash of its public key, which
+/// the browser is told to trust: whether it serves, and that hash. Err: it could not start.
+fn stand_in(system: &dyn System, ntlm_proxy: bool) -> Step<(bool, String)> {
+    let pin = logon::join(&system.env("TEMP"), "github-spki.txt");
+    let how = Start {
+        hidden: true,
+        ..Start::default()
+    };
+    let args = [
+        "serve-github".to_string(),
+        PORT.to_string(),
+        (if ntlm_proxy { "ntlm" } else { "direct" }).to_string(),
+        format!("\"{pin}\""),
+    ];
+    let server = system
+        .start(&logon::inside_program(), &args, &how)
+        .map_err(|e| logon::start_failed(&e))?;
+    let end = system.now_ms() + 60_000;
+    while !system.exists(&pin) && !system.wait(server, Some(0)) && system.now_ms() < end {
+        system.sleep(500);
+    }
+    system.sleep(3000);
+    let spki = logon::read_text_default(system, &pin)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    Ok((!system.wait(server, Some(0)) && !spki.is_empty(), spki))
+}
+
+/// The steps with `--portable` (ROADMAP P3.36): two browsers of one portable copy update it at once. Err: what
+/// threw.
+fn portable_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
+    mark(system, r, "unpack");
+    let temp = system.env("TEMP");
+    if temp.is_empty() {
+        return Err(logon::EMPTY_PATH.into());
+    }
+    let root = uc::unpack(system, "portable", &logon::join(&temp, "two-at-once"), "Thoron.exe")?;
+    let versions = uc::current(system, &root);
+    r.set("current_before", uc::ps_list(&versions));
+    let older = versions
+        .first()
+        .cloned()
+        .ok_or("the package's Application\\current names no version")?;
+    // P3.29: a share of 0, so both browsers install at once
+    let update = uc::update_folder(&root);
+    system
+        .make_dirs(&update)
+        .and_then(|()| {
+            system.write_bytes(
+                &logon::join(&update, st::TAKE_UP_FILE),
+                st::take_up_record(0.0).as_bytes(),
+            )
+        })
+        .map_err(|e| logon::system_message(&e))?;
+
+    mark(system, r, "server");
+    let (serving, spki) = stand_in(system, false)?;
+    r.set("server_running", Ps::Bool(serving));
+    let mut flags = browser_flags(false);
+    flags.push(format!("--ignore-certificate-errors-spki-list={spki}"));
+    let launcher = logon::join(&root, "Thoron.exe");
+
+    mark(system, r, "two at once");
+    r.set("first_start", Ps::Bool(start_thoron(system, &launcher, &flags)?));
+    let mut second: Vec<String> = flags
+        .iter()
+        .map(|f| f.replace(&format!("={DEVTOOLS}"), &format!("={SECOND_DEVTOOLS}")))
+        .collect();
+    second.push(format!("\"--user-data-dir={}\"", logon::join(&root, SECOND_PROFILE)));
+    let browser = logon::join(&root, &format!(r"Application\{older}\thoron.exe"));
+    r.set(
+        "second_start",
+        Ps::Bool(start_thoron_at(system, &browser, &second, SECOND_DEVTOOLS)?),
+    );
+    // both About pages at once; the drive of the one that installs ends at its relaunch line
+    let ports = [DEVTOOLS, SECOND_DEVTOOLS];
+    let drives = [
+        start_drive(system, "update", DEVTOOLS, &format!("update-{DEVTOOLS}"))?,
+        start_drive(system, "update", SECOND_DEVTOOLS, &format!("update-{SECOND_DEVTOOLS}"))?,
+    ];
+    let end = system.now_ms() + 960_000;
+    while !drives.iter().any(|p| system.wait(*p, Some(0))) && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    // the other found the update busy, which ends its look without a line; it gets two minutes more, then its
+    // About page is opened again, a look of its own
+    let end = system.now_ms() + 120_000;
+    while !drives.iter().all(|p| system.wait(*p, Some(0))) && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    let mut waiting = Ps::Null;
+    for (p, port) in drives.iter().zip(ports) {
+        if !system.wait(*p, Some(0)) {
+            system.kill(*p);
+            waiting = Ps::Int(i64::from(port));
+        }
+    }
+    for port in ports {
+        let found = drive_found(system, &format!("update-{port}"));
+        r.set(format!("texts_{port}"), Ps::List(list_at(found.as_ref(), "texts")));
+    }
+    r.set("again_on", waiting.clone());
+    if let Ps::Int(port) = waiting {
+        let p = start_drive(system, "again", port as u16, "update-again")?;
+        if !system.wait(p, Some(960_000)) {
+            trace(system, "drive update stopped after 960 s");
+            system.kill(p);
+        }
+        let found = drive_found(system, "update-again");
+        r.set("again_texts", Ps::List(list_at(found.as_ref(), "texts")));
+    }
+    let log = logon::read_text_default(system, &logon::join(&update, "update.log")).unwrap_or_default();
+    r.set("update_log", uc::ps_list(&logon::lines_of(&log)));
+
+    mark(system, r, "relaunch");
+    let other = start_drive(system, "close", SECOND_DEVTOOLS, &format!("close-{SECOND_DEVTOOLS}"))?;
+    if !system.wait(other, Some(90_000)) {
+        system.kill(other);
+    }
+    r.set("both_closed", Ps::Bool(stop_thoron(system)?));
+    r.set("current_after", uc::ps_list(&uc::current(system, &root)));
+    r.set("folders_after", folders_in(system, &logon::join(&root, "Application")));
+    r.set("third_start", Ps::Bool(start_thoron(system, &launcher, &flags)?));
+    r.set("running_versions", uc::ps_list(&uc::running_versions(system, &root)));
+    let d = drive(system, "after", 90)?;
+    let last = list_at(d.as_ref(), "texts").pop().unwrap_or(Ps::Null).text();
+    r.set("text_after", Ps::Str(last));
+    r.set("third_closed", Ps::Bool(stop_thoron(system)?));
+    Ok(())
+}
+
 /// The script's steps, in its order. Err: what threw.
 fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
     let local = system.env("LOCALAPPDATA");
@@ -339,6 +525,8 @@ fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
     let data = logon::join(&local, r"Thoron\User Data");
     let new_exe = logon::join(&app, "new_thoron.exe");
     let marker = logon::join(&data, r"Default\update-marker.txt");
+    // the copy's update folder, beside Application and User Data (ROADMAP P3.29: the take-up record, update.log)
+    let update = logon::join(&local, r"Thoron\Update");
     // --ignore-certificate-errors-spki-list is added once the stand-in has made its certificate
     let mut flags = browser_flags(ntlm_proxy);
 
@@ -363,32 +551,8 @@ fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
     r.set("installed_version", installed);
 
     mark(system, r, "server");
-    // the stand-in makes its certificate and writes the hash of its public key, which the browser is told to trust
-    let pin = logon::join(&system.env("TEMP"), "github-spki.txt");
-    let how = Start {
-        hidden: true,
-        ..Start::default()
-    };
-    let args = [
-        "serve-github".to_string(),
-        PORT.to_string(),
-        (if ntlm_proxy { "ntlm" } else { "direct" }).to_string(),
-        format!("\"{pin}\""),
-    ];
-    let server = system
-        .start(&logon::inside_program(), &args, &how)
-        .map_err(|e| logon::start_failed(&e))?;
-    let end = system.now_ms() + 60_000;
-    while !system.exists(&pin) && !system.wait(server, Some(0)) && system.now_ms() < end {
-        system.sleep(500);
-    }
-    system.sleep(3000);
-    let spki = logon::read_text_default(system, &pin)
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let (serving, spki) = stand_in(system, ntlm_proxy)?;
     flags.push(format!("--ignore-certificate-errors-spki-list={spki}"));
-    let serving = !system.wait(server, Some(0)) && !spki.is_empty();
     r.set("server_running", Ps::Bool(serving));
 
     mark(system, r, "first start");
@@ -401,8 +565,23 @@ fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
     r.set("snapshot_before", snapshot(system, &data, "before")?);
 
     mark(system, r, "update");
+    // P3.29: a share of 1, so an older build with the staged take-up waits its whole turn until Check again
+    if let Err(e) = system.make_dirs(&update).and_then(|()| {
+        system.write_bytes(
+            &logon::join(&update, st::TAKE_UP_FILE),
+            st::take_up_record(1.0).as_bytes(),
+        )
+    }) {
+        eprintln!("take-up : {}", logon::system_message(&e));
+    }
     r.set("second_start", Ps::Bool(start_thoron(system, &exe, &flags)?));
     let d = drive(system, "update", 900)?;
+    r.set(
+        "take_up",
+        d.as_ref().and_then(|d| d.get("take_up")).cloned().unwrap_or(Ps::Null),
+    );
+    let log = logon::read_text_default(system, &logon::join(&update, "update.log")).unwrap_or_default();
+    r.set("take_up_logged", Ps::Bool(log.contains("reason=take_up")));
     r.set("texts", Ps::List(list_at(d.as_ref(), "texts")));
     r.set("update_errors", Ps::List(list_at(d.as_ref(), "errors")));
     r.set("new_exe_waiting", Ps::Bool(system.exists(&new_exe)));
@@ -637,6 +816,28 @@ pub fn problems(r: &Results, older: &str, newer: &str, ntlm_proxy: bool) -> Vec<
     if lines.iter().any(|t| t.contains("Chromium")) {
         out.push("update: a line names Chromium".into());
     }
+    // P3.29: an older build with the staged take-up waited its turn, kept nothing of the release, and Check again
+    // installed it
+    if let Some(Value::Map(turn)) = get("take_up") {
+        let asked: Vec<String> = folders(turn.get("served")).iter().map(text_of).collect();
+        if !asked.is_empty() {
+            out.push(format!(
+                "update: the package was asked for while the copy waited its turn ({asked:?})"
+            ));
+        }
+        if py::truthy_of(turn.get("new_exe")) || py::contains(&folders(turn.get("folders")), &json!(newer)) {
+            out.push("update: the copy installed while it waited its turn".into());
+        }
+        if !py::eq_of(turn.get("pressed"), &json!("pressed")) {
+            out.push(format!(
+                "update: Check again could not be pressed ({})",
+                py::repr_of(turn.get("pressed"))
+            ));
+        }
+        if !py::truthy_of(get("take_up_logged")) {
+            out.push("update: update.log has no look that waited its turn (reason=take_up)".into());
+        }
+    }
     if !py::contains(&folders(get("folders_after_update")), &json!(newer)) {
         out.push(format!(
             "update: no {newer} folder after the update ({})",
@@ -684,8 +885,14 @@ pub fn problems(r: &Results, older: &str, newer: &str, ntlm_proxy: bool) -> Vec<
     out
 }
 
-/// The package entry of the manifest: the newer installer, for an installed copy of the test variant.
-fn packages(package: &Path, variant: &str) -> Result<ManifestValue> {
+/// Whether the older build waited its turn in the staged take-up before it installed (ROADMAP P3.29).
+pub fn waited_its_turn(r: &Results) -> bool {
+    matches!(r.get("take_up"), Some(Value::Map(_)))
+}
+
+/// The package entry of the manifest: the newer package, for a copy of `kind` (`installed`, `portable`) of the
+/// test variant.
+fn packages(package: &Path, variant: &str, kind: &str) -> Result<ManifestValue> {
     let name = package
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -694,8 +901,158 @@ fn packages(package: &Path, variant: &str) -> Result<ManifestValue> {
     let entry = thoron_update_manifest::file_entry(package, &url)?;
     Ok(ManifestValue::map([(
         variant,
-        ManifestValue::map([("installed", ManifestValue::map([("full", entry)]))]),
+        ManifestValue::map([(kind, ManifestValue::map([("full", entry)]))]),
     )]))
+}
+
+/// The version a portable package (`.zip`) starts: the first line of its `ThoronPortable/Application/current`.
+pub fn package_version(package: &Path) -> Result<String> {
+    let unreadable = |e: thoron_release::zip::ZipError| Error::Value(format!("{}: {e:?}", package.display()));
+    let mut z = thoron_release::zip::open(package).map_err(unreadable)?;
+    let info = z
+        .getinfo("ThoronPortable/Application/current")
+        .cloned()
+        .ok_or_else(|| Error::Value(format!("{} holds no Application/current", package.display())))?;
+    let data = z.read(&info, None).map_err(unreadable)?;
+    Ok(String::from_utf8_lossy(&data)
+        .lines()
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string())
+}
+
+/// `--portable` (ROADMAP P3.36): the Sandbox's folders: the older portable package, the stand-in's files (the
+/// newer package and the signed manifest that names it for a portable copy), the programs it runs (from `tools`;
+/// none for a test) and the Sandbox's configuration. The older and the newer version.
+pub fn prepare_portable(
+    package: &Path,
+    newer_package: &Path,
+    work: &Path,
+    key: &[u8; 32],
+    tools: Option<&Path>,
+) -> Result<(String, String)> {
+    let (older, newer) = (package_version(package)?, package_version(newer_package)?);
+    if older == newer {
+        return Err(Error::Value(format!("both packages start {older}")));
+    }
+    if work.exists() {
+        fs::remove_dir_all(work)?;
+    }
+    for name in ["in/www", "out"] {
+        fs::create_dir_all(work.join(name))?;
+    }
+    files::copy2(package, &work.join("in/portable.zip"))?;
+    let variant = variant_of(package);
+    let next = work
+        .join("in/www")
+        .join(format!("thoron-{newer}-{variant}-portable.zip"));
+    files::copy2(newer_package, &next)?;
+    let (raw, sig) = st::signed_packages(
+        &newer,
+        packages(&next, variant, "portable")?,
+        Some(&older),
+        key,
+        NEWER_THORON,
+    )?;
+    fs::write(work.join("in/www/update.json"), raw)?;
+    fs::write(work.join("in/www/update.json.sig"), sig)?;
+    files::write_text(&work.join("in/read_status.js"), READ_STATUS)?;
+    if let Some(tools) = tools {
+        shared::copy_tools(tools, &PROGRAMS, &work.join("in/tools")).map_err(|e| Error::Os(e.0))?;
+    }
+    files::write_text(&work.join("thoron-test.wsb"), &wsb(work, "portable"))?;
+    Ok((older, newer))
+}
+
+/// What went wrong with `--portable` (ROADMAP P3.36), in the order of the steps.
+pub fn portable_problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let get = |key: &str| r.get(key);
+    let lines = |key: &str| -> Vec<String> { folders(get(key)).iter().map(text_of).collect() };
+    if py::truthy_of(get("error")) {
+        out.push(format!("the script stopped: {}", py::str_of(get("error"))));
+    }
+    if lines("current_before") != [older] {
+        out.push(format!(
+            "unpack: current names {}, not {older}",
+            py::str_of(get("current_before"))
+        ));
+    }
+    if !py::truthy_of(get("server_running")) {
+        out.push("the stand-in for github.com did not start".into());
+    }
+    if !(py::truthy_of(get("first_start")) && py::truthy_of(get("second_start"))) {
+        out.push("two at once: the two browsers did not both start".into());
+    }
+    let ports = [DEVTOOLS, SECOND_DEVTOOLS];
+    let texts: Vec<Vec<String>> = ports.iter().map(|port| lines(&format!("texts_{port}"))).collect();
+    if !texts.iter().any(|t| t.last().is_some_and(|last| asks_relaunch(last))) {
+        out.push(format!("two at once: neither line asked for a relaunch ({texts:?})"));
+    }
+    let log = lines("update_log");
+    let events: Vec<&str> = log.iter().filter_map(|l| l.split_whitespace().nth(1)).collect();
+    if !events.contains(&BUSY) {
+        out.push(format!(
+            "two at once: update.log has no look that found the update busy, so the two did not meet ({events:?})"
+        ));
+    }
+    if !events.contains(&"installed") {
+        out.push(format!("two at once: update.log has no install ({events:?})"));
+    }
+    for line in log.iter().filter(|l| l.contains("install_failed")) {
+        out.push(format!("update.log: {line}"));
+    }
+    let again = lines("again_texts");
+    if py::truthy_of(get("again_on")) && again.last().is_none_or(|last| !asks_relaunch(last)) {
+        out.push(format!(
+            "again: the browser that found the update busy did not ask for a relaunch after its next look ({again:?})"
+        ));
+    }
+    for line in texts.iter().flatten().chain(&again) {
+        if line.contains("couldn't be installed") || line.contains("Chromium") {
+            out.push(format!("a line says {line:?}"));
+        }
+    }
+    if lines("current_after") != [newer, older] {
+        out.push(format!(
+            "relaunch: current names {}, not {newer} then {older}",
+            py::str_of(get("current_after"))
+        ));
+    }
+    let left = lines("folders_after");
+    if !left.contains(&newer.to_string()) || left.iter().any(|f| f.ends_with(".staging")) {
+        out.push(format!("relaunch: the Application folder holds {left:?}"));
+    }
+    if !(py::truthy_of(get("both_closed")) && py::truthy_of(get("third_start"))) {
+        out.push("relaunch: the browsers did not close and the copy did not start again".into());
+    }
+    if lines("running_versions") != [newer] {
+        out.push(format!(
+            "relaunch: the copy runs {}, not {newer}",
+            py::str_of(get("running_versions"))
+        ));
+    }
+    let after = get("text_after").map(text_of).unwrap_or_default();
+    if !after.to_lowercase().contains("up to date") {
+        out.push(format!("relaunch: the About page said {after:?}, not up to date"));
+    }
+    out
+}
+
+/// The run of `--portable` in Windows Sandbox: its findings and the two versions (older, newer).
+pub fn run_portable(
+    package: &Path,
+    newer_package: &Path,
+    work: &Path,
+    key: &[u8; 32],
+    timeout: f64,
+    tools: &Path,
+) -> Result<(Results, String, String)> {
+    let (older, newer) = prepare_portable(package, newer_package, work, key, Some(tools))?;
+    shared::start(&work.join("thoron-test.wsb"))?;
+    let found = shared::wait(&work.join("out/results.json"), timeout);
+    Ok((found, older, newer))
 }
 
 /// `prepare()`: the Sandbox's folders: the older installer, the stand-in's files (the newer installer, the
@@ -728,7 +1085,7 @@ pub fn prepare(
     files::copy2(newer_installer, &package)?;
     let (raw, sig) = st::signed_packages(
         newer,
-        packages(&package, variant_of(newer_installer))?,
+        packages(&package, variant_of(newer_installer), "installed")?,
         Some(older),
         key,
         NEWER_THORON,
@@ -815,12 +1172,14 @@ pub fn report_text(
 /// The command line of the check; the exit status.
 pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let opts = [
-        Opt::new("--installer", Kind::Text)
-            .required()
-            .help("the older build's installer, installed first"),
+        Opt::new("--installer", Kind::Text).help("the older build's installer, installed first"),
         Opt::new("--newer", Kind::Text)
             .required()
-            .help("the newer build's installer, offered as the update"),
+            .help("the newer build's installer (its portable package with --portable), offered as the update"),
+        Opt::new("--portable", Kind::Text).help(
+            "the older build's portable package: two browsers of it update it at once (ROADMAP P3.36), in place \
+             of an install",
+        ),
         Opt::new("--work", Kind::Text)
             .required()
             .help("a scratch folder; shared with the Sandbox"),
@@ -840,6 +1199,23 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
+    let portable = a.get("--portable").map(PathBuf::from);
+    let refused = if portable.is_some() {
+        ["--installer", "--through-ntlm-proxy", "--report"]
+            .into_iter()
+            .find(|name| a.get(name).is_some() || a.flag(name))
+            .map(|name| format!("--portable takes no {name}"))
+    } else {
+        a.get("--installer")
+            .is_none()
+            .then(|| "give --installer, or --portable".to_string())
+    };
+    if let Some(text) = refused {
+        let prog = format!("{} {command}", shared::PROGRAM);
+        let usage = thoron_common::pyargs::usage(&prog, &opts, None);
+        let _ = write!(err, "{usage}\n{prog}: error: {text}\n");
+        return 2;
+    }
     if !cfg!(windows) {
         let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: not on Windows, nothing to check");
         return 0;
@@ -867,6 +1243,35 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             ))
             .exit(err);
         }
+    }
+    if let Some(package) = portable {
+        let newer = PathBuf::from(a.get("--newer").unwrap_or_default());
+        let work = PathBuf::from(a.get("--work").unwrap_or_default());
+        let resolve = |p: &Path| thoron_common::paths::resolve(p);
+        let timeout = a.float("--timeout").unwrap_or(1800.0);
+        let packages = (resolve(&package), resolve(&newer));
+        let (r, older, newer) = match run_portable(&packages.0, &packages.1, &resolve(&work), &key, timeout, &tools) {
+            Ok(done) => done,
+            Err(e) => {
+                let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: FAILED ({e})");
+                return 1;
+            }
+        };
+        let found = portable_problems(&r, &older, &newer);
+        let _ = writeln!(out, "{}", first_chars(&py::dumps_indent(&Value::Map(r), 1), 4000));
+        for problem in &found {
+            let _ = writeln!(out, "FAIL  {problem}");
+        }
+        let verdict = if found.is_empty() {
+            "PASSED".to_string()
+        } else {
+            format!("FAILED ({} problem(s))", found.len())
+        };
+        let _ = writeln!(
+            out,
+            "SANDBOX BROWSER UPDATE CHECK (portable, two at once, {older} to {newer}): {verdict}"
+        );
+        return u8::from(!found.is_empty());
     }
     let installer = PathBuf::from(a.get("--installer").unwrap_or_default());
     let newer = PathBuf::from(a.get("--newer").unwrap_or_default());
@@ -898,6 +1303,12 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let _ = writeln!(out, "{}", first_chars(&py::dumps_indent(&Value::Map(shown), 1), 3000));
     for problem in &found {
         let _ = writeln!(out, "FAIL  {problem}");
+    }
+    if !waited_its_turn(&r) {
+        let _ = writeln!(
+            out,
+            "NOTE  {older} did not wait its turn: a build before Thoron 0.1.11 has no staged take-up (ROADMAP P3.29)"
+        );
     }
     let verdict = if found.is_empty() {
         "PASSED".to_string()
@@ -1267,8 +1678,9 @@ pub fn serve_files(www: &Path, log: &Path) -> io::Result<http::Server> {
                 reply.caught();
                 return;
             }
-            if name.ends_with(".exe") {
-                py::sleep(1.0 / 30.0); // about 30 MB a second
+            // about 30 MB a second; for the portable package too, so that two looks of one copy meet (P3.36)
+            if name.ends_with(".exe") || name.ends_with(".zip") {
+                py::sleep(1.0 / 30.0);
             }
         }
     })
@@ -1460,12 +1872,13 @@ fn tunnel(a: TcpStream, b: TcpStream, idle: Duration) {
     let _ = other.join();
 }
 
-/// `drive <update|after|close> <port> <file>`: the browser's About page through DevTools, with real socket time
-/// limits (PowerShell's own sockets hung there twice); `update` waits for the relaunch request, `after` for "up to
-/// date", `close` ends the browser as from its menu. Each writes what it saw to the JSON file it is given.
+/// `drive <update|again|after|close> <port> <file>`: the browser's About page through DevTools, with real socket
+/// time limits (PowerShell's own sockets hung there twice); `update` waits for the relaunch request (`again` the
+/// same, after a blank page), `after` for "up to date", `close` ends the browser as from its menu. Each writes what
+/// it saw to the JSON file it is given.
 pub fn drive_main(args: &[String]) -> u8 {
     let (Some(what), Some(port), Some(file)) = (args.first(), args.get(1).and_then(|p| py::int(p)), args.get(2)) else {
-        eprintln!("usage: {INSIDE_PROGRAM} drive <update|after|close> <port> <file>");
+        eprintln!("usage: {INSIDE_PROGRAM} drive <update|again|after|close> <port> <file>");
         return 2;
     };
     let read = match files::read_text_py(Path::new(&format!("{SANDBOX_INSIDE}\\in\\read_status.js"))) {
@@ -1482,6 +1895,7 @@ pub fn drive_main(args: &[String]) -> u8 {
         app: PathBuf::from(home).join("AppData/Local/Thoron/Application"),
         out: PathBuf::from(file),
         trace: out_file("trace.txt"),
+        served: out_file("served.txt"),
         found: Map::new(),
     };
     match drive.run(what) {
@@ -1505,6 +1919,8 @@ pub struct Drive {
     pub out: PathBuf,
     /// The trace of the run.
     pub trace: PathBuf,
+    /// The stand-in's log of what it was asked for (`served.txt`).
+    pub served: PathBuf,
     pub found: Map,
 }
 
@@ -1532,9 +1948,21 @@ impl Drive {
         for key in ["texts", "beats", "errors"] {
             self.found.insert(key.into(), json!([]));
         }
+        // "again" (--portable): the About page left first, so that opening it again is a new look of its own
+        let left = if what == "again" { self.leave_page() } else { Ok(()) };
         let done = match what {
-            "update" => self.open_about().and_then(|()| {
-                let last = self.wait(900.0, &|t| t.to_lowercase().contains("relaunch"))?;
+            "update" | "again" => left.and_then(|()| self.open_about()).and_then(|()| {
+                let mut last = self.wait(900.0, &|t| asks_relaunch(t) || waits_its_turn(t))?;
+                if waits_its_turn(&last) {
+                    // P3.29: the copy waits its turn; what it held then, and Check again pressed, as a person asks
+                    let turn = self.turn(&last)?;
+                    let pressed = turn["pressed"] == json!("pressed");
+                    self.found.insert("take_up".into(), turn);
+                    self.save()?;
+                    if pressed {
+                        last = self.wait(900.0, &asks_relaunch)?;
+                    }
+                }
                 self.found.insert("last".into(), json!(last));
                 Ok(())
             }),
@@ -1616,6 +2044,60 @@ impl Drive {
         } else {
             String::new()
         })
+    }
+
+    /// While the copy waits its turn (ROADMAP P3.29): the line, the packages the stand-in was asked for so far,
+    /// the Application folder's versions and whether new_thoron.exe is there; then Check again pressed on the
+    /// page ("pressed", "hidden", or what reading the page raised).
+    fn turn(&mut self, line: &str) -> Result<Value> {
+        let served = match fs::read_to_string(&self.served) {
+            Ok(text) => text,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(files::os_error(&e, &self.served)),
+        };
+        let asked: Vec<Value> = served
+            .lines()
+            .filter(|l| l.trim_end().ends_with(".exe"))
+            .map(|l| json!(l.trim_end()))
+            .collect();
+        let folders = app_folders(&self.app)?;
+        let new_exe = stat(&self.app.join("new_thoron.exe"))?.is_some_and(|meta| meta.is_file());
+        let pressed = match self.press_check_again() {
+            Ok(said) => said,
+            Err(e) => kind_and_text(&e),
+        };
+        self.trace(&format!("waits its turn; Check again: {pressed}"))?;
+        Ok(json!({"line": line, "served": asked, "folders": folders, "new_exe": new_exe, "pressed": pressed}))
+    }
+
+    /// The About page's Check again button pressed (`js_press_check_again`): "pressed", or "hidden".
+    fn press_check_again(&mut self) -> Result<String> {
+        let Some(tab) = self.settings_tab()? else {
+            return Ok("no About page".into());
+        };
+        let mut ws = WebSocket::with_timeout(&socket_url(&tab)?, 20.0)?;
+        let reply = ws.call(
+            "Runtime.evaluate",
+            json!({"expression": st::js_press_check_again(), "returnByValue": true}),
+        );
+        ws.close();
+        let reply = reply?;
+        let result = py::index_of(&reply, "result")?;
+        Ok(py::get_of(result, "value")?.map(py::str).unwrap_or_default())
+    }
+
+    /// The first page tab sent to about:blank.
+    fn leave_page(&mut self) -> Result<()> {
+        let targets = self.targets()?;
+        let tab = targets
+            .first()
+            .ok_or_else(|| Error::Index("list index out of range".into()))?;
+        let mut ws = WebSocket::with_timeout(&socket_url(tab)?, 20.0)?;
+        let done = ws.call("Page.navigate", json!({"url": "about:blank"}));
+        ws.close();
+        done?;
+        py::sleep(1.0);
+        Ok(())
     }
 
     fn open_about(&mut self) -> Result<()> {

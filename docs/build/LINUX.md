@@ -178,6 +178,10 @@ browser's updater opens no `.tar.xz` (`thoron-release portable-linux update-zip 
 the update manifest names it. `thoron-qa-linux linux-browser-update-check` updates a portable copy from its About
 page, and a per-user install from its About page or through its daily timer's own command, on a clean Ubuntu
 machine as a user without sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
+A build with the staged take-up (from Thoron 0.1.11) waits its turn first: the check gives the copy a share of 1
+in its take-up record (`Update/take-up`), so the About page says it installs by itself within 48 hours and the
+package is not asked for, and then presses Check again; the timer's run first ends by itself and installs
+nothing, then runs again with a share of 0 (ROADMAP P3.38).
 
 The launcher sets `BREAKPAD_DUMP_LOCATION`, because Chromium on Linux otherwise keeps crash reports beside the
 default profile (`~/.config/thoron`) whatever `--user-data-dir` says. `thoron-qa-linux linux-portable-check` checks the

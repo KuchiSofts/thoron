@@ -350,6 +350,16 @@ as the version before, and the running browser went on as 0.1.5. Closed and star
 found 1:1 on what it compared (6 cookies, no bookmarks or passwords; the tabs of such a new profile are not
 compared), and nothing was installed on the PC: no `%LOCALAPPDATA%\Thoron` and no task. Pass.
 
+**Two browsers of one copy update it at once** (P3.36; 2026-12-19, `sandbox-browser-update-check --portable` of
+`thoron-qa-sandbox` in Windows Sandbox, test-key packages of 160.0.8195.4500 and 160.0.8195.4501, with a take-up
+share of 0). The launcher and the version's `thoron.exe` with a profile of its own were started from one unpacked
+copy and both About pages opened at once. Both fetched the manifest; one took the update folder's lock, downloaded
+the package once and installed it (`apply_package ... result=done code=0`) and asked for a relaunch; the other's
+look ended `busy` with no line. Its page opened again: it downloaded the package, the install answered
+`result=already_current code=11`, and its line asked for a relaunch as well, not that the update couldn't be
+installed. Both closed, the launcher started 160.0.8195.4501, `current` named it and then 160.0.8195.4500, no
+staging folder was left, and its About page said "Thoron is up to date". Pass.
+
 ## 6. Not there yet
 
 | What | Until then | Stage |

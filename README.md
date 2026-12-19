@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 84% complete
 
-`█████████████████░░░` **228 of 273** tasks done · 31 in progress · updated 2026-12-19
+`█████████████████░░░` **228 of 273** tasks done · 32 in progress · updated 2026-12-19
 
 #### Phases
 
@@ -263,7 +263,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
 - ⬜ **P3.25** An update keeps every Google sign-in
-- ⬜ **P3.38** The update checks know the staged take-up (P3.29)
+- ⬜ **P3.39** A major update that the daily task installs takes the profile snapshot too
 
 #### Every task
 
@@ -387,7 +387,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **P3.35** `ThoronSetup.exe` as strict as the browser's updater: the installer it downloads stays open from the check to the launch, in a new folder with a random name instead of the fixed `ThoronSetup` folder of the temporary files; the manifest's serial is compared with the last one seen (Setup keeps none today); the download goes to disk in pieces instead of being held in memory; and when the installer answers that this version or a newer one is already there (it happens only when Setup is run by hand), Setup says so in a plain sentence instead of "is installed"
 - 🔄 **P3.36** One download and one swap at a time: a lock file in the update folder is held from the start of a download to the end of the swap, so two running browsers of one copy, `thoron_update.exe` and the launcher cannot work on the same files at once. Today nothing stops two browsers of one copy from downloading the same package (only the browser downloads, and the part file is named after the package's hash, so both write one file) or a swap from starting during a download. The installer is not part of this: it already runs one at a time, and the daily task downloads to a folder of its own
 - ✅ **P3.37** The browser's reader of the manifest and the release tool's signer cannot drift apart: `thoron-update-manifest vectors` writes the test vectors the browser's unit tests read, and CI fails when the committed vectors differ from the tool's. Today the script that made them needs the Python tools the Rust port replaced, so they cannot be made again
-- ⬜ **P3.38** The update checks know the staged take-up (P3.29): from Thoron 0.1.11 a copy that installs by itself waits its share of up to 48 hours, and opening the About page is not asking, so a check that updates a build with the take-up has to write a share of 0 into the copy's take-up record (`take-up` in the update folder) before its first start, as `about-updater-states-check` and `thoron-setup-check` do, or press Check again: `sandbox-browser-update-check` (the installed copy's About page) and the Linux `browser-update` check (the About page and the timer's run) do neither yet. On a build with the take-up `sandbox-browser-update-check` waits 900 s for the relaunch line, stops at its 1800 s limit and fails, and the release gate refuses a release without that check passed, so Thoron 0.1.12 (the first release updated from one with the take-up) cannot be released until P3.38 is done
+- 🔄 **P3.38** The update checks know the staged take-up (P3.29): from Thoron 0.1.11 a copy that installs by itself waits its share of up to 48 hours, and opening the About page is not asking, so a check that updates a build with the take-up has to write a share of 0 into the copy's take-up record (`take-up` in the update folder) before its first start, as `about-updater-states-check` and `thoron-setup-check` do, or press Check again: `sandbox-browser-update-check` (the installed copy's About page) and the Linux `browser-update` check (the About page and the timer's run) do neither yet. On a build with the take-up `sandbox-browser-update-check` waits 900 s for the relaunch line, stops at its 1800 s limit and fails, and the release gate refuses a release without that check passed, so Thoron 0.1.12 (the first release updated from one with the take-up) cannot be released until P3.38 is done
 - ⬜ **P3.39** A major update that the daily task installs takes the profile snapshot too: only the browser's own install leaves the `pending-snapshot` marker (`WritePendingSnapshot`, called from `update_client.cc` alone), so when `ThoronSetup.exe --scheduled` installs a release of a higher Chromium major, the new version starts without the snapshot of P3.27 and has no way back for the profile
 
 </details>

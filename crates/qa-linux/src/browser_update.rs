@@ -14,7 +14,10 @@ use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::{json, Text, Value};
 use thoron_common::{tar, xz};
 use thoron_qa::about_updater_check::READ_STATUS;
-use thoron_qa::about_updater_states_check::{bump, relaunch, signed_packages, test_key, updating, GH_REPO};
+use thoron_qa::about_updater_states_check::{
+    asks_relaunch, bump, js_press_check_again, relaunch, signed_packages, take_up_record, test_key, updating,
+    waits_its_turn, GH_REPO,
+};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::files;
@@ -134,6 +137,10 @@ pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String,
     fs::write(folder.join("www/update.json.sig"), sig)?;
     let (_, _, spki) = cert::certificate(&folder.join("tls"))?;
     files::write_text_newline(&folder.join("read_status.js"), READ_STATUS, "\n")?;
+    // the copy's take-up records (ROADMAP P3.29), which the script puts in its update folder: its whole turn, then
+    // its turn come
+    fs::write(folder.join("take-up-wait"), take_up_record(1.0))?;
+    fs::write(folder.join("take-up-now"), take_up_record(0.0))?;
     let script = SCRIPT
         .replace("@DEVTOOLS@", &DEVTOOLS.to_string())
         .replace("@PORT@", &PORT.to_string());
@@ -178,6 +185,40 @@ pub fn problems(read: ReadFn, older: &str, newer: &str, per_user: bool, schedule
     // `texts = drive.get("texts", [])`, read below as Python reads it (`{texts}` is its str())
     let texts = py::get_of(&drive, "texts")?.cloned().unwrap_or_else(|| json!([]));
     let shown = py::str(&texts);
+    // P3.29: the copy waited its turn (a share of 1) before it installed, and update.log has that look
+    if !read("update.log").contains("reason=take_up") {
+        out.push("update: update.log has no look that waited its turn (reason=take_up)".into());
+    }
+    if scheduled {
+        if ["", "124"].contains(&read("scheduled-wait_exit").as_str()) {
+            out.push("update: the scheduled run while the copy waited its turn did not end by itself".into());
+        }
+        if py::split(&read("folders-while-waiting.txt")).contains(&newer) {
+            out.push("update: the scheduled run installed while the copy waited its turn".into());
+        }
+    } else {
+        match drive.get("take_up") {
+            Some(Value::Map(turn)) => {
+                if turn.get("served").is_some_and(py::truthy) {
+                    out.push(format!(
+                        "update: the package was asked for while the copy waited its turn ({})",
+                        py::str_of(turn.get("served"))
+                    ));
+                }
+                if matches!(turn.get("folders"), Some(Value::List(names)) if names.iter().any(|n| py::str(n) == newer))
+                {
+                    out.push("update: the copy installed while it waited its turn".into());
+                }
+                if !turn.get("pressed").is_some_and(|p| py::eq(p, &json!("pressed"))) {
+                    out.push(format!(
+                        "update: Check again could not be pressed ({})",
+                        py::str_of(turn.get("pressed"))
+                    ));
+                }
+            }
+            _ => out.push(format!("update: the line never said the copy waits its turn ({shown})")),
+        }
+    }
     if scheduled {
         if !read("scheduled-command.txt").contains("--thoron-scheduled-update") {
             out.push(format!(
@@ -501,17 +542,114 @@ pub fn app_folders(app: &Path) -> io::Result<Vec<Text>> {
     Ok(folders)
 }
 
-/// `drive`: `update` asks the About page to look and waits for the relaunch request, `close` ends the browser as
-/// from its menu; what it saw goes to `out`.
+fn push(found: &mut Value, key: &str, item: Value) {
+    if let Some(Value::List(list)) = found.get_mut(key) {
+        list.push(item);
+    }
+}
+
+/// The About page's line read until `done` says so or 900 s have passed: the last line read. What reading it
+/// raised is noted (ten at most); each new line and a beat every 30 s are saved with `save`.
+fn wait_line(
+    port: u16,
+    read: &str,
+    app: &Path,
+    found: &mut Value,
+    save: &dyn Fn(&Value) -> io::Result<()>,
+    done: &dyn Fn(&str) -> bool,
+) -> Result<String> {
+    let end = py::time() + 900.0;
+    let mut beat = 0.0;
+    let mut said = String::new();
+    while py::time() < end {
+        let text = match line(port, read) {
+            Ok(text) => text,
+            Err(e) => {
+                if found["errors"].as_array().map(Vec::len).unwrap_or(0) < 10 {
+                    push(found, "errors", json!(named(&e)));
+                }
+                json!("")
+            }
+        };
+        // `if text and (not found["texts"] or found["texts"][-1] != text)`
+        let last = found["texts"].as_array().and_then(|t| t.last()).cloned();
+        if py::truthy(&text) && last.is_none_or(|l| !py::eq(&l, &text)) {
+            push(found, "texts", text.clone());
+            save(found)?;
+        }
+        if py::time() >= beat {
+            let folders = app_folders(app)?;
+            push(found, "beats", json!({"line": text.clone(), "folders": folders}));
+            save(found)?;
+            beat = py::time() + 30.0;
+        }
+        // `"relaunch" in text.lower()`: a line that is no text has no lower()
+        let Value::Str(text) = &text else {
+            return Err(Error::Attribute(format!(
+                "'{}' object has no attribute 'lower'",
+                text.type_name()
+            )));
+        };
+        said = text.to_string_lossy();
+        if done(&said) {
+            break;
+        }
+        py::sleep(0.7);
+    }
+    Ok(said)
+}
+
+/// While the copy waits its turn in the staged take-up (ROADMAP P3.29): the line, the packages (.zip) the
+/// stand-in was asked for so far (its log `served`), the Application folder's versions; then Check again pressed
+/// on the page ("pressed", "hidden", or what reading the page raised).
+fn turn(port: u16, said: &str, app: &Path, served: &Path) -> Result<Value> {
+    let asked: Vec<Value> = match fs::read_to_string(served) {
+        Ok(text) => text
+            .lines()
+            .filter(|l| l.trim_end().ends_with(".zip"))
+            .map(|l| json!(l.trim_end()))
+            .collect(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(Error::Os(raised(&e, served))),
+    };
+    let folders = app_folders(app)?;
+    let pressed = match press_check_again(port) {
+        Ok(pressed) => pressed,
+        Err(e) => named(&e),
+    };
+    Ok(json!({"line": said, "served": asked, "folders": folders, "pressed": pressed}))
+}
+
+/// The About page's Check again button pressed, as a person asks: "pressed", "hidden", or "no About page".
+fn press_check_again(port: u16) -> Result<String> {
+    let mut found = None;
+    for t in pages(port)? {
+        let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+        if py::text_for(&url, "startswith")?.starts_with("chrome://settings") {
+            found = Some(t);
+            break;
+        }
+    }
+    let Some(tab) = found else {
+        return Ok("no About page".into());
+    };
+    let mut ws = socket(&tab)?;
+    let reply = ws.call(
+        "Runtime.evaluate",
+        json!({"expression": js_press_check_again(), "returnByValue": true}),
+    );
+    ws.close();
+    let reply = reply?;
+    let result = py::index_of(&reply, "result")?;
+    Ok(py::get_of(result, "value")?.map(py::str).unwrap_or_default())
+}
+
+/// `drive`: `update` asks the About page to look and waits for the relaunch request (once the line says the copy
+/// waits its turn in the staged take-up, ROADMAP P3.29, it presses Check again first and keeps what the copy held
+/// then as `take_up`), `close` ends the browser as from its menu; what it saw goes to `out`.
 pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) -> Result<()> {
     let mut found = json!({"texts": [], "beats": [], "errors": []});
     let save = |found: &Value| files::write_text(out, &py::dumps_indent(found, 1));
-    let push = |found: &mut Value, key: &str, item: Value| {
-        if let Some(Value::List(list)) = found.get_mut(key) {
-            list.push(item);
-        }
-    };
-    let errors = |found: &Value| found["errors"].as_array().map(Vec::len).unwrap_or(0);
     let done = (|| -> Result<()> {
         let read = files::read_text(read_file)?;
         if what == "update" {
@@ -523,41 +661,19 @@ pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) ->
             let navigated = ws.call("Page.navigate", json!({"url": "chrome://settings/help"}));
             ws.close();
             navigated?;
-            let end = py::time() + 900.0;
-            let mut beat = 0.0;
-            while py::time() < end {
-                let text = match line(port, &read) {
-                    Ok(text) => text,
-                    Err(e) => {
-                        if errors(&found) < 10 {
-                            push(&mut found, "errors", json!(named(&e)));
-                        }
-                        json!("")
-                    }
-                };
-                // `if text and (not found["texts"] or found["texts"][-1] != text)`
-                let last = found["texts"].as_array().and_then(|t| t.last()).cloned();
-                if py::truthy(&text) && last.is_none_or(|l| !py::eq(&l, &text)) {
-                    push(&mut found, "texts", text.clone());
-                    save(&found)?;
+            let said = wait_line(port, &read, app, &mut found, &save, &|t| {
+                asks_relaunch(t) || waits_its_turn(t)
+            })?;
+            if waits_its_turn(&said) {
+                let turn = turn(port, &said, app, &out.with_file_name("served.txt"))?;
+                let pressed = py::eq(&turn["pressed"], &json!("pressed"));
+                if let Value::Map(map) = &mut found {
+                    map.insert("take_up".into(), turn);
                 }
-                if py::time() >= beat {
-                    let folders = app_folders(app)?;
-                    push(&mut found, "beats", json!({"line": text.clone(), "folders": folders}));
-                    save(&found)?;
-                    beat = py::time() + 30.0;
+                save(&found)?;
+                if pressed {
+                    wait_line(port, &read, app, &mut found, &save, &asks_relaunch)?;
                 }
-                // `"relaunch" in text.lower()`: a line that is no text has no lower()
-                let Value::Str(said) = &text else {
-                    return Err(Error::Attribute(format!(
-                        "'{}' object has no attribute 'lower'",
-                        text.type_name()
-                    )));
-                };
-                if said.to_string_lossy().to_lowercase().contains("relaunch") {
-                    break;
-                }
-                py::sleep(0.7);
             }
         } else if what == "close" {
             let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;

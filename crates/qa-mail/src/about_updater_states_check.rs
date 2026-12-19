@@ -23,8 +23,10 @@ use thoron_common::pyjson::{json, Value};
 use thoron_common::{sha256, tls};
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{
-    bump, certificate, checking, entry, relaunch, signed, test_key, updating, GH_REPO, THORON_VERSION, VARIANT,
+    bump, certificate, checking, entry, relaunch, signed, test_key, updating, FIND_ALL, GH_REPO, THORON_VERSION,
+    VARIANT,
 };
+pub use thoron_qa::about_updater_states_check::{js_press_check_again, TAKE_UP};
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -409,10 +411,7 @@ pub fn copy_portable(base: &Path, folder: &Path) -> Result<PathBuf> {
 /// first release seen keeps the share. 0 installs at once, 1 waits the whole limit. A build without the take-up
 /// ignores it.
 pub fn seed_take_up_share(copy: &Path, share: f64) -> Result<()> {
-    let update = copy.join("Application").join("Update");
-    std::fs::create_dir_all(&update)?;
-    std::fs::write(update.join("take-up"), format!("share {share}\n"))?;
-    Ok(())
+    thoron_qa::about_updater_states_check::seed_take_up_share(&copy.join("Application").join("Update"), share)
 }
 
 /// The record of the last verified look (ROADMAP P3.32) in the copy's update folder, dated `days_ago`, written
@@ -583,10 +582,6 @@ pub fn watch(
 
 // --- the update modes (ROADMAP P3.26, P3.33) -----------------------------------------------------------------
 
-/// Every element of the page, shadow roots included, as `all` (the start of the scripts below).
-const FIND_ALL: &str = "const all = []; const walk = (root) => { for (const el of root.querySelectorAll('*')) \
-                        { all.push(el); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(document);";
-
 /// The About page's update mode switch set to `mode` as a person does (its change event): "set", or "no switch".
 pub fn js_set_mode(mode: &str) -> String {
     format!(
@@ -601,15 +596,6 @@ pub fn js_switch() -> String {
     format!(
         "(() => {{ {FIND_ALL} const s = all.find(el => el.id === 'thoronUpdateModeSelect'); \
          return s ? s.value : ''; }})()"
-    )
-}
-
-/// The page's Check again button pressed: "pressed", or "hidden" when it is not shown.
-pub fn js_press_check_again() -> String {
-    format!(
-        "(() => {{ {FIND_ALL} const b = all.find(el => el.id === 'checkAgain'); \
-         if (!b || b.hidden || b.getBoundingClientRect().width === 0) return 'hidden'; \
-         b.click(); return 'pressed'; }})()"
     )
 }
 
@@ -650,8 +636,6 @@ pub fn browsers_listed(folder: &Path) -> std::result::Result<Vec<u64>, String> {
         Err(e) => Err(e.to_string()),
     }
 }
-/// The words of a release a copy installs by itself once its turn comes, with a share of 1 (ROADMAP P3.29).
-pub const TAKE_UP: &str = "it installs by itself within 48 hours";
 /// The words of a copy newer than the release on offer, as a copy on a halted release is (P3.29).
 pub const HALTED: &str = "this version of thoron is newer than the release thoron offers now";
 /// The words of a look whose update address is blocked.

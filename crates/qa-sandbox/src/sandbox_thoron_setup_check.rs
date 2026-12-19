@@ -25,6 +25,7 @@ use thoron_update_manifest as mf;
 
 use crate::logon::{self, Start, System};
 use crate::shared::{self, Inside, INSIDE_PROGRAM};
+use crate::update_checks as uc;
 
 /// The docstring: the help of the command.
 pub const DOC: &str = r#"ThoronSetup installs real Thoron releases, one after the other, on a clean Windows (ROADMAP P3.19). Windows only.
@@ -38,14 +39,28 @@ tests trusts; it reads a release from a folder (`--from-folder`) and says its ou
     first     with nothing installed, release A, its first two looks failing (--fail-first-looks=2, as a
               network that is still coming up; ROADMAP P3.24): Setup looks again, checks A's installer against
               the signed manifest and runs it: exit 0, and A's version folder is installed
-    next      release B, a newer build (--next must be newer than --first): the same Setup installs it over A:
-              exit 0, B's folder is there
+    profile   A started (Application\thoron.exe) and closed as a person closes it: User Data has its Local State,
+              a profile for B's snapshot
+    next      release B, a newer build (--next must be newer than --first), installed over A by Setup with the
+              daily task's switches (--scheduled --variant=win-x64-avx2, its installer silent, no dialog; the
+              copy is named with --program-folder, which only the build for tests reads); the copy's take-up
+              share is set to 0 first (Update\take-up, ROADMAP P3.29), so it does not wait its turn: exit 0,
+              B's folder is there
+    start     B's first start (Application\thoron.exe), up to a minute for update.log's snapshot line, then
+              closed (ROADMAP P3.39). When B's major version is above A's, the daily task left
+              Update\pending-snapshot holding A's version, and the first start took Snapshots\before-<B> with
+              its snapshot.json, removed the marker and logged snapshot_taken of at least one profile; else
+              there is no marker and no
+              snapshot
     changed   a newer release whose installer differs by one byte from what its signed manifest names: the
               download is deleted and never run (exit 5); the version folders stay as they were after "next"
     forged    a manifest changed after it was signed: Setup cannot verify it (exit 2, bad_signature); the version
               folders stay as they were after "next"
 
-After every step Setup's download folder (%TEMP%\ThoronSetup in the Sandbox) must be empty.
+After every step of Setup no download folder of it may be left (ThoronSetup<process>_<random>, which it makes for
+each download in %windir%\SystemTemp, the Sandbox's account being an administrator without a split token, or in
+%TEMP%). A fresh install
+updates automatically (no update-mode file), so the daily task's run needs no setting.
 
 It needs an x64 host with AVX2: the releases are the win-x64-avx2 build, and the Sandbox has the host's
 processor. Elsewhere Setup finds no installer for this computer (exit 3) and the check fails.
@@ -74,6 +89,17 @@ pub const WANT: [(&str, i64, &str); 4] = [
     ("changed", 5, "is not the installer"),
     ("forged", 2, "cannot verify the release (bad_signature)"),
 ];
+/// The findings of A's start after its install, which makes the profile B's snapshot copies.
+pub const PROFILE: &str = "profile";
+/// The step that is the daily task's run (ROADMAP P3.10), and the findings of the new version's first start after
+/// it (P3.39).
+pub const SCHEDULED: &str = "next";
+pub const START: &str = "start";
+/// The marker the first start of a new major version takes its profile snapshot for
+/// (components/thoron_update/snapshot.h).
+pub const PENDING_SNAPSHOT: &str = "pending-snapshot";
+/// How long the first start may take for its snapshot, in milliseconds.
+pub const SNAPSHOT_LIMIT: i64 = 60_000;
 /// What prepare() makes in --work, beside the Sandbox's .wsb file.
 pub const OWN: [&str; 2] = ["in", "out"];
 
@@ -100,17 +126,25 @@ pub const NULL_CALL: &str = "You cannot call a method on a null-valued expressio
 /// `thoron-setup-logon`, what the Sandbox runs at logon (run.ps1 was): each step of [`STEPS`] in turn, the same
 /// thoron_setup_for_tests.exe run on that step's release, the installer it starts answered (Install, then OK),
 /// and what Setup said and left written to out\results.json after each (the steps' times to out\trace.txt);
-/// then the PC is shut down. A step that threw in the script ends the steps with its message as `error`. Under
-/// any other account than the Sandbox's it stops at once, as the script's first line did.
+/// after `first`, A's start ([`PROFILE`]); after [`SCHEDULED`], the new version's first start ([`START`]); then the
+/// PC is shut down. A step that threw in the script ends the steps with its message as `error`. Under any other
+/// account than the Sandbox's it stops at once, as the script's first line did.
 pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
     if let Some(code) = logon::outside_sandbox(system, out) {
         return code;
     }
     let folder = logon::inside_path(&["out"]);
-    let app = logon::join(&system.env("LOCALAPPDATA"), r"Thoron\Application");
+    let thoron = logon::join(&system.env("LOCALAPPDATA"), "Thoron");
     let mut r = Ps::Ordered(Vec::new());
     for step in STEPS {
-        if let Err(error) = run_setup(system, step, &app, &mut r) {
+        let mut outcome = run_setup(system, step, &thoron, &mut r);
+        if step == "first" {
+            outcome = outcome.and_then(|()| use_profile(system, &thoron, &mut r));
+        }
+        if step == SCHEDULED {
+            outcome = outcome.and_then(|()| first_start(system, &thoron, &mut r));
+        }
+        if let Err(error) = outcome {
             r.set("error", Ps::Str(error));
             break;
         }
@@ -126,34 +160,77 @@ fn logon_main(_args: &[String]) -> u8 {
     logon(&logon::Real::default(), &mut io::stdout())
 }
 
-/// `$_.Path -like '*\ThoronSetup\*.exe'`: a program Setup downloaded (it runs the installer from
-/// %TEMP%\ThoronSetup\<start of its SHA-256>.exe).
+/// `$_.Path -like '*\ThoronSetup*\*.exe'`: a program Setup downloaded. It runs the installer from
+/// `<temp>\ThoronSetup<process>_<random>\<start of its SHA-256>.exe`, a new folder base names (ROADMAP P3.35), in
+/// %windir%\SystemTemp for an administrator without a split token (the Sandbox's account is one) and in %TEMP%
+/// else.
 pub fn setup_download(path: &str) -> bool {
     let path = path.to_lowercase();
-    let marker = r"\thoronsetup\";
+    let marker = r"\thoronsetup";
     path.ends_with(".exe")
-        && path
-            .match_indices(marker)
-            .any(|(at, _)| at + marker.len() + 4 <= path.len())
+        && path.match_indices(marker).any(|(at, _)| {
+            // the folder's name goes on to its end; the program's name is at least ".exe"
+            let rest = &path[at + marker.len()..];
+            rest.find('\\').is_some_and(|slash| rest.len() - slash > 4)
+        })
+}
+
+/// Setup's download folders (`ThoronSetup*`) left in %TEMP% and %windir%\SystemTemp: it removes each once it has
+/// run the installer, or once it found it is not the one the release names.
+pub fn downloads_left(system: &dyn System) -> usize {
+    let windows = system.env("SystemRoot");
+    let system_temp = if windows.is_empty() {
+        String::new()
+    } else {
+        logon::join(&windows, "SystemTemp")
+    };
+    [system.env("TEMP"), system_temp]
+        .iter()
+        .filter(|folder| !folder.is_empty())
+        .flat_map(|folder| system.list(folder).unwrap_or_default())
+        .filter(|item| item.folder && item.name.to_lowercase().starts_with("thoronsetup"))
+        .count()
 }
 
 /// The script's `RunSetup`: Setup started on the step's release and watched for up to ten minutes, the
 /// installer's dialog answered, a Thoron the installer started closed again, and the step's findings saved.
-/// Err: what threw.
-fn run_setup(system: &dyn System, step: &str, app: &str, r: &mut Ps) -> std::result::Result<(), String> {
+/// [`SCHEDULED`] is the daily task's run of the copy in `thoron` (%LOCALAPPDATA%\Thoron), its take-up share 0
+/// first. Err: what threw.
+fn run_setup(system: &dyn System, step: &str, thoron: &str, r: &mut Ps) -> std::result::Result<(), String> {
     let input = logon::inside_path(&["in"]);
     let out = logon::inside_path(&["out"]);
     let trace = |text: &str| logon::trace(system, &out, text);
+    let app = logon::join(thoron, "Application");
+    let mut args = Vec::new();
+    if step == SCHEDULED {
+        // P3.29: a share of 0, so the daily task installs at once and does not wait its turn
+        let update = logon::join(thoron, "Update");
+        system
+            .make_dirs(&update)
+            .and_then(|()| {
+                system.write_bytes(
+                    &logon::join(&update, st::TAKE_UP_FILE),
+                    st::take_up_record(0.0).as_bytes(),
+                )
+            })
+            .map_err(|e| logon::system_message(&e))?;
+        // as the task its installer registers starts it (chrome/installer/setup/thoron_update_task.h)
+        args.extend([
+            "--scheduled".to_string(),
+            format!("--variant={VARIANT}"),
+            format!("--program-folder={app}"),
+        ]);
+    }
     let temp = system.env("TEMP");
     let copy = logon::join(&temp, "thoron_setup_for_tests.exe");
     if let Err(e) = system.copy(&logon::join(&input, "thoron_setup_for_tests.exe"), &copy) {
         eprintln!("Copy-Item : {}", logon::system_message(&e));
     }
     let message = logon::join(&out, &format!("message-{step}.txt"));
-    let mut args = vec![
+    args.extend([
         format!("--from-folder={}", logon::join(&input, &format!(r"www\{step}"))),
         format!("--message-file={message}"),
-    ];
+    ]);
     if step == "first" {
         args.push("--fail-first-looks=2".into());
     }
@@ -198,7 +275,7 @@ fn run_setup(system: &dyn System, step: &str, app: &str, r: &mut Ps) -> std::res
     system.sleep(8000);
     system.kill_named("thoron");
     let folders: Vec<String> = system
-        .list(app)
+        .list(&app)
         .unwrap_or_default()
         .into_iter()
         .filter(|item| item.folder && !item.hidden && version_folder().is_match(&item.name))
@@ -214,10 +291,7 @@ fn run_setup(system: &dyn System, step: &str, app: &str, r: &mut Ps) -> std::res
     } else {
         String::new()
     };
-    // Setup deletes its download once it has run it, or once it found it is not the installer the release names
-    let left = system
-        .list(&logon::join(&temp, "ThoronSetup"))
-        .map_or(0, |items| items.len());
+    let left = downloads_left(system);
     r.set(
         step,
         Ps::ordered([
@@ -231,6 +305,93 @@ fn run_setup(system: &dyn System, step: &str, app: &str, r: &mut Ps) -> std::res
     trace(&format!(
         "step {step} exit {code}; folders {folders}; left in ThoronSetup {left}"
     ));
+    Ok(())
+}
+
+/// After `first`, A started once as a person starts it and closed again, so B's snapshot has a profile to copy
+/// (A's installer may have started it or not): whether it opened a window and made its profile, as [`PROFILE`].
+/// Err: the browser did not start.
+fn use_profile(system: &dyn System, thoron: &str, r: &mut Ps) -> std::result::Result<(), String> {
+    uc::start(
+        system,
+        &logon::join(thoron, r"Application\thoron.exe"),
+        &uc::quiet_flags(),
+    )?;
+    let window = uc::wait_window(system, 90);
+    system.sleep(10_000);
+    let closed = uc::close_browser(system);
+    r.set(
+        PROFILE,
+        Ps::ordered([
+            ("window", Ps::Bool(window)),
+            ("closed", Ps::Bool(closed)),
+            (
+                "profile_made",
+                Ps::Bool(system.exists(&logon::join(thoron, r"User Data\Local State"))),
+            ),
+        ]),
+    );
+    logon::save(system, &logon::inside_path(&["out", "results.json"]), r, 5);
+    Ok(())
+}
+
+/// After the daily task's run, the new version's first start (ROADMAP P3.39): the marker Setup left read, the
+/// installed `thoron.exe` started as a person starts it, up to [`SNAPSHOT_LIMIT`] for update.log's snapshot line,
+/// then closed; the snapshots with their record, whether the marker is still there, and update.log's snapshot
+/// lines (counts only, the time taken off) saved as [`START`]. Err: the browser did not start.
+fn first_start(system: &dyn System, thoron: &str, r: &mut Ps) -> std::result::Result<(), String> {
+    let out = logon::inside_path(&["out"]);
+    let update = logon::join(thoron, "Update");
+    let marker = logon::join(&update, PENDING_SNAPSHOT);
+    let left = logon::read_text(system, &marker).unwrap_or_default().trim().to_string();
+    let log = logon::join(&update, "update.log");
+    let snapshot_lines = || -> Vec<String> {
+        logon::lines_of(&logon::read_text(system, &log).unwrap_or_default())
+            .iter()
+            .filter_map(|line| line.split_once(' ').map(|(_, rest)| rest.to_string()))
+            .filter(|rest| rest.starts_with("snapshot_"))
+            .collect()
+    };
+    uc::start(
+        system,
+        &logon::join(thoron, r"Application\thoron.exe"),
+        &uc::quiet_flags(),
+    )?;
+    let end = system.now_ms() + SNAPSHOT_LIMIT;
+    while snapshot_lines().is_empty() && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    let window = uc::wait_window(system, 30);
+    let closed = uc::close_browser(system);
+    let snapshots = logon::join(thoron, "Snapshots");
+    let taken: Vec<String> = system
+        .list(&snapshots)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|item| item.folder && system.exists(&logon::join(&snapshots, &format!(r"{}\snapshot.json", item.name))))
+        .map(|item| item.name)
+        .collect();
+    let lines = snapshot_lines().join("; ");
+    r.set(
+        START,
+        Ps::ordered([
+            ("marker", Ps::Str(left.clone())),
+            ("window", Ps::Bool(window)),
+            ("closed", Ps::Bool(closed)),
+            ("snapshots", Ps::Str(taken.join(","))),
+            ("marker_left", Ps::Bool(system.exists(&marker))),
+            ("snapshot_log", Ps::Str(lines.clone())),
+        ]),
+    );
+    logon::save(system, &logon::join(&out, "results.json"), r, 5);
+    logon::trace(
+        system,
+        &out,
+        &format!(
+            "first start: marker '{left}'; snapshots '{}'; log '{lines}'",
+            taken.join(",")
+        ),
+    );
     Ok(())
 }
 
@@ -509,7 +670,7 @@ pub fn problems(r: &Results, versions: &Versions) -> Vec<String> {
         let left = step_field(r, step, "temp_left");
         if py::str_of(left) != "0" {
             out.push(format!(
-                "{step}: Setup's download folder (%TEMP%\\ThoronSetup) is not empty after it ({} left)",
+                "{step}: Setup left download folders (ThoronSetup*) after it ({} left)",
                 py::repr_of(left)
             ));
         }
@@ -535,6 +696,80 @@ pub fn problems(r: &Results, versions: &Versions) -> Vec<String> {
                 list(&folders(r, step)),
                 list(&folders(r, "next"))
             ));
+        }
+    }
+    out.extend(snapshot_problems(r, versions));
+    out
+}
+
+/// The major version of a build version (its first number).
+fn major(version: &str) -> Option<u64> {
+    version.split('.').next()?.parse().ok()
+}
+
+/// P3.39: what the daily task left for the new version's first start, and what that start took: for a higher
+/// major version the marker holding A's version, the snapshot before-<B> with its record and snapshot_taken of at
+/// least one profile in update.log; for a minor update no marker and no snapshot. Either way the marker is gone after the start.
+fn snapshot_problems(r: &Results, versions: &Versions) -> Vec<String> {
+    let mut out = Vec::new();
+    let marker = uc::text(r, START, "marker");
+    let taken: Vec<String> = uc::text(r, START, "snapshots")
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .collect();
+    let lines = uc::text(r, START, "snapshot_log");
+    if !uc::yes(r, PROFILE, "profile_made") {
+        out.push(format!(
+            "{PROFILE}: A's start made no profile (no User Data\\Local State)"
+        ));
+    }
+    if !uc::yes(r, START, "window") {
+        out.push(format!("{START}: the new version's first start opened no window"));
+    }
+    if uc::yes(r, START, "marker_left") {
+        out.push(format!(
+            "{START}: {PENDING_SNAPSHOT} is still there after the first start"
+        ));
+    }
+    if major(&versions.next) > major(&versions.first) {
+        if marker != versions.first {
+            out.push(format!(
+                "{SCHEDULED}: the daily task left no {PENDING_SNAPSHOT} holding {} ({})",
+                versions.first,
+                thoron_common::python::repr(&marker)
+            ));
+        }
+        let label = format!("before-{}", versions.next);
+        if !taken.contains(&label) {
+            out.push(format!(
+                "{START}: no Snapshots\\{label} with its snapshot.json ({})",
+                list(&taken)
+            ));
+        }
+        let of_a_profile = |line: &str| {
+            line.starts_with("snapshot_taken")
+                && line.split(' ').any(|word| {
+                    word.strip_prefix("profiles=")
+                        .and_then(|n| n.parse::<u64>().ok())
+                        .is_some_and(|n| n > 0)
+                })
+        };
+        if !lines.split("; ").any(of_a_profile) {
+            out.push(format!(
+                "{START}: update.log has no snapshot_taken of a profile ({})",
+                thoron_common::python::repr(&lines)
+            ));
+        }
+    } else {
+        if !marker.is_empty() {
+            out.push(format!(
+                "{SCHEDULED}: the daily task left {PENDING_SNAPSHOT} for a minor update ({})",
+                thoron_common::python::repr(&marker)
+            ));
+        }
+        if !taken.is_empty() {
+            out.push(format!("{START}: a minor update took a snapshot ({})", list(&taken)));
         }
     }
     out
@@ -670,7 +905,7 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         }
     };
     let found = run(hooks, &work, timeout);
-    let shown: Map = STEPS
+    let shown: Map = ["first", PROFILE, SCHEDULED, START, "changed", "forged"]
         .iter()
         .map(|k| (k.to_string(), found.get(*k).cloned().unwrap_or(Value::Null)))
         .collect();

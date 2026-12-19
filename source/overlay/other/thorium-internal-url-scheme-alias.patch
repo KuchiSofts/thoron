@@ -2,7 +2,7 @@ Origin: Thorium (Alex313031, gz83)
 Author: Alex313031, gz83
 License: BSD-3-Clause
 Source and evidence: Thoron's licence research, docs/legal/PATCH_ORIGINS.md
-Changed: Thoron's own alias, thoron://, beside the inherited one, which stays accepted (ROADMAP P5.89)
+Changed: Thoron's own alias, thoron://, beside the inherited one, which stays accepted (ROADMAP P5.89); the page's own process and the redirect check refuse both aliases as they refuse chrome:// (ROADMAP P5.91)
 
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
 index 8edf4c1c1281fafc72c67d05c6a055d8e9990b3b..7d9933c714563e65ce632cf9bed84ff93b31b949 100644
@@ -402,18 +402,90 @@ index 9691b8f23fd279167ccdea2328658abfa0577c30..271cacde9df4a92e71e5059a79206de6
  
  #if DCHECK_IS_ON()
 diff --git a/content/common/url_schemes.cc b/content/common/url_schemes.cc
-index 072f185a1341bbd709ae4f0a3f8df781468e7cce..7f4dfc1368817557c12dce26e693c0683925090f 100644
+index 072f185a1341bbd709ae4f0a3f8df781468e7cce..89b726e6795daf4b47d201a0e2b971a23c769852 100644
 --- a/content/common/url_schemes.cc
 +++ b/content/common/url_schemes.cc
-@@ -70,6 +70,8 @@ void RegisterContentSchemes(bool should_lock_registry) {
+@@ -24,6 +24,10 @@ namespace {
+ 
+ bool g_registered_url_schemes = false;
+ 
++// chrome:'s aliases: Thoron's own, and the inherited one a saved link may use.
++constexpr const char* kChromeUIAliasSchemes[] = {kThoronUIScheme,
++                                                 kThoriumUIScheme};
++
+ const char* const kDefaultSavableSchemes[] = {
+   url::kAboutScheme,
+   url::kBlobScheme,
+@@ -70,6 +74,9 @@ void RegisterContentSchemes(bool should_lock_registry) {
  
    url::AddStandardScheme(kChromeDevToolsScheme, url::SCHEME_WITH_HOST);
    url::AddStandardScheme(kChromeUIScheme, url::SCHEME_WITH_HOST);
-+  url::AddStandardScheme(kThoriumUIScheme, url::SCHEME_WITH_HOST);
-+  url::AddStandardScheme(kThoronUIScheme, url::SCHEME_WITH_HOST);
++  for (const char* alias : kChromeUIAliasSchemes) {
++    url::AddStandardScheme(alias, url::SCHEME_WITH_HOST);
++  }
    url::AddStandardScheme(kChromeUIUntrustedScheme, url::SCHEME_WITH_HOST);
    url::AddStandardScheme(kChromeErrorScheme, url::SCHEME_WITH_HOST);
    for (auto& scheme : schemes.standard_schemes)
+@@ -170,4 +177,8 @@ const std::vector<std::string>& GetServiceWorkerSchemes() {
+   return GetMutableServiceWorkerSchemes();
+ }
+ 
++base::span<const char* const> GetChromeUIAliasSchemes() {
++  return kChromeUIAliasSchemes;
++}
++
+ }  // namespace content
+diff --git a/content/common/url_schemes.h b/content/common/url_schemes.h
+index e9359c5a799bbadd7d3b779537a21b2ef1d38b26..9a67d2c8001a77326ba46be87166042871748cbc 100644
+--- a/content/common/url_schemes.h
++++ b/content/common/url_schemes.h
+@@ -8,6 +8,7 @@
+ #include <string>
+ #include <vector>
+ 
++#include "base/containers/span.h"
+ #include "content/common/content_export.h"
+ 
+ namespace content {
+@@ -29,6 +30,11 @@ CONTENT_EXPORT void ReRegisterContentSchemesForTests();
+ CONTENT_EXPORT const std::vector<std::string>& GetSavableSchemes();
+ CONTENT_EXPORT const std::vector<std::string>& GetServiceWorkerSchemes();
+ 
++// The aliases of chrome:, Thoron's own and the inherited one. The browser turns
++// them into chrome:// before a page loads; a page or a redirect may go to them
++// no more than to chrome://. Can be invoked on any thread.
++CONTENT_EXPORT base::span<const char* const> GetChromeUIAliasSchemes();
++
+ }  // namespace content
+ 
+ #endif  // CONTENT_COMMON_URL_SCHEMES_H_
+diff --git a/content/common/url_utils_unittest.cc b/content/common/url_utils_unittest.cc
+index 768fafca9958cb362d5cf2bee37298d5927507bc..cd9270a92b04a06207588035bac06b6ed8457dc4 100644
+--- a/content/common/url_utils_unittest.cc
++++ b/content/common/url_utils_unittest.cc
+@@ -4,7 +4,9 @@
+ 
+ #include "content/public/common/url_utils.h"
+ 
++#include "base/strings/strcat.h"
+ #include "build/build_config.h"
++#include "content/common/url_schemes.h"
+ #include "content/public/test/test_utils.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "url/gurl.h"
+@@ -52,6 +54,12 @@ TEST(UrlUtilsTest, IsURLHandledByNetworkStack) {
+ TEST(UrlUtilsTest, IsSafeRedirectTarget) {
+   EXPECT_FALSE(IsSafeRedirectTarget(
+       GURL(), CreateValidURL(GetWebUIURLString("foo/bar.html"))));
++  // chrome:'s aliases lead to chrome://: unsafe as chrome:// is.
++  EXPECT_EQ(2u, GetChromeUIAliasSchemes().size());
++  for (const char* alias : GetChromeUIAliasSchemes()) {
++    EXPECT_FALSE(IsSafeRedirectTarget(
++        GURL(), CreateValidURL(base::StrCat({alias, "://version/"}))));
++  }
+   EXPECT_TRUE(
+       IsSafeRedirectTarget(GURL(), CreateValidURL("http://foo/bar.html")));
+   EXPECT_FALSE(
 diff --git a/content/public/browser/browser_url_handler.h b/content/public/browser/browser_url_handler.h
 index 1fe986b72eee6e6a2972e6d3f173675729f92bb7..c3658c907649c6bd982f0310c6350eeb98cc3450 100644
 --- a/content/public/browser/browser_url_handler.h
@@ -467,3 +539,50 @@ index 75eb817c98106200261571b2420173f21cd60e6b..5f741380f13faa74af633921cb9169da
  inline constexpr char kChromeNativeScheme[] = "chrome-native";
  inline constexpr char kChromeUIUntrustedScheme[] = "chrome-untrusted";
  inline constexpr char kViewSourceScheme[] = "view-source";
+diff --git a/content/public/common/url_utils.cc b/content/public/common/url_utils.cc
+index 53d6130007fe138ef32b2af1a04e4e9f41fcc02d..4d2ee53c9c4856ccc296b4ef0f9db7a140d5aa5b 100644
+--- a/content/public/common/url_utils.cc
++++ b/content/public/common/url_utils.cc
+@@ -94,6 +94,12 @@ bool IsSafeRedirectTarget(const GURL& from_url, const GURL& to_url) {
+       });
+   if (HasWebUIScheme(to_url))
+     return false;
++  // chrome:'s aliases lead to chrome://: unsafe as chrome:// is.
++  for (const char* alias : GetChromeUIAliasSchemes()) {
++    if (to_url.SchemeIs(alias)) {
++      return false;
++    }
++  }
+   if (!kUnsafeSchemes.contains(to_url.scheme())) {
+     return true;
+   }
+diff --git a/content/renderer/render_thread_impl.cc b/content/renderer/render_thread_impl.cc
+index 820c133d685704fb458f2cd1683ba59495677740..1ca8b1ebf9eb02db5bfb2806b6fd34da6bce40c1 100644
+--- a/content/renderer/render_thread_impl.cc
++++ b/content/renderer/render_thread_impl.cc
+@@ -77,6 +77,7 @@
+ #include "content/common/features.h"
+ #include "content/common/process_priority_tracker.h"
+ #include "content/common/pseudonymization_salt.h"
++#include "content/common/url_schemes.h"
+ #include "content/public/common/buildflags.h"
+ #include "content/public/common/content_client.h"
+ #include "content/public/common/content_constants.h"
+@@ -913,6 +914,17 @@ void RenderThreadImpl::RegisterSchemes() {
+       chrome_scheme);
+   WebSecurityPolicy::RegisterURLSchemeAsWebUI(chrome_scheme);
+ 
++  // chrome:'s aliases: the browser turns them into chrome:// before a page
++  // loads, so a page may go to them no more than to chrome:, and is refused
++  // here as for chrome:, not only by the browser.
++  for (const char* alias : GetChromeUIAliasSchemes()) {
++    WebString alias_scheme(WebString::FromAscii(alias));
++    WebSecurityPolicy::RegisterURLSchemeAsDisplayIsolated(alias_scheme);
++    WebSecurityPolicy::RegisterURLSchemeAsNotAllowingJavascriptURLs(
++        alias_scheme);
++    WebSecurityPolicy::RegisterURLSchemeAsWebUI(alias_scheme);
++  }
++
+   WebString chrome_untrusted_scheme(
+       WebString::FromAscii(kChromeUIUntrustedScheme));
+ 

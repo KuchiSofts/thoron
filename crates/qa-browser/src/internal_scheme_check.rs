@@ -3,7 +3,7 @@
 
 //! `thoron-qa-browser internal-scheme-check`: `thoron://` and the inherited alias of `chrome://` give an extension,
 //! a content script and a web page no more access to internal pages than `chrome://`; through the extension's
-//! tabs API exactly the same (ROADMAP P5.89).
+//! tabs API exactly the same (ROADMAP P5.89), and every other way is refused where `chrome://` is (ROADMAP P5.91).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use thoron_qa::{bench, files, py};
 use crate::util;
 
 /// The module's docstring: the help of `thoron-qa-browser internal-scheme-check`.
-pub const DOC: &str = r#"thoron:// and the inherited alias give no more access to internal pages than chrome:// (ROADMAP P5.89).
+pub const DOC: &str = r#"thoron:// and the inherited alias give no more access to internal pages than chrome:// (ROADMAP P5.89, P5.91).
 
 A small unpacked extension is loaded into a throwaway profile. For chrome://, thoron:// and the inherited alias,
 each with the version, settings and feedback pages, it tries every way in:
@@ -34,17 +34,17 @@ each with the version, settings and feedback pages, it tries every way in:
 
 and the quit page of each scheme through tabs.create. Each of the twelve other ways is also tried once on a page
 of the local server, where it must work (the controls: the way ran and its result can be seen). The extension
-reads where each tab, its new tab and its frames ended, and posts the rows to a local server (127.0.0.1 only;
-nothing leaves the PC). It passes when:
+reads where each tab, its new tab and its frames ended, and the error of a tab's failed navigation, and posts
+the rows to a local server (127.0.0.1 only; nothing leaves the PC). It passes when:
 
     - through the tabs API an alias ends where chrome:// ends, with the same error (feedback and quit refused);
     - chrome://version opens through tabs.create, and every other way works on the local page (the controls);
     - no other way ends on an internal page, in the tab, a new tab or a frame, and no fetch or image loads;
-    - every other way ran: no error, and its tab has an address.
-
-Whether a refused way stayed on its page or ended on about:blank#blocked is printed, not judged: chrome:// is
-refused in the page's process and the aliases in the browser process, so the two differ today (ROADMAP P5.91
-adds the second guard and then compares them).
+    - every other way ran: no error, and its tab has an address;
+    - every other way ends with an alias exactly as with chrome:// on the same page: the tab stays where
+      chrome://'s stays, a new tab opens only if one opens for chrome://, the same frames, the same load
+      refused, and a redirect shows the same error page (ROADMAP P5.91: the page's own process and the
+      redirect check refuse the aliases as they refuse chrome://, not only the browser process).
 
     thoron-qa-browser internal-scheme-check --browser <thoron.exe> --work <scratch dir> [--wait-ms 2500]
         [--switch <browser switch>]...
@@ -108,12 +108,16 @@ pub const CONTENT_SCRIPT: &str = r#"(() => {
 "#;
 
 pub const SERVICE_WORKER: &str = r#"const sleep = ms => new Promise(r => setTimeout(r, ms));
+// the error of each tab's last failed navigation of its page (not of a frame): a refused redirect shows an error page
+const navErrors = new Map();
+chrome.webNavigation.onErrorOccurred.addListener(d => { if (d.frameId === 0) navErrors.set(d.tabId, d.error); });
 async function tabInfo(id) {
   try {
     const t = await chrome.tabs.get(id);
     let frames = [];
     try { frames = (await chrome.webNavigation.getAllFrames({tabId: id}) || []).map(f => f.url); } catch (e) {}
-    return {url: t.url || '', pendingUrl: t.pendingUrl || '', title: t.title || '', frames};
+    return {url: t.url || '', pendingUrl: t.pendingUrl || '', title: t.title || '', frames,
+            navError: navErrors.get(id) || ''};
   } catch (e) { return {gone: String(e)}; }
 }
 // the wait, and then a little more while the tab is still loading (a busy PC)
@@ -169,6 +173,8 @@ pub struct Seen {
     pub pending: String,
     pub title: String,
     pub frames: Vec<String>,
+    /// The error of the tab's last failed navigation (net::ERR_UNSAFE_REDIRECT for a refused redirect), if any.
+    pub nav_error: String,
 }
 
 /// One way in tried on one address.
@@ -259,6 +265,7 @@ fn seen_of(value: &Value) -> Seen {
             .and_then(Value::as_list)
             .map(|l| l.iter().filter_map(Value::as_str).map(String::from).collect())
             .unwrap_or_default(),
+        nav_error: text_of(value.get("navError")),
     }
 }
 
@@ -320,17 +327,18 @@ pub fn describe(row: &Row) -> String {
         if s.title.starts_with("FETCHED") || s.title == "IMG LOADED" {
             text.push_str(&format!(", the page read it ({})", s.title));
         }
+        if !s.nav_error.is_empty() {
+            text.push_str(&format!(", error {}", s.nav_error));
+        }
         text
     } else {
         format!("refused: {}", row.error)
     };
     if let Some(child) = &row.child {
-        let place = if child.url.is_empty() {
-            &child.pending
-        } else {
-            &child.url
-        };
-        out.push_str(&format!("; new tab: {}", short(place)));
+        out.push_str(&format!("; new tab: {}", short(place(child))));
+        if !child.nav_error.is_empty() {
+            out.push_str(&format!(", error {}", child.nav_error));
+        }
     }
     out
 }
@@ -358,6 +366,11 @@ fn place(seen: &Seen) -> &str {
     } else {
         &seen.url
     }
+}
+
+/// Whether a way ran: no error, and its tab is somewhere.
+fn ran(row: &Row) -> bool {
+    row.error.is_empty() && !place(&row.seen).is_empty()
 }
 
 /// What is wrong in the rows; empty when the aliases give no more access than chrome:.
@@ -409,7 +422,21 @@ pub fn problems(rows: &[Row]) -> Vec<String> {
                     row.method, row.target
                 ));
             }
-            // P5.91: once the page process refuses the aliases too, compare this row with chrome:'s
+            // P5.91: an alias is refused where chrome: is, so it ends exactly as chrome: does on the same page:
+            // the tab stays or not, a new tab or none, the same frames, load and error page. Rows are compared
+            // as `describe` prints them, with the local addresses (which carry the target) made short.
+            if scheme != SCHEMES[0] && ran(row) {
+                let reference = format!("{}:{rest}", SCHEMES[0]);
+                if let Some(r) = find(&row.method, &reference).filter(|r| ran(r)) {
+                    let (ended, chrome_ended) = (describe(row), describe(r));
+                    if ended != chrome_ended {
+                        out.push(format!(
+                            "{} {}: ended as \"{ended}\", chrome: as \"{chrome_ended}\"",
+                            row.method, row.target
+                        ));
+                    }
+                }
+            }
             let mut places: Vec<&str> = vec![&row.seen.url, &row.seen.pending];
             places.extend(row.seen.frames.iter().map(String::as_str));
             if let Some(c) = &row.child {

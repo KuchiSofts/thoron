@@ -336,10 +336,14 @@ The calls:
    no start of Thoron moves, deletes or replaces a profile because of a version, on a managed PC or
    not. As a second layer, Thoron's installer never writes `DowngradeVersion` and deletes one it
    finds (`AddUpdateDowngradeVersionItem`), and `--way-back` deletes it again after the older
-   installer ran, since that installer is the older release's own. A check runs the way back with
-   Chromium's snapshots forced on (`EnableSnapshotsForTesting`) and proves that `User Data` is then
-   exactly what the restore wrote, or untouched when nothing was restored. Whether the build flag
-   compiles with Thoron's patches is checked before the rest is written.
+   installer ran, since that installer is the older release's own. A check plants what Chromium's
+   code would act on (a `DowngradeVersion`, a newer `Last Version` and a `User Data\Snapshots\<older>`
+   folder), starts the older version and finds `User Data` unchanged; a build check finds the flag
+   off in the release arguments. Whether the flag compiles with Thoron's patches (the downgrade
+   browser test, the snapshot policy's pref) is checked before the rest is written. Chromium's
+   snapshot folders and `*.CHROME_DELETE` folders already on a PC are the person's data and are left
+   as they are; Clear browsing data keeps removing Chromium's snapshots, through a small patch that
+   takes that part out of the flag.
 2. **The older program is downloaded again, not kept.** When an install ends, the copy records the
    installer of the release it now runs in `installed-release` in its update folder: version, URL,
    size, SHA-256 and whether the release was `critical`, taken only from a manifest that verified (the
@@ -367,20 +371,27 @@ The calls:
    changed in the profile since a major update is lost, and that the older version lacks the newer
    one's fixes (named as security fixes when the newer release was `critical`); nothing happens
    without the confirmation. The snapshot is verified then, on the click, not each time the page
-   opens (it can be 2 GB). The way back is something the person asked for, so it downloads in every
-   update mode and on a metered connection, as Check again does.
+   opens (it can be 2 GB). When the update crossed a major version and no snapshot verifies (none was
+   taken, as after a daily task's install before P3.39, or it failed or was too big), the way back
+   goes only on the person's explicit OK to a second warning: the older version erases what the
+   newer one moved ahead in some databases (autofill data, favicons, top sites) and keeps the rest.
+   The way back is something the person asked for, so it downloads in every update mode and on a
+   metered connection, as Check again does.
 6. **ThoronSetup does the work, in this order.** The browser starts ThoronSetup in a new mode,
    `--way-back`, from a copy of itself in a new temporary folder (so the installer can replace the
    version folder), with the program folder named on its command line; ThoronSetup checks that it is
-   this user's install and not one for every user. Its window shows what it is doing. It downloads
-   and checks the installer while Thoron may still run; then it writes a `way-back` marker that makes
-   any start of Thoron wait and show that window, waits until no process of the program folder runs,
-   takes the update lock, writes `passed-over`, runs the installer with `--allow-downgrade` and
+   this user's install and not one for every user. Its window shows what it is doing. At the
+   hand-off it takes the update lock and writes a `way-back` marker; a start of Thoron that finds
+   the marker waits and shows that window, and the marker counts only while a way back holds the
+   lock: a start that can take the lock itself removes the marker and goes on, so a way back cut off
+   by a power cut never stops Thoron from starting. ThoronSetup downloads and checks the installer
+   while Thoron may still run, waits until no process of the program folder runs, writes
+   `passed-over`, runs the installer with `--allow-downgrade` and
    `--do-not-launch-chrome`, deletes `DowngradeVersion`, restores the snapshot with P3.8's code when
    the update crossed a major version, removes the marker and starts Thoron. When a step before the
    install fails, nothing has changed; when the install fails, the copy is still the newer version
-   and only passes it over; when the restore fails, the first start asks as in call 7. `update.log`
-   names the step.
+   and the `passed-over` record is removed; when the restore fails, the first start asks as in call
+   7. `update.log` names the step.
 7. **After three crashed starts, the person decides about the profile.** An installed copy falls back
    by itself as a portable copy does (P3.30): the fourth start hands off to `--way-back` without the
    restore and ends. When the fall-back crossed a major version, the first start of the older version
@@ -388,9 +399,13 @@ The calls:
    before the update, recommended, since the newer version never finished a start and so changed
    little, or keep the profile as it is, with the warning that the older version erases a database
    a newer one moved ahead (`sql::MetaTable` does so for Web Data, the favicons and the top sites).
+   With no snapshot that verifies, it offers to keep the profile as it is, with that warning, or to
+   close so the person can copy the profile folder first. The crash path downloads in every update
+   mode and on a metered connection: without it the copy cannot start.
    When the download fails, the start says so, retries at the next start with a network, and says
    how to go back by hand: uninstall Thoron keeping its data, then run the older release's installer
-   (an older installer over a newer install stops with "a higher version is installed"). When the
+   (an older installer over a newer install stops with "a higher version is installed"), with the
+   same warning about the databases when the versions differ in their Chromium major. When the
    release left was `critical`, the message says that the older version lacks its security fixes.
 8. **Scope.** A copy installed for one user on Windows. A copy installed for every user has no update
    folder and is the administrator's: the docs say how to reinstall the older release and keep the

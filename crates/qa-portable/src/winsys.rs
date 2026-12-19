@@ -488,6 +488,7 @@ mod windows {
                         }
                     }
                     buffer.iter_mut().for_each(|b| *b = 0);
+                    std::hint::black_box(&buffer); // keeps the zeroing from being dropped as a dead store
                 }
                 let next = info.base.wrapping_add(size);
                 if next <= address {

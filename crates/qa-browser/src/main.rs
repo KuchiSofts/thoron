@@ -10,9 +10,9 @@ use std::process::ExitCode;
 
 use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa_browser::{
-    codec_check, cookie_persistence_check, credits_check, glic_check, language_detect_check, online_bench, page_load,
-    password_check, rust_readers_check, safe_browsing_check, sandbox_check, site_crash_check, soak, update_perf,
-    video_check,
+    codec_check, cookie_persistence_check, credits_check, glic_check, internal_scheme_check, language_detect_check,
+    online_bench, page_load, password_check, rust_readers_check, safe_browsing_check, sandbox_check, site_crash_check,
+    soak, update_perf, video_check,
 };
 
 const PROGRAM: &str = "thoron-qa-browser";
@@ -36,6 +36,7 @@ Thoron's checks of browser features and performance (tools/qa), 1:1 with the Pyt
     site-crash-check          does a site crash the browser's page, online
     password-check            passwords are saved, kept and filled in again
     rust-readers-check        the Rust JPEG, ICO and Brotli readers match the C++ ones
+    internal-scheme-check     thoron:// reaches internal pages exactly as chrome:// does
 
 thoron-qa-browser <command> -h shows a command's own help.";
 
@@ -354,6 +355,27 @@ fn video_check_main(argv: &[String]) -> ExitCode {
     finish(video_check::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
 
+fn internal_scheme_check_main(argv: &[String]) -> ExitCode {
+    let opts = [
+        Opt::new("--browser", Kind::Text).required(),
+        Opt::new("--work", Kind::Text).required(),
+        Opt::new("--wait-ms", Kind::Int).help("how long each way in is given to end, in milliseconds"),
+        Opt::new("--switch", Kind::List).help("extra switch passed to the browser; may be repeated"),
+    ];
+    let a = parse!("internal-scheme-check", internal_scheme_check::DOC, opts, argv);
+    let options = internal_scheme_check::Options {
+        browser: path(&a, "--browser"),
+        work: path(&a, "--work"),
+        wait_ms: a.int("--wait-ms").unwrap_or(2500).max(500) as u64,
+        switches: a.list("--switch"),
+    };
+    finish(internal_scheme_check::main(
+        &options,
+        &mut io::stdout(),
+        &mut io::stderr(),
+    ))
+}
+
 fn rust_readers_check_main(argv: &[String]) -> ExitCode {
     let opts = [
         Opt::new("--browser", Kind::Text).required(),
@@ -662,6 +684,7 @@ fn main() -> ExitCode {
         "site-crash-check" => site_crash_check_main(rest),
         "password-check" => password_check_main(rest),
         "rust-readers-check" => rust_readers_check_main(rest),
+        "internal-scheme-check" => internal_scheme_check_main(rest),
         "-h" | "--help" => {
             println!("{USAGE}");
             ExitCode::SUCCESS

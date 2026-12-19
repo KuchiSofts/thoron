@@ -12,6 +12,7 @@ mod test_codec_check;
 mod test_cookie_persistence_check;
 mod test_credits_check;
 mod test_glic_check;
+mod test_internal_scheme_check;
 mod test_language_detect_check;
 mod test_online_bench;
 mod test_page_load;

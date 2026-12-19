@@ -896,8 +896,31 @@ pub fn mode_cases(
             if kept != format!("{mode}\n") {
                 problems.push(format!("switch: choosing {mode} left the file {kept:?}"));
             }
+            // the line follows the mode at once: off replaces what tell me said, tell me says so again
+            let words = match mode {
+                "off" => Some(OFF_NOT_LOOKED),
+                "notify" => Some(TELL_ONLY),
+                _ => None,
+            };
+            if let Some(words) = words {
+                let line = wait_line(ws, words, 20.0)?;
+                steps.push(format!("{mode} line {}", seen_repr(&line)));
+                if !ends_with_words(&line, words) {
+                    problems.push(format!("switch: after {mode} the line is {}", seen_repr(&line)));
+                }
+            }
         }
         let seen = wait_line(ws, "relaunch", 180.0)?;
+        // an update installed and waiting for its relaunch still offers it with updates off
+        if ends_with_words(&seen, "relaunch") {
+            let set = evaluate(ws, &js_set_mode("off"))?;
+            py::sleep(1.5);
+            let line = update_line(ws)?;
+            steps.push(format!("off after the install: {set}, line {line:?}"));
+            if !pattern("relaunch").is_match(&line) {
+                problems.push(format!("switch: off after the install hides the relaunch ({line:?})"));
+            }
+        }
         Ok((steps, seen, current_of(copy)?))
     })?;
     let (asked, downloaded) = asked_since(server, from, run.package);

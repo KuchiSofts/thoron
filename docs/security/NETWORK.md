@@ -333,8 +333,12 @@ asks `github.com` for three small files of the newest published release
 (`KuchiSofts/thoron/releases/latest/download/update.json`, `update.json.sig` and `update.key`, the last
 one only there when the release moves to a new key), and, when they name a newer release, for its
 package; GitHub answers those with a redirect to its file host (`objects.githubusercontent.com` or
-`release-assets.githubusercontent.com`). It looks 10 minutes after the start and then every 5 hours,
-only in the update mode `auto` (`thoron_update --mode`), and whenever the About page is opened. The
+`release-assets.githubusercontent.com`). It looks 10 minutes after the start and then every 5 hours in
+the update modes `auto` and, from Thoron 0.1.11, `notify` (the switch on the About page, or
+`thoron_update --mode`): in `notify` each of those looks fetches the three small files only and never a
+package, and a newer release is shown with a badge on the app menu (ROADMAP P3.33). A `.deb` copy on Linux
+looks the same way as `notify` (Linux: written, not yet built). In the mode `off` there are no looks on
+its own. Opening the About page looks too, except in `off`, where only its **Check again** button does. The
 switch `--disable-background-networking` stops the looks on its own; the About page still looks. A
 Thoron installed for one user also asks for the same three files once a day from its task in Task
 Scheduler (`ThoronSetup.exe --scheduled`, ROADMAP P3.10), whether the browser runs or not, only in the

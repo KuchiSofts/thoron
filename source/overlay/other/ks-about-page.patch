@@ -141,7 +141,7 @@ index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..01c5264b5e0d43f10d69c1faad4fe507
  
      <div class="info-section">
 diff --git a/chrome/browser/resources/settings/about_page/about_page.ts b/chrome/browser/resources/settings/about_page/about_page.ts
-index 528bbe93162a184ebd81a645e539edf0937a5548..1f5a3100ec03687244dbea5c1e48fb0f64cf5c6f 100644
+index 528bbe93162a184ebd81a645e539edf0937a5548..5c58a61a2bb5edf869f0c175f35e9e31d5040aef 100644
 --- a/chrome/browser/resources/settings/about_page/about_page.ts
 +++ b/chrome/browser/resources/settings/about_page/about_page.ts
 @@ -90,6 +90,12 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
@@ -220,11 +220,11 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..1f5a3100ec03687244dbea5c1e48fb0f
 +    this.thoronUpdateModeFailed_ = !saved;
 +    if (saved) {
 +      this.thoronUpdateMode_ = wanted;
-+      // Automatic installs what the line said is available; the other two
-+      // modes ask nothing more.
-+      if (wanted === 'auto') {
-+        this.aboutBrowserProxy_.refreshUpdateStatus(/*asked=*/ true);
-+      }
++      // The line follows the new mode, as it does when the page is opened:
++      // Automatic installs what it finds (not on a metered connection), tell
++      // me and off only say what is out. Choosing a mode is not asking for a
++      // download.
++      this.aboutBrowserProxy_.refreshUpdateStatus();
 +    } else {
 +      select.value = this.thoronUpdateMode_;
 +    }

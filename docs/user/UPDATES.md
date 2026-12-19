@@ -104,7 +104,7 @@ covered by a unit test, and each was also seen in a running browser with a build
 | "Thoron `<version>` is available. Updates are set to tell you only, so it isn't installed: choose Automatic under Updates below to install it." | The mode is `notify`. Choose **Automatic** under **Updates** on the same page, and it installs |
 | "Thoron `<version>` is available. Updates are off, so it isn't installed: choose Automatic under Updates below to install it." | The mode is `off` and you pressed **Check again** |
 | "Updates are off, so Thoron didn't look for a new version. Press Check again to look now, or choose Automatic under Updates below." | The mode is `off`: opening the page asked nothing |
-| "Thoron `<version>` is available: it downloads once this computer is on a network that isn't metered." | The connection is metered, so opening the page did not download. **Check again** downloads it now |
+| "Thoron `<version>` is available: it downloads once this computer is on a network that isn't metered." | The mode is Automatic and the connection is metered, so opening the page did not download. In Automatic, **Check again** downloads it now. In Tell me and Off this line is not shown: their own line says the mode |
 | A line that begins "Important security update." | The newer release is marked critical. Install it soon |
 | "Thoron `<version>` is available, but not yet for this type of computer." | The newer release has no package for your processor variant yet |
 | "Thoron `<version>` is available and needs its own installer. Download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release. Install it with the release's installer |
@@ -176,7 +176,11 @@ folder, which the browser, its About page and the daily task all read; without t
 for every user has no switch: its `Application` folder is in Program Files, so its mode is the
 administrator's, set in the same file. A `.deb` copy on Linux has none either: it is updated by apt and
 only tells. When the file cannot be written (a write-protected drive), the page says so and keeps the mode
-before.
+before. The update line follows the new mode at once, as if the page had just been opened: Automatic
+installs what is out (on a metered connection it waits, and **Check again** downloads it), Tell me says
+what is out, and Off says it did not look. Choosing Tell me or Off while an update downloads stops it
+before it is installed, and Off takes the app menu's badge away. A copy that already installed an update
+still offers its relaunch in every mode.
 
 Without the browser, Thoron's updater `thoron_update.exe`, which only the portable package holds in its
 version folder, sets the same file. For a portable copy:

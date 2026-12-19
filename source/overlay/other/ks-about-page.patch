@@ -65,10 +65,10 @@ index b835468edc00631c6b6ab11f82b912aefdd0de97..6542705cb68457d64b7077e08bd91525
  
  :host {
 diff --git a/chrome/browser/resources/settings/about_page/about_page.html.ts b/chrome/browser/resources/settings/about_page/about_page.html.ts
-index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..01c5264b5e0d43f10d69c1faad4fe50721992d53 100644
+index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..f05fbb7e9ea735f2f39a697ef57654c7d40000fd 100644
 --- a/chrome/browser/resources/settings/about_page/about_page.html.ts
 +++ b/chrome/browser/resources/settings/about_page/about_page.html.ts
-@@ -59,7 +59,7 @@ export function getHtml(this: SettingsAboutPageElement) {
+@@ -59,11 +59,13 @@ export function getHtml(this: SettingsAboutPageElement) {
          </div>
          <a class="secondary" ?hidden="${!this.shouldShowLearnMoreLink_()}"
              target="_blank"
@@ -77,7 +77,13 @@ index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..01c5264b5e0d43f10d69c1faad4fe507
              aria-label="$i18nPolymer{aboutLearnMoreUpdatingErrors}">
            $i18n{learnMore}
          </a>
-@@ -75,6 +75,7 @@ export function getHtml(this: SettingsAboutPageElement) {
+       </div>
++      <div id="thoronUpdateNote" class="secondary"
++          ?hidden="${!this.getThoronUpdateNote_()}">${this.getThoronUpdateNote_()}</div>
+       <span id="deprecationWarning" class="heading"
+           ?hidden="${!this.obsoleteSystemInfo_.obsolete}">
+         $i18n{aboutObsoleteSystem}
+@@ -75,6 +77,7 @@ export function getHtml(this: SettingsAboutPageElement) {
        </span>
  </if>
        <div class="secondary">$i18n{aboutBrowserVersion}</div>
@@ -85,7 +91,7 @@ index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..01c5264b5e0d43f10d69c1faad4fe507
      </div>
  <if expr="not is_chromeos">
      <div class="separator" ?hidden="${!this.showButtonContainer_}"></div>
-@@ -83,9 +84,43 @@ export function getHtml(this: SettingsAboutPageElement) {
+@@ -83,9 +86,43 @@ export function getHtml(this: SettingsAboutPageElement) {
            @click="${this.onRelaunchClick_}">
          $i18n{aboutRelaunch}
        </cr-button>
@@ -129,7 +135,7 @@ index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..01c5264b5e0d43f10d69c1faad4fe507
    ${!this.settingsRefresh2026Enabled_ ? getActionRowsHtml.bind(this)() : ''}
  </settings-section>
  
-@@ -102,6 +137,10 @@ ${this.settingsRefresh2026Enabled_ ? html`
+@@ -102,6 +139,10 @@ ${this.settingsRefresh2026Enabled_ ? html`
          $i18n{aboutProductTitle}
        </div>
        <div class="secondary">$i18n{aboutProductCopyright}</div>
@@ -141,7 +147,7 @@ index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..01c5264b5e0d43f10d69c1faad4fe507
  
      <div class="info-section">
 diff --git a/chrome/browser/resources/settings/about_page/about_page.ts b/chrome/browser/resources/settings/about_page/about_page.ts
-index 528bbe93162a184ebd81a645e539edf0937a5548..5c58a61a2bb5edf869f0c175f35e9e31d5040aef 100644
+index 528bbe93162a184ebd81a645e539edf0937a5548..7d1d4dd7cbf90c8eed9dad76f3caedf8c722aa79 100644
 --- a/chrome/browser/resources/settings/about_page/about_page.ts
 +++ b/chrome/browser/resources/settings/about_page/about_page.ts
 @@ -90,6 +90,12 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
@@ -234,7 +240,7 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..5c58a61a2bb5edf869f0c175f35e9e31
    private updateShowUpdateStatus_() {
      if (this.obsoleteSystemInfo_.endOfLine) {
        this.showUpdateStatus_ = false;
-@@ -251,8 +298,16 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -251,8 +298,22 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
          this.currentUpdateStatusEvent_!.status !== UpdateStatus.DISABLED;
    }
  
@@ -249,10 +255,16 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..5c58a61a2bb5edf869f0c175f35e9e31
    protected shouldShowLearnMoreLink_(): boolean {
 -    return this.currentUpdateStatusEvent_!.status === UpdateStatus.FAILED;
 +    return this.isFailed_();
++  }
++
++  // Thoron (ROADMAP P3.32): the line under the update status: when a look last
++  // verified the update information, or a notice after 14 days without one.
++  protected getThoronUpdateNote_(): string {
++    return this.currentUpdateStatusEvent_?.thoronNote || '';
    }
  
    protected getUpdateStatusMessage_(): TrustedHTML {
-@@ -311,6 +366,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -311,6 +372,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
        case UpdateStatus.DISABLED_BY_ADMIN:
          return 'cr20:domain';
        case UpdateStatus.FAILED:
@@ -262,7 +274,7 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..5c58a61a2bb5edf869f0c175f35e9e31
        case UpdateStatus.UPDATED:
        case UpdateStatus.NEARLY_UPDATED:
 diff --git a/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts b/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts
-index 10bea4664af533ce109211c0ce8ec71f1fbc6ae2..4ca890ae515a5846b330748d544d4fab52990369 100644
+index 10bea4664af533ce109211c0ce8ec71f1fbc6ae2..5cbec2fcd929122704a3b39393bc7db30ff335e9 100644
 --- a/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts
 +++ b/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts
 @@ -7,6 +7,10 @@
@@ -276,7 +288,17 @@ index 10bea4664af533ce109211c0ce8ec71f1fbc6ae2..4ca890ae515a5846b330748d544d4fab
  /**
   * Enumeration of all possible update statuses. The string literals must match
   * the ones defined at |AboutHandler::UpdateStatusToString|.
-@@ -54,11 +58,22 @@ export interface AboutPageBrowserProxy {
+@@ -41,6 +45,9 @@ export interface UpdateStatusChangedEvent {
+   connectionTypes?: string;
+   version?: string;
+   size?: string;
++  // Thoron (ROADMAP P3.32): the line under the status, when a look last
++  // verified the update information; plain text.
++  thoronNote?: string;
+ }
+ 
+ 
+@@ -54,11 +61,22 @@ export interface AboutPageBrowserProxy {
     * Request update status from the browser. It results in one or more
     * 'update-status-changed' WebUI events.
     */
@@ -300,7 +322,7 @@ index 10bea4664af533ce109211c0ce8ec71f1fbc6ae2..4ca890ae515a5846b330748d544d4fab
    // <if expr="_google_chrome">
    /**
     * Opens the feedback dialog.
-@@ -80,8 +95,10 @@ export class AboutPageBrowserProxyImpl implements AboutPageBrowserProxy {
+@@ -80,8 +98,10 @@ export class AboutPageBrowserProxyImpl implements AboutPageBrowserProxy {
      chrome.send('aboutPageReady');
    }
  
@@ -313,7 +335,7 @@ index 10bea4664af533ce109211c0ce8ec71f1fbc6ae2..4ca890ae515a5846b330748d544d4fab
    }
  
    // <if expr="_google_chrome and is_macosx">
-@@ -94,6 +111,16 @@ export class AboutPageBrowserProxyImpl implements AboutPageBrowserProxy {
+@@ -94,6 +114,16 @@ export class AboutPageBrowserProxyImpl implements AboutPageBrowserProxy {
      chrome.send('openHelpPage');
    }
  

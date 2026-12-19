@@ -439,3 +439,59 @@ fn the_switch_scripts_name_the_page_s_own_elements() {
         assert!(pattern(words).is_match(&words.to_uppercase()), "{words}");
     }
 }
+
+// ROADMAP P3.29, P3.32: the line under the status is read by its own element, and the new cases' words are found
+// as the page writes them.
+#[test]
+fn the_note_script_names_the_page_s_own_element() {
+    assert!(js_note().contains("el.id === 'thoronUpdateNote'"));
+    for words in [TAKE_UP, HALTED, BLOCKED, NOTE_VERIFIED, NOTE_OVERDUE] {
+        assert!(pattern(words).is_match(&words.to_uppercase()), "{words}");
+    }
+    assert!(pattern(HALTED).is_match(
+        "This version of Thoron was halted after its release because of a problem found in it, so no update is \
+         installed now. The fix comes with the next release."
+    ));
+    assert!(pattern(NOTE_OVERDUE).is_match(
+        "Thoron hasn't been able to verify its update information since December 1, 2026, so it may be missing \
+         security fixes."
+    ));
+}
+
+// ROADMAP P3.29: every copy starts with a share of 0 (installs at once); a case of the wait writes 1.
+#[test]
+fn a_copy_starts_with_a_share_of_nothing_to_wait() {
+    let tmp = Temp::new("states-share");
+    let base = tmp.path().join("base");
+    std::fs::create_dir_all(base.join("Application")).unwrap();
+    std::fs::create_dir_all(base.join("User Data")).unwrap();
+    std::fs::write(base.join("User Data").join("old"), "x").unwrap();
+    let copy = copy_portable(&base, &tmp.path().join("copy")).unwrap();
+    let state = std::fs::read_to_string(copy.join("User Data").join("Local State")).unwrap();
+    assert_eq!(state, "{\"thoron_update\":{\"take_up_share\":0.0}}");
+    assert!(!copy.join("User Data").join("old").exists());
+    seed_take_up_share(&copy, 1.0).unwrap();
+    let state = std::fs::read_to_string(copy.join("User Data").join("Local State")).unwrap();
+    assert_eq!(state, "{\"thoron_update\":{\"take_up_share\":1.0}}");
+    back_date_last_verified(&copy, 20).unwrap();
+    let record = std::fs::read_to_string(copy.join("Application").join("Update").join("last-verified")).unwrap();
+    assert!(record.starts_with("verified ") && record.ends_with('\n'), "{record}");
+}
+
+// ROADMAP P3.32: a read of update.log finds no path, name or address, and only lines of codes and numbers.
+#[test]
+fn a_log_with_a_path_a_name_or_an_address_is_found() {
+    let copy = Path::new("C:\\copies\\overdue");
+    let good = "20261219T101500Z look_started asked=no installed=160.0.8195.4500\n\
+                20261219T101500Z failed reason=network_error_105 installed=160.0.8195.4500\n";
+    assert!(log_problems(good, copy).is_empty(), "{:?}", log_problems(good, copy));
+    assert_eq!(log_problems("", copy), vec!["the log is empty".to_string()]);
+    let address = "20261219T101500Z failed reason=https://github.com/x\n";
+    let found = log_problems(address, copy);
+    assert!(found.iter().any(|p| p == "the log holds an address"), "{found:?}");
+    assert!(found.iter().any(|p| p.contains("not codes and numbers")), "{found:?}");
+    let path = "20261219T101500Z failed reason=c:\\copies\\overdue\n";
+    let found = log_problems(path, copy);
+    assert!(found.iter().any(|p| p == "the log holds the copy's path"), "{found:?}");
+    assert!(found.iter().any(|p| p == "the log holds a path"), "{found:?}");
+}

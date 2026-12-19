@@ -395,10 +395,41 @@ fn copytree_without_user_data(source: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `copy_portable(base, folder)`: a fresh copy of the portable folder, without its profile.
+/// `copy_portable(base, folder)`: a fresh copy of the portable folder, without its profile; its Local State holds
+/// only a take-up share of 0 (ROADMAP P3.29), so an automatic look installs at once, as the cases expect. A case of
+/// the staged take-up writes its own share ([`seed_take_up_share`]).
 pub fn copy_portable(base: &Path, folder: &Path) -> Result<PathBuf> {
     copytree_without_user_data(base, folder)?;
+    seed_take_up_share(folder, 0.0)?;
     Ok(folder.to_path_buf())
+}
+
+/// The copy's share of the staged take-up (ROADMAP P3.29), written as the only value of its Local State before
+/// its first start: 0 installs at once, 1 waits the whole limit. A build without the take-up ignores it.
+pub fn seed_take_up_share(copy: &Path, share: f64) -> Result<()> {
+    let user_data = copy.join("User Data");
+    std::fs::create_dir_all(&user_data)?;
+    std::fs::write(
+        user_data.join("Local State"),
+        format!("{{\"thoron_update\":{{\"take_up_share\":{share:?}}}}}"),
+    )?;
+    Ok(())
+}
+
+/// The record of the last verified look (ROADMAP P3.32) in the copy's update folder, dated `days_ago`, written
+/// before the copy starts, as a copy that has not verified a manifest since then has it.
+pub fn back_date_last_verified(copy: &Path, days_ago: u64) -> Result<()> {
+    let update = copy.join("Application").join("Update");
+    std::fs::create_dir_all(&update)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    std::fs::write(
+        update.join("last-verified"),
+        format!("verified {}\n", now.saturating_sub(days_ago * 86400)),
+    )?;
+    Ok(())
 }
 
 /// Whether a program's path (Win32_Process's ExecutablePath) lies inside `folder`: it starts with the folder and
@@ -598,6 +629,63 @@ pub const CRITICAL: &str = "important security update. thoron 0.1.2";
 pub const MENU_ITEM: &str = "Thoron 0.1.2 is available";
 /// The app menu button's short label for that release (P3.33).
 pub const MENU_LABEL: &str = "Update";
+/// The words of a release a copy installs by itself once its turn comes, with a share of 1 (ROADMAP P3.29).
+pub const TAKE_UP: &str = "it installs by itself within 48 hours";
+/// The words of a copy on a halted release (P3.29).
+pub const HALTED: &str = "this version of thoron was halted";
+/// The words of a look whose update address is blocked.
+pub const BLOCKED: &str = "couldn't check for updates";
+/// The line under the status (P3.32): the date of the last verified look, and the notice once that is overdue.
+pub const NOTE_VERIFIED: &str = "update information last verified on ";
+pub const NOTE_OVERDUE: &str = "hasn't been able to verify its update information since ";
+
+/// The line under the update status (ROADMAP P3.32): its text when it is shown, else "".
+pub fn js_note() -> String {
+    format!(
+        "(() => {{ {FIND_ALL} const n = all.find(el => el.id === 'thoronUpdateNote'); \
+         return n && !n.hidden ? n.textContent.trim() : ''; }})()"
+    )
+}
+
+/// What a read of update.log finds that it must not hold (ROADMAP P3.32): a line that is not a UTC time, a code
+/// and `name=value` pairs of codes and numbers, or a path, a name or an address. What it found is named, never
+/// quoted, so the user's or the computer's name is not printed either.
+pub fn log_problems(log: &str, copy: &Path) -> Vec<String> {
+    let line = Regex::new(r"^[0-9]{8}T[0-9]{6}Z [a-z0-9_]+( [a-z0-9_]+=[a-z0-9_.]+)*$").expect("a valid pattern");
+    let mut problems = Vec::new();
+    if log.trim().is_empty() {
+        problems.push("the log is empty".to_string());
+    }
+    let bad = log.lines().filter(|l| !line.is_match(l)).count();
+    if bad > 0 {
+        problems.push(format!("{bad} line(s) of the log are not codes and numbers"));
+    }
+    let lower = log.to_lowercase();
+    let words: [(String, &str); 6] = [
+        ("http".into(), "an address"),
+        ("github".into(), "an address"),
+        ("127.0.0".into(), "an address"),
+        ("\\".into(), "a path"),
+        ("/".into(), "a path"),
+        (copy.display().to_string().to_lowercase(), "the copy's path"),
+    ];
+    for (word, what) in words {
+        if !word.is_empty() && lower.contains(&word) {
+            problems.push(format!("the log holds {what}"));
+        }
+    }
+    // A name is looked for as a whole word of the log.
+    let tokens: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    for (var, what) in [("USERNAME", "the user's name"), ("COMPUTERNAME", "the computer's name")] {
+        if let Ok(value) = std::env::var(var) {
+            let value = value.to_lowercase();
+            if !value.is_empty() && tokens.contains(&value.as_str()) {
+                problems.push(format!("the log holds {what}"));
+            }
+        }
+    }
+    problems
+}
 
 /// A script's value as text ("" for none).
 fn evaluate(ws: &mut WebSocket, expression: &str) -> Result<String> {
@@ -694,16 +782,40 @@ fn with_copy<T>(
     schedule: bool,
     body: impl FnOnce(&Path, &mut WebSocket) -> Result<T>,
 ) -> Result<T> {
+    with_prepared_copy(run, name, mode, window, schedule, false, |_| Ok(()), body)
+}
+
+/// As [`with_copy`], with `prepare` run on the copy before it starts, and, when `blocked`, github.com not reached
+/// at all (its name does not resolve, as an update address blocked on the way).
+#[allow(clippy::too_many_arguments)]
+fn with_prepared_copy<T>(
+    run: &ModeRun,
+    name: &str,
+    mode: &str,
+    window: bool,
+    schedule: bool,
+    blocked: bool,
+    prepare: impl FnOnce(&Path) -> Result<()>,
+    body: impl FnOnce(&Path, &mut WebSocket) -> Result<T>,
+) -> Result<T> {
     let copy = copy_portable(run.base, &run.root.join(name))?;
     if !mode.is_empty() {
         std::fs::write(mode_file(&copy), format!("{mode}\n"))?;
     }
+    prepare(&copy)?;
     let mut args = browser_args(&copy, run.port, run.spki, run.proxy_port);
     if window {
         args.retain(|a| a != "--headless=new");
     }
     if schedule {
         args.retain(|a| a != "--disable-background-networking");
+    }
+    if blocked {
+        args.retain(|a| !a.starts_with("--host-resolver-rules=") && !a.starts_with("--proxy-server="));
+        args.insert(
+            1,
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1".to_string(),
+        );
     }
     bench::spawn(&args, false)?;
     let mut devtools = None;
@@ -728,14 +840,16 @@ fn asked_since(server: &Server, from: usize, package: &str) -> (Vec<String>, boo
     (since, downloaded)
 }
 
-/// The mode cases (ROADMAP P3.26, P3.33) on portable copies; the problems found. A newer release with its
-/// package is served throughout (a critical one for its own case).
+/// The mode cases (ROADMAP P3.26, P3.33), then the staged take-up, a halted release and an overdue look (P3.29,
+/// P3.32), on portable copies; the problems found. A newer release with its package is served throughout (a
+/// critical one, and a halt naming an older release, for their own cases).
 #[allow(clippy::too_many_arguments)]
 pub fn mode_cases(
     run: &ModeRun,
     server: &Server,
     release: &(Vec<u8>, Vec<u8>),
     critical: &(Vec<u8>, Vec<u8>),
+    halted: &(Vec<u8>, Vec<u8>),
     package_body: Body,
     schedule: bool,
     out: &mut dyn Write,
@@ -936,6 +1050,151 @@ pub fn mode_cases(
             "switch: automatic did not install ({}, current {current})",
             seen_repr(&seen)
         ));
+    }
+
+    // P3.29: automatic waits the copy's share of the staged take-up (1: the whole limit) and says so, and the
+    // button, the person asking, installs at once; P3.32: the line under the status says when a look verified
+    let from = serve(release);
+    let (waited, note, (asked_waiting, downloaded_waiting), pressed, installed, current) = with_prepared_copy(
+        run,
+        "take-up",
+        "",
+        false,
+        false,
+        false,
+        |copy| seed_take_up_share(copy, 1.0),
+        |copy, ws| {
+            ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+            let waited = wait_line(ws, TAKE_UP, 40.0)?;
+            py::sleep(3.0);
+            let note = evaluate(ws, &js_note())?;
+            let asked_waiting = asked_since(server, from, run.package);
+            let pressed = evaluate(ws, &js_press_check_again())?;
+            let installed = wait_line(ws, "relaunch", 180.0)?;
+            Ok((waited, note, asked_waiting, pressed, installed, current_of(copy)?))
+        },
+    )?;
+    let _ = writeln!(
+        out,
+        "take-up: opened {}; note {note:?}; asked for {} while it waited; button {pressed}; then {}; current \
+         {current}",
+        seen_repr(&waited),
+        texts(&asked_waiting),
+        seen_repr(&installed)
+    );
+    if !ends_with_words(&waited, TAKE_UP) {
+        problems.push(format!(
+            "take-up: the line never said it waits ({})",
+            seen_repr(&waited)
+        ));
+    }
+    if !pattern(NOTE_VERIFIED).is_match(&note) {
+        problems.push(format!("take-up: the line under the status is {note:?}"));
+    }
+    if downloaded_waiting {
+        problems.push("take-up: the package was downloaded while the copy waited its turn".into());
+    }
+    if pressed != "pressed" || !ends_with_words(&installed, "relaunch") || current != run.newer {
+        problems.push(format!(
+            "take-up: the button ({pressed}) did not install at once ({}, current {current})",
+            seen_repr(&installed)
+        ));
+    }
+
+    // P3.29: a copy on a halted release (the signed manifest names an older one) says so, stays and downloads
+    // nothing; the look counts as a verified one (P3.32)
+    let from = serve(halted);
+    let (seen, note, log, current) = with_copy(run, "halted", "", false, false, |copy, ws| {
+        ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+        let seen = wait_line(ws, HALTED, 40.0)?;
+        py::sleep(3.0);
+        let note = evaluate(ws, &js_note())?;
+        let log =
+            std::fs::read_to_string(copy.join("Application").join("Update").join("update.log")).unwrap_or_default();
+        Ok((seen, note, log, current_of(copy)?))
+    })?;
+    let (asked, downloaded) = asked_since(server, from, run.package);
+    let _ = writeln!(
+        out,
+        "halted: {}; note {note:?}; asked for {}; current {current}; log {}",
+        seen_repr(&seen),
+        texts(&asked),
+        texts(&log.lines().map(String::from).collect::<Vec<_>>())
+    );
+    if !ends_with_words(&seen, HALTED) {
+        problems.push(format!(
+            "halted: the line never said the version was halted ({})",
+            seen_repr(&seen)
+        ));
+    }
+    if !pattern(NOTE_VERIFIED).is_match(&note) {
+        problems.push(format!(
+            "halted: the look did not count as verified (the line under it is {note:?})"
+        ));
+    }
+    if !log.contains(" manifest_verified ") || !log.contains(" reason=downgrade ") {
+        problems.push("halted: the log does not name the verified manifest and the downgrade".into());
+    }
+    if downloaded || current != run.version {
+        problems.push(format!(
+            "halted: the copy downloaded or changed ({}, current {current})",
+            texts(&asked)
+        ));
+    }
+
+    // P3.32: no look verified a manifest for 20 days and the update address is blocked: the line says the look
+    // failed, the line under it gives the notice, also with updates off (the record as the copy keeps it), and the
+    // log names the failure and holds no path, name or address
+    let found = with_prepared_copy(
+        run,
+        "overdue",
+        "",
+        false,
+        false,
+        true,
+        |copy| back_date_last_verified(copy, 20),
+        |copy, ws| {
+            ws.call("Page.navigate", json!({"url": "chrome://settings/help"}))?;
+            let seen = wait_line(ws, BLOCKED, 60.0)?;
+            py::sleep(3.0);
+            let note = evaluate(ws, &js_note())?;
+            let set = evaluate(ws, &js_set_mode("off"))?;
+            let off = wait_line(ws, OFF_NOT_LOOKED, 20.0)?;
+            py::sleep(3.0);
+            let off_note = evaluate(ws, &js_note())?;
+            let log =
+                std::fs::read_to_string(copy.join("Application").join("Update").join("update.log")).unwrap_or_default();
+            Ok((seen, note, set, off, off_note, log, copy.to_path_buf()))
+        },
+    )?;
+    let (seen, note, set, off, off_note, log, copy) = found;
+    let _ = writeln!(
+        out,
+        "overdue: {}; note {note:?}; off {set}: {}; note {off_note:?}; log {}",
+        seen_repr(&seen),
+        seen_repr(&off),
+        texts(&log.lines().map(String::from).collect::<Vec<_>>())
+    );
+    if !ends_with_words(&seen, BLOCKED) {
+        problems.push(format!(
+            "overdue: the look did not fail as blocked ({})",
+            seen_repr(&seen)
+        ));
+    }
+    if !pattern(NOTE_OVERDUE).is_match(&note) {
+        problems.push(format!("overdue: no notice under the status ({note:?})"));
+    }
+    if !ends_with_words(&off, OFF_NOT_LOOKED) || !pattern(NOTE_OVERDUE).is_match(&off_note) {
+        problems.push(format!(
+            "overdue: with updates off the page lost the notice ({}, {off_note:?})",
+            seen_repr(&off)
+        ));
+    }
+    if !log.contains(" failed reason=network_error_105 ") {
+        problems.push("overdue: the log does not name the failure (network_error_105)".into());
+    }
+    for found in log_problems(&log, &copy) {
+        problems.push(format!("overdue: {found}"));
     }
 
     if schedule {
@@ -1375,6 +1634,9 @@ fn run_modes(
         "0.1.2",
         true,
     )?;
+    // P3.29: a halt as `thoron-update-manifest halt` signs it: the last good release, older than the copy's
+    let older = bump(version, -1)?;
+    let halted = signed(&older, &newer_entry, Some(&older), key, "0.1.0")?;
     let package = newer_package
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -1394,6 +1656,7 @@ fn run_modes(
         server,
         &release,
         &critical,
+        &halted,
         Body::File(newer_package.to_path_buf()),
         modes.schedule,
         out,

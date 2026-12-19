@@ -287,10 +287,19 @@ the server keeps the name of every file asked for, so a look and a download are 
     critical      the same release marked critical, in "notify": the line begins "Important security update."
     switch        the page's switch set to off, notify, then auto: each writes Application\update-mode; auto
                   then installs the release (the line asks for a relaunch, `current` names it)
+    take-up       (ROADMAP P3.29) "auto" with a take-up share of 1 in the copy's Local State: the page says the
+                  release installs by itself within 48 hours and downloads nothing, the line under the status
+                  says when the update information was last verified (P3.32), and Check again installs at once
+    halted        a halt signed as the release tools sign one (an older release): the page says this version
+                  was halted, nothing is downloaded, and update.log names the verified manifest and the downgrade
+    overdue       (P3.32) last-verified written 20 days back and github.com blocked (its name does not resolve):
+                  the line says the look failed, the line under it gives the notice, also after the switch is set
+                  to off, and update.log names the failure (network_error_105) and holds no path, name or address
     schedule      (with --schedule, about 11 minutes, in a window) "notify" without the About page: the
                   browser's own look 10 minutes after the start is in update.log as update_available, nothing
                   is downloaded, and the app menu has the item "Thoron 0.1.2 is available" (UI Automation)
 
+Every copy starts with a take-up share of 0 in its Local State, so an automatic look installs at once.
 `--modes` runs only these. Exit status 0 only when every case shows its state.
 "#;
 
@@ -314,7 +323,13 @@ program (any program that ends by itself; thoron_update.exe prints its usage). T
                 for it: a release newer than its newest version folder is installed (exit 0); one that is not
                 newer is left (exit 8); with updates set to notify or off nothing is fetched (exit 9); the copy
                 keeps its build (`--variant=win-x64-sse4`: the release has no SSE4 installer, exit 3); on a
-                metered connection nothing is downloaded (exit 10)
+                metered connection nothing is downloaded (exit 10); each program folder holds a take-up share
+                of 0, and with a share of 1 the copy waits its turn and downloads nothing (ROADMAP P3.29, exit
+                11)
+    update.log  (ROADMAP P3.32) the daily looks wrote one line each into the update folder beside their
+                program folders (installed, up_to_date, mode_notify, mode_off, metered, take_up), with codes
+                and numbers only, and the verified manifest renewed last-verified there; the build for tests
+                writes nothing outside the folders it is given
     shipped     (with --shipped) the ThoronSetup.exe that ships holds none of the test build's switches and
                 not the test key (thoron-release release checks it the same way)
 

@@ -58,11 +58,17 @@ fn test_every_case_of_the_python_check() {
             "scheduled notify",
             "scheduled off",
             "scheduled keeps its build",
-            "scheduled metered"
+            "scheduled metered",
+            "scheduled waits its turn"
         ]
     );
     let wants: Vec<i64> = cases.iter().map(|c| c.want).collect();
-    assert_eq!(wants, [0, 5, 2, 2, 3, 3, 7, 0, 8, 8, 9, 9, 3, 10]);
+    assert_eq!(wants, [0, 5, 2, 2, 3, 3, 7, 0, 8, 8, 9, 9, 3, 10, 11]);
+    assert_eq!(cases[14].how.share, Some(1.0));
+    assert!(cases
+        .iter()
+        .filter(|c| c.name != "scheduled waits its turn")
+        .all(|c| c.how.share.is_none()));
     assert!(cases[3].extra[0].starts_with("--now="));
     assert_eq!(cases[8].how.program, Some(&["158.0.8127.3010", VERSION][..]));
     assert_eq!(cases[10].how.mode, Some("notify"));
@@ -87,5 +93,43 @@ fn test_the_shipped_setup_holds_no_test_switch() {
     assert_eq!(
         setup_problems(&tmp.path().join("missing.exe")),
         ["missing.exe cannot be read"]
+    );
+}
+
+// ROADMAP P3.32: the daily looks' lines are found by their reason, and a log with an address is refused.
+#[test]
+fn the_daily_looks_lines_are_read_from_update_log() {
+    let tmp = Temp::new("setup-log");
+    let update = tmp.path().join("Update");
+    std::fs::create_dir_all(&update).unwrap();
+    let mut log = String::new();
+    for (exit, reason) in [
+        (0, "installed"),
+        (8, "up_to_date"),
+        (9, "mode_notify"),
+        (9, "mode_off"),
+        (10, "metered"),
+        (11, "take_up"),
+    ] {
+        log += &format!(
+            "20261219T101500Z setup_ended scheduled=yes exit={exit} reason={reason} installed=158.0.8127.3010\n"
+        );
+    }
+    std::fs::write(update.join("update.log"), &log).unwrap();
+    std::fs::write(update.join("last-verified"), "verified 1796130000\n").unwrap();
+    assert!(log_problems(&update).is_empty(), "{:?}", log_problems(&update));
+    std::fs::write(
+        update.join("update.log"),
+        log.replace("reason=metered", "reason=https://github.com"),
+    )
+    .unwrap();
+    let found = log_problems(&update);
+    assert!(
+        found.contains(&"update.log: no daily look ended with metered".to_string()),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&"update.log: the log holds an address".to_string()),
+        "{found:?}"
     );
 }

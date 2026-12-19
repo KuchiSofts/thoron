@@ -25,8 +25,9 @@ use crate::common::ended;
 /// The phrase whose SHA-256 is the published test key.
 pub const TEST_KEY_PHRASE: &[u8] = b"thoron-update test vectors: a key for tests only, never a release key";
 pub const URL: &str = "https://github.com/KuchiSofts/thoron/releases/download/v0.1.2/";
-/// Above the build of ThoronSetup under test, so "too old" can ask for an updater newer than it.
-pub const VERSION: &str = "158.0.8127.9000";
+/// Above the build of ThoronSetup under test (its major version included), so "too old" can ask for an updater
+/// newer than it.
+pub const VERSION: &str = "199.0.8127.9000";
 
 /// The release's installer.
 pub fn installer() -> String {
@@ -42,6 +43,9 @@ pub struct How {
     /// The installed copy's version folders: the case runs `--scheduled` against a program folder made for it.
     pub program: Option<&'static [&'static str]>,
     pub mode: Option<&'static str>,
+    /// The copy's share of the staged take-up (ROADMAP P3.29) in the program folder's `update-take-up`; a program
+    /// folder without one gets 0, so the daily look installs at once.
+    pub share: Option<f64>,
 }
 
 /// One case: its name, how the release is made, its switches, the exit code wanted and words of the message.
@@ -126,7 +130,7 @@ pub fn cases() -> Vec<Case> {
         ),
         case(
             "scheduled installed is newer",
-            program(&["158.0.8127.9500"]),
+            program(&["199.0.8127.9500"]),
             &["--scheduled"],
             8,
             "is the newest",
@@ -165,7 +169,52 @@ pub fn cases() -> Vec<Case> {
             10,
             "not downloaded on a metered connection",
         ),
+        // P3.29: a copy whose share is the whole limit waits its turn, and nothing is downloaded
+        case(
+            "scheduled waits its turn",
+            How {
+                share: Some(1.0),
+                ..program(&["158.0.8127.3010"])
+            },
+            &["--scheduled", "--variant=win-x64-avx2"],
+            11,
+            "installs it in its turn",
+        ),
     ]
+}
+
+/// What the runs wrote to update.log in the update folder beside the program folders (ROADMAP P3.32): a line for
+/// each daily look, with its reason, and no path, name or address; the problems found.
+pub fn log_problems(update: &Path) -> Vec<String> {
+    let log = std::fs::read_to_string(update.join("update.log")).unwrap_or_default();
+    let mut problems: Vec<String> = crate::about_updater_states_check::log_problems(&log, update)
+        .into_iter()
+        .map(|p| format!("update.log: {p}"))
+        .collect();
+    for reason in [
+        "installed",
+        "up_to_date",
+        "mode_notify",
+        "mode_off",
+        "metered",
+        "take_up",
+    ] {
+        let wanted = format!("reason={reason}");
+        let found = log.lines().any(|line| {
+            let words: Vec<&str> = line.split(' ').collect();
+            words.get(1) == Some(&"setup_ended") && words.contains(&"scheduled=yes") && words.contains(&wanted.as_str())
+        });
+        if !found {
+            problems.push(format!("update.log: no daily look ended with {reason}"));
+        }
+    }
+    if !std::fs::read_to_string(update.join("last-verified"))
+        .unwrap_or_default()
+        .starts_with("verified ")
+    {
+        problems.push("last-verified: the daily look's verified manifest is not kept".into());
+    }
+    problems
 }
 
 /// `release(folder, installer, min_updater, forge, published)`: a release in `folder` as Thoron's releases on
@@ -266,6 +315,8 @@ pub fn run(setup: &Path, stand_in: &Path, work: &Path, out: &mut dyn Write) -> R
             if let Some(mode) = case.how.mode {
                 files::write_text(&program_folder.join("update-mode"), &format!("{mode}\n"))?;
             }
+            let share = case.how.share.unwrap_or(0.0);
+            files::write_text(&program_folder.join("update-take-up"), &format!("share {share}\n"))?;
             extra.push(format!("--program-folder={}", program_folder.display()));
         }
         let (code, said) = run_setup(setup, &folder, &work.join("message.txt"), &extra)?;
@@ -286,7 +337,26 @@ pub fn run(setup: &Path, stand_in: &Path, work: &Path, out: &mut dyn Write) -> R
             ));
         }
     }
-    files::rmtree(work);
+    // P3.32: the daily looks' lines, written into the update folder beside their program folders
+    let log = std::fs::read_to_string(work.join("Update").join("update.log")).unwrap_or_default();
+    for line in log.lines() {
+        let _ = writeln!(out, "      {line}");
+    }
+    let found = log_problems(&work.join("Update"));
+    let _ = writeln!(
+        out,
+        "{}  update.log: {}",
+        if found.is_empty() { "PASS" } else { "FAIL" },
+        if found.is_empty() {
+            "a line for each daily look, codes and numbers only".to_string()
+        } else {
+            found.join("; ")
+        }
+    );
+    problems.extend(found);
+    if problems.is_empty() {
+        files::rmtree(work);
+    }
     Ok(problems)
 }
 

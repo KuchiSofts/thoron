@@ -294,9 +294,10 @@ pub fn app_flag_command(browser: &Path, profile: &Path) -> Vec<String> {
 /// window's content" (HTCLIENT), so that a real press opens the menu instead of dragging the window. The check's
 /// own clicks are posted to the window and never ask, so they would not show it. One shield's width left of it
 /// (`beside`, the title) it must hear "the title bar" (HTCAPTION): the shield is in the title bar, and the
-/// question can be answered otherwise. On the window's top edge (`edge`: above the shield, and above the title
-/// one shield's width left of it) the answer above the shield must be the one above the title (the top edge,
-/// which resizes a restored window), never the window's content.
+/// question can be answered otherwise. On the shield's top row (`edge`: inside the shield, near its left side,
+/// and one shield's width left of it, on the title), where the window's top resize edge also runs: where the
+/// title there answers a resize edge (HTTOP), the shield must answer the same, so that edge still resizes the
+/// window; where the title answers the title bar, the shield's top lies below the edge and nothing more is asked.
 pub fn title_bar_problems(kind: &str, hit: i64, beside: i64, edge: (i64, i64)) -> Vec<String> {
     let mut out = Vec::new();
     if hit != HTCLIENT {
@@ -312,10 +313,10 @@ pub fn title_bar_problems(kind: &str, hit: i64, beside: i64, edge: (i64, i64)) -
         ));
     }
     let (above, above_title) = edge;
-    if above == HTCLIENT || above != above_title {
+    if above_title != HTCAPTION && above != above_title {
         out.push(format!(
-            "{kind} title bar: Windows is told {above} on the top edge above the shield and {above_title} above the \
-             title: the edge above the shield does not work as the rest of the top edge"
+            "{kind} title bar: Windows is told {above} on the shield's top row and {above_title} beside it on the \
+             title: the window's top edge does not work over the shield as it does over the title"
         ));
     }
     out
@@ -1041,15 +1042,17 @@ mod windows {
             let w = need(shield, "w")? as i32;
             let hit = win::hit_test(hwnd, x, y);
             let beside = win::hit_test(hwnd, x - w, y);
-            // two pixels below the window's top, inside its top resize edge
-            let top = win::window_rect(hwnd).top + 2;
-            let edge = (win::hit_test(hwnd, x, top), win::hit_test(hwnd, x - w, top));
+            // the shield's top row (it is square), near its left side: inside the shield and, on this PC, inside
+            // the window's top resize edge; near the left side because Windows' area of the window buttons can
+            // reach over the shield's right side in a window made off every screen, as this check's are
+            let (left, top) = (x - w / 2 + 2, y - w / 2 + 1);
+            let edge = (win::hit_test(hwnd, left, top), win::hit_test(hwnd, left - w, top));
             report.report(
                 &format!("{kind} title bar"),
                 title_bar_problems(kind, hit, beside, edge),
                 &format!(
-                    "hit test {hit} at the shield, {beside} left of it; on the top edge {} above it, {} above the \
-                     title",
+                    "hit test {hit} at the shield, {beside} left of it; on the shield's top row {} on it, {} beside it \
+                     on the title",
                     edge.0, edge.1
                 ),
             );

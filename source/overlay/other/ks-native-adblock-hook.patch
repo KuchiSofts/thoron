@@ -5799,7 +5799,7 @@ index 223342ef02d27f84058f069556e216e1a1b65424..23ca7ce39f3602b7c9fe0f37323c1786
  
  namespace chrome {
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view_win.cc b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
-index e83d9905a8d4c2ac76043ed568ed8ed6eb3a2bfb..cb4b6d2d4ac808c11a4c726e401e3a8abb8dbba5 100644
+index e83d9905a8d4c2ac76043ed568ed8ed6eb3a2bfb..eec188b77811b3c9b098d8af9ec5a54c6c342e62 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view_win.cc
 +++ b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
 @@ -30,6 +30,7 @@
@@ -5820,21 +5820,23 @@ index e83d9905a8d4c2ac76043ed568ed8ed6eb3a2bfb..cb4b6d2d4ac808c11a4c726e401e3a8a
    }
  
    caption_button_container_ =
-@@ -304,6 +308,13 @@ int BrowserFrameViewWin::NonClientHitTest(const gfx::Point& point) {
+@@ -304,6 +308,15 @@ int BrowserFrameViewWin::NonClientHitTest(const gfx::Point& point) {
        top_border_thickness, kResizeCornerWidth - FrameBorderThickness(),
        browser_widget()->widget_delegate()->CanResize());
  
-+  // Thoron (P5.90): the title bar's shield is pressed, not dragged; the top
-+  // edge above it still resizes a restored window.
-+  if (HitsThoronAdblockShield(point)) {
-+    return (window_component != HTNOWHERE && !IsMaximized()) ? window_component
-+                                                             : HTCLIENT;
++  // Thoron (P5.90): the title bar's shield is pressed, not dragged. On the
++  // window's top border above it the rest of this test and then Windows
++  // answer, as they do above the title, so that edge still resizes a restored
++  // window.
++  if (HitsThoronAdblockShield(point) &&
++      (IsMaximized() || point.y() >= FrameTopBorderThickness(false))) {
++    return HTCLIENT;
 +  }
 +
    const int frame_component =
        browser_widget()->client_view()->NonClientHitTest(point);
  
-@@ -694,6 +705,8 @@ void BrowserFrameViewWin::LayoutTitleBar() {
+@@ -694,6 +707,8 @@ void BrowserFrameViewWin::LayoutTitleBar() {
    SafeInvoke(window_icon_.get()).Then(&views::View::SetVisible, show_icon);
    SafeInvoke(window_title_.get()).Then(&views::View::SetVisible, show_title);
    if (!show_icon && !show_title) {
@@ -5843,7 +5845,7 @@ index e83d9905a8d4c2ac76043ed568ed8ed6eb3a2bfb..cb4b6d2d4ac808c11a4c726e401e3a8a
      return;
    }
  
-@@ -720,13 +733,17 @@ void BrowserFrameViewWin::LayoutTitleBar() {
+@@ -720,13 +735,17 @@ void BrowserFrameViewWin::LayoutTitleBar() {
      next_leading_x = window_icon_bounds.right() + kIconTitleSpacing;
    }
  

@@ -345,8 +345,8 @@ fn test_the_title_bars_shield_takes_a_real_press() {
     const HTTOP: i64 = 12;
     let edge = (HTTOP, HTTOP);
     assert!(ic::title_bar_problems(kind, ic::HTCLIENT, ic::HTCAPTION, edge).is_empty());
-    // a maximized window has no resize edge: the title bar above both is the same answer
-    assert!(ic::title_bar_problems(kind, ic::HTCLIENT, ic::HTCAPTION, (ic::HTCAPTION, ic::HTCAPTION)).is_empty());
+    // the shield's top lies below the resize edge (or the window is maximized): only the title bar beside it
+    assert!(ic::title_bar_problems(kind, ic::HTCLIENT, ic::HTCAPTION, (ic::HTCLIENT, ic::HTCAPTION)).is_empty());
     // the title bar (HTCAPTION) at the shield: a press would drag the window instead
     assert!(ic::title_bar_problems(kind, ic::HTCAPTION, ic::HTCAPTION, edge)[0].contains("at the shield"));
     // the window's content beside it too: the shield would not be in a title bar (a toolbar's would pass alone)
@@ -354,7 +354,7 @@ fn test_the_title_bars_shield_takes_a_real_press() {
     // the shield's press area over the top edge: that part of the edge no longer resizes the window
     let found = ic::title_bar_problems(kind, ic::HTCLIENT, ic::HTCAPTION, (ic::HTCLIENT, HTTOP));
     assert_eq!(found.len(), 1);
-    assert!(found[0].contains("top edge above the shield"));
+    assert!(found[0].contains("top edge does not work over the shield"));
     // no answer from the window
     assert_eq!(ic::title_bar_problems(kind, -1, -1, (-1, -1)).len(), 2);
 }

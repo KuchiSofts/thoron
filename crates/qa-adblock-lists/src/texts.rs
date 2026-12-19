@@ -357,8 +357,8 @@ rules; every other name fails, so nothing leaves the PC). Steps:
             again on the same user data folder hands it to the running one): it has neither a toolbar nor an
             address bar, and its shield is in its title bar (P5.90). Windows asked what is at the shield must
             hear the window's content, so that a real press reaches it, and one shield's width left of it the
-            title bar; on the window's top edge, above the shield it must hear what it hears above the title
-            (the edge that resizes the window); then the window is closed, and the browser must still answer
+            title bar; on the shield's top row, where the window's top resize edge runs over the title, it must
+            hear that edge too; then the window is closed, and the browser must still answer
 
     thoron-qa-adblock-lists adblock-icon-check --browser <out>\thoron.exe --work <scratch dir>
 Exit status 0 when every step passes (or the check does not apply, on another system).

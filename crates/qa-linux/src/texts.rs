@@ -321,7 +321,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq > "$out/apt-update.txt" 2>&1
 cp "$DEB" /tmp/thoron.deb && chmod 644 /tmp/thoron.deb
 apt-get install -y -qq /tmp/thoron.deb > "$out/apt-deps.txt" 2>&1; echo $? > "$out/deps_exit"
-dpkg -r thoron-browser >> "$out/apt-deps.txt" 2>&1
+apt-get remove -y -qq thoron-browser >> "$out/apt-deps.txt" 2>&1
 apt-get install -y -qq curl >> "$out/apt-deps.txt" 2>&1
 step() { echo "$1" > "$out/reached"; }
 as_tester() { runuser -u tester -- env HOME=/home/tester "$@"; }
@@ -577,7 +577,7 @@ export DEBIAN_FRONTEND=noninteractive
 cp "$DEB" /tmp/thoron.deb
 apt-get update -qq > /dev/null 2>&1
 apt-get install -y -qq /tmp/thoron.deb > "$out/apt-deps.txt" 2>&1; echo $? > "$out/deps_exit"
-dpkg -r thoron-browser >> "$out/apt-deps.txt" 2>&1
+apt-get remove -y -qq thoron-browser >> "$out/apt-deps.txt" 2>&1
 uid=$(id -u tester)
 loginctl enable-linger tester
 for i in $(seq 60); do [ -S "/run/user/$uid/bus" ] && break; sleep 1; done
@@ -645,7 +645,7 @@ apt-get update -qq > "$out/apt-update.txt" 2>&1
 # what the browser needs to run, as apt resolves the .deb's dependencies; then the package itself goes
 cp "$DEB" /tmp/thoron.deb
 apt-get install -y -qq /tmp/thoron.deb > "$out/apt-deps.txt" 2>&1; echo $? > "$out/deps_exit"
-dpkg -r thoron-browser >> "$out/apt-deps.txt" 2>&1
+apt-get remove -y -qq thoron-browser >> "$out/apt-deps.txt" 2>&1
 as_tester() { runuser -u tester -- env HOME=/home/tester DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 \
   XDG_RUNTIME_DIR=/mnt/wslg/runtime-dir "$@"; }
 dir="/home/tester/__FOLDER__"
@@ -746,7 +746,7 @@ cp "$DEB" /tmp/thoron.deb
 apt-get update -qq > /dev/null 2>&1
 apt-get install -y -qq /tmp/thoron.deb dbus-x11 gnome-keyring libsecret-tools > "$out/apt-deps.txt" 2>&1
 echo $? > "$out/deps_exit"
-dpkg -r thoron-browser >> "$out/apt-deps.txt" 2>&1
+apt-get remove -y -qq thoron-browser >> "$out/apt-deps.txt" 2>&1
 runuser -u tester -- mkdir -p /home/tester/Downloads/thoron
 runuser -u tester -- tar -xf "$ARCHIVE" -C /home/tester/Downloads/thoron
 # the user's own runtime folder (root's would be inherited, and GNOME's keyring cannot start in it)

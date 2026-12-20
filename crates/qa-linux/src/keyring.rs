@@ -330,7 +330,10 @@ pub fn run_machine(
     machine::fresh(&folder)?;
     let script = folder.join("check.sh");
     let kde = desktop == "kde";
-    fs::write(&script, if kde { KDE_SCRIPT } else { SCRIPT })?;
+    fs::write(
+        &script,
+        vm::waiting_for_dpkg_lock(if kde { KDE_SCRIPT } else { SCRIPT }),
+    )?;
     if kde {
         fs::write(folder.join("kde-session.sh"), KDE_SESSION)?;
     }

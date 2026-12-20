@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-83%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.45-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.45-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 83% complete
+### 84% complete
 
-`█████████████████░░░` **233 of 280** tasks done · 31 in progress · updated 2026-12-20
+`█████████████████░░░` **236 of 280** tasks done · 31 in progress · updated 2026-12-20
 
 #### Phases
 
@@ -233,7 +233,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
-| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `█████████████████░░░` 86% | 32 / 37 |
+| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 95% | 35 / 37 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 68% | 28 / 41 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
@@ -261,9 +261,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 #### Up next
 
-- ⬜ **P2.35** Chromium 160's two fixes to the Linux launcher wrapper, in upstream's per-variant wrappers (`other/thor_ver_linux/wrapper-*` at the pinned commit, which replace Chromium's)
-- ⬜ **P2.37** Two of Chromium 160's Linux packaging changes the ported installer patch does not take yet
-- ⬜ **P2.36** The Linux checks wait for dpkg's lock
+- ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
+- ⬜ **P3.25** An update keeps every Google sign-in
+- ⬜ **P3.41** A stopped snapshot attempt is cleaned up under the label of the version that made it
 
 #### Every task
 
@@ -301,7 +301,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P2 · First release</b> · 32 / 37</summary>
+<summary>🔄 <b>P2 · First release</b> · 35 / 37</summary>
 
 - ✅ **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
 - ✅ **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
@@ -337,9 +337,9 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.32** Chromium 160.0.8195.45 for the security release 0.1.11 (issue #160, Class C, 14 days from 2026-12-15)
 - ✅ **P2.33** No test-only file in the Windows package: the installer's file list (`chrome.release`, changed by `mini_installer.patch`) names `content_shell.pak`, `shell_resources.pak` and `ui_resources_100_percent.pak`, which only test builds make, so a test build that leaves them in the out folder gets them packed (found 2026-12-20: the AVX2 package of 0.1.11 held all three; the package audit of the portable update check refused the first two, the files were moved out and the package made again before any release)
 - ✅ **P2.34** The Linux package on Chromium 160: when the series moved to 160 the inherited Linux installer patch was left out (160 rewrote the installer code it replaces), so a 160 tree made no `.deb` and no portable package, and `thoron-identity` stopped on the Linux installer
-- ⬜ **P2.35** Chromium 160's two fixes to the Linux launcher wrapper, in upstream's per-variant wrappers (`other/thor_ver_linux/wrapper-*` at the pinned commit, which replace Chromium's): 160 turns off a POSIX mode the shell may inherit, and starts the browser without `exec -a "$0"`, which ran the wrapper again on every restart from inside the browser and chained two more `cat` processes each time (crbug.com/40555961)
-- ⬜ **P2.37** Two of Chromium 160's Linux packaging changes the ported installer patch does not take yet: the second desktop file (named by the app ID) is a full, visible copy of the package's own (160 drops its `MimeType` and `StartupWMClass`; the patch's template has no `@@EXTRA_DESKTOP_ENTRIES@@`, so `NoDisplay=true` never reaches it, as in 159), and `enable_snap_package` follows the Snap runtime's checkout where 159 had it false, though the patch's packaging builds no snap
-- ⬜ **P2.36** The Linux checks wait for dpkg's lock: a fresh test machine with networking on can run Ubuntu's unattended upgrades while a check installs, and `apt-get` then stops at once ("Could not get lock /var/lib/dpkg/lock-frontend")
+- ✅ **P2.35** Chromium 160's two fixes to the Linux launcher wrapper, in upstream's per-variant wrappers (`other/thor_ver_linux/wrapper-*` at the pinned commit, which replace Chromium's): 160 turns off a POSIX mode the shell may inherit, and starts the browser without `exec -a "$0"`, which ran the wrapper again on every restart from inside the browser and chained two more `cat` processes each time (crbug.com/40555961)
+- ✅ **P2.37** Two of Chromium 160's Linux packaging changes the ported installer patch does not take yet: the second desktop file (named by the app ID) is a full, visible copy of the package's own (160 drops its `MimeType` and `StartupWMClass`; the patch's template has no `@@EXTRA_DESKTOP_ENTRIES@@`, so `NoDisplay=true` never reaches it, as in 159), and `enable_snap_package` follows the Snap runtime's checkout where 159 had it false, though the patch's packaging builds no snap
+- ✅ **P2.36** The Linux checks wait for dpkg's lock: a fresh test machine with networking on can run Ubuntu's unattended upgrades while a check installs, and `apt-get` then stops at once ("Could not get lock /var/lib/dpkg/lock-frontend")
 
 </details>
 <details>

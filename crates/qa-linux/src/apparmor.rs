@@ -167,10 +167,10 @@ pub fn prepare(folder: &Path, linux_tools: &Path) -> Result<()> {
     let host = HOST_SCRIPT
         .replace("@@IMAGE_URL@@", IMAGE_URL)
         .replace("@@IMAGE@@", IMAGE);
-    fs::write(folder.join("host.sh"), host)?;
+    fs::write(folder.join("host.sh"), vm::waiting_for_dpkg_lock(&host))?;
     fs::write(
         folder.join("vm-check.sh"),
-        VM_SCRIPT.replace("@@BEGIN@@", BEGIN).replace("@@END@@", END),
+        vm::waiting_for_dpkg_lock(&VM_SCRIPT.replace("@@BEGIN@@", BEGIN).replace("@@END@@", END)),
     )?;
     fs::write(folder.join("user-data"), USER_DATA)?;
     fs::write(folder.join("meta-data"), META_DATA)?;

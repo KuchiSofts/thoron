@@ -109,6 +109,27 @@ pub fn restore_with(wsl: Wsl, root: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
+/// The apt setting a check's script writes first, and where (ROADMAP P2.36): apt waits up to ten minutes for dpkg's
+/// lock instead of stopping at once.
+pub const APT_LOCK_WAIT: &str = "DPkg::Lock::Timeout \"600\";";
+pub const APT_LOCK_WAIT_FILE: &str = "/etc/apt/apt.conf.d/99thoron-check-lock-wait";
+
+/// A script a check runs as root in a test machine, made to wait for dpkg's lock: on a fresh machine Ubuntu's
+/// unattended upgrades may hold it while the check installs, and apt then stops at once ("Could not get lock
+/// /var/lib/dpkg/lock-frontend"). Right after its `#!` line the script writes [`APT_LOCK_WAIT`] into apt's
+/// configuration, so every apt and apt-get it starts waits, those of the tools it runs included. dpkg itself has no
+/// such wait, so the scripts change packages with apt-get only (a removal too, never `dpkg -r`); dpkg's queries and
+/// `dpkg --add-architecture` take no lock.
+/// shortcut: `apt-get update` takes the package lists' own lock, which this setting does not cover (apt stops at once
+/// when Ubuntu's daily update holds it); no check has met it so far; wait for that lock too if one does.
+pub fn waiting_for_dpkg_lock(script: &str) -> String {
+    let first = format!("# apt waits for dpkg's lock (ROADMAP P2.36)\necho '{APT_LOCK_WAIT}' > {APT_LOCK_WAIT_FILE}\n");
+    match script.split_once('\n') {
+        Some((shebang, rest)) if shebang.starts_with("#!") => format!("{shebang}\n{first}{rest}"),
+        _ => first + script,
+    }
+}
+
 /// `command` as the machine's user `tester`; its output is passed on. Its exit code.
 pub fn run(name: &str, command: &[String], timeout: f64, out: &mut dyn Write, err: &mut dyn Write) -> Result<i64> {
     let mut args = vec!["-d", checked_name(name)?, "-u", "tester", "--"];

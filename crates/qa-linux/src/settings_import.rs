@@ -455,11 +455,11 @@ pub fn run_machine(
     let mut extra = Vec::new();
     if desktop == "kde" {
         // KDE's KWallet, made and opened as at sign-in (linux-keyring-check --desktop kde)
-        fs::write(&script, KDE_SCRIPT)?;
+        fs::write(&script, vm::waiting_for_dpkg_lock(KDE_SCRIPT))?;
         fs::write(folder.join("kde-session.sh"), KDE_SESSION)?;
         extra.push(COMMAND.to_string());
     } else {
-        fs::write(&script, SCRIPT)?;
+        fs::write(&script, vm::waiting_for_dpkg_lock(SCRIPT))?;
     }
     let tools = folder.join("tools");
     machine::linux_tools(linux_tools, &tools, &PROGRAMS)?;

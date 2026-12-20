@@ -183,3 +183,21 @@ fn restore_names_the_folders_as_python_writes_them() {
         format!("no clean snapshot of thoron-test-2404 at {base}\\none\\clean\\thoron-test-2404.tar")
     );
 }
+
+/// ROADMAP P2.36: a check's script tells apt to wait ten minutes for dpkg's lock, first thing after its `#!` line.
+#[test]
+fn test_a_script_waits_for_dpkgs_lock() {
+    assert_eq!(APT_LOCK_WAIT, "DPkg::Lock::Timeout \"600\";");
+    assert_eq!(APT_LOCK_WAIT_FILE, "/etc/apt/apt.conf.d/99thoron-check-lock-wait");
+    let first = "# apt waits for dpkg's lock (ROADMAP P2.36)\n\
+                 echo 'DPkg::Lock::Timeout \"600\";' > /etc/apt/apt.conf.d/99thoron-check-lock-wait\n";
+    assert_eq!(
+        waiting_for_dpkg_lock("#!/bin/bash\nset -u\napt-get update -qq\n"),
+        format!("#!/bin/bash\n{first}set -u\napt-get update -qq\n")
+    );
+    // a script without a `#!` line gets it at its very start
+    assert_eq!(
+        waiting_for_dpkg_lock("apt-get update\n"),
+        format!("{first}apt-get update\n")
+    );
+}

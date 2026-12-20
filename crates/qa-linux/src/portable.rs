@@ -117,7 +117,7 @@ fn run(a: &Options) -> Result<Steps> {
     let script = work.join("check.sh");
     fs::write(
         &script,
-        SCRIPT.replace("__FOLDER__", FOLDER).replace("__MOVED__", MOVED),
+        vm::waiting_for_dpkg_lock(&SCRIPT.replace("__FOLDER__", FOLDER).replace("__MOVED__", MOVED)),
     )?;
     let args = vec![
         "bash".to_string(),

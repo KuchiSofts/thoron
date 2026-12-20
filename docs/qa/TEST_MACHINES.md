@@ -72,6 +72,16 @@ unprivileged user namespaces are restricted, as on the desktop; there is still n
 memory with whatever else runs in WSL on the PC. Each check's script marks its processes as the first the
 kernel ends when memory runs out (`oom_score_adj` 1000), so a check never costs other work its processes.
 
+**dpkg's lock (P2.36).** A machine just put back to its clean state may run Ubuntu's daily apt jobs (unattended
+upgrades), which hold dpkg's lock; apt then stops at once ("Could not get lock /var/lib/dpkg/lock-frontend"). So
+each check's script first writes `DPkg::Lock::Timeout "600";` into apt's configuration
+(`/etc/apt/apt.conf.d/99thoron-check-lock-wait`), and every `apt` and `apt-get` in the machine, those of the
+programs a check runs included, waits up to 10 minutes for the lock (one helper, `waiting_for_dpkg_lock` in
+`crates/qa`, adds it to every script). dpkg itself has no such wait, so the scripts install and remove packages
+with `apt-get` only, never `dpkg -r`; dpkg's queries (`dpkg -L`, `dpkg-query`) and `dpkg --add-architecture` take no
+lock. One lock is not covered: `apt-get update` takes the package lists' own lock, and apt does not wait for that
+one.
+
 The checks that use them, each from Windows, each putting the machines back to their clean state first
 (`thoron-qa linux-package-check`, and the commands of `thoron-qa-linux`, `crates/qa-linux`). Inside a machine they
 run the Linux build of the same programs (`thoron-qa`, `thoron-qa-linux`, `thoron-profile-check`,

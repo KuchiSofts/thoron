@@ -1274,7 +1274,7 @@ pub fn run_machine(
     machine::remove_writable(&folder)?;
     machine::make(&folder)?;
     let script = folder.join("check.sh");
-    fs::write(&script, SCRIPT)?;
+    fs::write(&script, vm::waiting_for_dpkg_lock(SCRIPT))?;
     let tools = folder.join("tools");
     machine::linux_tools(linux_tools, &tools, &PROGRAMS)?;
     let args = vec![

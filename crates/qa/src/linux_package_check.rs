@@ -317,7 +317,7 @@ pub fn run_machine(
     files::rmtree(&folder);
     fs::create_dir_all(&folder)?;
     let script = folder.join("check.sh");
-    fs::write(&script, SCRIPT)?;
+    fs::write(&script, vm::waiting_for_dpkg_lock(SCRIPT))?;
     let tools = folder.join("tools");
     linux_tools(linux_tools_folder, &tools, &PROGRAMS)?;
     let args = [

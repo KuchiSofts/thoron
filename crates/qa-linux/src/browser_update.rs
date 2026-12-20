@@ -144,7 +144,7 @@ pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String,
     let script = SCRIPT
         .replace("@DEVTOOLS@", &DEVTOOLS.to_string())
         .replace("@PORT@", &PORT.to_string());
-    fs::write(folder.join("check.sh"), script)?;
+    fs::write(folder.join("check.sh"), vm::waiting_for_dpkg_lock(&script))?;
     Ok((older, newer, spki))
 }
 

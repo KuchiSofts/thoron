@@ -1,7 +1,7 @@
 # Fuzzing Thoron's own parsers (ROADMAP S.22)
 
 Thoron adds code to Chromium that reads data from outside: the update manifest and the key statements beside it,
-the delta package's file list, the ad blocker's filter lists, the portable key file with its "Remember this PC"
+the delta package's file list, the records of an installed copy's way back, the ad blocker's filter lists, the portable key file with its "Remember this PC"
 blob, and the open tabs imported from other browsers. A mistake in such a reader is the kind of bug an attacker
 looks for first. Each of them has a fuzzer: a small program that feeds the reader millions of made-up inputs,
 built with AddressSanitizer so that any read or write outside memory stops it at once.
@@ -13,6 +13,7 @@ built with AddressSanitizer so that any read or write outside memory stops it at
 | `thoron_update_manifest_fuzzer` | the signed update manifest (`update.json`) | `components/thoron_update` |
 | `thoron_update_key_statement_fuzzer` | the key statements beside a manifest (`update.key`) | `components/thoron_update` |
 | `thoron_update_delta_list_fuzzer` | the file list of a delta package | `components/thoron_update` |
+| `thoron_update_release_record_fuzzer` | the records of an installed copy's way back (`installed-release`, `previous-release`) | `components/thoron_update` |
 | `thoron_adblock_engine_fuzzer` | filter lists, as the ad blocker's engine reads them | `components/thoron_adblock` |
 | `thoron_portable_key_file_fuzzer` | the portable copy's key file | `components/thoron_portable_key` |
 | `thoron_portable_key_keyring_blob_fuzzer` | the "Remember this PC" blob of a Linux copy, in the key file | `components/thoron_portable_key` |
@@ -39,7 +40,8 @@ the two public keys). Only the fuzzers are built:
 
 ```
 autoninja -C out\thoron-fuzz thoron_update_manifest_fuzzer thoron_update_key_statement_fuzzer ^
-    thoron_update_delta_list_fuzzer thoron_adblock_engine_fuzzer thoron_portable_key_file_fuzzer ^
+    thoron_update_delta_list_fuzzer thoron_update_release_record_fuzzer ^
+    thoron_adblock_engine_fuzzer thoron_portable_key_file_fuzzer ^
     thoron_portable_key_keyring_blob_fuzzer thoron_portable_key_prelock_fuzzer thoron_open_tabs_fuzzer
 ```
 
@@ -64,8 +66,8 @@ minutes after its time is stopped and reported as hung, and the run goes on with
 where LeakSanitizer exists (Linux); a Windows report says they were not checked.
 
 Every week the run is repeated on the newest source, by a scheduled task on the build PC: a small script
-rebuilds the eight fuzzers in `out\thoron-fuzz`, stops when that fails, and then runs `fuzz-run`, at a low priority, for about eight
-hours. On Windows, for example:
+rebuilds the nine fuzzers in `out\thoron-fuzz`, stops when that fails, and then runs `fuzz-run`, at a low priority, for about nine
+hours. The script names the fuzzers it rebuilds, so a new one is added to it when its `thoron-qa` is replaced. On Windows, for example:
 
 ```
 schtasks /Create /TN "Thoron weekly fuzzing" /SC WEEKLY /D SUN /ST 03:00 /TR "C:\thoron-build\fuzz-weekly\run.cmd"

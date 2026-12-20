@@ -83,6 +83,36 @@ fn test_linux_gets_the_same_privacy_values() {
     assert_eq!(value(&args, "use_official_google_api_keys"), "false");
 }
 
+/// Design 7.6a, call 1 (ROADMAP P3.27): Chromium's downgrade handling is off on every platform, and an args file
+/// that leaves it on is refused.
+#[test]
+fn test_downgrade_processing_is_off_and_required() {
+    for (upstream, platform) in [(UPSTREAM_WIN, "win"), (UPSTREAM_LINUX, "linux")] {
+        let composed = ra::compose(upstream, platform, "u").unwrap();
+        assert_eq!(
+            value(&ra::parse(&composed).unwrap(), "enable_downgrade_processing"),
+            "false"
+        );
+        let on = composed.replace(
+            "enable_downgrade_processing = false",
+            "enable_downgrade_processing = true",
+        );
+        let problems = ra::check(&on, platform).unwrap();
+        assert_eq!(problems.len(), 1, "{platform}");
+        assert!(
+            problems[0].starts_with("enable_downgrade_processing must be false"),
+            "{}",
+            problems[0]
+        );
+        let unset: String = py::splitlines(&composed)
+            .into_iter()
+            .filter(|l| !l.starts_with("enable_downgrade_processing"))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        assert!(ra::check(&unset, platform).unwrap().join("\n").contains("found unset"));
+    }
+}
+
 #[test]
 fn test_idempotent() {
     let once = ra::compose(UPSTREAM_WIN, "win", "upstream").unwrap();

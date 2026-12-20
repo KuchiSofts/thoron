@@ -25,6 +25,7 @@ args, using the values GN resolves for the release output folder (`gn args <out>
 | `thoron_update_public_key` | Thoron's (empty) | Thoron's update key | The built-in updater takes only an `update.json` this key signed. Empty in a build made for testing, which then asks for no update ([KEYS.md](../release/KEYS.md), section 1a). |
 | `thoron_adblock_resources_public_key` | Thoron's (empty) | Thoron adblock's resources key | Only scriptlets and stand-ins this key signed replace the shipped ones; empty in a build made for testing, which then asks for none. |
 | `use_official_google_api_keys` | not set | `false` | Never build with Google's official Chrome keys. (Keys compiled in by a patch are a separate matter, see below.) |
+| `enable_downgrade_processing` | `true` (Windows, Linux) | `false` | With it on, the first start of an older Chromium major moves `User Data` aside as `*.CHROME_DELETE` and deletes it after a downgrade the installer marked (`DowngradeVersion`), and on a managed PC puts back a snapshot Chromium took at the major update instead. No start of Thoron moves, deletes or replaces a profile because of a version; Thoron's own way back decides (design doc section 7.6a, call 1; ROADMAP **P3.27**). Clear browsing data still removes the person's data from snapshots Chromium took before, and the installer never writes `DowngradeVersion` and deletes one it finds, whatever this flag says. Added 2026-12-20: an args file without it is refused, so the next release build runs `compose` again. |
 
 ## Kept from upstream, now checked
 

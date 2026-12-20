@@ -67,8 +67,8 @@ itself), "first" names the copy too (--program-folder), so A's release is record
 put into its profile and the profile's snapshot taken (thoron-profile-check, from --tools); after the steps:
 
     way-back  Setup's own way back (--way-back --program-folder, the build for tests, A's installer in
-              www\first under the name in the release's address): exit 0, "is installed again", A's folder
-              there, thoron.exe A, passed-over naming B, no DowngradeVersion under HKCU\Software\Thoron
+              www\first under the name in the release's address): exit 0, "is installed again", the Thoron it
+              starts opens a window and closes when asked, A's folder there, thoron.exe A, passed-over naming B, no DowngradeVersion under HKCU\Software\Thoron
     passed    the daily task's run with B on offer again: exit 8, "was passed over", the folders unchanged
     A         started as a person starts it: the marker is there and the profile compares equal with its
               snapshot from before B
@@ -480,6 +480,9 @@ fn run_setup(
         system.kill(p);
         "timeout".to_string()
     };
+    // the way back ends by starting A itself (ROADMAP P3.27): its window shows that A runs, and it is closed as a
+    // person closes it, so the profile compared later was not left by a hard stop
+    let started = (step == WAY_BACK).then(|| (uc::wait_window(system, 90), uc::close_browser(system)));
     // a Thoron the installer started is closed again, so the next step updates a copy that is not running
     for window in system.main_windows("thoron") {
         system.close_window(window);
@@ -512,6 +515,10 @@ fn run_setup(
     ]);
     if let Some(swap) = swap {
         found.set("swap", swap.found());
+    }
+    if let Some((window, closed)) = started {
+        found.set("started", Ps::Bool(window));
+        found.set("closed", Ps::Bool(closed));
     }
     r.set(step, found);
     logon::save(system, &logon::join(&out, "results.json"), r, 5);
@@ -1063,6 +1070,11 @@ pub fn way_back_problems(r: &Results, versions: &Versions) -> Vec<String> {
                 field(step, "temp_left")
             ));
         }
+    }
+    if !uc::yes(r, WAY_BACK, "started") || !uc::yes(r, WAY_BACK, "closed") {
+        out.push(format!(
+            "{WAY_BACK}: the Thoron Setup starts at its end opened no window, or did not close"
+        ));
     }
     if !folders(r, WAY_BACK).contains(&versions.first) {
         out.push(format!(

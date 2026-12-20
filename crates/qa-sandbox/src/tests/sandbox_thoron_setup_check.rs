@@ -1186,6 +1186,9 @@ fn went_back(change: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
                 );
                 s.put(&format!(r"{update}\passed-over"), format!("{B}\n").as_bytes());
                 s.versions.borrow_mut().push((exe.clone(), A.into()));
+                // the way back ends by starting A
+                s.windows.borrow_mut().push(700);
+                s.browsers.set(2);
             }),
         ),
     ];
@@ -1258,6 +1261,14 @@ fn test_the_way_back_runs_setup_then_the_daily_task_then_a_with_its_profile() {
             < done.iter().position(|l| l.contains(&setup_runs[1])).unwrap()
     );
     assert_eq!(r[BACK_START]["compare"], json!("same"));
+    // A, started by the way back, was waited for and closed as a person closes it, before the daily task ran
+    assert_eq!(
+        (&r[WAY_BACK]["started"], &r[WAY_BACK]["closed"]),
+        (&json!(true), &json!(true))
+    );
+    let closed = done.iter().position(|l| l == "close 700").unwrap();
+    assert!(done.iter().position(|l| l.contains(&setup_runs[4])).unwrap() < closed);
+    assert!(closed < done.iter().position(|l| l.contains(&setup_runs[5])).unwrap());
 }
 
 #[test]
@@ -1278,6 +1289,14 @@ fn test_what_the_way_back_did_wrong_is_named() {
             Box::new(|s: &FakeSystem| s.put(&format!(r"{}\ThoronWayBack1\ThoronSetup.exe", temp()), b"MZ")),
         ));
         s.exit_by_start.push((8, 0));
+        // A, started by the way back, never opened a window
+        s.on_start.push((
+            7,
+            Box::new(|s: &FakeSystem| {
+                s.windows.borrow_mut().clear();
+                s.browsers.set(0);
+            }),
+        ));
         s.exit_by_start.retain(|(start, code)| *start != 8 || *code == 0);
     });
     let r = way_back_results(&system);
@@ -1311,4 +1330,58 @@ fn test_what_the_way_back_did_wrong_is_named() {
             .any(|f| f.starts_with("back_start: A opened no window or lost the file")),
         "{found:?}"
     );
+    assert!(
+        found
+            .iter()
+            .any(|f| f.starts_with("way-back: the Thoron Setup starts at its end opened no window")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn test_the_way_back_needs_the_profile_check_and_logs_on_with_its_steps() {
+    let temp = Temp::new("setup-back");
+    let sandbox = temp.path().join("WindowsSandbox.exe");
+    fs::write(&sandbox, b"").unwrap();
+    let calls = Calls::default();
+    let running = || false;
+    let prepare = |_: &Path, _: &Path, _: &Path, _: &Path, _: &Path| -> thoron_qa::Result<Versions> {
+        bump(&calls.prepare);
+        Ok(versions())
+    };
+    let start = |_: &Path| -> std::io::Result<()> {
+        bump(&calls.start);
+        Ok(())
+    };
+    let close = || {};
+    let hooks = Hooks {
+        sandbox,
+        sandbox_running: &running,
+        prepare: &prepare,
+        start: &start,
+        close: &close,
+    };
+    // tools without thoron-profile-check: refused before anything is prepared
+    fs::write(crate::shared::program(temp.path(), "thoron-qa-sandbox-inside"), b"MZ").unwrap();
+    let mut argv = args();
+    argv.extend([
+        "--way-back".to_string(),
+        "--tools".to_string(),
+        temp.path().display().to_string(),
+    ]);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(main_with(&hooks, &argv, &mut out, &mut err), 2);
+    let said = String::from_utf8(out).unwrap();
+    assert!(
+        said.contains("refused") && said.contains("thoron-profile-check.exe"),
+        "{said}"
+    );
+    assert_eq!((calls.prepare.get(), calls.start.get()), (0, 0));
+    // the Sandbox of --way-back runs the logon with its steps
+    let config = wsb(temp.path(), true);
+    assert!(
+        config.contains(&format!("<Command>{} way-back</Command>", logon::logon_command(LOGON))),
+        "{config}"
+    );
+    assert!(!wsb(temp.path(), false).contains("way-back"));
 }

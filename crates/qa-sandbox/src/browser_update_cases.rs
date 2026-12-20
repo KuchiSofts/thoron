@@ -291,11 +291,30 @@ fn modes(system: &dyn System, r: &mut Ps) -> Step<()> {
         ]),
     );
 
+    // off, chosen on the page this time: the next look asks nothing again
+    bu::mark(system, r, "off_chosen");
+    let set = bu::drive_as(system, "mode", Some("off"), "set-off", 30)?;
+    let file = mode_file(system, &copy.app);
+    let closed = bu::stop_thoron(system)?;
+    let from = served(system).len();
+    let started = bu::start_thoron(system, &copy.exe, &flags)?;
+    let opened = bu::drive_as(system, "look", Some("off_not_looked"), "off-chosen-opened", 120)?;
+    r.set(
+        "off_chosen",
+        Ps::ordered([
+            ("set", seen(set.as_ref())),
+            ("file", Ps::Str(file)),
+            ("restarted", Ps::Bool(closed && started)),
+            ("opened", seen(opened.as_ref())),
+            ("asked", asked_since(system, from)),
+        ]),
+    );
+
     bu::mark(system, r, "auto");
     let from = served(system).len();
     let set = bu::drive_as(system, "mode", Some("auto"), "set-auto", 30)?;
     let file = mode_file(system, &copy.app);
-    let opened = bu::drive_as(system, "look", Some("relaunch"), "auto-opened", 900)?;
+    let opened = bu::drive_as(system, "look", Some("relaunch"), "auto-opened", 960)?;
     r.set(
         "auto",
         Ps::ordered([
@@ -439,7 +458,10 @@ fn metered_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     // the network is on: the daily task is switched off, so it never looks at the real github.com
     let task = format!("{TASK}{}", system.user_sid());
     let task_off = system.run_quiet("schtasks.exe", &["/Change", "/TN", &task, "/Disable"]);
-    r.set("task_off", task_off.map_or(Ps::Null, Ps::Int));
+    r.set("task_off", task_off.as_ref().map_or(Ps::Null, |code| Ps::Int(*code)));
+    if !matches!(task_off, Ok(0)) {
+        return Err(format!("the daily task {task} could not be switched off"));
+    }
     bu::mark(system, r, "server");
     let (serving, spki) = bu::stand_in(system, false)?;
     flags.push(format!("--ignore-certificate-errors-spki-list={spki}"));
@@ -684,17 +706,27 @@ fn modes_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
             thoron_common::python::list(&texts_at(r, &["off", "asked"]))
         ));
     }
-    // tell me: chosen on the page, the next look only tells, the daily task ends at once
-    for mode in ["notify", "auto"] {
-        let set = text_at(r, &[mode, "set", "set"]);
-        let file = text_at(r, &[mode, "file"]);
+    // tell me, off and automatic: each chosen on the page and written to the mode file
+    for (step, mode) in [("notify", "notify"), ("off_chosen", "off"), ("auto", "auto")] {
+        let set = text_at(r, &[step, "set", "set"]);
+        let file = text_at(r, &[step, "file"]);
         if set != "set" || file != mode {
             out.push(format!(
-                "{mode}: choosing it on the page ({}) left the file {}",
+                "{step}: choosing {mode} on the page ({}) left the file {}",
                 shown(&set),
                 shown(&file)
             ));
         }
+    }
+    // off chosen on the page: the next start's look asks nothing
+    let line = text_at(r, &["off_chosen", "opened", "line"]);
+    let asked_off = texts_at(r, &["off_chosen", "asked"]);
+    if !yes_at(r, &["off_chosen", "restarted"]) || !says(&line, st::OFF_NOT_LOOKED) || !asked_off.is_empty() {
+        out.push(format!(
+            "off_chosen: the next look did not stay off ({}; asked for {})",
+            shown(&line),
+            thoron_common::python::list(&asked_off)
+        ));
     }
     let line = text_at(r, &["notify", "opened", "line"]);
     let switch = text_at(r, &["notify", "opened", "switch"]);

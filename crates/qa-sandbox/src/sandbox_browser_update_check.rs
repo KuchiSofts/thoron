@@ -126,7 +126,8 @@ the newer build as Thoron 0.1.2):
                  `setup_ended ... exit=9 reason=mode_off`; Check again asks for the manifest only and says off
                  does not install. Tell me, chosen on the page (the file says notify): the browser started
                  again and About opened only tell, asking for the manifest only; the daily task logs
-                 reason=mode_notify. Automatic, chosen on the page: the look installs and asks for a relaunch.
+                 reason=mode_notify. Off, chosen on the page: the file says off, and the next start's look asks
+                 nothing. Automatic, chosen on the page: the look installs and asks for a relaunch.
                  Relaunched, the newer build says it is up to date with the date of its verified look. Then
                  the Sandbox's time services are stopped and its clock moved 20 days ahead (only there), and
                  a start with every name refused shows a look that couldn't check and the notice since that
@@ -2064,7 +2065,7 @@ fn socket_url(target: &Value) -> Result<String> {
 
 impl Drive {
     /// A drive with an argument (ROADMAP P3.26, P3.32, P3.33), `look <words>`: About opened and its line read until
-    /// it says [`cases::words_of`] (up to two minutes); `press <words>`: Check again pressed, then the same; `mode
+    /// it says [`cases::words_of`] (up to two minutes, an install fifteen); `press <words>`: Check again pressed, then the same; `mode
     /// <mode>`: the mode chosen on the page, then the line read once. Each keeps the last line, the line under it
     /// (`note`) and the mode switch's value (`switch`); what it saw is saved at the end, whatever happened.
     pub fn run_with(&mut self, what: &str, arg: &str) -> Result<()> {
@@ -2094,9 +2095,11 @@ impl Drive {
         self.save()
     }
 
-    /// The line read until it says the words of `key`: the last line, the note under it and the switch kept.
+    /// The line read until it says the words of `key`: the last line, the note under it and the switch kept. An
+    /// install (`relaunch`) is waited for as long as `update` waits for it.
     fn look(&mut self, key: &str) -> Result<()> {
-        let last = self.wait(120.0, &|t| cases::words_of(key, t))?;
+        let seconds = if key == "relaunch" { 900.0 } else { 120.0 };
+        let last = self.wait(seconds, &|t| cases::words_of(key, t))?;
         self.found.insert("last".into(), json!(last));
         self.read_below()
     }

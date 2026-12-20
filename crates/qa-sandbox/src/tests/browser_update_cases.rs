@@ -58,6 +58,8 @@ fn modes_found() -> Results {
                    "task": {"run": 0, "ended": "20261220T120100Z setup_ended scheduled=yes exit=9 \
                                                 reason=mode_notify installed=160.0.8195.4501"},
                    "asked": [MANIFEST], "folders": [OLDER]},
+        "off_chosen": {"set": {"set": "set"}, "file": "off", "restarted": true,
+                       "opened": {"line": OFF_LINE, "switch": "off"}, "asked": []},
         "auto": {"set": {"set": "set"}, "file": "auto", "opened": {"line": RELAUNCH}, "asked": [MANIFEST, PACKAGE],
                  "new_exe": true, "folders": [OLDER, NEWER]},
         "relaunch": {"restarted": true, "running": NEWER, "after": {"line": "Thoron is up to date", "note": VERIFIED},
@@ -144,7 +146,22 @@ fn test_what_each_mode_did_wrong_is_named() {
         (
             &["notify", "file"],
             json!("off"),
-            "notify: choosing it on the page ('set') left the file 'off'",
+            "notify: choosing notify on the page ('set') left the file 'off'",
+        ),
+        (
+            &["off_chosen", "file"],
+            json!("notify"),
+            "off_chosen: choosing off on the page ('set') left the file 'notify'",
+        ),
+        (
+            &["off_chosen", "asked"],
+            json!([MANIFEST]),
+            "off_chosen: the next look did not stay off",
+        ),
+        (
+            &["off_chosen", "opened", "line"],
+            json!(TOLD),
+            "off_chosen: the next look did not stay off",
         ),
         (
             &["notify", "opened", "switch"],
@@ -309,6 +326,7 @@ fn sandbox(app: &str, drives: Vec<(&str, Value)>) -> FakeSystem {
     let mut s = FakeSystem::sandbox();
     s.env.push(("ProgramFiles", r"C:\Program Files".into()));
     s.put(r"C:\ThoronTest\in\install\thoron-installer.exe", b"MZ");
+    s.run_codes.push(("schtasks.exe", 0));
     s.window_programs = vec![r"Application\thoron.exe"];
     s.running_starts = vec![1];
     s.rest = Some(Box::new(|s: &FakeSystem, _url: &str| {
@@ -387,6 +405,11 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
             ),
             ("set-notify", json!({"set": "set", "last": TOLD, "switch": "notify"})),
             ("notify-opened", json!({"last": TOLD, "note": "", "switch": "notify"})),
+            ("set-off", json!({"set": "set", "last": TOLD, "switch": "off"})),
+            (
+                "off-chosen-opened",
+                json!({"last": OFF_LINE, "note": "", "switch": "off"}),
+            ),
             (
                 "set-auto",
                 json!({"set": "set", "last": "Checking for updates", "switch": "auto"}),
@@ -404,7 +427,8 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
         format!(r"{update}\update.log"),
         format!(r"{app}\thoron.exe"),
     );
-    let (mode_a, mode_b, log_a, app_b, exe_b) = (mode_file.clone(), mode_file.clone(), log.clone(), app.clone(), exe);
+    let (mode_a, mode_b, mode_c) = (mode_file.clone(), mode_file.clone(), mode_file.clone());
+    let (log_a, app_b, exe_b) = (log.clone(), app.clone(), exe);
     s.on_args.extend([
         (
             "drive-set-notify",
@@ -413,6 +437,10 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
         (
             "drive-set-auto",
             Box::new(move |s: &FakeSystem| s.put(&mode_b, b"auto\n")),
+        ),
+        (
+            "drive-set-off",
+            Box::new(move |s: &FakeSystem| s.put(&mode_c, b"off\n")),
         ),
         ("drive-off-pressed", Box::new(|s: &FakeSystem| serve(s, MANIFEST))),
         ("drive-notify-opened", Box::new(|s: &FakeSystem| serve(s, MANIFEST))),
@@ -491,6 +519,9 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
             drive("mode", "set-notify", "notify"),
             format!(r#"close 9335 "{}""#, drive_file("close")),
             drive("look", "notify-opened", "tell_only"),
+            drive("mode", "set-off", "off"),
+            format!(r#"close 9335 "{}""#, drive_file("close")),
+            drive("look", "off-chosen-opened", "off_not_looked"),
             drive("mode", "set-auto", "auto"),
             drive("look", "auto-opened", "relaunch"),
             format!(r#"close 9335 "{}""#, drive_file("close")),
@@ -505,10 +536,10 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
     let moved = step(&s, "Set-Date -Adjust 1728000s");
     assert!(step(&s, "sc.exe stop vmictimesync") < moved && step(&s, "sc.exe stop w32time") < moved);
     let thoron = starts_of(&s, r"Application\thoron.exe");
-    assert_eq!(thoron.len(), 4);
-    assert!(thoron[..3].iter().all(|l| l.contains("MAP github.com 127.0.0.1:4443")));
-    assert!(thoron[3].contains(r#""--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1""#));
-    assert!(!thoron[3].contains("MAP github.com"));
+    assert_eq!(thoron.len(), 5);
+    assert!(thoron[..4].iter().all(|l| l.contains("MAP github.com 127.0.0.1:4443")));
+    assert!(thoron[4].contains(r#""--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1""#));
+    assert!(!thoron[4].contains("MAP github.com"));
     assert!(found["overdue"]["clock"]["after"].as_i64().unwrap() - before >= 20 * DAY);
     assert_eq!(found["overdue"]["log_problems"], json!([]));
     assert_eq!(found["reached"], json!("overdue"));
@@ -569,6 +600,20 @@ fn test_the_metered_steps_mark_the_network_and_stop_when_it_does_not_read_metere
     assert!(done(&s).iter().any(|l| l == "app menu of thoron"));
     let wsb = wsb(std::path::Path::new(r"C:\work"), Case::Metered);
     assert!(wsb.contains("<Networking>Enable</Networking>") && !wsb.contains("<Networking>Disable"));
+
+    // the network is on: a daily task that cannot be switched off ends the steps before the stand-in and Thoron
+    let mut s = sandbox(&app, Vec::new());
+    s.run_codes.clear();
+    assert_eq!(logon(&s, Some("metered"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(
+        found["error"],
+        json!(format!(
+            "the daily task ThoronUpdateTaskUser{SID} could not be switched off"
+        ))
+    );
+    assert_eq!(found["task_off"], json!(1));
+    assert!(starts_of(&s, "serve-github").is_empty() && starts_of(&s, r"Application\thoron.exe").is_empty());
 
     // a network that never reads metered ends the steps before Thoron starts
     let s = sandbox(&app, Vec::new());
@@ -650,5 +695,73 @@ fn test_every_user_is_offered_a_critical_release_and_the_others_a_normal_one() {
             config.contains(&format!("browser-update-logon {}", case.name())),
             "{config}"
         );
+    }
+}
+
+#[test]
+fn test_a_drive_with_its_words_saves_what_threw_for_each_kind() {
+    use std::net::TcpListener;
+    let temp = Temp::new("drive-with");
+    let gone = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = gone.local_addr().unwrap().port();
+    drop(gone);
+    for (what, arg) in [("look", "tell_only"), ("press", "off_told"), ("mode", "notify")] {
+        let mut drive = crate::sandbox_browser_update_check::Drive {
+            port,
+            read: String::new(),
+            app: temp.path().join("app"),
+            out: temp.path().join(format!("{what}.json")),
+            trace: temp.path().join("trace.txt"),
+            served: temp.path().join("served.txt"),
+            found: Default::default(),
+        };
+        // no browser: what threw is noted under the kind of drive, and the file saved
+        drive.run_with(what, arg).unwrap();
+        let saved: Value = thoron_common::pyjson::loads(&std::fs::read_to_string(&drive.out).unwrap()).unwrap();
+        let errors = saved["errors"].as_array().unwrap();
+        assert_eq!(errors.len(), 1, "{what}: {saved:?}");
+        assert!(
+            errors[0].as_str().unwrap().starts_with(&format!("{what}: ")),
+            "{saved:?}"
+        );
+        assert!(
+            saved.get("last").is_none() && saved.get("switch").is_none(),
+            "{saved:?}"
+        );
+    }
+}
+
+#[test]
+fn test_a_case_takes_one_case_an_installer_and_none_of_the_other_options() {
+    let run = |args: &[&str]| {
+        let argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = crate::sandbox_browser_update_check::main(&argv, &mut out, &mut err);
+        (code, String::from_utf8(out).unwrap() + &String::from_utf8(err).unwrap())
+    };
+    let with = |more: &[&str]| {
+        let mut args = vec!["--newer", "b.exe", "--work", "w"];
+        args.extend_from_slice(more);
+        run(&args)
+    };
+    for (more, words) in [
+        (
+            &["--modes", "--metered", "--installer", "a.exe"][..],
+            "give one of --modes, --metered and --every-user, not 2",
+        ),
+        (&["--modes", "--portable", "a.zip"][..], "--modes takes no --portable"),
+        (
+            &["--every-user", "--installer", "a.exe", "--report", "r.json"][..],
+            "--every-user takes no --report",
+        ),
+        (
+            &["--metered", "--installer", "a.exe", "--through-ntlm-proxy"][..],
+            "--metered takes no --through-ntlm-proxy",
+        ),
+        (&["--metered"][..], "--metered needs --installer"),
+    ] {
+        let (code, said) = with(more);
+        assert_eq!(code, 2, "{more:?}: {said}");
+        assert!(said.contains(words), "{more:?}: {said}");
     }
 }

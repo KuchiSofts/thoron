@@ -6,6 +6,10 @@ Explanations live in the design docs under `docs/design/`.
 
 ## [Unreleased]
 
+### Added
+- **Release:** Thoron 0.1.11 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.45, signed with the release keys, on day 5 of the 14 its security release allows (P2.32, #160). [`docs/perf/follow-up/0.1.11.json`](docs/perf/follow-up/0.1.11.json) lists what it owes: the 8 hour soak and the benchmark of each variant, the speed report against 0.1.10, and the page loads.
+- **Docs:** `thoron-docs check` fails when the README's Chromium badge is not the Chromium of `source/UPSTREAM.json`, or when the README names another release as out than the newest in the changelog; the badge said 159.0.8154.34 since 0.1.9, and the wiki's build page and examples named 159 too.
+
 ### Fixed
 - **Release tools:** no test-only file in the Windows package (P2.33). The installer's file list no longer names the content shell's resources (`content_shell.pak`, `shell_resources.pak`, `ui_resources_100_percent.pak`, and `content_resources.pak`, a leftover entry that no build makes any more), of which only test builds make the first three, so a test build that leaves them in the out folder no longer gets them packed, and the package audit refuses them in a Windows package. The AVX2 package of 0.1.11 held three of them until it was made again, before the release.
 

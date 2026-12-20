@@ -6,7 +6,9 @@
 //! Checks: relative links (inline, reference-style, nested badges, HTML href/src) resolve to files that exist with
 //! exact case, inside the repository and not git-ignored; CHANGELOG has [Unreleased], well-formed releases and the
 //! short form (one line per change under Added, Changed, Fixed, Removed and Security); the wiki pages in docs/wiki
-//! have a home page and link only to pages that exist; ROADMAP has its date, legend and unique task IDs; with
+//! have a home page and link only to pages that exist; ROADMAP has its date, legend and unique task IDs; the
+//! README's Chromium badge names the Chromium of source/UPSTREAM.json and its release lines the newest release of
+//! the CHANGELOG; with
 //! `--private`, every text file we author contains no personal paths, personal e-mails or entries from the owner's
 //! private-strings list (never echoed), and nothing that describes one particular PC: no path on a drive other than
 //! C: (examples use the C: drive or a `<placeholder>`) and no exact CPU or GPU model (a build note names the class:
@@ -421,6 +423,45 @@ pub fn check_changelog(path: &Path) -> io::Result<Vec<String>> {
             .into_iter()
             .map(|(number, what)| format!("{name}:{number}: {what}")),
     );
+    Ok(problems)
+}
+
+/// The README's version facts, so the page people land on never names an older build (owner, 2026-12-20): every
+/// Chromium badge names the Chromium of `source/UPSTREAM.json`, and every "**Thoron X is out**" and
+/// "**Available**: X" names the newest release of CHANGELOG.md.
+pub fn check_readme_versions(root: &Path) -> io::Result<Vec<String>> {
+    let readme = read_text_lossy(&root.join("README.md"))?;
+    let mut problems = Vec::new();
+    let upstream = root.join("source").join("UPSTREAM.json");
+    if upstream.is_file() {
+        let json = read_text_lossy(&upstream)?;
+        if let Some(chromium) = Regex::new(r#""chromium"\s*:\s*"([^"]+)""#).unwrap().captures(&json) {
+            for badge in Regex::new(r"badge/Chromium-([0-9.]+)-").unwrap().captures_iter(&readme) {
+                if badge[1] != chromium[1] {
+                    problems.push(format!(
+                        "README.md: the Chromium badge says {}, source/UPSTREAM.json says {}",
+                        &badge[1], &chromium[1]
+                    ));
+                }
+            }
+        }
+    }
+    let changelog = root.join("CHANGELOG.md");
+    if changelog.is_file() {
+        let text = read_text_lossy(&changelog)?;
+        if let Some(newest) = Regex::new(r"(?m)^## \[(\d+\.\d+\.\d+)\] - ").unwrap().captures(&text) {
+            let said = Regex::new(r"\*\*Thoron (\d+\.\d+\.\d+) is out\*\*|\*\*Available\*\*: (\d+\.\d+\.\d+)").unwrap();
+            for line in said.captures_iter(&readme) {
+                let version = line.get(1).or_else(|| line.get(2)).map_or("", |m| m.as_str());
+                if version != &newest[1] {
+                    problems.push(format!(
+                        "README.md: says {version} is the release that is out, the newest in CHANGELOG.md is {}",
+                        &newest[1]
+                    ));
+                }
+            }
+        }
+    }
     Ok(problems)
 }
 
@@ -933,6 +974,7 @@ pub fn run(root: &Path, private: bool, private_list: &Path, out: &mut dyn Write)
     if root.join(WIKI_DIR).is_dir() {
         problems.extend(check_wiki(root)?);
     }
+    problems.extend(check_readme_versions(root)?);
     let owned = glob_files(root, &owned_private_globs());
     problems.extend(check_dashes(root, &owned)?);
     problems.extend(check_control_chars(root, &owned)?);

@@ -17,10 +17,10 @@ index a4ad87db54e3c5a6b6022f3d9c1878db0b74e3ad..65a42ceb6409c02cb45da039b97555de
      deps = [ "//chrome/installer/linux" ]
    }
 diff --git a/chrome/installer/linux/BUILD.gn b/chrome/installer/linux/BUILD.gn
-index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe030d961b52 100644
+index 2af5f1ea4090028e0ef91526d993653fb2f6eb64..4866f9b3d913ec3c8b73b9b174f7a3ab18b64785 100644
 --- a/chrome/installer/linux/BUILD.gn
 +++ b/chrome/installer/linux/BUILD.gn
-@@ -1,16 +1,16 @@
+@@ -1,9 +1,10 @@
 -# Copyright 2015 The Chromium Authors
 +# Copyright 2026 The Chromium Authors and Alex313031
  # Use of this source code is governed by a BSD-style license that can be
@@ -29,9 +29,10 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
  import("//build/config/c++/c++.gni")
  import("//build/config/chrome_build.gni")
 +import("//build/config/compiler_opt.gni")
+ import("//build/config/gclient_args.gni")
  import("//build/config/sanitizers/sanitizers.gni")
  import("//build/config/sysroot.gni")
- import("//build/linux/strip_binary.gni")
+@@ -11,7 +12,6 @@ import("//build/linux/strip_binary.gni")
  import("//build/timestamp.gni")
  import("//build/util/lastchange.gni")
  import("//build/util/process_version.gni")
@@ -39,7 +40,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
  import("//chrome/version.gni")
  import("//components/optimization_guide/features.gni")
  import("//services/on_device_model/on_device_model.gni")
-@@ -23,10 +23,14 @@ if (bundle_widevine_cdm) {
+@@ -24,10 +24,14 @@ if (bundle_widevine_cdm) {
    import("//media/cdm/library_cdm/cdm_paths.gni")
  }
  
@@ -55,7 +56,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
  
    # Enables building Flatpak package bundles (.flatpak).
    enable_flatpak = false
-@@ -37,6 +41,9 @@ declare_args() {
+@@ -42,6 +46,9 @@ declare_args() {
  
  assert(is_linux)
  
@@ -65,7 +66,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
  if (current_cpu == "x86") {
    deb_arch = "i386"
    rpm_arch = "i386"
-@@ -73,11 +80,29 @@ if (current_cpu == "x86") {
+@@ -78,11 +85,29 @@ if (current_cpu == "x86") {
    assert(false, "Linux installer not configured for this architecture.")
  }
  
@@ -96,7 +97,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
  ]
  
  packaging_files_shlibs = []
-@@ -108,12 +133,21 @@ if (build_with_internal_optimization_guide) {
+@@ -117,12 +142,21 @@ if (build_with_internal_optimization_guide) {
    }
  }
  
@@ -118,7 +119,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
                      "$root_out_dir/locales/en-US.pak",
                      "$root_out_dir/MEIPreload/manifest.json",
                      "$root_out_dir/MEIPreload/preloaded_data.pb",
-@@ -133,7 +167,11 @@ if (use_qt6) {
+@@ -142,7 +176,11 @@ if (use_qt6) {
  }
  
  action_foreach("calculate_deb_dependencies") {
@@ -131,7 +132,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
    script = "debian/calculate_package_deps.py"
    sources = packaging_files_binaries
    inputs = [
-@@ -156,6 +194,7 @@ action_foreach("calculate_deb_dependencies") {
+@@ -165,6 +203,7 @@ action_foreach("calculate_deb_dependencies") {
  }
  
  action("merge_deb_dependencies") {
@@ -139,7 +140,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
    deps = [ ":calculate_deb_dependencies" ]
    script = "debian/merge_package_versions.py"
    additional_deps = "debian/additional_deps"
-@@ -175,7 +214,11 @@ action("merge_deb_dependencies") {
+@@ -184,7 +223,11 @@ action("merge_deb_dependencies") {
  }
  
  action_foreach("calculate_rpm_dependencies") {
@@ -152,7 +153,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
    script = "rpm/calculate_package_deps.py"
    sources = packaging_files_binaries
    inputs = [
-@@ -194,6 +237,7 @@ action_foreach("calculate_rpm_dependencies") {
+@@ -203,6 +246,7 @@ action_foreach("calculate_rpm_dependencies") {
  }
  
  action("merge_rpm_dependencies") {
@@ -160,7 +161,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
    deps = [ ":calculate_rpm_dependencies" ]
    script = "rpm/merge_package_deps.py"
    additional_deps = "rpm/additional_deps"
-@@ -211,7 +255,7 @@ action("merge_rpm_dependencies") {
+@@ -220,7 +264,7 @@ action("merge_rpm_dependencies") {
  }
  
  strip_binary("strip_chrome_binary") {
@@ -169,7 +170,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
    deps = [ "//chrome" ]
  }
  
-@@ -230,12 +274,42 @@ strip_binary("strip_chrome_sandbox") {
+@@ -239,12 +283,42 @@ strip_binary("strip_chrome_sandbox") {
    deps = [ "//sandbox/linux:chrome_sandbox" ]
  }
  
@@ -216,7 +217,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
      deps = [ "//ui/gl:dummy_libEGL" ]
    } else {
      deps = [ "//third_party/angle:libEGL" ]
-@@ -244,7 +318,7 @@ strip_binary("strip_libEGL_shlib") {
+@@ -253,7 +327,7 @@ strip_binary("strip_libEGL_shlib") {
  
  strip_binary("strip_libGLESv2_shlib") {
    binary_input = "$root_out_dir/libGLESv2.so"
@@ -225,7 +226,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
      deps = [ "//ui/gl:dummy_libGLESv2" ]
    } else {
      deps = [ "//third_party/angle:libGLESv2" ]
-@@ -291,61 +365,11 @@ if (use_qt6) {
+@@ -308,61 +382,11 @@ if (use_qt6) {
    }
  }
  
@@ -290,25 +291,29 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
  }
  
  branding_dir = "//chrome/app/theme/$branding_path_component"
-@@ -358,17 +382,12 @@ copy("common_packaging_files") {
+@@ -374,20 +398,13 @@ copy("common_packaging_files") {
+   sources = [
      "//chrome/app/resources/manpage.1.in",
      "common/apparmor.template",
-     "common/appdata.xml.template",
 -    "common/apt.include",
++    "common/appdata.xml.template",
      "common/default-app-block.template",
      "common/default-app.template",
      "common/desktop.template",
 -    "common/key.include",
+-    "common/metainfo.xml.template",
      "common/postinst.include",
      "common/prerm.include",
 -    "common/repo.cron",
 -    "common/repo_variables.include",
      "common/rpm.include",
 -    "common/rpmrepo.cron",
+-    "common/rpmrepo.service",
+-    "common/rpmrepo.timer",
      "common/symlinks.include",
      "common/variables.include",
      "common/wrapper",
-@@ -388,16 +407,20 @@ copy("deb_packaging_files") {
+@@ -407,16 +424,20 @@ copy("deb_packaging_files") {
    sources = [
      "debian/changelog.template",
      "debian/control.template",
@@ -332,7 +337,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
  copy("theme_files") {
    visibility = [ ":*" ]
    sources = [
-@@ -441,7 +464,7 @@ copy("theme_files") {
+@@ -460,7 +481,7 @@ copy("theme_files") {
  if (!is_chromeos) {
    copy("rpm_packaging_files") {
      visibility = [ ":*" ]
@@ -341,7 +346,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
      outputs = [ "$root_out_dir/installer/rpm/{{source_file_part}}" ]
    }
  
-@@ -485,6 +508,7 @@ group("installer_deps") {
+@@ -504,6 +525,7 @@ group("installer_deps") {
      ":strip_chrome_management_service",
      ":strip_chrome_sandbox",
      ":theme_files",
@@ -349,7 +354,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
      "//chrome",
    ]
    public_deps += [
-@@ -493,6 +517,8 @@ group("installer_deps") {
+@@ -512,6 +534,8 @@ group("installer_deps") {
      "//chrome/browser/resources/media/mei_preload:component",
      "//components/crash/core/app:chrome_crashpad_handler",
      "//sandbox/linux:chrome_sandbox",
@@ -358,7 +363,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
    ]
    if (bundle_widevine_cdm) {
      public_deps += [ "//third_party/widevine/cdm" ]
-@@ -501,7 +527,7 @@ group("installer_deps") {
+@@ -520,7 +544,7 @@ group("installer_deps") {
      ":strip_libEGL_shlib",
      ":strip_libGLESv2_shlib",
    ]
@@ -367,7 +372,14 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
      public_deps += [
        "//ui/gl:dummy_libEGL",
        "//ui/gl:dummy_libGLESv2",
-@@ -562,23 +588,34 @@ group("installer_deps") {
+@@ -583,35 +607,39 @@ group("installer_deps") {
+ }
+ 
+ # Creates .deb and .rpm (RPM for non-ChromeOS only) installer packages.
+-# Non-official builds omit $chrome_version_full from the output filename so
+-# incremental builds overwrite packages in place instead of leaking old
+-# version-stamped archives across //chrome/VERSION bumps.
+ #
  # channel:
  #   Name of the channel.
  template("linux_package") {
@@ -389,7 +401,8 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
      script = "debian/build.py"
  
 -    inputs = packaging_files
--    outputs = [ "$root_out_dir/${package}-${channel}_${chrome_version_full}-1_${deb_arch}.deb" ]
+-    if (is_official_build) {
+-      outputs = [ "$root_out_dir/${package}-${channel}_${chrome_version_full}-1_${deb_arch}.deb" ]
 +    # For x64, the SIMD suffix alone identifies the build variant (drop arch).
 +    # i386 builds are named by arch only, without an SSE2 suffix.
 +    # For all other architectures, keep the arch identifier.
@@ -397,18 +410,20 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
 +      _deb_name_suffix = _simd_suffix
 +    } else if (current_cpu == "x86" && _simd_suffix == "_SSE2") {
 +      _deb_name_suffix = "_${deb_arch}"
-+    } else {
+     } else {
+-      outputs = [ "$root_out_dir/${package}-${channel}_${deb_arch}.deb" ]
 +      _deb_name_suffix = "_${deb_arch}${_simd_suffix}"
-+    }
-+
+     }
+ 
 +    inputs = packaging_files + thorium_package_generated_inputs
 +    outputs = [
 +      "$root_out_dir/${package}_${chrome_version_full}${_deb_name_suffix}.deb",
 +    ]
- 
++
      args = [
        "-a",
-@@ -589,22 +626,38 @@ template("linux_package") {
+       deb_arch,
+@@ -621,22 +649,38 @@ template("linux_package") {
        invoker.channel,
        "-d",
        branding_path_component,
@@ -451,7 +466,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
      ]
    }
  
-@@ -612,11 +665,23 @@ template("linux_package") {
+@@ -644,16 +688,24 @@ template("linux_package") {
      rpm_target_name = "${target_name}_rpm"
  
      action(rpm_target_name) {
@@ -460,7 +475,8 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
        script = "rpm/build.py"
  
 -      inputs = packaging_files
--      outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
+-      if (is_official_build) {
+-        outputs = [ "$root_out_dir/${package}-${channel}-${chrome_version_full}-1.${rpm_arch}.rpm" ]
 +      # Keep release names profile-based, but spell RPM's aarch64 as arm64.
 +      if (current_cpu == "x64") {
 +        _rpm_name_suffix = _simd_suffix
@@ -468,16 +484,18 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
 +        _rpm_name_suffix = "_${rpm_arch}"
 +      } else if (current_cpu == "arm64") {
 +        _rpm_name_suffix = "_arm64${_simd_suffix}"
-+      } else {
+       } else {
+-        outputs = [ "$root_out_dir/${package}-${channel}.${rpm_arch}.rpm" ]
 +        _rpm_name_suffix = "_${rpm_arch}${_simd_suffix}"
-+      }
-+
+       }
+ 
 +      inputs = packaging_files + thorium_package_generated_inputs
 +      outputs = [ "$root_out_dir/${package}_${chrome_version_full}${_rpm_name_suffix}.rpm" ]
- 
++
        args = [
          "-a",
-@@ -627,18 +692,38 @@ template("linux_package") {
+         rpm_arch,
+@@ -663,18 +715,38 @@ template("linux_package") {
          invoker.channel,
          "-d",
          branding_path_component,
@@ -516,7 +534,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
        ]
      }
  
-@@ -726,6 +811,7 @@ template("linux_package") {
+@@ -781,6 +853,7 @@ template("linux_package") {
    }
  
    group(target_name) {
@@ -524,7 +542,7 @@ index 71b0e79cb00db9e1497a5613668fb68b0726e05c..4d494560866516ec14dc8b055b53fe03
      deps = [ ":$deb_target_name" ]
      if (!is_chromeos) {
        deps += [ ":$rpm_target_name" ]
-@@ -743,39 +829,3 @@ template("linux_package") {
+@@ -798,39 +871,3 @@ template("linux_package") {
  linux_package("stable") {
    channel = "stable"
  }
@@ -581,28 +599,22 @@ index 3e034ccac4b2205535d1d43c45484a0eabf5f4e4..fa0d33195b4117103f20a475bc0cb566
 +  include if exists <local/@@USR_BIN_SYMLINK_NAME@@>
  }
 diff --git a/chrome/installer/linux/common/appdata.xml.template b/chrome/installer/linux/common/appdata.xml.template
-index ce6e867eae06b64c1ddefe5158e23ef672981f43..7b4b82a1d2a155fe23b24ad3ca76971e27b73a33 100644
---- a/chrome/installer/linux/common/appdata.xml.template
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b4b82a1d2a155fe23b24ad3ca76971e27b73a33
+--- /dev/null
 +++ b/chrome/installer/linux/common/appdata.xml.template
-@@ -1,26 +1,34 @@
- <?xml version="1.0" encoding="UTF-8"?>
--<!-- Copyright 2024 The Chromium Authors -->
+@@ -0,0 +1,34 @@
++<?xml version="1.0" encoding="UTF-8"?>
 +<!-- Copyright 2026 The Chromium Authors and Alex313031 -->
- <component type="desktop">
--  <id>@@PACKAGE.desktop</id>
--  <update_contact>@@MAINTMAIL</update_contact>
++<component type="desktop">
 +  <id>@@PACKAGE@@.desktop</id>
 +  <update_contact>@@MAINTMAIL@@</update_contact>
-   <metadata_license>CC0-1.0</metadata_license>
--  <project_license>@@PROJECT_LICENSE</project_license>
--  <name>@@MENUNAME</name>
--  <summary>@@SHORTDESC</summary>
++  <metadata_license>CC0-1.0</metadata_license>
 +  <project_license>@@PROJECT_LICENSE@@</project_license>
 +  <name>@@MENUNAME@@</name>
 +  <summary>@@SHORTDESC@@</summary>
-   <description>
-     <p>
--    @@FULLDESC
++  <description>
++    <p>
 +    Thorium is an open-source browser project that aims to build a safer, faster,
 +    and more stable way to experience the web.
 +    </p>
@@ -612,25 +624,20 @@ index ce6e867eae06b64c1ddefe5158e23ef672981f43..7b4b82a1d2a155fe23b24ad3ca76971e
 +    </p>
 +    <p>
 +    Thorium supports Vorbis, Theora, WebM, AAC, H.264, H.265, MP3, and HTML5 audio and video standards.
-     </p>
-   </description>
--  <url type="homepage">@@PRODUCTURL</url>
++    </p>
++  </description>
 +  <url type="homepage">@@PRODUCTURL@@</url>
-   <screenshots>
-     <screenshot type="default">
--      <image>@@appstream_screenshot_url</image>
++  <screenshots>
++    <screenshot type="default">
 +      <image>https://raw.githubusercontent.com/Alex313031/Thorium/main/logos/STAGING/Thorium_Screenshot.png</image>
-       <caption/>
-     </screenshot>
-   </screenshots>
-   <translation/>
--  <developer_name>@@DEVELOPER_NAME</developer_name>
--  <url type="bugtracker">@@BUGTRACKERURL</url>
--  <url type="help">@@HELPURL</url>
++      <caption/>
++    </screenshot>
++  </screenshots>
++  <translation/>
 +  <developer_name>@@DEVELOPER_NAME@@</developer_name>
 +  <url type="bugtracker">@@BUGTRACKERURL@@</url>
 +  <url type="help">@@HELPURL@@</url>
- </component>
++</component>
 diff --git a/chrome/installer/linux/common/chromium-browser.info b/chrome/installer/linux/common/chromium-browser.info
 index 694581fc82b2b7a5c94f0b79b9930383003d9d40..ba0e5b8578dc4c10c203309212bd8af3942b8b54 100644
 --- a/chrome/installer/linux/common/chromium-browser.info
@@ -742,7 +749,7 @@ index 4b6ea67c64bbcee2f63bf2c26e039eb28efd14ec..3f7e6f7dca019862931d6ad428445c58
    </web-browsers>
  </default-apps>
 diff --git a/chrome/installer/linux/common/desktop.template b/chrome/installer/linux/common/desktop.template
-index 48902a2279194b31a4f12bc6a91092e145f9eff4..8e4f5948f852f22bf30c8d9694ede0e17ab5ea3c 100644
+index ea38c7e34e2e3f3ac260f490a662db799a1fe060..61ec8746743f86558643c7f0f5065e8c6cc75d5d 100644
 --- a/chrome/installer/linux/common/desktop.template
 +++ b/chrome/installer/linux/common/desktop.template
 @@ -1,6 +1,6 @@
@@ -769,10 +776,10 @@ index 48902a2279194b31a4f12bc6a91092e145f9eff4..8e4f5948f852f22bf30c8d9694ede0e1
 +Icon=@@PACKAGE@@
  Type=Application
  Categories=Network;WebBrowser;
--MimeType=application/pdf;application/rdf+xml;application/rss+xml;application/xhtml+xml;application/xhtml_xml;application/xml;image/gif;image/jpeg;image/png;image/webp;text/html;text/xml;x-scheme-handler/http;x-scheme-handler/https;@@uri_scheme
+-MimeType=application/pdf;application/rdf+xml;application/rss+xml;application/xhtml+xml;application/xml;image/gif;image/jpeg;image/png;image/webp;text/html;text/xml;x-scheme-handler/http;x-scheme-handler/https;@@uri_scheme
 -Actions=new-window;new-private-window;
 -@@extra_desktop_entries
-+MimeType=application/pdf;application/rdf+xml;application/rss+xml;application/xhtml+xml;application/xhtml_xml;application/xml;image/gif;image/jpeg;image/png;image/webp;text/html;text/xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/ftp;
++MimeType=application/pdf;application/rdf+xml;application/rss+xml;application/xhtml+xml;application/xml;image/gif;image/jpeg;image/png;image/webp;text/html;text/xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/ftp;
 +Actions=new-window;new-private-window;temp-profile;content-shell;safe-mode;dark-mode;
  
  [Desktop Action new-window]
@@ -843,7 +850,7 @@ index 48902a2279194b31a4f12bc6a91092e145f9eff4..8e4f5948f852f22bf30c8d9694ede0e1
 +Name=Open in Dark Mode
 +Exec=/usr/bin/@@USR_BIN_SYMLINK_NAME@@ --force-dark-mode %U
 diff --git a/chrome/installer/linux/common/installer.py b/chrome/installer/linux/common/installer.py
-index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5086b3c5c 100644
+index 643dd89553c184071fe4d99345d24469f4894139..382b8140564caa8780d2663579d8b50970f260ac 100644
 --- a/chrome/installer/linux/common/installer.py
 +++ b/chrome/installer/linux/common/installer.py
 @@ -1,9 +1,7 @@
@@ -857,7 +864,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
  import datetime
  import enum
  import hashlib
-@@ -11,106 +9,13 @@ import logging
+@@ -11,108 +9,13 @@ import logging
  import os
  import pathlib
  import re
@@ -905,6 +912,8 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -    symlink_target: str = ""
 -    content: str = ""
 -    template_context: dict | None = None
+-    # Keys removed from the [Desktop Entry] group of a generated desktop file.
+-    removed_desktop_keys: tuple[str, ...] = ()
 -    compress: bool = False
 -
 -
@@ -922,8 +931,8 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -        for d in self.dirs:
 -            if d.exists():
 -                shutil.rmtree(d)
- 
- 
+-
+-
 -def parse_common_args(
 -    parser: argparse.ArgumentParser = None,
 -) -> argparse.Namespace:
@@ -953,8 +962,8 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -        help="whether ANGLE is statically linked",
 -    )
 -    return parser
--
--
+ 
+ 
 -def run_command(
 -    cmd: list[str],
 -    cwd: pathlib.Path | None = None,
@@ -965,7 +974,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
      logging.info(" ".join(cmd))
  
      if os.environ.get("VERBOSE"):
-@@ -137,9 +42,7 @@ def run_command(
+@@ -139,9 +42,7 @@ def run_command(
              sys.exit(proc.returncode)
  
  
@@ -976,7 +985,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
      expected = set(expected_deps)
      actual = set(actual_deps)
  
-@@ -157,22 +60,14 @@ def verify_package_deps(
+@@ -159,22 +60,14 @@ def verify_package_deps(
      sys.exit(1)
  
  
@@ -1004,7 +1013,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
      elif channel == "canary":
          return "canary", "N/A"
      else:
-@@ -182,25 +77,20 @@ def normalize_channel(channel: str) -> tuple[str, str]:
+@@ -184,25 +77,20 @@ def normalize_channel(channel: str) -> tuple[str, str]:
          sys.exit(1)
  
  
@@ -1037,7 +1046,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
  
      run_command(
          [
-@@ -210,14 +100,11 @@ def gen_changelog(
+@@ -212,14 +100,11 @@ def gen_changelog(
              "-m",
              "--changelog",
              str(deb_changelog),
@@ -1052,9 +1061,9 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -    )
 +    gzlog_dir = staging_dir / f"usr/share/doc/{context['PACKAGE']}"
      gzlog_dir.mkdir(parents=True, exist_ok=True)
-     gzlog = gzlog_dir / "changelog.gz"
- 
-@@ -235,13 +122,7 @@ def gen_changelog(
+     # Thoron (ROADMAP P2.9): Debian's name for a package's own changelog.
+     gzlog = gzlog_dir / "changelog.Debian.gz"
+@@ -238,13 +123,7 @@ def gen_changelog(
      gzlog.chmod(0o644)
  
  
@@ -1069,46 +1078,63 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
      input_file = pathlib.Path(input_file)
      if input_file in include_stack:
          print(
-@@ -277,532 +158,442 @@ def _process_template_includes(
+@@ -280,562 +159,442 @@ def _process_template_includes(
      return "".join(output_lines)
  
  
--def process_template(
--    input_file: pathlib.Path, output_file: pathlib.Path, context: dict[str, str]
--) -> None:
+-def remove_desktop_entry_keys(content: str, keys: typing.Iterable[str]) -> str:
+-    """Removes `keys` from the [Desktop Entry] group of a desktop file."""
+-    keys = set(keys)
+-    output_lines = []
+-    group = None
+-    for line in content.splitlines(keepends=True):
+-        stripped = line.strip()
+-        if stripped.startswith("[") and stripped.endswith("]"):
+-            group = stripped
+-        elif group == "[Desktop Entry]" and "=" in stripped:
+-            key = stripped.split("=", 1)[0].strip()
+-            # Also drop localized variants such as "Key[de]".
+-            if key.split("[", 1)[0] in keys:
+-                continue
+-        output_lines.append(line)
+-    return "".join(output_lines)
 +def process_template(input_file, output_file, context):
-     content = _process_template_includes(input_file, [])
++    content = _process_template_includes(input_file, [])
  
--    template = InstallerTemplate(content)
--    try:
--        content = template.substitute(context)
--    except KeyError as e:
 +    for var_name, value in context.items():
 +        # Check if the variable is present in the content
 +        placeholder = f"@@{var_name}@@"
 +        if placeholder in content:
 +            content = content.replace(placeholder, str(value))
-+
+ 
+-def process_template(
+-    input_file: pathlib.Path, output_file: pathlib.Path, context: dict[str, str]
+-) -> None:
+-    content = _process_template_includes(input_file, [])
 +    with open(output_file, "w") as f:
 +        f.write(content)
-+
+ 
+-    template = InstallerTemplate(content)
+-    try:
+-        content = template.substitute(context)
+-    except KeyError as e:
 +    if "@@" in content:
          print(
 -            f"Error: Var {e} was not found in context for {output_file}",
 +            f"Error: Some placeholders remain unfilled in {output_file}:",
              file=sys.stderr,
          )
--        sys.exit(1)
--    except ValueError as e:
--        print(f"Error: {e} in {output_file}", file=sys.stderr)
 +        for line in content.splitlines():
 +            if "@@" in line:
 +                print(line, file=sys.stderr)
          sys.exit(1)
- 
+-    except ValueError as e:
+-        print(f"Error: {e} in {output_file}", file=sys.stderr)
+-        sys.exit(1)
+-
 -    with open(output_file, "w") as f:
 -        f.write(content)
--
+ 
  
 -@dataclasses.dataclass
 -class InstallerConfig:
@@ -1181,7 +1207,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -
 -    # Runtime/Installer
 -    appstream_screenshot_url: str = (
--        "https://www.gstatic.com/chrome/appstream/chrome-2.png"
+-        "https://www.gstatic.com/chrome/appstream/chrome-3.png"
 -    )
 -    desktop_exec: str = ""
 -    desktop_icon: str = ""
@@ -1251,7 +1277,47 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 +        self.build_with_internal_optimization_guide = (
 +            build_with_internal_optimization_guide
          )
--
++        self.bundle_widevine_cdm = bundle_widevine_cdm
++        self.enable_ml_internal = enable_ml_internal
++        self.enable_swiftshader = enable_swiftshader
++        self.package_libcxx = package_libcxx
++        self.package_vulkan = package_vulkan
++        self.use_qt5 = use_qt5
++        self.use_qt6 = use_qt6
++        self.use_static_angle = use_static_angle
++        self.context = {}
++
++    def initialize(self):
++        # Load branding info
++        filename = (
++            "google-chrome.info"
++            if self.branding == "google_chrome"
++            else "chromium-browser.info"
++        )
++        info_file = self.output_dir / "installer/common" / filename
++
++        with info_file.open("r") as f:
++            for line in f:
++                line = line.strip()
++                if line and not line.startswith("#") and "=" in line:
++                    key, val = line.split("=", 1)
++                    if val.startswith('"') and val.endswith('"'):
++                        val = val[1:-1]
++                    self.context[key] = val
++
++        # Load theme branding
++        branding_file = self.output_dir / "installer/theme/BRANDING"
++        with branding_file.open("r") as f:
++            for line in f:
++                line = line.strip()
++                if line and not line.startswith("#") and "=" in line:
++                    key, val = line.split("=", 1)
++                    if val.startswith('"') and val.endswith('"'):
++                        val = val[1:-1]
++                    self.context[key] = val
++
++        self.get_version_info()
+ 
 -        if hasattr(args, "sysroot"):
 -            # Debian specific
 -            (
@@ -1311,50 +1377,16 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -            dt = datetime.datetime.fromtimestamp(ts, datetime.timezone.utc)
 -            self.release_date = dt.strftime("%Y-%m-%d")
 -
--        self.flatpak_package_filename = (
--            f"{self.package_orig}-{self.channel}_{self.versionfull}_"
--            f"{self.arch}.flatpak"
-+        self.bundle_widevine_cdm = bundle_widevine_cdm
-+        self.enable_ml_internal = enable_ml_internal
-+        self.enable_swiftshader = enable_swiftshader
-+        self.package_libcxx = package_libcxx
-+        self.package_vulkan = package_vulkan
-+        self.use_qt5 = use_qt5
-+        self.use_qt6 = use_qt6
-+        self.use_static_angle = use_static_angle
-+        self.context = {}
-+
-+    def initialize(self):
-+        # Load branding info
-+        filename = (
-+            "google-chrome.info"
-+            if self.branding == "google_chrome"
-+            else "chromium-browser.info"
-         )
-+        info_file = self.output_dir / "installer/common" / filename
-+
-+        with info_file.open("r") as f:
-+            for line in f:
-+                line = line.strip()
-+                if line and not line.startswith("#") and "=" in line:
-+                    key, val = line.split("=", 1)
-+                    if val.startswith('"') and val.endswith('"'):
-+                        val = val[1:-1]
-+                    self.context[key] = val
-+
-+        # Load theme branding
-+        branding_file = self.output_dir / "installer/theme/BRANDING"
-+        with branding_file.open("r") as f:
-+            for line in f:
-+                line = line.strip()
-+                if line and not line.startswith("#") and "=" in line:
-+                    key, val = line.split("=", 1)
-+                    if val.startswith('"') and val.endswith('"'):
-+                        val = val[1:-1]
-+                    self.context[key] = val
-+
-+        self.get_version_info()
- 
+-        if self.is_official_build:
+-            self.flatpak_package_filename = (
+-                f"{self.package_orig}-{self.channel}_{self.versionfull}_"
+-                f"{self.arch}.flatpak"
+-            )
+-        else:
+-            self.flatpak_package_filename = (
+-                f"{self.package_orig}-{self.channel}_{self.arch}.flatpak"
+-            )
+-
 -    @staticmethod
 -    def _load_branding_and_version(
 -        output_dir: pathlib.Path, branding: str, channel: str
@@ -1436,15 +1468,15 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 +    def stage_install_common(self):
 +        logging.info(f"Staging common install files in '{self.staging_dir}'...")
 +        install_dir = self.staging_dir / self.context["INSTALLDIR"].lstrip("/")
-+
+ 
+-        data["version_vars"] = parse_simple(
+-            output_dir / "installer" / "version.txt"
 +        self._stage_binaries(install_dir)
 +        self._stage_resources(install_dir)
 +        self._stage_thorium_extras(install_dir)
 +        self._stage_theme_icons(install_dir)
 +        self._stage_desktop_integration(install_dir)
- 
--        data["version_vars"] = parse_simple(
--            output_dir / "installer" / "version.txt"
++
 +        # Verify ELF binaries
 +        self._verify_elf_binaries(install_dir)
 +        self._verify_file_permissions()
@@ -1601,6 +1633,13 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -                ArtifactType.BINARY,
 -                self.shlib_perms,
 -                strip=True,
+-                is_optional=True,
+-            ),
+-            Artifact(
+-                "libchromecompaneros.so.stripped",
+-                "libchromecompaneros.so",
+-                ArtifactType.BINARY,
+-                self.shlib_perms,
 -                is_optional=True,
 -            ),
 -            Artifact(
@@ -1988,7 +2027,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
          icon_suffix = ""
          if self.branding == "google_chrome":
              if self.channel == "beta":
-@@ -817,128 +608,107 @@ class InstallerConfig:
+@@ -850,372 +609,174 @@ class InstallerConfig:
          for size in icon_sizes:
              logo = f"product_logo_{size}{icon_suffix}.png"
              logo_resources_png.append(logo)
@@ -2137,12 +2176,12 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 +            uri_scheme = "x-scheme-handler/chromium;"
 +        self.context["URI_SCHEME"] = uri_scheme
  
--        # appdata.xml
+-        # AppStream metainfo
 -        artifacts.append(
 -            Artifact(
--                "installer/common/appdata.xml.template",
--                pathlib.Path("usr/share/appdata")
--                / f"{self.info_vars['PACKAGE']}.appdata.xml",
+-                "installer/common/metainfo.xml.template",
+-                pathlib.Path("usr/share/metainfo")
+-                / f"{self.info_vars['PACKAGE']}.metainfo.xml",
 -                ArtifactType.TEMPLATE,
 -                StandardPermissions.REGULAR,
 -                dst_base="staging_dir",
@@ -2151,12 +2190,12 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 +            self.staging_dir
 +            / "usr/share/appdata"
 +            / f"{self.context['PACKAGE']}.appdata.xml"
-         )
++        )
 +        process_template(
 +            self.output_dir / "installer/common/appdata.xml.template",
 +            appdata_file,
 +            self.context,
-+        )
+         )
 +        appdata_file.chmod(0o644)
  
 -        # desktop file
@@ -2174,18 +2213,25 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 +            self.staging_dir
 +            / "usr/share/applications"
 +            / f"{self.context['PACKAGE']}.desktop"
-+        )
+         )
 +        self.context["EXTRA_DESKTOP_ENTRIES"] = ""
 +        process_template(
 +            self.output_dir / "installer/common/desktop.template",
 +            desktop_file,
 +            self.context,
-         )
++        )
 +        desktop_file.chmod(0o644)
  
 -        # rdn desktop file
+-        package = self.info_vars["PACKAGE"]
 -        rdn_extra_desktop_entries = (
--            f"# This is the same as {self.info_vars['PACKAGE']}.desktop except "
+-            f"# This is a copy of {package}.desktop that matches the\n"
+-            "# application ID used by XDG desktop portal, which has stricter\n"
+-            "# naming requirements. NoDisplay=true prevents duplicate menu\n"
+-            "# entries, and MimeType and StartupWMClass are omitted so that\n"
+-            "# file associations and window matching only use\n"
+-            f"# {package}.desktop. The old desktop file is kept to preserve\n"
+-            "# default browser settings.\n"
 +        rdn_desktop_file = (
 +            self.staging_dir
 +            / "usr/share/applications"
@@ -2193,11 +2239,13 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 +        )
 +        self.context["EXTRA_DESKTOP_ENTRIES"] = (
 +            f"# This is the same as {self.context['PACKAGE']}.desktop except "
-             "NoDisplay=true prevents\n"
-             "# duplicate menu entries. This is required to match "
-             "the application ID\n"
-@@ -948,232 +718,64 @@ class InstallerConfig:
-             "browser settings.\n"
++            "NoDisplay=true prevents\n"
++            "# duplicate menu entries. This is required to match "
++            "the application ID\n"
++            "# used by XDG desktop portal, which has stricter "
++            "naming requirements.\n"
++            "# The old desktop file is kept to preserve default "
++            "browser settings.\n"
              "NoDisplay=true\n"
          )
 -
@@ -2212,6 +2260,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -                template_context={
 -                    "extra_desktop_entries": rdn_extra_desktop_entries
 -                },
+-                removed_desktop_keys=("MimeType", "StartupWMClass"),
 -            )
 +        process_template(
 +            self.output_dir / "installer/common/desktop.template",
@@ -2234,12 +2283,12 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 +            self.staging_dir
 +            / "usr/share/gnome-control-center/default-apps"
 +            / f"{self.context['PACKAGE']}.xml"
-+        )
+         )
 +        process_template(
 +            self.output_dir / "installer/common/default-app.template",
 +            default_app_file,
 +            self.context,
-         )
++        )
 +        default_app_file.chmod(0o644)
  
 -        # default-app-block
@@ -2328,7 +2377,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -                install_dir,
 -                self.config.staging_dir / "usr/bin",
 -                self.config.staging_dir / "usr/share/applications",
--                self.config.staging_dir / "usr/share/appdata",
+-                self.config.staging_dir / "usr/share/metainfo",
 -                (
 -                    self.config.staging_dir
 -                    / "usr/share/gnome-control-center/default-apps"
@@ -2413,6 +2462,14 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -                if artifact.template_context:
 -                    context.update(artifact.template_context)
 -                process_template(src, dst, context)
+-                if artifact.removed_desktop_keys:
+-                    dst.write_text(
+-                        remove_desktop_entry_keys(
+-                            dst.read_text(encoding="utf-8"),
+-                            artifact.removed_desktop_keys,
+-                        ),
+-                        encoding="utf-8",
+-                    )
 -                if artifact.compress:
 -                    run_command(["gzip", "-9nf", str(dst)])
 -                    dst = dst.parent / (dst.name + ".gz")
@@ -2472,7 +2529,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
          dest.parent.mkdir(parents=True, exist_ok=True)
  
          shutil.copy(src, dest)
-@@ -1182,12 +784,12 @@ class Installer:
+@@ -1224,12 +785,12 @@ class Installer:
          if mode is not None:
              dest.chmod(mode)
  
@@ -2487,7 +2544,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
              for f in files:
                  path = pathlib.Path(root) / f
                  if path.is_symlink():
-@@ -1204,13 +806,13 @@ class Installer:
+@@ -1246,13 +807,13 @@ class Installer:
  
                  if "ELF" in output:
                      # Check if outside install dir
@@ -2503,7 +2560,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
                          # Check RPATH
                          try:
                              readelf_out = subprocess.check_output(
-@@ -1230,10 +832,9 @@ class Installer:
+@@ -1272,10 +833,9 @@ class Installer:
  
          if rpath_bins:
              print(
@@ -2515,7 +2572,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
  
          if elf_outside:
              print(
-@@ -1243,10 +844,10 @@ class Installer:
+@@ -1285,10 +845,10 @@ class Installer:
              )
              sys.exit(1)
  
@@ -2528,7 +2585,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
              # On Cog, permission is always 0664 or 0775
              if os.getcwd().startswith("/google/cog/cloud/"):
                  on_cog = True
-@@ -1255,11 +856,7 @@ class Installer:
+@@ -1297,11 +857,7 @@ class Installer:
                      file=sys.stderr,
                  )
  
@@ -2541,7 +2598,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
              # We iterate everything.
              for item in dirs + files:
                  path = pathlib.Path(root) / item
-@@ -1267,16 +864,14 @@ class Installer:
+@@ -1309,16 +865,14 @@ class Installer:
                  actual_perms = stat.S_IMODE(st.st_mode)
  
                  base_name = item
@@ -2561,7 +2618,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
                      else:
                          expect_exists = path.parent / target
  
-@@ -1298,26 +893,26 @@ class Installer:
+@@ -1340,26 +894,26 @@ class Installer:
                      file_type = ""
  
                  if base_name == "chrome-management-service":
@@ -2596,7 +2653,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
                              relaxed_expected_perms = 0o775
  
                          if relaxed_expected_perms == actual_perms:
-@@ -1333,83 +928,3 @@ class Installer:
+@@ -1375,83 +929,3 @@ class Installer:
                          msg += f", but they were {oct(actual_perms)}"
                          print(msg, file=sys.stderr)
                          sys.exit(1)
@@ -2681,7 +2738,7 @@ index 24e379aba76a0f79a0944ccec79c3716b1a4783e..9a83145bb06d97d686ff10d0d30a17b5
 -    finally:
 -        os.umask(old_umask)
 diff --git a/chrome/installer/linux/common/postinst.include b/chrome/installer/linux/common/postinst.include
-index d237a1affe90b120b76e28539f526f0e2645af09..378a6b7e012a1b1e8603745f115eff8f7b180e91 100644
+index 86f924d0edb9cd2d768e07a1ba69743a31ec3399..83a80bf05b50aafbd2c8345130ce4d68c51684b3 100644
 --- a/chrome/installer/linux/common/postinst.include
 +++ b/chrome/installer/linux/common/postinst.include
 @@ -4,10 +4,10 @@ if [ ! -x "$XDG_ICON_RESOURCE" ]; then
@@ -2711,8 +2768,8 @@ index d237a1affe90b120b76e28539f526f0e2645af09..378a6b7e012a1b1e8603745f115eff8f
  if [ -f "$GNOME_DFL_APPS" ]; then
  # Conditionally insert the contents of the file "default-app-block" after the
  # first "<web-browsers>" line we find in gnome-default-applications.xml
--  fgrep -q "@@MENUNAME" "$GNOME_DFL_APPS" || insert_after_first_match \
-+  fgrep -q "@@MENUNAME@@" "$GNOME_DFL_APPS" || insert_after_first_match \
+-  grep -Fq "@@MENUNAME" "$GNOME_DFL_APPS" || insert_after_first_match \
++  grep -Fq "@@MENUNAME@@" "$GNOME_DFL_APPS" || insert_after_first_match \
      "$GNOME_DFL_APPS" \
      "^[ 	]*<web-browsers>[ 	]*$" \
 -    "@@INSTALLDIR/default-app-block"
@@ -2792,10 +2849,10 @@ index 3ca7333a9eff0a7bcdd9170c8392fcae0bc3e283..f4baec809b042c4fe2e521dd7bdbd50f
    fi
  fi
 diff --git a/chrome/installer/linux/common/rpm.include b/chrome/installer/linux/common/rpm.include
-index 9b87ef588baa2afd7f690917a8bb3ed5d9ce49e8..45add57c7075efbac0a473f139bacd4bfb963472 100644
+index 4de3e0a2fc8773bf2ac1fbcdf149bf80a038b03b..45add57c7075efbac0a473f139bacd4bfb963472 100644
 --- a/chrome/installer/linux/common/rpm.include
 +++ b/chrome/installer/linux/common/rpm.include
-@@ -1,253 +1,4 @@
+@@ -1,197 +1,4 @@
 -@@include@@repo_variables.include
 -@@include@@key.include
 -
@@ -2838,10 +2895,9 @@ index 9b87ef588baa2afd7f690917a8bb3ed5d9ce49e8..45add57c7075efbac0a473f139bacd4b
 -  # Make sure no older version of the key is installed because it appears
 -  # 'rpm --import' won't overwrite an existing key package.
 -  if [ -n "$KEY_PACKAGES" ]; then
--    # Note, if this is run during the package install, it will fail because rpm
--    # can't recursively run rpm, but it should work when run later as part of
--    # the installed cron job (and probably nothing needs the new keys before
--    # then).
+-    # Note, this must not run during the package install, since rpm can't
+-    # recursively run rpm, so it's only called from the installed cron job
+-    # (and probably nothing needs the new keys before then).
 -    rpm -e --allmatches $KEY_PACKAGES >/dev/null 2>&1 || return
 -  fi
 -
@@ -2866,17 +2922,17 @@ index 9b87ef588baa2afd7f690917a8bb3ed5d9ce49e8..45add57c7075efbac0a473f139bacd4b
 -}
 -
 -determine_rpm_package_manager() {
--  local RELEASE
+-  PACKAGEMANAGERS=""
 -
 -  # Modern method using os-release(5)
 -  if [ -f "/etc/os-release" ]; then
 -    RELEASE=$(. "/etc/os-release"; echo "$ID")
 -    case $RELEASE in
 -    "fedora"|"rhel"|"centos"|"amzn"|"mageia"|"openmandriva")
--      PACKAGEMANAGERS=(yum)
+-      PACKAGEMANAGERS="yum"
 -      ;;
 -    "suse"|"sles"|"sled"|"opensuse"|"opensuse-leap"|"opensuse-tumbleweed")
--      PACKAGEMANAGERS=(zypp)
+-      PACKAGEMANAGERS="zypp"
 -      ;;
 -    esac
 -  fi
@@ -2891,10 +2947,10 @@ index 9b87ef588baa2afd7f690917a8bb3ed5d9ce49e8..45add57c7075efbac0a473f139bacd4b
 -    RELEASE=$(lsb_release -i 2> /dev/null | sed 's/:\t/:/' | cut -d ':' -f 2-)
 -    case $RELEASE in
 -    "Fedora"|"Amazon"|"Mageia"|"OpenMandrivaLinux")
--      PACKAGEMANAGERS=(yum)
+-      PACKAGEMANAGERS="yum"
 -      ;;
 -    "SUSE LINUX"|"openSUSE")
--      PACKAGEMANAGERS=(zypp)
+-      PACKAGEMANAGERS="zypp"
 -      ;;
 -    esac
 -  fi
@@ -2905,11 +2961,11 @@ index 9b87ef588baa2afd7f690917a8bb3ed5d9ce49e8..45add57c7075efbac0a473f139bacd4b
 -
 -  # Fallback methods that are probably unnecessary on modern systems.
 -  if [ -f "/etc/fedora-release" ] || [ -f "/etc/redhat-release" ]; then
--    PACKAGEMANAGERS=(yum)
+-    PACKAGEMANAGERS="yum"
 -  elif [ -f "/etc/system-release" ] && grep -Fq "Amazon Linux" "/etc/system-release"; then
--    PACKAGEMANAGERS=(yum)
+-    PACKAGEMANAGERS="yum"
 -  elif [ -f "/etc/SuSE-release" ]; then
--    PACKAGEMANAGERS=(zypp)
+-    PACKAGEMANAGERS="zypp"
 -  fi
 -}
 -
@@ -2918,8 +2974,11 @@ index 9b87ef588baa2afd7f690917a8bb3ed5d9ce49e8..45add57c7075efbac0a473f139bacd4b
 -ZYPPER_REPO_FILE="/etc/zypp/repos.d/@@PACKAGE.repo"
 -
 -install_yum() {
--  install_rpm_key
--
+-  # Don't import the signing key here: install_yum() runs from the package's
+-  # %post scriptlet, where 'rpm --import' always fails because the running
+-  # transaction holds the rpmdb lock (crbug.com/40246150). The cron job
+-  # imports the key instead, and the package manager can also import it
+-  # from the gpgkey URL in the repository file.
 -  if [ ! "$REPOCONFIG" ]; then
 -    return 0
 -  fi
@@ -2962,8 +3021,7 @@ index 9b87ef588baa2afd7f690917a8bb3ed5d9ce49e8..45add57c7075efbac0a473f139bacd4b
 -# Check if the automatic repository configuration is done, so we know when to
 -# stop trying.
 -verify_install() {
--  # It's probably enough to see that the repo configs have been created. If they
--  # aren't configured properly, update_bad_repo should catch that when it's run.
+-  # Check that the repository configuration file has been created.
 -  case $1 in
 -  "yum")
 -    [ -f "$YUM_REPO_FILE" ]
@@ -2972,63 +3030,6 @@ index 9b87ef588baa2afd7f690917a8bb3ed5d9ce49e8..45add57c7075efbac0a473f139bacd4b
 -    [ -f "$ZYPPER_REPO_FILE" ]
 -    ;;
 -  esac
--}
--
--# Update the Google repository if it's not set correctly.
--update_bad_repo() {
--  if [ ! "$REPOCONFIG" ]; then
--    return 0
--  fi
--
--  determine_rpm_package_manager
--
--  for PACKAGEMANAGER in ${PACKAGEMANAGERS[*]}
--  do
--    case $PACKAGEMANAGER in
--    "yum")
--      update_repo_file "$YUM_REPO_FILE"
--      ;;
--    "zypp")
--      update_repo_file "$ZYPPER_REPO_FILE"
--      ;;
--    esac
--  done
--}
--
--update_repo_file() {
--  REPO_FILE="$1"
--
--  # Don't do anything if the file isn't there, since that probably means the
--  # user disabled it.
--  if [ ! -r "$REPO_FILE" ]; then
--    return 0
--  fi
--
--  # Check if the correct repository configuration is in there.
--  REPOMATCH=$(grep "^baseurl=$REPOCONFIG/$DEFAULT_ARCH" "$REPO_FILE" \
--    2>/dev/null)
--  # If it's there, nothing to do
--  if [ "$REPOMATCH" ]; then
--    return 0
--  fi
--
--  # Check if it's there but disabled by commenting out (as opposed to using the
--  # 'enabled' setting).
--  MATCH_DISABLED=$(grep "^[[:space:]]*#.*baseurl=$REPOCONFIG/$DEFAULT_ARCH" \
--    "$REPO_FILE" 2>/dev/null)
--  if [ "$MATCH_DISABLED" ]; then
--    # It's OK for it to be disabled, as long as nothing bogus is enabled in its
--    # place.
--    ACTIVECONFIGS=$(grep "^baseurl=.*" "$REPO_FILE" 2>/dev/null)
--    if [ ! "$ACTIVECONFIGS" ]; then
--      return 0
--    fi
--  fi
--
--  # If we get here, the correct repository wasn't found, or something else is
--  # active, so fix it. This assumes there is a 'baseurl' setting, but if not,
--  # then that's just another way of disabling, so we won't try to add it.
--  sed -i -e "s,^baseurl=.*,baseurl=$REPOCONFIG/$DEFAULT_ARCH," "$REPO_FILE"
 -}
 -
 -# We only remove the repository configuration during a purge. Since RPM has
@@ -3088,10 +3089,10 @@ index 2722dc0fbfe6b1421cc44b8e497e79b730295772..55332496336658670137574f1449703d
 -DEFAULTS_FILE="/etc/default/@@PACKAGE"
 +DEFAULTS_FILE="/etc/default/@@PACKAGE@@"
 diff --git a/chrome/installer/linux/common/wrapper b/chrome/installer/linux/common/wrapper
-index 5ee3f9ff0f5214e5606d091568f9b76c2d9401a5..b68a104cd7eb7de9d62a034c938a8e8c1f9400a1 100755
+index 1afa6eb7eea3c69360e804fb4f1570db1f902ed6..b68a104cd7eb7de9d62a034c938a8e8c1f9400a1 100755
 --- a/chrome/installer/linux/common/wrapper
 +++ b/chrome/installer/linux/common/wrapper
-@@ -1,6 +1,6 @@
+@@ -1,21 +1,9 @@
  #!/bin/bash
  #
 -# Copyright 2011 The Chromium Authors
@@ -3099,7 +3100,22 @@ index 5ee3f9ff0f5214e5606d091568f9b76c2d9401a5..b68a104cd7eb7de9d62a034c938a8e8c
  # Use of this source code is governed by a BSD-style license that can be
  # found in the LICENSE file.
  
-@@ -15,16 +15,109 @@ xdg_app_dir="${XDG_DATA_HOME:-$HOME/.local/share/applications}"
+-# Process substitution (used below) is unavailable in POSIX mode on
+-# bash < 5.1, and POSIX mode can be inherited from the environment (e.g. via
+-# BASH_ENV or POSIXLY_CORRECT), so turn it off. This also unsets
+-# POSIXLY_CORRECT; an exported value is restored before exec'ing the binary.
+-# Check `declare -x` rather than `-v` because `set -o posix` in BASH_ENV sets
+-# an unexported POSIXLY_CORRECT=y that should not be exported to the browser.
+-unset chrome_posixly_correct
+-if [[ "$(declare -p POSIXLY_CORRECT 2>/dev/null)" == "declare -x "* ]]; then
+-  chrome_posixly_correct="$POSIXLY_CORRECT"
+-fi
+-set +o posix
+-
+ # Let the wrapped binary know that it has been run through the wrapper.
+ export CHROME_WRAPPER="`readlink -f "$0"`"
+ 
+@@ -27,24 +15,109 @@ xdg_app_dir="${XDG_DATA_HOME:-$HOME/.local/share/applications}"
  mkdir -p "$xdg_app_dir"
  [ -f "$xdg_app_dir/mimeapps.list" ] || touch "$xdg_app_dir/mimeapps.list"
  
@@ -3112,9 +3128,7 @@ index 5ee3f9ff0f5214e5606d091568f9b76c2d9401a5..b68a104cd7eb7de9d62a034c938a8e8c
 +  LD_LIBRARY_PATH="$HERE/lib"
 +fi
 +export LD_LIBRARY_PATH
- 
--# We don't want bug-buddy intercepting our crashes. http://crbug.com/41012584
--export GNOME_DISABLE_CRASH_DIALOG=SET_BY_GOOGLE_CHROME
++
 +# Clean up old crash reports (see https://bugs.debian.org/1015931)
 +# after 30 days.
 +find "$HOME/.config/thorium/Crash Reports/pending/" -mtime +30 \
@@ -3122,7 +3136,9 @@ index 5ee3f9ff0f5214e5606d091568f9b76c2d9401a5..b68a104cd7eb7de9d62a034c938a8e8c
 +
 +# APPNAME for GTK.
 +APPNAME=thorium
-+
+ 
+-# We don't want bug-buddy intercepting our crashes. http://crbug.com/41012584
+-export GNOME_DISABLE_CRASH_DIALOG=SET_BY_GOOGLE_CHROME
 +# Set DESKTOP variable
 +# DESKTOP="thorium-browser"
 +
@@ -3190,6 +3206,8 @@ index 5ee3f9ff0f5214e5606d091568f9b76c2d9401a5..b68a104cd7eb7de9d62a034c938a8e8c
  exec > >(exec cat)
  exec 2> >(exec cat >&2)
  
+-if [ -v chrome_posixly_correct ]; then
+-  export POSIXLY_CORRECT="$chrome_posixly_correct"
 +if [ $want_temp_profile -eq 1 ] ; then
 +  TEMP_PROFILE=`mktemp -d`
 +  echo "Using temporary profile: $TEMP_PROFILE"
@@ -3208,11 +3226,16 @@ index 5ee3f9ff0f5214e5606d091568f9b76c2d9401a5..b68a104cd7eb7de9d62a034c938a8e8c
 +
 +if [ $is_safe_mode -eq 1 ] ; then
 +  CHROME_USER_FLAGS="$CHROME_USER_FLAGS --no-experiments"
-+fi
-+
+ fi
+ 
+-# Do not use `exec -a "$0"`: in-browser restarts (e.g. chrome://restart)
+-# relaunch argv[0], so preserving the wrapper path re-runs this script on every
+-# restart and chains two additional `cat` processes each time
+-# (http://crbug.com/40555961). Because self-restarts bypass this wrapper, do
+-# not add setup here that must be re-applied on restart or across updates.
+-exec "$HERE/@@PROGNAME" "$@"
 +# Launch Thorium
- # Note: exec -a below is a bashism.
--exec -a "$0" "$HERE/@@PROGNAME" "$@"
++# Note: exec -a below is a bashism.
 +exec -a "$0" "$HERE/@@PROGNAME@@" $CHROME_USER_FLAGS "$@"
 diff --git a/chrome/installer/linux/debian/additional_deps b/chrome/installer/linux/debian/additional_deps
 index 5f37c6777e7d14919319ef10183ed6578eb5fa1e..33fc56feb33f7fece4c10591c7fd72fdaf5a09e2 100644
@@ -3237,7 +3260,7 @@ index 5f37c6777e7d14919319ef10183ed6578eb5fa1e..33fc56feb33f7fece4c10591c7fd72fd
  libvulkan1
  
 diff --git a/chrome/installer/linux/debian/build.py b/chrome/installer/linux/debian/build.py
-index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1bc649b1d6 100755
+index d4bd7ee699287ff622e5c99bed627729145b1971..8c6bd4c9957b6f2b1afeb3ad295ae25fad425002 100755
 --- a/chrome/installer/linux/debian/build.py
 +++ b/chrome/installer/linux/debian/build.py
 @@ -1,5 +1,5 @@
@@ -3323,12 +3346,6 @@ index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1b
 +        default="false",
 +        help="whether to package the Vulkan loader",
 +    )
-+    parser.add_argument(
-+        "--use-qt5",
-+        choices=["true", "false"],
-+        default="false",
-+        help="whether to package the Qt 5 shim",
-+    )
      parser.add_argument(
 -        "-T",
 -        "--xz-nthreads",
@@ -3336,6 +3353,12 @@ index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1b
 -        help="Number of threads to run xz",
 -        type=int,
 -        default=0,
++        "--use-qt5",
++        choices=["true", "false"],
++        default="false",
++        help="whether to package the Qt 5 shim",
++    )
++    parser.add_argument(
 +        "--use-qt6",
 +        choices=["true", "false"],
 +        default="false",
@@ -3392,7 +3415,7 @@ index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1b
  
      log_level = logging.INFO if os.environ.get("VERBOSE") else logging.ERROR
      logging.basicConfig(level=log_level, format="%(message)s")
-@@ -86,162 +150,168 @@ def main() -> None:
+@@ -86,171 +150,173 @@ def main() -> None:
      script_dir = pathlib.Path(__file__).parent.absolute()
      output_dir = pathlib.Path(args.output_dir)
  
@@ -3440,6 +3463,11 @@ index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1b
 -        (staging_dir / f"usr/share/doc/{config.usr_bin_symlink_name}").chmod(
 -            installer.StandardPermissions.EXECUTABLE
 -        )
+-
+-        # Thoron (ROADMAP P2.9): the copyright file Debian asks every package to carry.
+-        doc_dir = staging_dir / f"usr/share/doc/{config.usr_bin_symlink_name}"
+-        shutil.copyfile(pathlib.Path(__file__).parent / "copyright", doc_dir / "copyright")
+-        (doc_dir / "copyright").chmod(0o644)
 -
 -        inst.stage_install_common()
 +    staging_dir = output_dir / "deb-staging"
@@ -3525,6 +3553,11 @@ index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1b
 +        staging_dir / f"usr/share/doc/{inst.context['USR_BIN_SYMLINK_NAME']}"
 +    ).chmod(0o755)
 +
++    # Thoron (ROADMAP P2.9): the copyright file Debian asks every package to carry.
++    doc_dir = staging_dir / f"usr/share/doc/{inst.context['USR_BIN_SYMLINK_NAME']}"
++    shutil.copyfile(pathlib.Path(__file__).parent / "copyright", doc_dir / "copyright")
++    (doc_dir / "copyright").chmod(0o644)
++
 +    inst.stage_install_common()
 +
 +    logging.info(f"Staging Debian install files in '{staging_dir}'...")
@@ -3609,8 +3642,12 @@ index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1b
 -                pkg_name,
 -            )
 -
--        os.environ["SOURCE_DATE_EPOCH"] = args.build_time
--        staging_dir.chmod(0o750)
+-        package_file = (
+-            f"{pkg_name}_{config.versionfull}_{args.arch}.deb"
+-            if args.official
+-            else f"{pkg_name}_{args.arch}.deb"
+-        )
+-        package_path = tmp_file_dir / package_file
 +    os.environ["SOURCE_DATE_EPOCH"] = args.build_time
 +    staging_dir.chmod(0o750)
 +    installer.run_command(
@@ -3626,7 +3663,9 @@ index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1b
 +
 +    package_file = f"{pkg_name}_{inst.context['VERSIONFULL']}_{args.arch}.deb"
 +    package_path = tmp_file_dir / package_file
-+
+ 
+-        os.environ["SOURCE_DATE_EPOCH"] = args.build_time
+-        staging_dir.chmod(0o750)
 +    if is_official_build:
 +        pkg_basename = package_path.name
 +        installer.run_command(["ar", "-x", pkg_basename], cwd=tmp_file_dir)
@@ -3637,7 +3676,7 @@ index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1b
 -                "-Znone",
 -                "-b",
 -                str(staging_dir),
--                str(tmp_file_dir),
+-                str(package_path),
 +                "xz",
 +                "-z6",
 +                "-e",
@@ -3663,9 +3702,6 @@ index e9d12851e35b38b0cf409dc019b89eba3a7d5028..d1e21f312ff5fc77ebc4c3d1e508cd1b
 +
 +    verify_package(inst.context, final_package_path)
  
--        package_file = f"{pkg_name}_{config.versionfull}_{args.arch}.deb"
--        package_path = tmp_file_dir / package_file
--
 -        if args.official:
 -            pkg_basename = package_path.name
 -            installer.run_command(["ar", "-x", pkg_basename], cwd=tmp_file_dir)
@@ -3860,7 +3896,7 @@ index 5a0ccc54a2db1342e3baa9f28ae792473bacf8ce..6aa8f4dbb9c1bcf0535abf5f0b4d58a5
 -update-alternatives --remove @@package_orig /usr/bin/@@usr_bin_symlink_name
 +# End
 diff --git a/chrome/installer/linux/rpm/build.py b/chrome/installer/linux/rpm/build.py
-index 874f0cccc5d332309e1bf2cab520ab69a09dd1b9..857ca4e6ead259df085a92e39ab94148da4b0455 100755
+index e8a6f6d30f6f91a71abeea6d03ad14fef6f5b04d..857ca4e6ead259df085a92e39ab94148da4b0455 100755
 --- a/chrome/installer/linux/rpm/build.py
 +++ b/chrome/installer/linux/rpm/build.py
 @@ -1,5 +1,5 @@
@@ -4019,7 +4055,7 @@ index 874f0cccc5d332309e1bf2cab520ab69a09dd1b9..857ca4e6ead259df085a92e39ab94148
  
      log_level = logging.INFO if os.environ.get("VERBOSE") else logging.ERROR
      logging.basicConfig(level=log_level, format="%(message)s")
-@@ -89,101 +165,143 @@ def main() -> None:
+@@ -89,126 +165,143 @@ def main() -> None:
      output_dir = pathlib.Path(args.output_dir).absolute()
      channel = args.channel
  
@@ -4103,68 +4139,27 @@ index 874f0cccc5d332309e1bf2cab520ab69a09dd1b9..857ca4e6ead259df085a92e39ab94148
 +    os.environ["ARCHITECTURE"] = args.arch
  
 -        inst.stage_install_common()
-+    inst.context["SHLIB_PERMS"] = 0o755
- 
+-
 -        logging.info(f"Staging RPM install files in '{staging_dir}'...")
--        cron_file = staging_dir / "etc/cron.daily" / config.info_vars["PACKAGE"]
+-        package = config.info_vars["PACKAGE"]
+-        install_dir = config.info_vars["INSTALLDIR"]
+-        cron_dir = staging_dir / install_dir.lstrip("/") / "cron"
+-        cron_dir.mkdir(parents=True, exist_ok=True)
+-        cron_dir.chmod(installer.StandardPermissions.EXECUTABLE)
+-        cron_file = cron_dir / package
 -        installer.process_template(
 -            output_dir / "installer/common/rpmrepo.cron",
 -            cron_file,
 -            config.get_template_context(),
 -        )
 -        cron_file.chmod(installer.StandardPermissions.EXECUTABLE)
--
--        # do_package logic
--        logging.info(f"Packaging {args.arch}...")
--
--        config.rpm_provides = config.package_orig
--
--        rpm_common_deps_file = output_dir / "rpm_common.deps"
--        with rpm_common_deps_file.open("r") as f:
--            depends = f.read().replace("\n", ",")
--        config.rpm_depends = depends
--
--        if config.info_vars["PACKAGE"] != config.usr_bin_symlink_name:
--            symlink = config.usr_bin_symlink_name
--            config.rpm_optional_man_page = f"/usr/share/man/man1/{symlink}.1.gz"
--
--        gen_spec(config, spec_file)
--
--        os.environ["SOURCE_DATE_EPOCH"] = args.build_time
--
--        (rpm_build_dir / "BUILD").mkdir(parents=True, exist_ok=True)
--        (rpm_build_dir / "RPMS").mkdir(parents=True, exist_ok=True)
--
--        if args.official:
--            compression_opt = "_binary_payload w9.xzdio"
--        else:
--            compression_opt = "_binary_payload w0.gzdio"
--
--        # Pin RPM v4 format so rpm >= 6.0 continues emitting v4 headers and
--        # standard SVR4 cpio payloads instead of v6 stripped cpio (07070X),
--        # which libarchive and rpm-ostree cannot extract (crbug.com/583945825).
--        cmd = [
--            "rpmbuild",
--            "-bb",
--            f"--target={args.arch}",
--            "--rmspec",
--            f"--define=_topdir {rpm_build_dir}",
--            "--define=_rpmformat 4",
--            f"--define={compression_opt}",
--            "--define=__os_install_post %{nil}",
--            "--define=_build_id_links none",
--            "--define=build_mtime_policy clamp_to_source_date_epoch",
--            "--define=clamp_mtime_to_source_date_epoch 1",
--            "--define=use_source_date_epoch_as_buildtime 1",
--            "--define=_buildhost reproducible",
--            str(spec_file),
--        ]
--
--        installer.run_command(cmd)
--
--        pkg_name = (
--            f"{config.rpm_package_filename}-{config.version}-"
--            f"{config.package_release}"
+-        # Keep the cron.daily entry for systems with a cron daemon; the
+-        # systemd timer covers systems without one (crbug.com/325838110).
+-        os.symlink(
+-            os.path.join(install_dir, "cron", package),
+-            staging_dir / "etc/cron.daily" / package,
++    inst.context["SHLIB_PERMS"] = 0o755
++
 +    inst.prep_staging_common()
 +    inst.stage_install_common()
 +
@@ -4184,9 +4179,6 @@ index 874f0cccc5d332309e1bf2cab520ab69a09dd1b9..857ca4e6ead259df085a92e39ab94148
 +        inst.context["OPTIONAL_MAN_PAGE"] = (
 +            f"/usr/share/man/man1/{symlink}.1.gz"
          )
--        rpm_file = f"{pkg_name}.{args.arch}.rpm"
--        src_rpm = rpm_build_dir / f"RPMS/{args.arch}/{rpm_file}"
--        dst_rpm = output_dir / rpm_file
 +    else:
 +        inst.context["OPTIONAL_MAN_PAGE"] = ""
 +
@@ -4238,11 +4230,82 @@ index 874f0cccc5d332309e1bf2cab520ab69a09dd1b9..857ca4e6ead259df085a92e39ab94148
 +
 +    shutil.move(src_rpm, dst_rpm)
 +    dst_rpm.chmod(0o644)
- 
--        shutil.move(src_rpm, dst_rpm)
--        dst_rpm.chmod(installer.StandardPermissions.REGULAR)
++
 +    verify_package(inst.context, dst_rpm)
  
+-        unit_dir = staging_dir / "usr/lib/systemd/system"
+-        unit_dir.mkdir(parents=True, exist_ok=True)
+-        for ext in ("service", "timer"):
+-            unit_file = unit_dir / f"{package}-repo.{ext}"
+-            installer.process_template(
+-                output_dir / f"installer/common/rpmrepo.{ext}",
+-                unit_file,
+-                config.get_template_context(),
+-            )
+-            unit_file.chmod(installer.StandardPermissions.REGULAR)
+-
+-        # do_package logic
+-        logging.info(f"Packaging {args.arch}...")
+-
+-        config.rpm_provides = config.package_orig
+-
+-        rpm_common_deps_file = output_dir / "rpm_common.deps"
+-        with rpm_common_deps_file.open("r") as f:
+-            depends = f.read().replace("\n", ",")
+-        config.rpm_depends = depends
+-
+-        if config.info_vars["PACKAGE"] != config.usr_bin_symlink_name:
+-            symlink = config.usr_bin_symlink_name
+-            config.rpm_optional_man_page = f"/usr/share/man/man1/{symlink}.1.gz"
+-
+-        gen_spec(config, spec_file)
+-
+-        os.environ["SOURCE_DATE_EPOCH"] = args.build_time
+-
+-        (rpm_build_dir / "BUILD").mkdir(parents=True, exist_ok=True)
+-        (rpm_build_dir / "RPMS").mkdir(parents=True, exist_ok=True)
+-
+-        if args.official:
+-            compression_opt = "_binary_payload w9.xzdio"
+-            pkg_name = (
+-                f"{config.rpm_package_filename}-{config.version}-"
+-                f"{config.package_release}"
+-            )
+-        else:
+-            compression_opt = "_binary_payload w0.gzdio"
+-            pkg_name = config.rpm_package_filename
+-
+-        # Pin RPM v4 format so rpm >= 6.0 continues emitting v4 headers and
+-        # standard SVR4 cpio payloads instead of v6 stripped cpio (07070X),
+-        # which libarchive and rpm-ostree cannot extract (crbug.com/583945825).
+-        cmd = [
+-            "rpmbuild",
+-            "-bb",
+-            f"--target={args.arch}",
+-            "--rmspec",
+-            f"--define=_topdir {rpm_build_dir}",
+-            "--define=_rpmformat 4",
+-            f"--define={compression_opt}",
+-            "--define=__os_install_post %{nil}",
+-            "--define=_build_id_links none",
+-            "--define=build_mtime_policy clamp_to_source_date_epoch",
+-            "--define=clamp_mtime_to_source_date_epoch 1",
+-            "--define=use_source_date_epoch_as_buildtime 1",
+-            "--define=_buildhost reproducible",
+-        ]
+-        if not args.official:
+-            cmd.append("--define=_build_name_fmt %{ARCH}/%{NAME}.%{ARCH}.rpm")
+-        cmd.append(str(spec_file))
+-
+-        installer.run_command(cmd)
+-
+-        rpm_file = f"{pkg_name}.{args.arch}.rpm"
+-        src_rpm = rpm_build_dir / f"RPMS/{args.arch}/{rpm_file}"
+-        dst_rpm = output_dir / rpm_file
+-
+-        shutil.move(src_rpm, dst_rpm)
+-        dst_rpm.chmod(installer.StandardPermissions.REGULAR)
+-
 -        verify_package(config, dst_rpm)
 +    # cleanup
 +    shutil.rmtree(staging_dir)

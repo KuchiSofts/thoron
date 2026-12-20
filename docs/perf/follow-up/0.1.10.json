@@ -33,7 +33,9 @@
     },
     {
       "item": "perf-report",
-      "state": "owed"
+      "state": "passed",
+      "summary": "docs/perf/2026-12-19-0.1.9-to-0.1.10.md",
+      "sha256": "8ecbfb3e4781d8106350f001be6462d4f91a014c9592b984ed720f6a4a79328f"
     }
   ]
 }

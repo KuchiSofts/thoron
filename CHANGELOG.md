@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Benchmarks:** the speed report of Thoron 0.1.10 against 0.1.9 (`docs/perf/2026-12-19-0.1.9-to-0.1.10.md`, ROADMAP Q.9): Speedometer 3, JetStream 2, MotionMark, start-up with one profile, memory and idle CPU are within noise; start-up with 4 profiles was 42 % slower on series that disagree and is measured again. JetStream 2 gave no score in 4 of 5 starts on 0.1.9 and finished every time on 0.1.10.
 
 - **Thoron's own address for internal pages (Thoron 0.1.11):** `thoron://settings` opens the settings like `chrome://settings`, and with the flag "Use thoron:// for internal URLs" on, the address bar, the tab search and copied addresses show `thoron://`. An address with the older alias, typed or saved, still opens its page. Extensions and incognito treat `thoron://` as they treat `chrome://` (ROADMAP P5.89).
 - **Thoron adblock's shield in pop-up and app windows (Thoron 0.1.11):** a pop-up window such as a sign-in pop-up, and the window of an installed web app, have no toolbar: they now show the shield with the count, in the address bar or the app's title bar, whatever "Where the shield is" says, and a click on it opens the blocker's menu. Normal windows are unchanged. A window started with `--app` has its own shield, in its title bar (next entry; ROADMAP P5.88).

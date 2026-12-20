@@ -19,7 +19,7 @@ const OLDER: &str = "159.0.8154.1300";
 const NEWER: &str = "159.0.8154.1301";
 
 /// A small stand-in for the portable package: the launcher, `current`, one version folder with a link.
-fn package(path: &Path, link: bool) -> PathBuf {
+pub(super) fn package(path: &Path, link: bool) -> PathBuf {
     let mut raw = Vec::new();
     {
         let mut t = tar::Writer::new(&mut raw, tar::Format::Pax);

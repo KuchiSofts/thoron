@@ -166,6 +166,27 @@ fn the_refusals_of_the_checks_come_first() {
     assert!(
         text(&out.stderr).ends_with("error: --scheduled needs --per-user: only the per-user install has the timer\n")
     );
+    // the badge (P3.33) and two browsers at once (P3.36) are runs of their own
+    for other in ["--per-user", "--two-at-once"] {
+        let out = run(&[
+            "linux-browser-update-check",
+            "--archive",
+            "a",
+            "--deb",
+            "b",
+            "--root",
+            "c",
+            "--work",
+            "d",
+            "--linux-tools",
+            "e",
+            "--badge",
+            other,
+        ]);
+        assert_eq!(out.status.code(), Some(2));
+        assert!(text(&out.stderr)
+            .ends_with("error: --per-user, --badge and --two-at-once are runs of their own: give one of them\n"));
+    }
     let out = run(&["linux-apt-repo-check", "--deb", "avx512=a.deb"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr).ends_with("error: argument --deb: --deb is avx2=<path>, sse4=<path> or arm64=<path>\n"));

@@ -33,11 +33,18 @@ use crate::cli;
 use crate::dark_mode::named;
 use crate::machine::{self, head, list_repr, repr, tail, Read as ReadFn};
 
-pub use crate::texts::{BROWSER_UPDATE_DOC as DOC, BROWSER_UPDATE_SCRIPT as SCRIPT};
+pub use crate::texts::{
+    BROWSER_UPDATE_BADGE_SCRIPT as BADGE_SCRIPT, BROWSER_UPDATE_DOC as DOC, BROWSER_UPDATE_SCRIPT as SCRIPT,
+    BROWSER_UPDATE_TWO_SCRIPT as TWO_SCRIPT,
+};
 
 pub const VARIANT: &str = "linux-x64-avx2";
 pub const PORT: u16 = 4443;
 pub const DEVTOOLS: u16 = 9335;
+/// `--two-at-once` (ROADMAP P3.36): the DevTools port of the copy's second browser.
+pub const SECOND_DEVTOOLS: u16 = 9336;
+/// `--badge` (ROADMAP P3.33): the port of UI DevTools, the browser's own toolbar and menus.
+pub const UI_DEVTOOLS: u16 = 9337;
 pub const NEWER_THORON: &str = "0.1.2";
 pub const MACHINE: &str = "thoron-test-2604";
 
@@ -103,6 +110,11 @@ pub fn archive_version(archive: &Path) -> Result<String> {
 /// The machine's folder: the older package, the stand-in's files (the next version's package, the signed
 /// manifest, the certificate), the scripts. Returns (older, newer, SPKI).
 pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String, String, String)> {
+    prepare_with(archive, folder, key, SCRIPT)
+}
+
+/// [`prepare`] with the machine's script `script` (that of `--badge` or `--two-at-once`).
+pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str) -> Result<(String, String, String)> {
     let older = archive_version(archive)?;
     let newer = bump(&older, 1)?;
     if folder.exists() {
@@ -141,8 +153,10 @@ pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String,
     // its turn come
     fs::write(folder.join("take-up-wait"), take_up_record(1.0))?;
     fs::write(folder.join("take-up-now"), take_up_record(0.0))?;
-    let script = SCRIPT
+    let script = script
         .replace("@DEVTOOLS@", &DEVTOOLS.to_string())
+        .replace("@SECOND_DEVTOOLS@", &SECOND_DEVTOOLS.to_string())
+        .replace("@UI_DEVTOOLS@", &UI_DEVTOOLS.to_string())
         .replace("@PORT@", &PORT.to_string());
     fs::write(folder.join("check.sh"), vm::waiting_for_dpkg_lock(&script))?;
     Ok((older, newer, spki))
@@ -356,6 +370,58 @@ pub fn run_machine(
     Ok((found, older, newer, joined.join(" | ")))
 }
 
+/// What a run of `--badge` or `--two-at-once` proves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Case {
+    /// The `.deb` copy's badge on the app menu, nothing installed (ROADMAP P3.33).
+    Badge,
+    /// Two browsers of one portable copy update it at once (ROADMAP P3.36).
+    TwoAtOnce,
+}
+
+/// One machine for `case`, put back to its clean state first; (what failed, older, newer, what the run showed).
+#[allow(clippy::too_many_arguments)]
+pub fn run_case(
+    name: &str,
+    root: &Path,
+    work: &Path,
+    archive: &Path,
+    deb: &Path,
+    key: &[u8; 32],
+    case: Case,
+    linux_tools: &Path,
+) -> Result<(Vec<String>, String, String, String)> {
+    use crate::update_cases as uc;
+    vm::restore(root, name)?;
+    let folder = work.join(name);
+    let script = match case {
+        Case::Badge => BADGE_SCRIPT,
+        Case::TwoAtOnce => TWO_SCRIPT,
+    };
+    let (older, newer, spki) = prepare_with(archive, &folder, key, script)?;
+    let tools = folder.join("tools");
+    machine::linux_tools(linux_tools, &tools, &PROGRAMS)?;
+    let args = vec![
+        "bash".to_string(),
+        wsl_path(&folder.join("check.sh"))?,
+        wsl_path(&folder)?,
+        wsl_path(&tools)?,
+        spki,
+        wsl_path(deb)?,
+    ];
+    let done = machine::as_root(name, &args, 3600.0)?;
+    machine::keep(&folder.join("run-output.txt"), &done)?;
+    let out = folder.join("out");
+    let got = |n: &str| read(&out, n);
+    Ok(match case {
+        Case::Badge => (uc::badge_problems(&got), older, newer, uc::badge_said(&got)),
+        Case::TwoAtOnce => {
+            let found = uc::two_problems(&got, &older, &newer);
+            (found, older, newer, uc::two_said(&got))
+        }
+    })
+}
+
 // ----- inside the test machine ------------------------------------------------------------------------------------
 
 /// The SERVE script's handler class as the shared server takes it: `protocol_version` "HTTP/1.1", `do_GET` alone
@@ -444,8 +510,9 @@ pub fn answer(request: &http::Request, reply: &mut http::Responder, www: &Path, 
             reply.caught();
             return;
         }
-        if name.ends_with(".xz") {
-            sleep(1.0 / 30.0); // about 30 MB a second: the percentages get time to be seen
+        if name.ends_with(".xz") || name.ends_with(".zip") {
+            // about 30 MB a second: the percentages get time to be seen, and two looks of one copy meet (P3.36)
+            sleep(1.0 / 30.0);
         }
     }
 }
@@ -481,7 +548,7 @@ pub fn serve(_www: &Path, _tls_dir: &Path, _port: u16, _log: &Path) -> Result<()
     ))
 }
 
-fn pages(port: u16) -> Result<Vec<Value>> {
+pub(crate) fn pages(port: u16) -> Result<Vec<Value>> {
     let listed = http::get_json(&format!("http://127.0.0.1:{port}/json/list"), 10.0)?;
     // `[t for t in json.load(r) if t.get("type") == "page"]`, as Python reads each
     let mut out = Vec::new();
@@ -493,8 +560,16 @@ fn pages(port: u16) -> Result<Vec<Value>> {
     Ok(out)
 }
 
-fn socket(target: &Value) -> Result<WebSocket> {
+pub(crate) fn socket(target: &Value) -> Result<WebSocket> {
     WebSocket::of_target(target, 20.0)
+}
+
+/// The browser's first tab (`pages()[0]`).
+pub(crate) fn first_page(port: u16) -> Result<Value> {
+    pages(port)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::Index("list index out of range".into()))
 }
 
 /// What the About page's line says: `status.get("text", "")`, as the page gave it ("" when it shows none).
@@ -542,23 +617,24 @@ pub fn app_folders(app: &Path) -> io::Result<Vec<Text>> {
     Ok(folders)
 }
 
-fn push(found: &mut Value, key: &str, item: Value) {
+pub(crate) fn push(found: &mut Value, key: &str, item: Value) {
     if let Some(Value::List(list)) = found.get_mut(key) {
         list.push(item);
     }
 }
 
-/// The About page's line read until `done` says so or 900 s have passed: the last line read. What reading it
+/// The About page's line read until `done` says so or `seconds` have passed: the last line read. What reading it
 /// raised is noted (ten at most); each new line and a beat every 30 s are saved with `save`.
-fn wait_line(
+pub(crate) fn wait_line(
     port: u16,
     read: &str,
     app: &Path,
     found: &mut Value,
     save: &dyn Fn(&Value) -> io::Result<()>,
     done: &dyn Fn(&str) -> bool,
+    seconds: f64,
 ) -> Result<String> {
-    let end = py::time() + 900.0;
+    let end = py::time() + seconds;
     let mut beat = 0.0;
     let mut said = String::new();
     while py::time() < end {
@@ -646,24 +722,39 @@ fn press_check_again(port: u16) -> Result<String> {
 
 /// `drive`: `update` asks the About page to look and waits for the relaunch request (once the line says the copy
 /// waits its turn in the staged take-up, ROADMAP P3.29, it presses Check again first and keeps what the copy held
-/// then as `take_up`), `close` ends the browser as from its menu; what it saw goes to `out`.
+/// then as `take_up`); `again` leaves the page first, so that opening it again is a look of its own (P3.36);
+/// `badge` reads the app menu's badge ([`crate::update_cases::drive_badge`], P3.33, its tree beside `out`);
+/// `close` ends the browser as from its menu; what it saw goes to `out`.
 pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) -> Result<()> {
     let mut found = json!({"texts": [], "beats": [], "errors": []});
     let save = |found: &Value| files::write_text(out, &py::dumps_indent(found, 1));
     let done = (|| -> Result<()> {
         let read = files::read_text(read_file)?;
-        if what == "update" {
-            let first = pages(port)?
-                .into_iter()
-                .next()
-                .ok_or_else(|| Error::Index("list index out of range".into()))?;
+        if what == "badge" {
+            let tree = out.with_file_name("menu-tree.txt");
+            crate::update_cases::drive_badge(port, &read, app, &mut found, &save, &tree)?;
+        } else if what == "update" || what == "again" {
+            let first = first_page(port)?;
             let mut ws = socket(&first)?;
+            if what == "again" {
+                if let Err(e) = ws.call("Page.navigate", json!({"url": "about:blank"})) {
+                    ws.close();
+                    return Err(e);
+                }
+                py::sleep(1.0);
+            }
             let navigated = ws.call("Page.navigate", json!({"url": "chrome://settings/help"}));
             ws.close();
             navigated?;
-            let said = wait_line(port, &read, app, &mut found, &save, &|t| {
-                asks_relaunch(t) || waits_its_turn(t)
-            })?;
+            let said = wait_line(
+                port,
+                &read,
+                app,
+                &mut found,
+                &save,
+                &|t| asks_relaunch(t) || waits_its_turn(t),
+                900.0,
+            )?;
             if waits_its_turn(&said) {
                 let turn = turn(port, &said, app, &out.with_file_name("served.txt"))?;
                 let pressed = py::eq(&turn["pressed"], &json!("pressed"));
@@ -672,7 +763,7 @@ pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) ->
                 }
                 save(&found)?;
                 if pressed {
-                    wait_line(port, &read, app, &mut found, &save, &asks_relaunch)?;
+                    wait_line(port, &read, app, &mut found, &save, &asks_relaunch, 900.0)?;
                 }
             }
         } else if what == "close" {
@@ -703,6 +794,8 @@ pub struct Options {
     pub manifest_key: Option<PathBuf>,
     pub per_user: bool,
     pub scheduled: bool,
+    /// `--badge` or `--two-at-once` instead of an update.
+    pub case: Option<Case>,
     pub linux_tools: PathBuf,
 }
 
@@ -722,30 +815,43 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             }
         }
     }
-    let found = run_machine(
-        &a.machine,
-        &machine::resolve(&a.root),
-        &machine::resolve(&a.work),
-        &machine::resolve(&a.archive),
-        &machine::resolve(&a.deb),
-        &key,
-        a.per_user,
-        a.scheduled,
-        &a.linux_tools,
+    let (root, work, archive, deb) = (
+        machine::resolve(&a.root),
+        machine::resolve(&a.work),
+        machine::resolve(&a.archive),
+        machine::resolve(&a.deb),
     );
+    let found = match a.case {
+        Some(case) => run_case(&a.machine, &root, &work, &archive, &deb, &key, case, &a.linux_tools),
+        None => run_machine(
+            &a.machine,
+            &root,
+            &work,
+            &archive,
+            &deb,
+            &key,
+            a.per_user,
+            a.scheduled,
+            &a.linux_tools,
+        ),
+    };
     let (found, older, newer, texts) = match found {
         Ok(found) => found,
         Err(e) => return machine::stopped(err, &e),
     };
-    let copy = format!(
-        "{}{}",
-        if a.per_user {
-            "per-user install"
-        } else {
-            "portable copy"
-        },
-        if a.scheduled { ", scheduled run" } else { "" }
-    );
+    let copy = match a.case {
+        Some(Case::Badge) => ".deb copy, the badge".to_string(),
+        Some(Case::TwoAtOnce) => "portable copy, two browsers at once".to_string(),
+        None => format!(
+            "{}{}",
+            if a.per_user {
+                "per-user install"
+            } else {
+                "portable copy"
+            },
+            if a.scheduled { ", scheduled run" } else { "" }
+        ),
+    };
     let said = if texts.is_empty() { "(no page)" } else { &texts };
     let _ = writeln!(
         out,
@@ -819,6 +925,10 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--manifest-key", Kind::Text).help("sign with this private key (a release build trusts Thoron's)"),
         Opt::new("--per-user", Kind::Flag).help("install for the user first and update that copy"),
         Opt::new("--scheduled", Kind::Flag).help("the timer's scheduled run updates (with --per-user)"),
+        Opt::new("--badge", Kind::Flag)
+            .help("the .deb copy shows the app menu's badge and installs nothing (ROADMAP P3.33)"),
+        Opt::new("--two-at-once", Kind::Flag)
+            .help("two browsers of one portable copy update it at once (ROADMAP P3.36)"),
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
     ];
     let prog = format!("{} linux-browser-update-check", cli::PROGRAM);
@@ -835,6 +945,19 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             err,
         );
     }
+    let runs = ["--per-user", "--badge", "--two-at-once"]
+        .iter()
+        .filter(|name| a.flag(name))
+        .count();
+    if runs > 1 {
+        let usage = thoron_common::pyargs::usage(&prog, &opts, None);
+        return cli::error(
+            &usage,
+            &prog,
+            "--per-user, --badge and --two-at-once are runs of their own: give one of them",
+            err,
+        );
+    }
     let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let options = Options {
         archive: path("--archive"),
@@ -845,6 +968,13 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         manifest_key: a.get("--manifest-key").map(PathBuf::from),
         per_user: a.flag("--per-user"),
         scheduled: a.flag("--scheduled"),
+        case: if a.flag("--badge") {
+            Some(Case::Badge)
+        } else if a.flag("--two-at-once") {
+            Some(Case::TwoAtOnce)
+        } else {
+            None
+        },
         linux_tools: path("--linux-tools"),
     };
     main(&options, out, err)

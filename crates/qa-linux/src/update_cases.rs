@@ -1,0 +1,450 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! Two cases of `thoron-qa-linux linux-browser-update-check`: `--badge`, the app menu's badge of a `.deb` copy, which
+//! only tells (ROADMAP P3.33), and `--two-at-once`, two browsers of one portable copy updating it at once (P3.36).
+//! What runs inside the machine is the scripts of [`crate::texts`] and the `drive` of [`crate::browser_update`];
+//! the badge is read here: the button through UI DevTools (its label, and a click as a person gives it), the open
+//! menu from the browser window's accessibility tree on chrome://accessibility, since UI DevTools does not give a
+//! menu item's title.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use thoron_common::pyjson::{json, Value};
+use thoron_qa::about_updater_states_check::{asks_relaunch, checking};
+use thoron_qa::cdp::{self, WebSocket};
+use thoron_qa::error::{Error, Result};
+use thoron_qa::py;
+
+use crate::browser_update::{drive_results, first_page, push, socket, wait_line, NEWER_THORON, UI_DEVTOOLS};
+use crate::dark_mode::named;
+use crate::machine::{list_repr, repr, tail, Read as ReadFn};
+use crate::texts::{BROWSER_UPDATE_AX_NATIVE_JS as AX_NATIVE_JS, BROWSER_UPDATE_AX_TREE_JS as AX_TREE_JS};
+
+/// The app menu button's short label for a release out and not installed (P3.33).
+pub const MENU_LABEL: &str = "Update";
+/// The class of the app menu button in the browser window.
+pub const APP_MENU_BUTTON: &str = "BrowserAppMenuButton";
+/// How often the app menu is pressed and read before the check says it found none.
+pub const MENU_TRIES: u32 = 4;
+
+/// The app menu's item of the release the manifest names (`UpdateClient::BadgeLabel`).
+pub fn menu_item() -> String {
+    format!("Thoron {NEWER_THORON} is available")
+}
+
+// ----- the badge, read inside the machine ------------------------------------------------------------------------
+
+/// Where the next attribute of a line of the accessibility tree starts: ` <word>=`, the dump joining its
+/// `key=value` attributes with spaces while a name may hold spaces.
+fn next_attribute(text: &str) -> Option<usize> {
+    text.match_indices(' ').map(|(i, _)| i).find(|&i| {
+        let rest = &text[i + 1..];
+        let word = rest
+            .bytes()
+            .take_while(|b| b.is_ascii_lowercase() || *b == b'_')
+            .count();
+        word > 0 && rest.as_bytes().get(word) == Some(&b'=')
+    })
+}
+
+/// The accessible name of one line of the tree (`... name=New tab Ctrl+T name_from=attribute ...`).
+pub fn ax_name(line: &str) -> Option<&str> {
+    let start = line.find(" name=")? + " name=".len();
+    let rest = &line[start..];
+    Some(rest[..next_attribute(rest).unwrap_or(rest.len())].trim_end())
+}
+
+/// The names of the open menu's items, in their order.
+pub fn menu_items(tree: &str) -> Vec<String> {
+    tree.lines()
+        .filter(|l| l.contains(" menuItem ") && l.contains("class_name=MenuItemView"))
+        .filter_map(ax_name)
+        .map(str::to_string)
+        .collect()
+}
+
+/// The accessible name of the app menu button, "" when the tree has none.
+pub fn button_name(tree: &str) -> String {
+    let class = format!("class_name={APP_MENU_BUTTON} ");
+    tree.lines()
+        .find(|l| l.contains(&class))
+        .and_then(ax_name)
+        .unwrap_or("")
+        .to_string()
+}
+
+/// The node of the first view of `class` in UI DevTools' tree (`DOM.getDocument`'s root).
+pub fn find_class(node: &Value, class: &str) -> Option<i64> {
+    let attributes = node["attributes"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let named = attributes
+        .chunks(2)
+        .any(|pair| pair.len() == 2 && pair[0].as_str() == Some("class") && pair[1].as_str() == Some(class));
+    if named {
+        return node["nodeId"].as_i64();
+    }
+    node["children"]
+        .as_array()?
+        .iter()
+        .find_map(|child| find_class(child, class))
+}
+
+/// A view's property as UI DevTools gives it (`CSS.getMatchedStylesForNode`): its metadata, one rule a class.
+pub fn property(styles: &Value, name: &str) -> Option<String> {
+    styles["matchedCSSRules"].as_array()?.iter().find_map(|rule| {
+        rule["rule"]["style"]["cssProperties"]
+            .as_array()?
+            .iter()
+            .find(|p| p["name"].as_str() == Some(name))
+            .and_then(|p| p["value"].as_str())
+            .map(str::to_string)
+    })
+}
+
+/// The app menu button's label, read through UI DevTools; then the button pressed as a click and the browser
+/// window's accessibility tree read on the chrome://accessibility tab `page`, with the menu open.
+fn press_and_read(page: &Value) -> Result<(String, String)> {
+    let mut ui = WebSocket::with_timeout(&format!("ws://127.0.0.1:{UI_DEVTOOLS}/0"), 20.0)?;
+    let pressed = (|| -> Result<String> {
+        ui.call("DOM.enable", json!({}))?;
+        ui.call("CSS.enable", json!({}))?;
+        let document = ui.call("DOM.getDocument", json!({}))?;
+        let button = find_class(&document["root"], APP_MENU_BUTTON)
+            .ok_or_else(|| Error::Value(format!("UI DevTools shows no {APP_MENU_BUTTON}")))?;
+        let styles = ui.call("CSS.getMatchedStylesForNode", json!({"nodeId": button}))?;
+        let label = property(&styles, "Text").unwrap_or_default();
+        for kind in ["mousePressed", "mouseReleased"] {
+            ui.call(
+                "DOM.dispatchMouseEvent",
+                json!({"nodeId": button,
+                       "event": {"type": kind, "x": 5, "y": 5, "button": "left", "wheelDirection": "none"}}),
+            )?;
+        }
+        Ok(label)
+    })();
+    ui.close();
+    let label = pressed?;
+    py::sleep(1.5);
+    let mut ws = socket(page)?;
+    let reply = ws.call(
+        "Runtime.evaluate",
+        json!({"expression": AX_TREE_JS, "awaitPromise": true, "returnByValue": true}),
+    );
+    ws.close();
+    let tree = cdp::evaluate_reply(reply?)?;
+    Ok((label, tree.as_str().unwrap_or_default().to_string()))
+}
+
+/// `drive badge`: the About page makes the copy look now and says the release is out; then the app menu is read
+/// on chrome://accessibility, up to [`MENU_TRIES`] times: `button` (its label), `button_name`, `menu` (its items'
+/// names) and `tries` go into `found`, the last tree read into `tree_file`.
+pub fn drive_badge(
+    port: u16,
+    read: &str,
+    app: &Path,
+    found: &mut Value,
+    save: &dyn Fn(&Value) -> io::Result<()>,
+    tree_file: &Path,
+) -> Result<()> {
+    let page = first_page(port)?;
+    let mut ws = socket(&page)?;
+    let navigated = ws.call("Page.navigate", json!({"url": "chrome://settings/help"}));
+    ws.close();
+    navigated?;
+    // the look's answer: any line but "checking"
+    wait_line(
+        port,
+        read,
+        app,
+        found,
+        save,
+        &|t| !t.is_empty() && !checking().is_match(t),
+        120.0,
+    )?;
+    // the menu is read with the About page gone
+    let mut ws = socket(&page)?;
+    let navigated = ws.call("Page.navigate", json!({"url": "chrome://accessibility"}));
+    ws.close();
+    navigated?;
+    py::sleep(3.0);
+    let mut ws = socket(&page)?;
+    let native = ws.evaluate(AX_NATIVE_JS);
+    ws.close();
+    native?;
+    py::sleep(1.0);
+    for attempt in 1..=MENU_TRIES {
+        match press_and_read(&page) {
+            Ok((label, tree)) => {
+                let items = menu_items(&tree);
+                fs::write(tree_file, &tree)?;
+                if let Value::Map(map) = found {
+                    map.insert("button".into(), json!(label));
+                    map.insert("button_name".into(), json!(button_name(&tree)));
+                    map.insert("menu".into(), json!(items.clone()));
+                    map.insert("tries".into(), json!(attempt));
+                }
+                save(found)?;
+                if !items.is_empty() {
+                    break;
+                }
+            }
+            Err(e) => push(found, "errors", json!(format!("menu, try {attempt}: {}", named(&e)))),
+        }
+        py::sleep(2.0);
+    }
+    Ok(())
+}
+
+// ----- what the results say is wrong ---------------------------------------------------------------------------
+
+/// The lines a drive saw (`texts` of its results), the ones that are text.
+pub fn texts(read: ReadFn, name: &str) -> Vec<String> {
+    drive_results(&read(name))["texts"]
+        .as_array()
+        .map(|t| t.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+/// `--badge` (P3.33): what the results of the `.deb` copy say is wrong.
+pub fn badge_problems(read: ReadFn) -> Vec<String> {
+    let mut out = Vec::new();
+    if read("install_exit") != "0" {
+        out.push(format!(
+            "install: apt did not install the .deb: {}",
+            tail(&read("apt-install.txt"), 200)
+        ));
+    }
+    if read("started") != "yes" {
+        out.push(format!(
+            "badge: Thoron did not start on the virtual display: {}",
+            tail(&read("badge-run.txt"), 200)
+        ));
+    }
+    let drive = drive_results(&read("drive-badge.json"));
+    let errors = py::str_of(drive.get("errors"));
+    let lines = texts(read, "drive-badge.json");
+    if !lines.iter().any(|t| t.contains("is available")) {
+        out.push(format!(
+            "badge: the About page's look never said the release is out ({}; {errors})",
+            list_repr(&lines)
+        ));
+    }
+    let label = drive["button"].as_str().unwrap_or_default();
+    if label != MENU_LABEL {
+        out.push(format!(
+            "badge: the app menu button says {}, not {} ({errors})",
+            repr(label),
+            repr(MENU_LABEL)
+        ));
+    }
+    let menu: Vec<String> = drive["menu"]
+        .as_array()
+        .map(|m| m.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    if !menu.contains(&menu_item()) {
+        out.push(format!(
+            "badge: the app menu has no {} ({}; {errors})",
+            repr(&menu_item()),
+            list_repr(&menu)
+        ));
+    }
+    for line in read("served.txt")
+        .lines()
+        .filter(|l| l.contains(".zip") || l.contains(".xz"))
+    {
+        out.push(format!("nothing installed: the package was asked for ({line})"));
+    }
+    let (before, after) = (read("version-before.txt"), read("version-after.txt"));
+    if before.is_empty() || before != after {
+        out.push(format!(
+            "nothing installed: apt's version of thoron-browser was {}, then {}",
+            repr(&before),
+            repr(&after)
+        ));
+    }
+    if read("verify_exit") != "0" || !read("verify.txt").is_empty() {
+        out.push(format!(
+            "nothing installed: dpkg --verify thoron-browser found {}",
+            repr(tail(&read("verify.txt"), 200))
+        ));
+    }
+    if read("closed") != "yes" {
+        out.push("Thoron did not close".into());
+    }
+    if !read("root-asked.txt").is_empty() {
+        out.push(format!(
+            "a process asked for root: {}",
+            tail(&read("root-asked.txt"), 200)
+        ));
+    }
+    out
+}
+
+/// The DevTools ports of the two browsers of `--two-at-once`.
+pub fn two_ports() -> [u16; 2] {
+    [crate::browser_update::DEVTOOLS, crate::browser_update::SECOND_DEVTOOLS]
+}
+
+/// The event of each line of update.log, and the `code` of each `apply_package` (`thoron_update`'s exit code).
+fn log_events(log: &str) -> (Vec<&str>, Vec<(&str, &str)>) {
+    let events: Vec<&str> = log.lines().filter_map(|l| l.split_whitespace().nth(1)).collect();
+    let applies = log
+        .lines()
+        .filter(|l| l.split_whitespace().nth(1) == Some("apply_package"))
+        .map(|l| {
+            let code = l.split_whitespace().find_map(|w| w.strip_prefix("code=")).unwrap_or("");
+            (l, code)
+        })
+        .collect();
+    (events, applies)
+}
+
+/// `--two-at-once` (P3.36): what the results of the two browsers of one portable copy say is wrong.
+pub fn two_problems(read: ReadFn, older: &str, newer: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if read("deps_exit") != "0" {
+        out.push(format!(
+            "what the browser depends on did not install: {}",
+            tail(&read("apt-deps.txt"), 200)
+        ));
+    }
+    if read("unpack_exit") != "0" {
+        out.push("the package did not unpack".into());
+    }
+    if read("current-before.txt") != older {
+        out.push(format!(
+            "before: current names {}, not {older}",
+            repr(&read("current-before.txt"))
+        ));
+    }
+    if read("first-started") != "yes" || read("second-started") != "yes" {
+        out.push("two at once: the two browsers did not both start".into());
+    }
+    let log = read("update.log");
+    let (events, applies) = log_events(&log);
+    let installs = applies.iter().filter(|(_, code)| *code == "0").count();
+    if installs != 1 {
+        out.push(format!(
+            "two at once: update.log has {installs} installs (apply_package code=0), not one ({})",
+            list_repr(&events)
+        ));
+    }
+    for (line, code) in &applies {
+        if !["0", "11"].contains(code) {
+            out.push(format!("update.log: {line}"));
+        }
+    }
+    for line in log.lines().filter(|l| l.contains("install_failed")) {
+        out.push(format!("update.log: {line}"));
+    }
+    if !events.contains(&"busy") && !applies.iter().any(|(_, code)| *code == "11") {
+        out.push(format!(
+            "two at once: neither a look that found the update busy nor an install that found its version current, \
+             so the two did not meet ({})",
+            list_repr(&events)
+        ));
+    }
+    let again = read("again-on");
+    for port in two_ports() {
+        let first = texts(read, &format!("drive-update-{port}.json"));
+        // the browser whose look found the update busy: its About page opened again
+        let reopened = (again == port.to_string()).then(|| texts(read, &format!("drive-again-{port}.json")));
+        let last = reopened.as_ref().unwrap_or(&first).last();
+        if last.is_none_or(|last| !asks_relaunch(last)) {
+            let then = reopened
+                .as_ref()
+                .map(|r| format!(", then {}", list_repr(r)))
+                .unwrap_or_default();
+            out.push(format!(
+                "two at once: the browser on {port} never asked for a relaunch ({}{then})",
+                list_repr(&first)
+            ));
+        }
+        for line in first.iter().chain(reopened.iter().flatten()) {
+            if line.contains("couldn't be installed") || line.contains("Chromium") {
+                out.push(format!("two at once: a line says {}", repr(line)));
+            }
+        }
+    }
+    let current = read("current-after.txt");
+    if current.lines().map(str::trim).collect::<Vec<_>>() != [newer, older] {
+        out.push(format!(
+            "relaunch: current names {}, not {newer} then {older}",
+            repr(&current)
+        ));
+    }
+    let folders = read("folders-after.txt");
+    let folders: Vec<&str> = py::split(&folders);
+    if !folders.contains(&newer) || folders.iter().any(|f| f.ends_with(".staging")) {
+        out.push(format!(
+            "relaunch: the Application folder holds {}",
+            list_repr(&folders)
+        ));
+    }
+    let files = read("files-per-folder.txt");
+    let count = |version: &str| -> Option<u64> {
+        files.lines().find_map(|l| {
+            let (name, n) = l.rsplit_once(' ')?;
+            (name == version).then(|| n.trim().parse().ok()).flatten()
+        })
+    };
+    match (count(newer), count(older)) {
+        (Some(n), Some(o)) if n == o && n > 0 => {}
+        (n, o) => out.push(format!(
+            "relaunch: the {newer} folder holds {} files, the {older} folder {}, so the update is not whole",
+            n.map_or("no".into(), |n| n.to_string()),
+            o.map_or("none".into(), |o| o.to_string())
+        )),
+    }
+    if read("both-closed") != "yes" || read("third-started") != "yes" {
+        out.push("relaunch: the two browsers did not close and the copy did not start again".into());
+    }
+    if !read("running-exe.txt").contains(&format!("/Application/{newer}/")) {
+        out.push(format!(
+            "relaunch: the browser ran from {}, not the {newer} folder",
+            repr(&read("running-exe.txt"))
+        ));
+    }
+    if !read("root-asked.txt").is_empty() {
+        out.push(format!(
+            "a process asked for root: {}",
+            tail(&read("root-asked.txt"), 200)
+        ));
+    }
+    out
+}
+
+/// What the run showed, for the check's first line.
+pub fn badge_said(read: ReadFn) -> String {
+    let drive = drive_results(&read("drive-badge.json"));
+    format!(
+        "{}; the app menu button {} and {} items",
+        texts(read, "drive-badge.json").join(" | "),
+        repr(drive["button"].as_str().unwrap_or_default()),
+        drive["menu"].as_array().map_or(0, Vec::len)
+    )
+}
+
+/// What the run showed, for the check's first line: each browser's lines, and its lines when its About page was
+/// opened again.
+pub fn two_said(read: ReadFn) -> String {
+    let again = read("again-on");
+    let mut said: Vec<String> = two_ports()
+        .iter()
+        .map(|port| {
+            format!(
+                "{port}: {}",
+                texts(read, &format!("drive-update-{port}.json")).join(" | ")
+            )
+        })
+        .collect();
+    if !again.is_empty() {
+        said.push(format!(
+            "{again} again: {}",
+            texts(read, &format!("drive-again-{again}.json")).join(" | ")
+        ));
+    }
+    said.join("; ")
+}

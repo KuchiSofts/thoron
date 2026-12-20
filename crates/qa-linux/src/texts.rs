@@ -278,7 +278,7 @@ done
 "#;
 
 /// The help of `thoron-qa-linux linux-browser-update-check`.
-pub const BROWSER_UPDATE_DOC: &str = r"A Linux copy that updates itself, updated by its own updater (ROADMAP P3.23). Run on Windows.
+pub const BROWSER_UPDATE_DOC: &str = r#"A Linux copy that updates itself, updated by its own updater (ROADMAP P3.23). Run on Windows.
 
 On a clean Ubuntu test machine of thoron-qa wsl-test-vm, as the plain user `tester` (who has no sudo), the
 portable package is unpacked (with --per-user, installed from it with `install-for-this-user` into
@@ -304,11 +304,31 @@ as the next version, so the version a start runs is told by the folder. Then:
                  browser runs from its folder
     profile      thoron-profile-check finds the profile 1:1; no sudo or pkexec ran at any time
 
+With --badge (ROADMAP P3.33), the .deb is installed with apt instead, a copy the updater never changes: it only
+tells. Thoron starts in a window on a virtual display inside the machine (Xvfb), with UI DevTools (its toolbar and
+menus) beside DevTools, both on 127.0.0.1. Its About page is opened, which makes the copy look now (otherwise it
+looks 10 minutes after the start): the line says the release is out. Then the page leaves for
+chrome://accessibility, the app menu's button is read (its label must be "Update") and pressed through UI
+DevTools, as a click, and the open menu is read from the browser window's accessibility tree: one of its items is
+"Thoron <version> is available". Nothing is installed: the stand-in was asked for the manifest only, apt's
+version of the package is the same, and dpkg --verify finds every file as apt put it.
+
+With --two-at-once (ROADMAP P3.36), two browsers of one portable copy update it at once: the launcher (the
+copy's profile, DevTools 9335) and the version's own program with a profile of its own (9336), with a share of
+0 in the take-up record, so both install at once. Both About pages are opened at once (the package is sent at
+about 30 MB a second, so the two looks meet). Exactly one installs (update.log: one `apply_package` with
+`code=0`); the other finds the update busy (`busy`, its look ends without a line, so its About page is opened
+again two minutes later) or its install answers that the version is already current (`code=11`, counted as
+done); both lines then ask for a relaunch. Both are closed and the launcher starts the copy again:
+`Application/current` names the next version, then the older one, the next version's folder holds as many files
+as the older one, no staging folder is left, and the browser runs from the next version's folder.
+
     thoron-qa-linux linux-browser-update-check --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
         --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
-        [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled]]
+        [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled] | --badge |
+        --two-at-once]
 Exit status 0 only when every step passes.
-";
+"#;
 
 /// `thoron-qa-linux linux-browser-update-check`: SCRIPT.
 pub const BROWSER_UPDATE_SCRIPT: &str = r#"#!/bin/bash
@@ -415,6 +435,163 @@ echo $? > "$out/compare_exit"
 kill $watcher $server 2>/dev/null
 step done
 "#;
+
+/// `thoron-qa-linux linux-browser-update-check --badge` (ROADMAP P3.33): the script.
+pub const BROWSER_UPDATE_BADGE_SCRIPT: &str = r#"#!/bin/bash
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+set -u
+W="$1"; TOOLS="$2"; SPKI="$3"; DEB="$4"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+step() { echo "$1" > "$out/reached"; }
+watch_sudo() {  # every process that asks for root during the run
+  while true; do pgrep -a '^(sudo|pkexec|su)$' >> "$out/root-asked.txt"; sleep 1; done
+}
+drive() {  # $1 badge or close; $2 seconds
+  timeout $(( $2 + 60 )) runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" linux-browser-update-check drive "$1" @DEVTOOLS@ "$out/drive-$1.json" "$TOOLS" "$W/read_status.js" /opt/kuchisofts/thoron > "$out/drive-$1-err.txt" 2>&1
+}
+
+step install
+# the .deb as a person installs it, and a virtual display: the app menu's badge is drawn in a window only
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+cp "$DEB" /tmp/thoron.deb && chmod 644 /tmp/thoron.deb
+apt-get install -y -qq /tmp/thoron.deb xvfb curl > "$out/apt-install.txt" 2>&1; echo $? > "$out/install_exit"
+dpkg-query -W -f '${Version}' thoron-browser > "$out/version-before.txt" 2>&1
+watch_sudo & watcher=$!
+"$TOOLS/thoron-qa-linux" linux-browser-update-check serve "$W/www" "$W/tls" @PORT@ "$out/served.txt" > "$out/serve.txt" 2>&1 &
+server=$!
+Xvfb :99 -screen 0 1280x800x24 -nolisten tcp > "$out/xvfb.txt" 2>&1 &
+display=$!
+sleep 2
+
+step badge
+# in a window on the virtual display; DevTools for its pages, UI DevTools for its toolbar and menus, both 127.0.0.1
+runuser -u tester -- env -u WAYLAND_DISPLAY HOME=/home/tester DISPLAY=:99 /usr/bin/thoron-browser \
+  --ozone-platform=x11 --no-first-run --no-default-browser-check --user-data-dir=/home/tester/badge-profile \
+  --remote-debugging-port=@DEVTOOLS@ --enable-ui-devtools=@UI_DEVTOOLS@ \
+  --enable-features=ui-debug-tools-enable-synthetic-events \
+  '--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' \
+  --ignore-certificate-errors-spki-list=$SPKI about:blank > "$out/badge-run.txt" 2>&1 &
+for i in $(seq 60); do
+  curl -s -m 2 http://127.0.0.1:@DEVTOOLS@/json/version > /dev/null && { echo yes > "$out/started"; break; }
+  sleep 1
+done
+drive badge 300
+drive close 30
+for i in $(seq 60); do pgrep -u tester -f /opt/kuchisofts/thoron/ > /dev/null || break; sleep 1; done
+if pgrep -u tester -f /opt/kuchisofts/thoron/ > /dev/null; then pkill -KILL -u tester -f /opt/kuchisofts/thoron/
+else echo yes > "$out/closed"; fi
+
+step "nothing installed"
+dpkg-query -W -f '${Version}' thoron-browser > "$out/version-after.txt" 2>&1
+dpkg --verify thoron-browser > "$out/verify.txt" 2>&1; echo $? > "$out/verify_exit"
+kill $watcher $server $display 2>/dev/null
+step done
+"#;
+
+/// `thoron-qa-linux linux-browser-update-check --two-at-once` (ROADMAP P3.36): the script.
+pub const BROWSER_UPDATE_TWO_SCRIPT: &str = r#"#!/bin/bash
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+set -u
+W="$1"; TOOLS="$2"; SPKI="$3"; DEB="$4"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+# what the browser needs to run, as apt resolves the .deb's dependencies; then the package itself goes again
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+cp "$DEB" /tmp/thoron.deb && chmod 644 /tmp/thoron.deb
+apt-get install -y -qq /tmp/thoron.deb > "$out/apt-deps.txt" 2>&1; echo $? > "$out/deps_exit"
+apt-get remove -y -qq thoron-browser >> "$out/apt-deps.txt" 2>&1
+apt-get install -y -qq curl >> "$out/apt-deps.txt" 2>&1
+step() { echo "$1" > "$out/reached"; }
+as_tester() { runuser -u tester -- env HOME=/home/tester "$@"; }
+PKG=/home/tester/p/ThoronPortable
+APP="$PKG/Application"
+start_thoron() {  # $1 a name for the files, $2 its DevTools port, $3 the program and its own arguments
+  as_tester bash -c "cd '$PKG' && exec $3 --headless=new --no-first-run --no-default-browser-check --remote-debugging-port=$2 '--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=$SPKI about:blank" > "$out/$1-run.txt" 2>&1 &
+  for i in $(seq 60); do curl -s -m 2 "http://127.0.0.1:$2/json/version" > /dev/null && return 0; sleep 1; done
+  return 1
+}
+drive() {  # $1 update, again or close; $2 the DevTools port; $3 seconds
+  timeout $(( $3 + 60 )) runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" linux-browser-update-check drive "$1" "$2" "$out/drive-$1-$2.json" "$TOOLS" "$W/read_status.js" "$APP" > "$out/drive-$1-$2-err.txt" 2>&1
+}
+closed() {  # every browser of the copy ended
+  for i in $(seq 60); do pgrep -u tester -f "$APP/" > /dev/null || return 0; sleep 1; done
+  pkill -KILL -u tester -f "$APP/"; return 1
+}
+watch_sudo() {  # every process that asks for root during the run
+  while true; do pgrep -a '^(sudo|pkexec|su)$' >> "$out/root-asked.txt"; sleep 1; done
+}
+
+step unpack
+as_tester mkdir -p /home/tester/p
+as_tester tar -xf "$W/older.tar.xz" -C /home/tester/p; echo $? > "$out/unpack_exit"
+head -n 1 "$APP/current" > "$out/current-before.txt"
+older=$(cat "$out/current-before.txt")
+# a share of 0 in the copy's take-up record (ROADMAP P3.29): both browsers install at once
+as_tester mkdir -p "$APP/Update" && as_tester cp "$W/take-up-now" "$APP/Update/take-up"
+watch_sudo & watcher=$!
+"$TOOLS/thoron-qa-linux" linux-browser-update-check serve "$W/www" "$W/tls" @PORT@ "$out/served.txt" > "$out/serve.txt" 2>&1 &
+server=$!
+sleep 2
+
+step "two at once"
+# the launcher with the copy's profile, and the version's own program with a profile of its own
+start_thoron first @DEVTOOLS@ ./thoron && echo yes > "$out/first-started"
+start_thoron second @SECOND_DEVTOOLS@ "'$APP/$older/thoron' '--user-data-dir=$PKG/second-profile'" && echo yes > "$out/second-started"
+# both About pages at once; the drive of the browser that installs ends at its relaunch line
+drive update @DEVTOOLS@ 900 & one=$!
+drive update @SECOND_DEVTOOLS@ 900 & two=$!
+wait -n $one $two
+# the other found the update busy (update.log: busy), which ends its look without a line: it gets two minutes
+# more, then its About page is opened again, a look of its own
+for i in $(seq 120); do kill -0 $one 2>/dev/null || kill -0 $two 2>/dev/null || break; sleep 1; done
+waiting=""
+for port in @DEVTOOLS@ @SECOND_DEVTOOLS@; do
+  if pgrep -u tester -f "browser-update-check drive update $port " > /dev/null; then
+    pkill -u tester -f "browser-update-check drive update $port "; waiting=$port
+  fi
+done
+wait $one $two 2>/dev/null
+echo "$waiting" > "$out/again-on"
+[ -n "$waiting" ] && drive again "$waiting" 900
+cp "$APP/Update/update.log" "$out/update.log" 2>/dev/null
+
+step relaunch
+drive close @SECOND_DEVTOOLS@ 30
+drive close @DEVTOOLS@ 30
+closed && echo yes > "$out/both-closed"
+cat "$APP/current" > "$out/current-after.txt"
+ls "$APP" > "$out/folders-after.txt"
+for v in $(ls "$APP"); do [ -d "$APP/$v" ] && echo "$v $(find "$APP/$v" -type f | wc -l)"; done > "$out/files-per-folder.txt"
+start_thoron third @DEVTOOLS@ ./thoron && echo yes > "$out/third-started"
+sleep 5
+pid=$(pgrep -u tester -o -f "$APP/.*/thoron ")
+readlink "/proc/$pid/exe" > "$out/running-exe.txt" 2>&1
+drive close @DEVTOOLS@ 30
+closed && echo yes > "$out/third-closed"
+kill $watcher $server 2>/dev/null
+step done
+"#;
+
+/// `drive badge` (ROADMAP P3.33), on chrome://accessibility: the browser window's accessibility tree as the page's
+/// own "show accessibility tree" dumps it (every attribute), with an open menu as its child.
+pub const BROWSER_UPDATE_AX_TREE_JS: &str = r"(async () => {
+  const cr = await import('chrome://resources/js/cr.js');
+  const request = new XMLHttpRequest();
+  request.open('GET', 'targets-data.json', false);
+  request.send(null);
+  const browsers = JSON.parse(request.responseText).browsers;
+  const answered = new Promise((resolve) => cr.addWebUiListener('showOrRefreshTree', resolve));
+  chrome.send('requestNativeUITree', [{sessionId: browsers[0].sessionId, requestType: 'showOrRefreshTree',
+                                       filters: {allow: '*', allowEmpty: '', deny: ''}}]);
+  const data = await answered;
+  return data.tree || data.error || '';
+})()";
+
+/// `drive badge`: the browser's own accessibility on (chrome://accessibility's "Native accessibility API support"),
+/// without which the tree has no menu items.
+pub const BROWSER_UPDATE_AX_NATIVE_JS: &str =
+    r"chrome.send('setGlobalFlag', [{flagName: 'native', enabled: true}]); true";
 
 /// The help of `thoron-qa-linux linux-dark-mode-check`.
 pub const DARK_MODE_DOC: &str = r#"Thoron on Linux follows the desktop's light and dark style while it runs (ROADMAP P2.22). Run on Windows.

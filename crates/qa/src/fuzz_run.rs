@@ -30,7 +30,7 @@ Exit status 0 when every fuzzer ran its time without a finding, 1 when one found
 missing from the build or could not run."#;
 
 /// Thoron's own fuzzers, as the build names them (`fuzzer_test` in the components' BUILD.gn).
-pub const FUZZERS: [&str; 8] = [
+pub const FUZZERS: [&str; 9] = [
     "thoron_update_manifest_fuzzer",
     "thoron_update_key_statement_fuzzer",
     "thoron_update_delta_list_fuzzer",
@@ -39,6 +39,7 @@ pub const FUZZERS: [&str; 8] = [
     "thoron_portable_key_keyring_blob_fuzzer",
     "thoron_portable_key_prelock_fuzzer",
     "thoron_open_tabs_fuzzer",
+    "thoron_update_release_record_fuzzer",
 ];
 
 /// AddressSanitizer's options for a run, unless ASAN_OPTIONS is set already: a finding stops the fuzzer at once,

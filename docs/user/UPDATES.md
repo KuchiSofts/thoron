@@ -49,7 +49,9 @@ For an installed Thoron on Windows:
 file `update.lock` in the update folder is held. When a copy runs twice at once (with another profile
 folder), or `thoron_update.exe` runs while the browser updates, the second one leaves the files alone: its
 About page shows no update line and looks again later, and `thoron_update.exe` says that another update
-of this copy is running and exits with code 19. The lock goes with the program that held it,
+of this copy is running and exits with code 19. From Thoron 0.1.12 the daily task of an installed copy
+takes the lock too, before it looks at the installed version: while the browser updates, it leaves the
+update to the browser and ends with code 12. The lock goes with the program that held it,
 also when that program is closed or crashes, so it never needs to be deleted by hand.
 
 **What each look did (from Thoron 0.1.11).** Each look and each install writes one line into `update.log` in
@@ -365,7 +367,12 @@ rollback button yet (ROADMAP P3.27).
 
 An installed Thoron has no rollback yet: only the portable package holds Thoron's own updater
 (ROADMAP P3.27). Before you install a newer version, close Thoron and copy `%LOCALAPPDATA%\Thoron\User Data`
-somewhere.
+somewhere. From Thoron 0.1.12 an installed copy notes, in `installed-release` and `previous-release` in its
+`Update` folder, which release it runs and which one it ran before, for the way back that comes next: it
+will download that release's installer again and check it against the hash the signed manifest gave.
+If you start Thoron with another `--user-data-dir`, the daily task's installs keep no `previous-release`
+(the browser's own installs still do). From Thoron 0.1.12, starting an older version of 0.1.12 or later
+never moves or deletes your profile.
 
 ## 7. Comes later
 

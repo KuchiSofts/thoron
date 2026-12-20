@@ -245,7 +245,7 @@ index 0000000000000000000000000000000000000000..b6eb09dc754d5fb775a343c383e29f91
 +  </message>
 +</grit-part>
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index d61ebdb994f36aef57f88ce4d93fff7f724bdd16..759c8ed68203789314560740e6bfd3135866bd40 100644
+index d61ebdb994f36aef57f88ce4d93fff7f724bdd16..58c6bd00e23733ef8cb0292a9310424ddda6d9b1 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
 @@ -2777,6 +2777,10 @@ source_set("browser") {
@@ -259,6 +259,17 @@ index d61ebdb994f36aef57f88ce4d93fff7f724bdd16..759c8ed68203789314560740e6bfd313
      "//components/tracing:background_tracing_utils",
      "//components/tracing:tracing_config",
      "//components/tracing:tracing_metrics",
+@@ -3966,7 +3970,9 @@ source_set("browser") {
+       "//chrome/browser/ui/webui/ai_overlay_dialog:impl",
+     ]
+   }
+-  if (enable_downgrade_processing) {
++  # Thoron (design 7.6a, call 1): with the downgrade handling off, Clear
++  # browsing data still removes data from Chromium's snapshots (downgrade:impl).
++  if (!is_android && !is_chromeos) {
+     public_deps += [ "//chrome/browser/downgrade:impl" ]
+   }
+   if (use_aura) {
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
 index 173754b3f946823c254530b01a97e963d04f0fd7..ba9d6f5d7e1303038a71ca118714d24b761c8ae7 100644
 --- a/chrome/browser/about_flags.cc
@@ -350,6 +361,43 @@ index 6e7068454ca0c473b88c54f89431e92895748aec..9e6e0a2592a678b9731775c4c9889096
  #if BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_MAC)
    // On other POSIX systems, this is the only key provider. On Linux, it is used
    // as a fallback.
+diff --git a/chrome/browser/browsing_data/browsing_data_remover_browsertest.cc b/chrome/browser/browsing_data/browsing_data_remover_browsertest.cc
+index 28860aab1b07345779bce2ee12da8b2633febb67..10c63cdf3036d0572e300708bc296d862a4dcecb 100644
+--- a/chrome/browser/browsing_data/browsing_data_remover_browsertest.cc
++++ b/chrome/browser/browsing_data/browsing_data_remover_browsertest.cc
+@@ -1084,7 +1084,7 @@ const std::vector<std::string> kDoesNotSupportOriginFilteringImpl{
+ };
+ const std::vector<std::string> kDoesNotSupportOriginFilteringDelegate{
+     "FaviconCacheExpiration",
+-#if BUILDFLAG(ENABLE_DOWNGRADE_PROCESSING)
++#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+     "UserDataSnapshot",
+ #endif
+     "WebrtcEventLogs",
+diff --git a/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.cc b/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.cc
+index a09eb48f14d5ef045f76e4b90e8ab68f4db6d0af..cd290a71f8ccbaf9f833de540fd638e2d4853db1 100644
+--- a/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.cc
++++ b/chrome/browser/browsing_data/chrome_browsing_data_remover_delegate.cc
+@@ -1436,7 +1436,9 @@ void ChromeBrowsingDataRemoverDelegate::RemoveEmbedderData(
+     ExternalProtocolHandler::ClearData(profile_);
+   }
+ 
+-#if BUILDFLAG(ENABLE_DOWNGRADE_PROCESSING)
++// Thoron (design 7.6a, call 1): kept with the downgrade handling off, for the
++// snapshots Chromium took before.
++#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+   //////////////////////////////////////////////////////////////////////////////
+   // Remove data for this profile contained in any snapshots.
+   if (remove_mask && filter_builder->MatchesMostOriginsAndDomains()) {
+@@ -1461,7 +1463,7 @@ void ChromeBrowsingDataRemoverDelegate::RemoveEmbedderData(
+                        profile_->GetPath(), std::move(files_to_delete)),
+         CreateTaskCompletionClosure(TracingDataType::kUserDataSnapshot));
+   }
+-#endif  // BUILDFLAG(ENABLE_DOWNGRADE_PROCESSING)
++#endif  // !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+ 
+   //////////////////////////////////////////////////////////////////////////////
+   // Login detection data:
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
 index d49298a9645b4698d84cffd3bf126702ff2ebbf1..aa0a3e797d20859d172da5c80d465e35f2abc97d 100644
 --- a/chrome/browser/chrome_browser_main.cc
@@ -861,6 +909,52 @@ index c9358b72be8252d69293eecee68d30a51343696e..a283ec2ace9ef34f25060071a0f30c0b
    base::FilePath manifest_dir_;
    base::RepeatingCallbackList<void(base::FilePath)> manifest_ready_callbacks_;
    base::WeakPtrFactory<ManifestProviderImpl> weak_ptr_factory_{this};
+diff --git a/chrome/browser/downgrade/BUILD.gn b/chrome/browser/downgrade/BUILD.gn
+index 6f2daf907b9e4b2227f74bfdab140ff95ef9ee93..4d7f2b98d90758702d73111e386fd5130b69ca2b 100644
+--- a/chrome/browser/downgrade/BUILD.gn
++++ b/chrome/browser/downgrade/BUILD.gn
+@@ -15,10 +15,13 @@ source_set("downgrade") {
+   ]
+ 
+   if (enable_downgrade_processing) {
+-    public += [
+-      "downgrade_manager_delegate_impl.h",
+-      "snapshot_file_collector.h",
+-    ]
++    public += [ "downgrade_manager_delegate_impl.h" ]
++  }
++
++  # Thoron (design 7.6a, call 1): Clear browsing data removes the person's data
++  # from the snapshots Chromium took before, with the downgrade handling off.
++  if (!is_android && !is_chromeos) {
++    public += [ "snapshot_file_collector.h" ]
+   }
+ 
+   public_deps = [ "//base" ]
+@@ -34,10 +37,10 @@ source_set("impl") {
+   ]
+ 
+   if (enable_downgrade_processing) {
+-    sources += [
+-      "downgrade_manager_delegate_impl.cc",
+-      "snapshot_file_collector.cc",
+-    ]
++    sources += [ "downgrade_manager_delegate_impl.cc" ]
++  }
++  if (!is_android && !is_chromeos) {
++    sources += [ "snapshot_file_collector.cc" ]
+   }
+ 
+   public_deps = [ ":downgrade" ]
+@@ -52,7 +55,7 @@ source_set("impl") {
+     "//components/version_info",
+   ]
+ 
+-  if (enable_downgrade_processing) {
++  if (!is_android && !is_chromeos) {
+     deps += [
+       "//chrome/browser:browser_process",
+       "//chrome/browser/browsing_data:constants",
 diff --git a/chrome/browser/extensions/BUILD.gn b/chrome/browser/extensions/BUILD.gn
 index ca433ca41978fb250d2e104e214fe5fdab40fcf7..dcb791a3788ffbeeba6608bcf6087e3d7b3ed36f 100644
 --- a/chrome/browser/extensions/BUILD.gn
@@ -2052,7 +2146,7 @@ index ea4e17cea3c0591eec351d1c8bfe6dc1bec30284..e935c3ab9a9eb268b47383f33ae7edc3
  }
  
 diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
-index 9a3e612b5203b112d7aa874489940a4b32c2bce7..90d473b87f9bffd7956fc80ec24577d4bdb6eb57 100644
+index 9a3e612b5203b112d7aa874489940a4b32c2bce7..f28a9155230b28af4a18a2bf9839da07d4edfb4f 100644
 --- a/chrome/browser/prefs/browser_prefs.cc
 +++ b/chrome/browser/prefs/browser_prefs.cc
 @@ -3,6 +3,7 @@
@@ -2063,6 +2157,15 @@ index 9a3e612b5203b112d7aa874489940a4b32c2bce7..90d473b87f9bffd7956fc80ec24577d4
  
  #include <array>
  #include <optional>
+@@ -552,7 +553,7 @@
+ #include "chrome/browser/ui/startup/first_run_service.h"
+ #endif
+ 
+-#if BUILDFLAG(ENABLE_DOWNGRADE_PROCESSING)
++#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+ #include "chrome/browser/downgrade/downgrade_prefs.h"  // nogncheck
+ #endif
+ 
 @@ -1825,6 +1826,26 @@ std::string GetCountry() {
  }
  
@@ -2090,7 +2193,18 @@ index 9a3e612b5203b112d7aa874489940a4b32c2bce7..90d473b87f9bffd7956fc80ec24577d4
    // Call outs to individual subsystems that register Local State (browser-wide)
    // prefs en masse. See RegisterProfilePrefs for per-profile prefs. Please
    // keep this list alphabetized.
-@@ -2151,6 +2172,53 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+@@ -2081,7 +2102,9 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+   registry->RegisterIntegerPref(prefs::kStartupLaunchInfobarDeclinedCount, 0);
+ #endif  // BUILDFLAG(IS_WIN)
+ 
+-#if BUILDFLAG(ENABLE_DOWNGRADE_PROCESSING)
++// Thoron (design 7.6a, call 1): registered with the downgrade handling off
++// too, as its policy (UserDataSnapshotRetentionLimit) still maps to it.
++#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+   downgrade::RegisterPrefs(registry);
+ #endif
+ 
+@@ -2151,6 +2174,53 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
  void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
                            const std::string& locale) {
    TRACE_EVENT0("browser", "chrome::RegisterProfilePrefs");
@@ -16296,6 +16410,144 @@ index 41496ef9afab263e36f0d8439206dfd269a433ae..6a4e25da8b4f5cb925609ae0b4db05b2
    InstalledBrowserProcessFilter filter(target_path);
    base::CleanupProcesses(installer::kChromeExe, base::TimeDelta(),
                           /*exit_code=*/0, &filter);
+diff --git a/chrome/installer/setup/setup_util.cc b/chrome/installer/setup/setup_util.cc
+index dccce0e1fd55d243e5a0227f1713778464adce53..f75b5ce503351825b1bc0a996ea7b6aa773daf3b 100644
+--- a/chrome/installer/setup/setup_util.cc
++++ b/chrome/installer/setup/setup_util.cc
+@@ -736,21 +736,11 @@ void AddUpdateDowngradeVersionItem(HKEY root,
+                                    WorkItemList* list) {
+   DCHECK(list);
+   DCHECK(new_version.IsValid());
+-  const auto downgrade_version = InstallUtil::GetDowngradeVersion();
+-  const std::wstring client_state_key = install_static::GetClientStateKeyPath();
+-  if (current_version.IsValid() && new_version < current_version) {
+-    // This is a downgrade. Write the value if this is the first one (i.e., no
+-    // previous value exists). Otherwise, leave any existing value in place.
+-    if (!downgrade_version) {
+-      list->AddSetRegValueWorkItem(
+-          root, client_state_key, KEY_WOW64_32KEY, kRegDowngradeVersion,
+-          base::ASCIIToWide(current_version.GetString()), true);
+-    }
+-  } else if (!current_version.IsValid() || new_version >= downgrade_version) {
+-    // This is a new install or an upgrade to/past a previous DowngradeVersion.
+-    list->AddDeleteRegValueWorkItem(root, client_state_key, KEY_WOW64_32KEY,
+-                                    kRegDowngradeVersion);
+-  }
++  // Thoron (design 7.6a, call 1): DowngradeVersion is never written, and one
++  // found is deleted, so no start of Thoron wipes a profile because of a
++  // version, whatever the build's downgrade handling.
++  list->AddDeleteRegValueWorkItem(root, install_static::GetClientStateKeyPath(),
++                                  KEY_WOW64_32KEY, kRegDowngradeVersion);
+ }
+ 
+ }  // namespace installer
+diff --git a/chrome/installer/setup/setup_util_unittest.cc b/chrome/installer/setup/setup_util_unittest.cc
+index 223feac31da442cc250596ab3741780de05dd4b9..29228e5c2b8a8dadf54ef131550f5c5b9c5a9fc4 100644
+--- a/chrome/installer/setup/setup_util_unittest.cc
++++ b/chrome/installer/setup/setup_util_unittest.cc
+@@ -321,6 +321,9 @@ TEST(SetupUtilTest, RecordUnPackMetricsTest) {
+   histogram_tester.ExpectBucketCount(unpack_status_metrics_name, 4, 1);
+ }
+ 
++// Thoron (design 7.6a, call 1): a downgrade never writes DowngradeVersion, so
++// no start wipes a profile because of a version; and every install deletes one
++// it finds (an older release of Chromium's own code may have left it).
+ TEST(SetupUtilTest, AddDowngradeVersion) {
+   install_static::ScopedInstallDetails system_install(true);
+   registry_util::RegistryOverrideManager registry_override_manager;
+@@ -345,19 +348,18 @@ TEST(SetupUtilTest, AddDowngradeVersion) {
+   ASSERT_TRUE(list->Do());
+   ASSERT_FALSE(InstallUtil::GetDowngradeVersion());
+ 
+-  // Downgrade should create the value.
++  // Nor does a downgrade, the first or a later one.
+   list.reset(WorkItem::CreateWorkItemList());
+   installer::AddUpdateDowngradeVersionItem(kRoot, current_version,
+                                            lower_new_version_1, list.get());
+   ASSERT_TRUE(list->Do());
+-  EXPECT_EQ(current_version, InstallUtil::GetDowngradeVersion());
++  EXPECT_FALSE(InstallUtil::GetDowngradeVersion());
+ 
+-  // Multiple downgrades should not change the value.
+   list.reset(WorkItem::CreateWorkItemList());
+   installer::AddUpdateDowngradeVersionItem(kRoot, lower_new_version_1,
+                                            lower_new_version_2, list.get());
+   ASSERT_TRUE(list->Do());
+-  EXPECT_EQ(current_version, InstallUtil::GetDowngradeVersion());
++  EXPECT_FALSE(InstallUtil::GetDowngradeVersion());
+ }
+ 
+ TEST(SetupUtilTest, DeleteDowngradeVersion) {
+@@ -375,45 +377,30 @@ TEST(SetupUtilTest, DeleteDowngradeVersion) {
+   base::Version lower_new_version_1("1.1.1.0");
+   base::Version lower_new_version_2("1.1.0.0");
+ 
+-  list.reset(WorkItem::CreateWorkItemList());
+-  installer::AddUpdateDowngradeVersionItem(kRoot, current_version,
+-                                           lower_new_version_2, list.get());
+-  ASSERT_TRUE(list->Do());
+-  EXPECT_EQ(current_version, InstallUtil::GetDowngradeVersion());
+-
+-  // Upgrade should not delete the value if it still lower than the version that
+-  // downgrade from.
+-  list.reset(WorkItem::CreateWorkItemList());
+-  installer::AddUpdateDowngradeVersionItem(kRoot, lower_new_version_2,
+-                                           lower_new_version_1, list.get());
+-  ASSERT_TRUE(list->Do());
+-  EXPECT_EQ(current_version, InstallUtil::GetDowngradeVersion());
+-
+-  // Repair should not delete the value.
+-  list.reset(WorkItem::CreateWorkItemList());
+-  installer::AddUpdateDowngradeVersionItem(kRoot, lower_new_version_1,
+-                                           lower_new_version_1, list.get());
+-  ASSERT_TRUE(list->Do());
+-  EXPECT_EQ(current_version, InstallUtil::GetDowngradeVersion());
+-
+-  // Fully upgrade should delete the value.
+-  list.reset(WorkItem::CreateWorkItemList());
+-  installer::AddUpdateDowngradeVersionItem(kRoot, lower_new_version_1,
+-                                           higer_new_version, list.get());
+-  ASSERT_TRUE(list->Do());
+-  ASSERT_FALSE(InstallUtil::GetDowngradeVersion());
+-
+-  // Fresh install should delete the value if it exists.
+-  list.reset(WorkItem::CreateWorkItemList());
+-  installer::AddUpdateDowngradeVersionItem(kRoot, current_version,
+-                                           lower_new_version_2, list.get());
+-  ASSERT_TRUE(list->Do());
+-  EXPECT_EQ(current_version, InstallUtil::GetDowngradeVersion());
+-  list.reset(WorkItem::CreateWorkItemList());
+-  installer::AddUpdateDowngradeVersionItem(kRoot, base::Version(),
+-                                           lower_new_version_1, list.get());
+-  ASSERT_TRUE(list->Do());
+-  ASSERT_FALSE(InstallUtil::GetDowngradeVersion());
++  // A value left before: a downgrade, a repair, an upgrade that stays below
++  // it and a fresh install each delete it.
++  const auto plant = [&] {
++    ASSERT_EQ(base::win::RegKey(kRoot,
++                                install_static::GetClientStateKeyPath().c_str(),
++                                KEY_SET_VALUE | KEY_WOW64_32KEY)
++                  .WriteValue(installer::kRegDowngradeVersion,
++                              base::ASCIIToWide(current_version.GetString())
++                                  .c_str()),
++              ERROR_SUCCESS);
++    ASSERT_EQ(current_version, InstallUtil::GetDowngradeVersion());
++  };
++  for (const auto& [from, to] :
++       {std::pair(current_version, lower_new_version_2),
++        std::pair(lower_new_version_2, lower_new_version_1),
++        std::pair(lower_new_version_1, lower_new_version_1),
++        std::pair(lower_new_version_1, higer_new_version),
++        std::pair(base::Version(), lower_new_version_1)}) {
++    ASSERT_NO_FATAL_FAILURE(plant());
++    list.reset(WorkItem::CreateWorkItemList());
++    installer::AddUpdateDowngradeVersionItem(kRoot, from, to, list.get());
++    ASSERT_TRUE(list->Do());
++    EXPECT_FALSE(InstallUtil::GetDowngradeVersion()) << to.GetString();
++  }
+ }
+ 
+ TEST(SetupUtilTest, ContainsUnsupportedSwitch) {
 diff --git a/chrome/installer/setup/thoron_update_task.cc b/chrome/installer/setup/thoron_update_task.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..80f3daf7dbc4dc2d7cc0c2cdc98d356325349bbe
@@ -31433,10 +31685,10 @@ index 0000000000000000000000000000000000000000..a5d57bd2b6a8e9f90241f0ba04f34c4e
 +}
 diff --git a/components/thoron_update/BUILD.gn b/components/thoron_update/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..52ae45c99a75d9391eeb19c0825a9330ac1718f9
+index 0000000000000000000000000000000000000000..df6aa41b0210fb2e2dfd137cfd470d9f55bc01ad
 --- /dev/null
 +++ b/components/thoron_update/BUILD.gn
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,190 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -31460,6 +31712,8 @@ index 0000000000000000000000000000000000000000..52ae45c99a75d9391eeb19c0825a9330
 +    "setup_plan.h",
 +    "portable_package.cc",
 +    "portable_package.h",
++    "release_record.cc",
++    "release_record.h",
 +    "snapshot.cc",
 +    "snapshot.h",
 +    "start_guard.cc",
@@ -31510,6 +31764,7 @@ index 0000000000000000000000000000000000000000..52ae45c99a75d9391eeb19c0825a9330
 +    "manifest_unittest.cc",
 +    "package_unittest.cc",
 +    "portable_package_unittest.cc",
++    "release_record_unittest.cc",
 +    "setup_plan_unittest.cc",
 +    "snapshot_unittest.cc",
 +    "start_guard_unittest.cc",
@@ -31544,8 +31799,9 @@ index 0000000000000000000000000000000000000000..52ae45c99a75d9391eeb19c0825a9330
 +#   thoron_update_unittests
 +# Coverage-guided fuzzing (ROADMAP S.2, U9) of what a copy reads from the
 +# network or a downloaded package: the signed manifest past its signature, and
-+# a delta's file list, and the key statements beside a manifest. Built only
-+# with a fuzzing engine (use_libfuzzer).
++# a delta's file list, and the key statements beside a manifest; and the
++# records of an installed copy's way back in its update folder (P3.27). Built
++# only with a fuzzing engine (use_libfuzzer).
 +fuzzer_test("thoron_update_manifest_fuzzer") {
 +  sources = [ "manifest_fuzzer.cc" ]
 +  deps = [
@@ -31575,6 +31831,17 @@ index 0000000000000000000000000000000000000000..52ae45c99a75d9391eeb19c0825a9330
 +    "//base",
 +  ]
 +  dict = "manifest_fuzzer.dict"
++}
++
++fuzzer_test("thoron_update_release_record_fuzzer") {
++  sources = [ "release_record_fuzzer.cc" ]
++  # two records that are read back, so mutations reach the checks after it
++  seed_corpus = "release_record_fuzzer_corpus"
++  deps = [
++    ":thoron_update",
++    "//base",
++  ]
++  dict = "release_record_fuzzer.dict"
 +}
 +
 +test("thoron_update_unittests") {
@@ -31631,10 +31898,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..d6def4fcd5e1806ab585def01d06c1df71ea83eb
+index 0000000000000000000000000000000000000000..56f701b8ed42a3bfdb68f04a27342c36e6762f5b
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,378 @@
+@@ -0,0 +1,411 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -31759,12 +32026,33 @@ index 0000000000000000000000000000000000000000..d6def4fcd5e1806ab585def01d06c1df
 +    have 2-second steps, so a crash in the same 2 seconds as the start, or across a clock change, can be
 +    missed. Each of these errs the safe way: a crash missed, never a working version left;
 +  - an installed copy: it has no version before to go back to yet (the installer removes it), so after three
-+    crashed starts it only logs `start_no_way_back`, once;
++    crashed starts it only logs `start_no_way_back`, once; its way back downloads that release's installer
++    again (`release_record.h`), and the fall-back to it is still to do;
 +  - telling the person at the fall-back is still to do: today only the About page's line says that the
 +    release was passed over and why;
 +  - the profile: the P3.27 snapshot is never restored by itself. A failed new major version has already
 +    opened the profile, so the version before may start on a profile a newer one changed; putting the
 +    snapshot back stays the person's choice (`--rollback --restore-profile`, with its warning).
++- `release_record.h`: the records of an installed copy's way back (P3.27, design doc section 7.6a, calls 2
++  and 3). The copy keeps no older version, so going back downloads that release's installer again. When an
++  install ends, the copy writes the release it now runs to `installed-release` in its update folder, as
++  the manifest that verified for it named it: build version, Thoron version, the full installer's size and
++  SHA-256, `critical` or `normal`, and its URL, on one line. An install moves the record that was there to
++  `previous-release` only when that record names the version the install replaced; any other install (a
++  full installer run by hand in between, a record that cannot be read, a first install) clears
++  `previous-release`, and an install of the same version again over the copy keeps it only when it
++  replaced that version or the one `previous-release` names. Setup counts the newest version folder as
++  the version replaced only when the start guard's record names it as started well (`good`, or `ended`
++  with no crash counted): one that waits for a relaunch (`new_thoron.exe`), that the daily task
++  installed while Thoron was closed, or that crashed at start never ran well, so it is no version to go
++  back to. Both files are input from the disk: one form only (one line
++  of six fields, single spaces, digits without a leading zero, a lowercase hash), at most 1280 bytes, read
++  back only when writing the record again gives the same bytes, and the manifest's rules apply once more to
++  the installer (https, an allowed host, no port, query or `..`, a size from 1 byte to 2 GiB, 64 hex
++  digits); anything else is no record. Written by the browser's own install of an installed copy (the
++  full installer of the release, also when a delta made it) and by ThoronSetup's (`RunSetupInstall`):
++  never by a portable copy, a copy for every user, an install another process made, or one that failed.
++  The fuzzer `thoron_update_release_record_fuzzer` holds the parser to that one form (S.22).
 +- `cli.h`: the command line, `thoron_update.exe`, and the update modes (P3.11).
 +- `launcher/`: `Thoron.exe` of the portable package (P3.12).
 +- `setup/`: `ThoronSetup.exe`, the one installer for good (P3.19): it fetches the channel's signed manifest
@@ -31788,7 +32076,17 @@ index 0000000000000000000000000000000000000000..d6def4fcd5e1806ab585def01d06c1df
 +  started, the one between takes the older marker at its own start, so if it starts and closes during the
 +  install of the next one, before the installer looks whether `thoron.exe` is in use, the next one finds
 +  no marker. A marker it cannot write leaves `snapshot_mark_failed` in `update.log`. Setup runs the
-+  installer through `InstallWithSnapshotMarker` (`setup_plan.h`), and finds the copy with `SetupCopyFolder`
++  installer through `RunSetupInstall` (`setup_plan.h`), which leaves the marker with
++  `InstallWithSnapshotMarker` and, when the installer's exit code says it installed (0, 1, 2 or 30),
++  writes the release's record (`release_record.h`); a release older than Setup's own build (one named
++  after a halted release) clears the records instead. The daily task (`--scheduled`) takes the update
++  folder's lock before it reads the installed version and holds it to the end of the install
++  (`BeginScheduledInstall`): when another update holds it, it ends with 12 (`busy`; `no_update_folder`
++  when the lock cannot be made, and nothing is installed, as in the browser), and when the release
++  on offer is the one this copy passed over (`passed-over`), it ends as up to date (8, `passed_over`) and
++  takes the next release (P3.36, design doc 7.6a call 4); a folder that holds no Thoron is up to date
++  with no lock taken and no `Update` folder made. A person's run of Setup takes neither. It finds
++  the copy with `SetupCopyFolder`
 +  and `SetupUserCopy` (the per-user install under the local app data folder for a person's run of a
 +  downloaded Setup; none under Program Files); their unit tests hold the order, the folders and a
 +  person's run. That `wWinMain` calls them rests on reading the code and on the Sandbox check, which runs
@@ -31808,7 +32106,8 @@ index 0000000000000000000000000000000000000000..d6def4fcd5e1806ab585def01d06c1df
 +  receives less than 256 KiB in a minute is stopped; the look ends in an error and the next look runs.
 +  A look on a schedule, and the About page being opened, download nothing on a metered connection; one the
 +  person asked for (the page's Check again button) does. Once a
-+  version is installed it tells the browser (`on_installed`), which shows the relaunch badge (P3.6). The
++  version is installed it tells the browser (`on_installed`), which shows the relaunch badge (P3.6); an
++  installed copy's own install also writes the release's record (`installed-release`, `release_record.h`). The
 +  answer of every look goes to `on_answer` too: a newer release not installed gets the app menu's badge
 +  (`BadgeFor`, `BadgeLabel`; a `critical` release says so first), P3.33.
 +  After it installed a release with a higher major version (159 to 160), it writes `pending-snapshot` in
@@ -31994,7 +32293,8 @@ index 0000000000000000000000000000000000000000..d6def4fcd5e1806ab585def01d06c1df
 +`manifest_unittest.cc` runs every vector of `manifest_test_vectors.h` and the cases of the stage: a changed
 +bit in either file, an older manifest, malformed JSON, an expired manifest. `package_unittest.cc`,
 +`swap_unittest.cc` (among them a kill after each step), `snapshot_unittest.cc` and `cli_unittest.cc` test the
-+rest. One test takes a snapshot of a copy of a real profile when `THORON_SNAPSHOT_PROFILE_COPY` names one,
++rest; `release_record_unittest.cc` reads every form a record must not have and changes each byte of a good
++one, as the fuzzer does. One test takes a snapshot of a copy of a real profile when `THORON_SNAPSHOT_PROFILE_COPY` names one,
 +and prints only counts and file names.
 +
 +    autoninja -C out/<dir> components/thoron_update:thoron_update_all
@@ -35837,16 +36137,17 @@ index 0000000000000000000000000000000000000000..2582f8ca3e279b2882611c579656d871
 +    sys.exit(main(sys.argv[1:]))
 diff --git a/components/thoron_update/manifest.cc b/components/thoron_update/manifest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..de9cdcf85aa1ca26de7ca7089247f72fef176338
+index 0000000000000000000000000000000000000000..1d17f858af35e7923e94dc513ed8707dcf3edbda
 --- /dev/null
 +++ b/components/thoron_update/manifest.cc
-@@ -0,0 +1,789 @@
+@@ -0,0 +1,792 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/manifest.h"
 +
 +#include <algorithm>
++#include <limits>
 +
 +#include "base/json/json_reader.h"
 +#include "base/strings/string_number_conversions.h"
@@ -35982,12 +36283,6 @@ index 0000000000000000000000000000000000000000..de9cdcf85aa1ca26de7ca7089247f72f
 +    text.remove_prefix(digits);
 +  }
 +  return text.empty();
-+}
-+
-+// Thoron's own version: three numbers of 0 to 9999.
-+bool IsThoronVersion(std::string_view text) {
-+  std::array<uint16_t, 4> parts = {};
-+  return ReadNumbers(text, 3, 4, 9999, parts);
 +}
 +
 +// A lower-case letter, then up to 31 lower-case letters, digits or '-'.
@@ -36135,18 +36430,14 @@ index 0000000000000000000000000000000000000000..de9cdcf85aa1ca26de7ca7089247f72f
 +  const std::string* url = dict->FindString("url");
 +  const std::optional<int> size = dict->FindInt("size");
 +  const std::string* sha256 = dict->FindString("sha256");
-+  if (!url || !size || !sha256 || *size < 1 || !IsSha256(*sha256)) {
++  if (!url || !size || !sha256) {
 +    return false;
 +  }
-+  const std::string_view host = HostOfPlainUrl(*url);
-+  if (host.empty() || !std::ranges::any_of(hosts, [host](const std::string& h) {
-+        return h == host;
-+      })) {
++  PackageFile file{*url, *size, *sha256};
++  if (!IsPackageFile(file, hosts)) {
 +    return false;
 +  }
-+  out.url = *url;
-+  out.size = *size;
-+  out.sha256 = *sha256;
++  out = std::move(file);
 +  return true;
 +}
 +
@@ -36395,6 +36686,18 @@ index 0000000000000000000000000000000000000000..de9cdcf85aa1ca26de7ca7089247f72f
 +
 +}  // namespace
 +
++bool IsThoronVersion(std::string_view text) {
++  std::array<uint16_t, 4> parts = {};
++  return ReadNumbers(text, 3, 4, 9999, parts);
++}
++
++bool IsPackageFile(const PackageFile& file, const std::vector<std::string>& allowed_hosts) {
++  const std::string_view host = HostOfPlainUrl(file.url);
++  return file.size >= 1 && file.size <= std::numeric_limits<int32_t>::max() &&
++         IsSha256(file.sha256) && !host.empty() &&
++         std::ranges::any_of(allowed_hosts, [host](const std::string& h) { return h == host; });
++}
++
 +std::optional<BuildVersion> ParseBuildVersion(std::string_view text) {
 +  BuildVersion version;
 +  if (!ReadNumbers(text, 4, 5, 65535, version.parts)) {
@@ -36632,10 +36935,10 @@ index 0000000000000000000000000000000000000000..de9cdcf85aa1ca26de7ca7089247f72f
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/manifest.h b/components/thoron_update/manifest.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..f91fec4604f3f7f2463bb0233ec9a9f17340551d
+index 0000000000000000000000000000000000000000..dcff7b9fe0631916518a5492e7197e3f02fc0f50
 --- /dev/null
 +++ b/components/thoron_update/manifest.h
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,237 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -36724,6 +37027,14 @@ index 0000000000000000000000000000000000000000..f91fec4604f3f7f2463bb0233ec9a9f1
 +
 +  friend bool operator==(const PackageFile&, const PackageFile&) = default;
 +};
++
++// The manifest's rules for one file, for a record of one kept elsewhere too
++// (release_record.h): the address in its one plain form on one of
++// `allowed_hosts`, the size, and 64 characters of 0-9a-f.
++bool IsPackageFile(const PackageFile& file, const std::vector<std::string>& allowed_hosts);
++
++// Thoron's own version as a manifest holds it: three numbers of 0 to 9999.
++bool IsThoronVersion(std::string_view text);
 +
 +struct Package {
 +  PackageFile full;
@@ -42629,6 +42940,626 @@ index 0000000000000000000000000000000000000000..919297dd3d758f9cfe667cade867ad78
 +
 +}  // namespace
 +}  // namespace thoron_update
+diff --git a/components/thoron_update/release_record.cc b/components/thoron_update/release_record.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..194c051d4a539501f13f7a339aa1f6daf1e598c8
+--- /dev/null
++++ b/components/thoron_update/release_record.cc
+@@ -0,0 +1,133 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/thoron_update/release_record.h"
++
++#include <stdint.h>
++
++#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++
++namespace thoron_update {
++
++namespace {
++
++constexpr char kCritical[] = "critical";
++constexpr char kNormal[] = "normal";
++
++}  // namespace
++
++std::string ReleaseRecordText(const ReleaseRecord& record) {
++  return base::StrCat({ToString(record.version), " ", record.thoron_version, " ",
++                       base::NumberToString(record.installer.size), " ", record.installer.sha256,
++                       " ", record.critical ? kCritical : kNormal, " ", record.installer.url,
++                       "\n"});
++}
++
++std::optional<ReleaseRecord> ParseReleaseRecord(std::string_view text,
++                                                const std::vector<std::string>& allowed_hosts) {
++  if (text.size() > kMostReleaseRecordBytes || !text.ends_with('\n')) {
++    return std::nullopt;
++  }
++  text.remove_suffix(1);
++  const std::vector<std::string_view> parts =
++      base::SplitStringPiece(text, " ", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
++  if (parts.size() != 6) {
++    return std::nullopt;
++  }
++  const std::optional<BuildVersion> version = ParseBuildVersion(parts[0]);
++  int64_t size = 0;
++  if (!version || *version == BuildVersion() || !IsThoronVersion(parts[1]) ||
++      !base::StringToInt64(parts[2], &size) || (parts[4] != kCritical && parts[4] != kNormal)) {
++    return std::nullopt;
++  }
++  ReleaseRecord record;
++  record.version = *version;
++  record.thoron_version = std::string(parts[1]);
++  record.installer = {std::string(parts[5]), size, std::string(parts[3])};
++  record.critical = parts[4] == kCritical;
++  // The one written form only: a size with a sign or a leading zero, and
++  // anything else a reader might let through, is no record.
++  if (!IsPackageFile(record.installer, allowed_hosts) ||
++      ReleaseRecordText(record) != base::StrCat({text, "\n"})) {
++    return std::nullopt;
++  }
++  return record;
++}
++
++std::optional<ReleaseRecord> ReadReleaseRecord(const base::FilePath& update_folder,
++                                               std::string_view name,
++                                               const std::vector<std::string>& allowed_hosts) {
++  std::string text;
++  if (update_folder.empty() ||
++      !base::ReadFileToStringWithMaxSize(update_folder.AppendASCII(name), &text,
++                                         kMostReleaseRecordBytes)) {
++    return std::nullopt;
++  }
++  return ParseReleaseRecord(text, allowed_hosts);
++}
++
++bool RecordInstall(const base::FilePath& update_folder,
++                   const std::optional<BuildVersion>& replaced,
++                   const ReleaseRecord& installed,
++                   const std::vector<std::string>& allowed_hosts) {
++  if (update_folder.empty() || !base::CreateDirectory(update_folder)) {
++    return false;
++  }
++  if (ParseReleaseRecord(ReleaseRecordText(installed), allowed_hosts) != installed) {
++    ClearReleaseRecords(update_folder);
++    return false;
++  }
++  const base::FilePath installed_path = update_folder.AppendASCII(kInstalledReleaseFile);
++  const base::FilePath previous_path = update_folder.AppendASCII(kPreviousReleaseFile);
++  const std::optional<ReleaseRecord> before =
++      ReadReleaseRecord(update_folder, kInstalledReleaseFile, allowed_hosts);
++  if (before && before->version == installed.version && replaced) {
++    // The release the copy has already, installed over a copy: a repair or the
++    // other build of it keeps the version before, and so does another browser
++    // of the copy that replaced the version the first one recorded as before.
++    // Over any other version there is no version before. A first install over
++    // an old record of the same release has none either (below).
++    const std::optional<ReleaseRecord> previous =
++        ReadReleaseRecord(update_folder, kPreviousReleaseFile, allowed_hosts);
++    const bool keep =
++        *replaced == installed.version || (previous && previous->version == *replaced);
++    if ((keep || base::DeleteFile(previous_path)) &&
++        (*before == installed || base::ImportantFileWriter::WriteFileAtomically(
++                                     installed_path, ReleaseRecordText(installed)))) {
++      return true;
++    }
++    ClearReleaseRecords(update_folder);
++    return false;
++  }
++  const bool moved = replaced && before && before->version == *replaced &&
++                     installed.version > *replaced &&
++                     base::ImportantFileWriter::WriteFileAtomically(previous_path,
++                                                                    ReleaseRecordText(*before));
++  if (!moved && !base::DeleteFile(previous_path)) {
++    // A record of a version that is not the one before this one must not stay
++    // beside it: without the new record, the pair is never taken for one.
++    base::DeleteFile(installed_path);
++    return false;
++  }
++  if (base::ImportantFileWriter::WriteFileAtomically(installed_path,
++                                                     ReleaseRecordText(installed))) {
++    return true;
++  }
++  ClearReleaseRecords(update_folder);
++  return false;
++}
++
++bool ClearReleaseRecords(const base::FilePath& update_folder) {
++  if (update_folder.empty()) {
++    return true;
++  }
++  const bool previous_gone = base::DeleteFile(update_folder.AppendASCII(kPreviousReleaseFile));
++  const bool installed_gone = base::DeleteFile(update_folder.AppendASCII(kInstalledReleaseFile));
++  return previous_gone && installed_gone;
++}
++
++}  // namespace thoron_update
+diff --git a/components/thoron_update/release_record.h b/components/thoron_update/release_record.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..cff12bd23fb3c87e210874a41061f873fad2f927
+--- /dev/null
++++ b/components/thoron_update/release_record.h
+@@ -0,0 +1,92 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef COMPONENTS_THORON_UPDATE_RELEASE_RECORD_H_
++#define COMPONENTS_THORON_UPDATE_RELEASE_RECORD_H_
++
++#include <stddef.h>
++
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/files/file_path.h"
++#include "components/thoron_update/manifest.h"
++
++// The records of the way back for an installed copy (ROADMAP P3.27, P3.30;
++// design 7.6a, calls 2 and 3). An installed copy keeps no older version, so its
++// way back downloads the older release's installer again. When an install
++// ends, the copy records the full installer of the release it now runs in
++// kInstalledReleaseFile in its update folder, taken only from a manifest that
++// verified (the browser's look, the daily task's, or ThoronSetup's), and moves
++// the record before to kPreviousReleaseFile when that was the version replaced.
++// Nothing here goes back.
++//
++// The records are untrusted input: whatever can write the update folder can
++// write them. They are read in one fixed form, with a length limit, and the
++// manifest's rules for a file (IsPackageFile) are applied again; anything else
++// is no record.
++//
++// Every function here may block.
++
++namespace thoron_update {
++
++inline constexpr char kInstalledReleaseFile[] = "installed-release";
++inline constexpr char kPreviousReleaseFile[] = "previous-release";
++// A record holds an address of at most 1024 characters and about 120 more.
++inline constexpr size_t kMostReleaseRecordBytes = 1280;
++
++struct ReleaseRecord {
++  BuildVersion version;          // the release's build version, never zero
++  std::string thoron_version;    // and Thoron's own, for people: 0.1.12
++  PackageFile installer;         // its full installer, as the manifest names it
++  bool critical = false;         // a security release (the manifest's `critical`)
++
++  friend bool operator==(const ReleaseRecord&, const ReleaseRecord&) = default;
++};
++
++// The record's one line:
++// "<version> <thoron version> <size> <sha256> critical|normal <url>\n".
++std::string ReleaseRecordText(const ReleaseRecord& record);
++
++// The record `text` holds when it is that one line exactly and at most
++// kMostReleaseRecordBytes long, its version is not zero, Thoron's version is
++// one a manifest may hold, and its installer is a file the manifest's rules
++// allow on one of `allowed_hosts`. Anything else is no record.
++std::optional<ReleaseRecord> ParseReleaseRecord(std::string_view text,
++                                                const std::vector<std::string>& allowed_hosts);
++
++// The record `name` (kInstalledReleaseFile, kPreviousReleaseFile) in
++// `update_folder`; nothing when it is missing, longer than the limit or not
++// one.
++std::optional<ReleaseRecord> ReadReleaseRecord(const base::FilePath& update_folder,
++                                               std::string_view name,
++                                               const std::vector<std::string>& allowed_hosts);
++
++// After an install of the release `installed` over the version `replaced`
++// (none for a first install), in the copy's update folder (made when missing):
++// - kInstalledReleaseFile names `installed`'s version already and the install
++//   went over a copy: kPreviousReleaseFile stays when `replaced` is that
++//   version too (a repair, the other build of the release) or the version it
++//   names (another browser of the copy recorded it first), and is removed
++//   otherwise;
++// - it names `replaced` and `installed` is newer: it becomes
++//   kPreviousReleaseFile;
++// - anything else (no record, one that is not one, a full installer run by
++//   hand in between): kPreviousReleaseFile is removed.
++// Then `installed` is kInstalledReleaseFile. False when that could not be
++// done; the records are then removed, as far as the disk lets them be. A
++// record that would not be read back is never written: both go.
++bool RecordInstall(const base::FilePath& update_folder,
++                   const std::optional<BuildVersion>& replaced,
++                   const ReleaseRecord& installed,
++                   const std::vector<std::string>& allowed_hosts);
++
++// Removes both records (an install whose release is not recorded); true when
++// neither is left.
++bool ClearReleaseRecords(const base::FilePath& update_folder);
++
++}  // namespace thoron_update
++
++#endif  // COMPONENTS_THORON_UPDATE_RELEASE_RECORD_H_
+diff --git a/components/thoron_update/release_record_fuzzer.cc b/components/thoron_update/release_record_fuzzer.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..c076df2a6075af1368e9ade1fc4b71d8dc67270f
+--- /dev/null
++++ b/components/thoron_update/release_record_fuzzer.cc
+@@ -0,0 +1,35 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Coverage-guided fuzzing of the records of an installed copy's way back
++// (ROADMAP S.22, P3.27), read as the copy reads installed-release and
++// previous-release from its update folder: the input is the file. A record
++// that is taken is the one written form of itself, within the length limit,
++// and its installer passes the manifest's rules for a file.
++
++#include <stddef.h>
++#include <stdint.h>
++
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++#include "base/check.h"
++#include "base/check_op.h"
++#include "components/thoron_update/manifest.h"
++#include "components/thoron_update/release_record.h"
++
++extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
++  const std::vector<std::string> hosts = {"github.com"};
++  const std::string_view text(reinterpret_cast<const char*>(data), size);
++  const std::optional<thoron_update::ReleaseRecord> record =
++      thoron_update::ParseReleaseRecord(text, hosts);
++  if (record) {
++    CHECK_LE(size, thoron_update::kMostReleaseRecordBytes);
++    CHECK_EQ(thoron_update::ReleaseRecordText(*record), text);
++    CHECK(thoron_update::IsPackageFile(record->installer, hosts));
++    CHECK(record->version != thoron_update::BuildVersion());
++  }
++  return 0;
++}
+diff --git a/components/thoron_update/release_record_fuzzer.dict b/components/thoron_update/release_record_fuzzer.dict
+new file mode 100644
+index 0000000000000000000000000000000000000000..e0d32ec479c36fa00dffbcfa7d30116449b437cf
+--- /dev/null
++++ b/components/thoron_update/release_record_fuzzer.dict
+@@ -0,0 +1,9 @@
++# Words of the way back's records (components/thoron_update/release_record.h).
++kw1=" normal "
++kw2=" critical "
++kw3="https://github.com/"
++kw4="/releases/download/v"
++kw5="-installer.exe"
++kw6="\x0a"
++kw7=" "
++kw8="."
+diff --git a/components/thoron_update/release_record_fuzzer_corpus/critical b/components/thoron_update/release_record_fuzzer_corpus/critical
+new file mode 100644
+index 0000000000000000000000000000000000000000..a254c0846953e112a43ef8b606e8ef11c48bef06
+--- /dev/null
++++ b/components/thoron_update/release_record_fuzzer_corpus/critical
+@@ -0,0 +1 @@
++161.0.8200.100 0.1.13 2147483647 0000000000000000000000000000000000000000000000000000000000000000 critical https://github.com/a/b
+diff --git a/components/thoron_update/release_record_fuzzer_corpus/normal b/components/thoron_update/release_record_fuzzer_corpus/normal
+new file mode 100644
+index 0000000000000000000000000000000000000000..e02bc68b0481a13b9edee097947524f45bc931e8
+--- /dev/null
++++ b/components/thoron_update/release_record_fuzzer_corpus/normal
+@@ -0,0 +1 @@
++160.0.8195.4501 0.1.12 150000000 6471252a032f0a2b08552cd23f9d975d8c8337aef44388204fdda5397facae5a normal https://github.com/KuchiSofts/thoron/releases/download/v0.1.12/thoron-160.0.8195.4501-win-x64-avx2-installer.exe
+diff --git a/components/thoron_update/release_record_unittest.cc b/components/thoron_update/release_record_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b974e4a42fa865610b0ed74c91a720bc814d5f0
+--- /dev/null
++++ b/components/thoron_update/release_record_unittest.cc
+@@ -0,0 +1,307 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/thoron_update/release_record.h"
++
++#include <string>
++#include <vector>
++
++#include "base/files/file.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "build/build_config.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace thoron_update {
++namespace {
++
++std::vector<std::string> Hosts() {
++  return {"github.com"};
++}
++
++constexpr char kHash[] = "6471252a032f0a2b08552cd23f9d975d8c8337aef44388204fdda5397facae5a";
++constexpr char kUrl[] =
++    "https://github.com/KuchiSofts/thoron/releases/download/v0.1.12/"
++    "thoron-160.0.8195.4501-win-x64-avx2-installer.exe";
++
++ReleaseRecord Record(const std::string& version, const std::string& thoron = "0.1.12") {
++  ReleaseRecord record;
++  record.version = *ParseBuildVersion(version);
++  record.thoron_version = thoron;
++  record.installer = {kUrl, 150000000, kHash};
++  return record;
++}
++
++std::string Line(const std::string& version) {
++  return version + " 0.1.12 150000000 " + kHash + " normal " + kUrl + "\n";
++}
++
++class ThoronUpdateReleaseRecordTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    ASSERT_TRUE(dir_.CreateUniqueTempDir());
++    folder_ = dir_.GetPath().AppendASCII("Update");
++  }
++
++  std::optional<ReleaseRecord> Read(const char* name) {
++    return ReadReleaseRecord(folder_, name, Hosts());
++  }
++
++  bool Has(const char* name) { return base::PathExists(folder_.AppendASCII(name)); }
++
++  base::ScopedTempDir dir_;
++  base::FilePath folder_;
++};
++
++TEST(ThoronUpdateReleaseRecordParseTest, TheOneLineIsReadBack) {
++  ReleaseRecord record = Record("160.0.8195.4501");
++  EXPECT_EQ(ReleaseRecordText(record), Line("160.0.8195.4501"));
++  EXPECT_EQ(ParseReleaseRecord(ReleaseRecordText(record), Hosts()), record);
++  record.critical = true;
++  const std::string critical = ReleaseRecordText(record);
++  EXPECT_NE(critical.find(" critical https://"), std::string::npos);
++  EXPECT_EQ(ParseReleaseRecord(critical, Hosts()), record);
++}
++
++// P3.27, call 3: the records are untrusted input. Only the one written form
++// is a record, and the manifest's rules for a file hold again.
++TEST(ThoronUpdateReleaseRecordParseTest, AnythingButTheOneFormIsNoRecord) {
++  const std::string good = Line("160.0.8195.4501");
++  ASSERT_TRUE(ParseReleaseRecord(good, Hosts()));
++  const std::string hash = kHash;
++  const std::string url = kUrl;
++  const std::vector<std::string> bad = {
++      "",
++      "\n",
++      good.substr(0, good.size() - 1),                      // no line end
++      good.substr(0, good.size() - 1) + "\r\n",             // another line end
++      good + "\n",                                          // a second line
++      " " + good,                                           // a space before
++      "160.0.8195.4501  0.1.12 150000000 " + hash + " normal " + url + "\n",  // two spaces
++      "160.0.8195.4501\t0.1.12 150000000 " + hash + " normal " + url + "\n",  // a tab
++      "160.0.8195.4501 0.1.12 150000000 " + hash + " normal\n",               // no address
++      "160.0.8195.4501 0.1.12 150000000 " + hash + " normal " + url + " x\n",  // one more
++      "0.0.0.0 0.1.12 150000000 " + hash + " normal " + url + "\n",           // version zero
++      "160.0.8195.04501 0.1.12 150000000 " + hash + " normal " + url + "\n",  // leading zero
++      "160.0.8195 0.1.12 150000000 " + hash + " normal " + url + "\n",        // three numbers
++      "160.0.8195.4501 0.1 150000000 " + hash + " normal " + url + "\n",      // Thoron's: two
++      "160.0.8195.4501 0.1.12a 150000000 " + hash + " normal " + url + "\n",
++      "160.0.8195.4501 0.1.12 0 " + hash + " normal " + url + "\n",           // size zero
++      "160.0.8195.4501 0.1.12 -1 " + hash + " normal " + url + "\n",
++      "160.0.8195.4501 0.1.12 +150000000 " + hash + " normal " + url + "\n",  // a sign
++      "160.0.8195.4501 0.1.12 0150000000 " + hash + " normal " + url + "\n",  // leading zero
++      "160.0.8195.4501 0.1.12 2147483648 " + hash + " normal " + url + "\n",  // past the limit
++      "160.0.8195.4501 0.1.12 150000000 " + hash.substr(1) + " normal " + url + "\n",
++      "160.0.8195.4501 0.1.12 150000000 " + hash + "0 normal " + url + "\n",
++      "160.0.8195.4501 0.1.12 150000000 6471252A032F0A2B08552CD23F9D975D8C8337AEF44388204FDDA5397FACAE5A "
++      "normal " + url + "\n",                                                   // upper case
++      "160.0.8195.4501 0.1.12 150000000 " + hash + " Normal " + url + "\n",   // another word
++      "160.0.8195.4501 0.1.12 150000000 " + hash + " yes " + url + "\n",
++      "160.0.8195.4501 0.1.12 150000000 " + hash +
++          " normal http://github.com/KuchiSofts/thoron/x.exe\n",            // not https
++      "160.0.8195.4501 0.1.12 150000000 " + hash +
++          " normal https://example.com/KuchiSofts/thoron/x.exe\n",          // another host
++      "160.0.8195.4501 0.1.12 150000000 " + hash +
++          " normal https://github.com:443/KuchiSofts/thoron/x.exe\n",       // a port
++      "160.0.8195.4501 0.1.12 150000000 " + hash +
++          " normal https://github.com/KuchiSofts/thoron/x.exe?a=b\n",       // a query
++      "160.0.8195.4501 0.1.12 150000000 " + hash +
++          " normal https://github.com/KuchiSofts/../x.exe\n",               // a step up
++      "160.0.8195.4501 0.1.12 150000000 " + hash + " normal https://github.com/" +
++          std::string(1100, 'a') + "\n",                                    // too long
++  };
++  for (const std::string& text : bad) {
++    EXPECT_FALSE(ParseReleaseRecord(text, Hosts())) << text;
++  }
++  // The host must be one the copy allows.
++  EXPECT_FALSE(ParseReleaseRecord(good, {"example.com"}));
++}
++
++// The fuzzer's rule (release_record_fuzzer.cc), on every one-byte change of a
++// record: what is taken is its own one written form and passes the rules.
++TEST(ThoronUpdateReleaseRecordParseTest, AChangedByteIsNeverTakenForAnotherForm) {
++  const std::string good = Line("160.0.8195.4501");
++  for (size_t at = 0; at < good.size(); ++at) {
++    for (const char c : std::string(" \n0129az.:/+-A\r\t")) {
++      std::string text = good;
++      text[at] = c;
++      const std::optional<ReleaseRecord> record = ParseReleaseRecord(text, Hosts());
++      if (record) {
++        EXPECT_EQ(ReleaseRecordText(*record), text);
++        EXPECT_TRUE(IsPackageFile(record->installer, Hosts()));
++      }
++    }
++  }
++}
++
++// The limit bounds what is read from the disk; it never refuses a record: the
++// longest one each field allows is read back, and is shorter than the limit.
++TEST(ThoronUpdateReleaseRecordParseTest, TheLongestRecordFitsTheLimit) {
++  ReleaseRecord record;
++  record.version = *ParseBuildVersion("65535.65535.65535.65535");
++  record.thoron_version = "9999.9999.9999";
++  record.critical = true;
++  const std::string prefix = "https://github.com/KuchiSofts/thoron/releases/download/v9999.9999.9999/";
++  record.installer = {prefix + std::string(1024 - prefix.size(), 'x'), 2147483647, kHash};
++  const std::string text = ReleaseRecordText(record);
++  EXPECT_EQ(ParseReleaseRecord(text, Hosts()), record);
++  EXPECT_LE(text.size(), kMostReleaseRecordBytes);
++  record.installer.url += "x";
++  EXPECT_FALSE(ParseReleaseRecord(ReleaseRecordText(record), Hosts()));
++}
++
++// Only the first kMostReleaseRecordBytes of a file are ever read: a longer
++// one is no record.
++TEST_F(ThoronUpdateReleaseRecordTest, AFileLongerThanTheLimitIsNoRecord) {
++  ASSERT_TRUE(base::CreateDirectory(folder_));
++  const std::string good = Line("160.0.8195.4501");
++  ASSERT_TRUE(base::WriteFile(folder_.AppendASCII(kInstalledReleaseFile), good));
++  EXPECT_EQ(Read(kInstalledReleaseFile), Record("160.0.8195.4501"));
++  ASSERT_TRUE(base::WriteFile(folder_.AppendASCII(kInstalledReleaseFile),
++                              good + std::string(kMostReleaseRecordBytes, ' ')));
++  EXPECT_FALSE(Read(kInstalledReleaseFile));
++  EXPECT_FALSE(Read(kPreviousReleaseFile));
++}
++
++// P3.27, call 2: an install moves the record of the version it replaces to
++// previous-release, and its own release is installed-release.
++TEST_F(ThoronUpdateReleaseRecordTest, AnInstallMovesTheRecordOfTheVersionItReplaces) {
++  EXPECT_TRUE(RecordInstall(folder_, std::nullopt, Record("160.0.8195.4501"), Hosts()));
++  EXPECT_EQ(Read(kInstalledReleaseFile), Record("160.0.8195.4501"));
++  EXPECT_FALSE(Has(kPreviousReleaseFile));
++
++  EXPECT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4501"),
++                            Record("161.0.8200.100", "0.1.13"), Hosts()));
++  EXPECT_EQ(Read(kInstalledReleaseFile), Record("161.0.8200.100", "0.1.13"));
++  EXPECT_EQ(Read(kPreviousReleaseFile), Record("160.0.8195.4501"));
++
++  // The next one moves it on: only the version before is kept.
++  EXPECT_TRUE(RecordInstall(folder_, *ParseBuildVersion("161.0.8200.100"),
++                            Record("161.0.8200.200", "0.1.14"), Hosts()));
++  EXPECT_EQ(Read(kInstalledReleaseFile), Record("161.0.8200.200", "0.1.14"));
++  EXPECT_EQ(Read(kPreviousReleaseFile), Record("161.0.8200.100", "0.1.13"));
++}
++
++// Anything else clears the pair: a full installer run by hand in between (the
++// record names another version), a damaged record, none.
++TEST_F(ThoronUpdateReleaseRecordTest, AnInstallOverAnotherVersionClearsTheVersionBefore) {
++  ASSERT_TRUE(RecordInstall(folder_, std::nullopt, Record("160.0.8195.4500", "0.1.11"), Hosts()));
++  ASSERT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4500"),
++                            Record("160.0.8195.4501"), Hosts()));
++  ASSERT_TRUE(Has(kPreviousReleaseFile));
++  // 160.0.8195.4600 was installed by hand: the record names 4501.
++  EXPECT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4600"),
++                            Record("161.0.8200.100", "0.1.13"), Hosts()));
++  EXPECT_EQ(Read(kInstalledReleaseFile), Record("161.0.8200.100", "0.1.13"));
++  EXPECT_FALSE(Has(kPreviousReleaseFile));
++
++  // A damaged record of the version replaced is no record.
++  ASSERT_TRUE(base::WriteFile(folder_.AppendASCII(kPreviousReleaseFile), Line("1.2.3.4")));
++  ASSERT_TRUE(base::WriteFile(folder_.AppendASCII(kInstalledReleaseFile),
++                              "161.0.8200.100 0.1.13 1 x normal https://github.com/a\n"));
++  EXPECT_TRUE(RecordInstall(folder_, *ParseBuildVersion("161.0.8200.100"),
++                            Record("161.0.8200.200", "0.1.14"), Hosts()));
++  EXPECT_FALSE(Has(kPreviousReleaseFile));
++
++  // A first install over an old record (an install kept its update folder).
++  ASSERT_TRUE(base::WriteFile(folder_.AppendASCII(kPreviousReleaseFile), Line("1.2.3.4")));
++  EXPECT_TRUE(RecordInstall(folder_, std::nullopt, Record("161.0.8200.300", "0.1.15"), Hosts()));
++  EXPECT_FALSE(Has(kPreviousReleaseFile));
++  EXPECT_EQ(Read(kInstalledReleaseFile), Record("161.0.8200.300", "0.1.15"));
++
++  // An install of an older version than the one replaced is no step forward.
++  ASSERT_TRUE(RecordInstall(folder_, *ParseBuildVersion("161.0.8200.300"),
++                            Record("161.0.8200.400", "0.1.16"), Hosts()));
++  ASSERT_TRUE(Has(kPreviousReleaseFile));
++  ASSERT_TRUE(base::WriteFile(folder_.AppendASCII(kInstalledReleaseFile), Line("161.0.8200.500")));
++  EXPECT_TRUE(RecordInstall(folder_, *ParseBuildVersion("161.0.8200.500"),
++                            Record("161.0.8200.450"), Hosts()));
++  EXPECT_FALSE(Has(kPreviousReleaseFile));
++}
++
++// A repair of the release the copy runs, or a second browser of the copy that
++// records what the first one recorded, keeps the version before.
++TEST_F(ThoronUpdateReleaseRecordTest, TheSameReleaseAgainKeepsTheVersionBefore) {
++  ASSERT_TRUE(RecordInstall(folder_, std::nullopt, Record("160.0.8195.4500", "0.1.11"), Hosts()));
++  ASSERT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4500"),
++                            Record("160.0.8195.4501"), Hosts()));
++  EXPECT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4501"),
++                            Record("160.0.8195.4501"), Hosts()));
++  EXPECT_EQ(Read(kPreviousReleaseFile), Record("160.0.8195.4500", "0.1.11"));
++  EXPECT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4500"),
++                            Record("160.0.8195.4501"), Hosts()));
++  EXPECT_EQ(Read(kPreviousReleaseFile), Record("160.0.8195.4500", "0.1.11"));
++  // The other build of the same version (a copy moved to SSE4): its installer
++  // is the one recorded now; the version before stays.
++  ReleaseRecord sse4 = Record("160.0.8195.4501");
++  sse4.installer.url = std::string(kUrl).replace(std::string(kUrl).find("avx2"), 4, "sse4");
++  EXPECT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4501"), sse4, Hosts()));
++  EXPECT_EQ(Read(kInstalledReleaseFile), sse4);
++  EXPECT_EQ(Read(kPreviousReleaseFile), Record("160.0.8195.4500", "0.1.11"));
++  // A first install of that release (the copy was removed, its update folder
++  // kept) replaces no version: the record of the one before goes.
++  EXPECT_TRUE(RecordInstall(folder_, std::nullopt, Record("160.0.8195.4501"), Hosts()));
++  EXPECT_EQ(Read(kInstalledReleaseFile), Record("160.0.8195.4501"));
++  EXPECT_FALSE(Has(kPreviousReleaseFile));
++}
++
++// A record that would not be read back is never written, and the pair goes.
++// The same release over a version that is neither it nor the one recorded as
++// before (a full installer of another version run by hand in between): no
++// version before.
++TEST_F(ThoronUpdateReleaseRecordTest, TheSameReleaseOverAnotherVersionHasNoVersionBefore) {
++  ASSERT_TRUE(RecordInstall(folder_, std::nullopt, Record("160.0.8195.4500", "0.1.11"), Hosts()));
++  ASSERT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4500"),
++                            Record("160.0.8195.4501"), Hosts()));
++  EXPECT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4400"),
++                            Record("160.0.8195.4501"), Hosts()));
++  EXPECT_EQ(Read(kInstalledReleaseFile), Record("160.0.8195.4501"));
++  EXPECT_FALSE(Has(kPreviousReleaseFile));
++}
++
++#if BUILDFLAG(IS_WIN)
++// The same release whose record cannot be written (another program holds the
++// file): the version before is not left beside a record that is not this
++// release's.
++TEST_F(ThoronUpdateReleaseRecordTest, ASameReleaseRecordThatCannotBeWrittenClearsTheRecords) {
++  ASSERT_TRUE(RecordInstall(folder_, std::nullopt, Record("160.0.8195.4500", "0.1.11"), Hosts()));
++  ASSERT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4500"),
++                            Record("160.0.8195.4501"), Hosts()));
++  ReleaseRecord sse4 = Record("160.0.8195.4501");
++  sse4.installer.url = std::string(kUrl).replace(std::string(kUrl).find("avx2"), 4, "sse4");
++  {
++    const base::File held(folder_.AppendASCII(kInstalledReleaseFile),
++                          base::File::FLAG_OPEN | base::File::FLAG_READ);
++    ASSERT_TRUE(held.IsValid());
++    EXPECT_FALSE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4501"), sse4, Hosts()));
++    EXPECT_FALSE(Has(kPreviousReleaseFile));
++  }
++}
++#endif
++
++TEST_F(ThoronUpdateReleaseRecordTest, ARecordThatIsNotOneIsNeverWritten) {
++  ASSERT_TRUE(RecordInstall(folder_, std::nullopt, Record("160.0.8195.4500", "0.1.11"), Hosts()));
++  ASSERT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4500"),
++                            Record("160.0.8195.4501"), Hosts()));
++  ReleaseRecord other_host = Record("161.0.8200.100", "0.1.13");
++  other_host.installer.url = "https://example.com/thoron.exe";
++  EXPECT_FALSE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4501"), other_host, Hosts()));
++  EXPECT_FALSE(Has(kInstalledReleaseFile));
++  EXPECT_FALSE(Has(kPreviousReleaseFile));
++  EXPECT_FALSE(RecordInstall(folder_, std::nullopt, Record("0.0.0.0"), Hosts()));
++  EXPECT_FALSE(RecordInstall(base::FilePath(), std::nullopt, Record("160.0.8195.4501"), Hosts()));
++}
++
++TEST_F(ThoronUpdateReleaseRecordTest, ClearingRemovesBoth) {
++  ASSERT_TRUE(RecordInstall(folder_, std::nullopt, Record("160.0.8195.4500", "0.1.11"), Hosts()));
++  ASSERT_TRUE(RecordInstall(folder_, *ParseBuildVersion("160.0.8195.4500"),
++                            Record("160.0.8195.4501"), Hosts()));
++  EXPECT_TRUE(ClearReleaseRecords(folder_));
++  EXPECT_FALSE(Has(kInstalledReleaseFile));
++  EXPECT_FALSE(Has(kPreviousReleaseFile));
++  EXPECT_TRUE(ClearReleaseRecords(folder_));
++}
++
++}  // namespace
++}  // namespace thoron_update
 diff --git a/components/thoron_update/setup/BUILD.gn b/components/thoron_update/setup/BUILD.gn
 new file mode 100644
 index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf74785d8f9
@@ -42681,10 +43612,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538ba489238d
+index 0000000000000000000000000000000000000000..ed766bf602d31ad753c650f04111ecec9d068d70
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,841 @@
+@@ -0,0 +1,869 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -42703,7 +43634,8 @@ index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538b
 +// updates are not automatic, or it is installed for every user; 10 (with
 +// --scheduled) the connection is metered, so the download waits; 11 (with
 +// --scheduled) the release is taken up in turns and this copy's turn has not
-+// come (ROADMAP P3.29).
++// come (ROADMAP P3.29); 12 (with --scheduled) another update of the copy holds
++// its update folder's lock, or the lock cannot be made (P3.36).
 +//
 +// Each run ends with one line in the update folder's update.log, and a
 +// manifest it verified renews the record of the last verified look there
@@ -42720,7 +43652,16 @@ index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538b
 +// installer runs silently and leaves a running Thoron as it is (it takes the
 +// new version at its next start); else nothing happens (8). On a metered
 +// connection it downloads nothing (10), as the browser's own looks (design
-+// 7.5); the next day's look tries again.
++// 7.5); the next day's look tries again. Like the browser, it takes the update
++// folder's lock before it looks at the copy's version and holds it to the end
++// of the install (12 when another holds it or it cannot be made), and it leaves the release passed
++// over (start_guard.h, passed-over) as it is: up to date (8) (P3.27, P3.36).
++//
++// When its installer put a version in place, Setup records that release's
++// installer in the copy's update folder (installed-release, and the one before
++// in previous-release: release_record.h), the way back of an installed copy
++// (design 7.6a, P3.27). The installer runs only through RunSetupInstall
++// (setup_plan.h).
 +//
 +// Before it runs the installer of a release with a higher major version over
 +// a copy installed for this user (the daily task's, or a person's run), it
@@ -42730,8 +43671,8 @@ index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538b
 +// The older version, started during or after the install, leaves it alone
 +// (P3.40); for one of 0.1.11 or before, which removed it, Setup leaves it again
 +// after the install while the new version waits for a relaunch. The installer
-+// runs only through InstallWithSnapshotMarker (setup_plan.h), whose tests hold
-+// that order and those folders.
++// runs only through RunSetupInstall, which runs InstallWithSnapshotMarker
++// (setup_plan.h); their tests hold that order and those folders.
 +//
 +// The build for tests (thoron_setup_for_tests, never shipped: its key is the
 +// published test key) also takes --from-folder <dir> (the release's files from
@@ -42812,6 +43753,7 @@ index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538b
 +  kNotAutomatic = 9,
 +  kMetered = 10,
 +  kWaiting = 11,
++  kBusy = 12,
 +};
 +
 +enum class DownloadResult {
@@ -43327,8 +44269,9 @@ index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538b
 +      serial_folder.empty() ? 0 : thoron_update::ReadSetupSerial(serial_folder);
 +  const std::optional<thoron_update::BuildVersion> own =
 +      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
++  const std::vector<std::string> hosts = {"github.com"};
 +  const thoron_update::SetupPlan plan = thoron_update::PlanSetup(
-+      *manifest, signature, thoron_update::TrustedKeys(built_in, statements), {"github.com"},
++      *manifest, signature, thoron_update::TrustedKeys(built_in, statements), hosts,
 +      kChannel, own.value_or(thoron_update::BuildVersion()), TheProcessor(), Now(),
 +      ScheduledVariant(), last_serial);
 +  bool serial_written = false;
@@ -43347,13 +44290,27 @@ index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538b
 +    return Finish(code, thoron_update::OutcomeName(plan.outcome),
 +                  thoron_update::SetupMessage(plan));
 +  }
++  const std::optional<thoron_update::BuildVersion> release =
++      thoron_update::ParseBuildVersion(plan.version);
++  // P3.36: held from here to the end of the install, as the browser holds it.
++  base::File update_lock;
 +  if (Scheduled()) {
-+    const std::optional<thoron_update::BuildVersion> installed =
-+        thoron_update::InstalledVersion(ProgramFolder());
-+    const std::optional<thoron_update::BuildVersion> release =
-+        thoron_update::ParseBuildVersion(plan.version);
-+    if (!installed || !release || *release <= *installed) {
-+      return Finish(kUpToDate, "up_to_date", "The installed Thoron is the newest.");
++    switch (release ? thoron_update::BeginScheduledInstall(ProgramFolder(), *release, &update_lock)
++                    : thoron_update::ScheduledStart::kUpToDate) {
++      case thoron_update::ScheduledStart::kBusy:
++        return Finish(kBusy, "busy",
++                      "Another update of this Thoron is running; the next daily look tries again.");
++      case thoron_update::ScheduledStart::kNoLock:
++        return Finish(kBusy, "no_update_folder",
++                      "Thoron's update folder cannot be used; the next daily look tries again.");
++      case thoron_update::ScheduledStart::kUpToDate:
++        return Finish(kUpToDate, "up_to_date", "The installed Thoron is the newest.");
++      case thoron_update::ScheduledStart::kPassedOver:
++        return Finish(kUpToDate, "passed_over",
++                      "Thoron " + plan.thoron_version +
++                          " was passed over on this computer; the next release is installed.");
++      case thoron_update::ScheduledStart::kInstall:
++        break;
 +    }
 +    if (Metered()) {
 +      return Finish(kMetered, "metered",
@@ -43414,34 +44371,36 @@ index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538b
 +
 +  // P3.39, P3.40: a new major version takes the snapshot of the profiles at
 +  // its first start, as after the browser's own install; the marker for it is
-+  // left around the installer (setup_plan.h). The copy is the one whose update
-+  // folder Setup writes to (the daily task's, or the per-user install when
-+  // Setup runs from a download).
-+  int code = -1;
-+  bool ran = false;
-+  std::string message;
-+  thoron_update::InstallWithSnapshotMarker(UserCopy(), plan.version, [&] {
-+    SetLabel(base::UTF8ToWide("Installing Thoron " + plan.thoron_version + "..."));
-+    base::CommandLine command(file);
-+    if (Scheduled()) {
-+      // No window, and a running Thoron stays as it is: the new version starts
-+      // with its next start.
-+      command.AppendSwitch("silent");
-+      command.AppendSwitch("do-not-launch-chrome");
-+    }
-+    base::Process process = base::LaunchProcess(command, base::LaunchOptions());
-+    ran = process.IsValid() && process.WaitForExit(&code);
-+    held.Close();
-+    base::DeletePathRecursively(folder);
-+    if (ran) {
-+      message = thoron_update::SetupInstallerMessage(plan.thoron_version, code);
-+    }
-+    return !message.empty();
-+  });
-+  if (!ran) {
++  // left around the installer. P3.27: an install records its release for the
++  // way back (setup_plan.h). The copy is the one whose update folder Setup
++  // writes to (the daily task's, or the per-user install when Setup runs from
++  // a download).
++  const thoron_update::ReleaseRecord record = {
++      release.value_or(thoron_update::BuildVersion()), plan.thoron_version, *plan.file,
++      plan.critical};
++  const std::optional<int> code = thoron_update::RunSetupInstall(
++      SerialFolder(), EveryUserRoots(), record, own.value_or(thoron_update::BuildVersion()), hosts,
++      [&]() -> std::optional<int> {
++        SetLabel(base::UTF8ToWide("Installing Thoron " + plan.thoron_version + "..."));
++        base::CommandLine command(file);
++        if (Scheduled()) {
++          // No window, and a running Thoron stays as it is: the new version
++          // starts with its next start.
++          command.AppendSwitch("silent");
++          command.AppendSwitch("do-not-launch-chrome");
++        }
++        base::Process process = base::LaunchProcess(command, base::LaunchOptions());
++        int exit_code = -1;
++        const bool ran = process.IsValid() && process.WaitForExit(&exit_code);
++        held.Close();
++        base::DeletePathRecursively(folder);
++        return ran ? std::optional<int>(exit_code) : std::nullopt;
++      });
++  if (!code) {
 +    return Finish(kInstallerFailed, "installer_not_started",
 +                  "The installer of Thoron could not be started.");
 +  }
++  const std::string message = thoron_update::SetupInstallerMessage(plan.thoron_version, *code);
 +  if (!message.empty()) {
 +    if (plan.remember_serial && *plan.remember_serial > last_serial &&
 +        !serial_written && !serial_folder.empty() &&
@@ -43452,7 +44411,7 @@ index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538b
 +    return Finish(kInstalled, "installed", message);
 +  }
 +  Finish(kInstallerFailed, "installer_failed",
-+         "The installer of Thoron stopped with code " + base::NumberToString(code) + ".");
++         "The installer of Thoron stopped with code " + base::NumberToString(*code) + ".");
 +}
 +
 +DWORD WINAPI WorkThread(void*) {
@@ -43528,10 +44487,10 @@ index 0000000000000000000000000000000000000000..86fa93af3d383142f5e12096c742538b
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8a42ded3c29800bbb4455fca11d5d3203a31eebc
+index 0000000000000000000000000000000000000000..72429942c280dd2983aa57e6c0302fcb74c9d2d6
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,315 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43547,6 +44506,7 @@ index 0000000000000000000000000000000000000000..8a42ded3c29800bbb4455fca11d5d320
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
 +#include "components/thoron_update/snapshot.h"
++#include "components/thoron_update/start_guard.h"
 +#include "components/thoron_update/update_log.h"
 +
 +namespace thoron_update {
@@ -43771,13 +44731,87 @@ index 0000000000000000000000000000000000000000..8a42ded3c29800bbb4455fca11d5d320
 +  return done;
 +}
 +
++bool SetupInstallerInstalled(int installer_code) {
++  return installer_code == kInstallerFirstInstall || installer_code == kInstallerRepaired ||
++         installer_code == kInstallerUpdated || installer_code == kInstallerInUseUpdated;
++}
++
++ScheduledStart BeginScheduledInstall(const base::FilePath& application,
++                                     const BuildVersion& release,
++                                     base::File* lock) {
++  // No copy here (a hand run in another folder): no Update folder is made for
++  // the lock.
++  if (application.empty() || !InstalledVersion(application)) {
++    return ScheduledStart::kUpToDate;
++  }
++  const base::FilePath update_folder = SetupUpdateFolder(application);
++  UpdateLock taken = UpdateLock::kNoFolder;
++  *lock = TakeUpdateLock(update_folder, &taken);
++  if (taken == UpdateLock::kBusy) {
++    return ScheduledStart::kBusy;
++  }
++  if (taken == UpdateLock::kNoFolder) {
++    return ScheduledStart::kNoLock;
++  }
++  // Read again under the lock: an install may have ended in between.
++  const std::optional<BuildVersion> installed = InstalledVersion(application);
++  if (!installed || release <= *installed) {
++    lock->Close();
++    return ScheduledStart::kUpToDate;
++  }
++  if (ReadPassedOver(update_folder, *installed) == release) {
++    lock->Close();
++    return ScheduledStart::kPassedOver;
++  }
++  return ScheduledStart::kInstall;
++}
++
++std::optional<int> RunSetupInstall(const base::FilePath& copy,
++                                   const std::vector<base::FilePath>& every_user_roots,
++                                   const ReleaseRecord& release,
++                                   const BuildVersion& own_build,
++                                   const std::vector<std::string>& allowed_hosts,
++                                   base::FunctionRef<std::optional<int>()> install) {
++  const base::FilePath before = SetupUserCopy(copy, every_user_roots);
++  // The version replaced is the newest folder only when it started here, as
++  // the start guard's record says: one that waits for a relaunch
++  // (new_thoron.exe), or that the daily task installed while Thoron was
++  // closed, never ran, so it is no version to go back to.
++  std::optional<BuildVersion> replaced = before.empty() ? std::nullopt : InstalledVersion(before);
++  const std::optional<StartGuardRecord> started =
++      before.empty() ? std::nullopt : ReadStartGuard(SetupUpdateFolder(before));
++  // A version that crashed at start (kNoWayBack, or a count not yet cleared)
++  // did not run well either.
++  if (!started || started->version != replaced || started->crashed != 0 ||
++      (started->phase != StartGuardRecord::Phase::kGood &&
++       started->phase != StartGuardRecord::Phase::kEnded)) {
++    replaced = std::nullopt;
++  }
++  std::optional<int> code;
++  InstallWithSnapshotMarker(before, ToString(release.version), [&] {
++    code = install();
++    return code && !SetupInstallerMessage(release.thoron_version, *code).empty();
++  });
++  // A first install makes the copy, so it is looked for again.
++  const base::FilePath after = SetupUserCopy(copy, every_user_roots);
++  if (code && SetupInstallerInstalled(*code) && !after.empty()) {
++    const base::FilePath update_folder = SetupUpdateFolder(after);
++    if (release.version >= own_build) {
++      RecordInstall(update_folder, replaced, release, allowed_hosts);
++    } else {
++      ClearReleaseRecords(update_folder);
++    }
++  }
++  return code;
++}
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..be28d6eaadd659c29e37bdbb91dca707a165179c
+index 0000000000000000000000000000000000000000..0aa6b8b30e25516378ca352a2f911e1ba8297026
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,187 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43791,11 +44825,13 @@ index 0000000000000000000000000000000000000000..be28d6eaadd659c29e37bdbb91dca707
 +#include <string_view>
 +#include <vector>
 +
++#include "base/files/file.h"
 +#include "base/files/file_path.h"
 +#include "base/functional/function_ref.h"
 +#include "base/time/time.h"
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/package.h"
++#include "components/thoron_update/release_record.h"
 +
 +// What the one installer for good, ThoronSetup.exe (ROADMAP P3.19), downloads:
 +// the newest release's full installer for the fastest build this processor
@@ -43903,15 +44939,72 @@ index 0000000000000000000000000000000000000000..be28d6eaadd659c29e37bdbb91dca707
 +                               std::string_view release,
 +                               base::FunctionRef<bool()> install);
 +
++// P3.27: the installer's exit code says it put a version in place: a first
++// install, a repair, an update, or an update while Thoron runs. "Already
++// installed" and "a newer version is installed" did not.
++bool SetupInstallerInstalled(int installer_code);
++
++// P3.27, P3.36: how the daily task's install of the release `release` (a build
++// version) over the copy installed for this user in `application` starts,
++// before anything is downloaded.
++enum class ScheduledStart {
++  // Go on: `lock` holds the update folder's lock (package.h), or the folder
++  // keeps no locks; it is kept until the install has ended.
++  kInstall,
++  // The release is not newer than the newest version folder.
++  kUpToDate,
++  // The release is the one passed over (start_guard.h, kPassedOverFile): it is
++  // not installed, as the browser does not install it; a newer one is.
++  kPassedOver,
++  // Another update of the copy holds the lock (a browser's install, a way
++  // back): nothing is done, and the next daily look tries again.
++  kBusy,
++  // The update folder or its lock file cannot be made: as the browser, the
++  // task installs nothing without the lock, and the next daily look tries
++  // again.
++  kNoLock,
++};
++// A folder that holds no version of Thoron is up to date at once, with no
++// lock and no update folder made. Otherwise the lock is taken first, so that
++// the version installed and the passed-over record are read under it, and
++// nothing changes them before the install. The lock is held in `lock` only for
++// kInstall.
++ScheduledStart BeginScheduledInstall(const base::FilePath& application,
++                                     const BuildVersion& release,
++                                     base::File* lock);
++
++// P3.27, P3.39, P3.40: Setup's run of `install`, the installer of `release`
++// (its record, from the manifest Setup verified), over the copy whose
++// Application folder is `copy` (SetupCopyFolder; before a first install it does
++// not exist yet). `install` gives the installer's exit code, or nothing when it
++// did not run. The snapshot marker is left around it for the copy installed
++// for this user before the run (InstallWithSnapshotMarker). When the installer
++// installed (SetupInstallerInstalled), the copy installed for this user after
++// the run records the release (RecordInstall, release_record.h), with the
++// version installed before the run as the one replaced when it started on
++// this copy (the start guard's record, start_guard.h; a version that waits
++// for a relaunch, or that was installed while Thoron was closed, never ran,
++// so the install replaces none); a release older than
++// Setup's own build `own_build` (a halted one) is not recorded, and both
++// records go, since only a release that carries the way back's handling may
++// become the target of one. Setup runs its installer only through here.
++// Returns what `install` gave. May block.
++std::optional<int> RunSetupInstall(const base::FilePath& copy,
++                                   const std::vector<base::FilePath>& every_user_roots,
++                                   const ReleaseRecord& release,
++                                   const BuildVersion& own_build,
++                                   const std::vector<std::string>& allowed_hosts,
++                                   base::FunctionRef<std::optional<int>()> install);
++
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..d39196d65c7435b60394dc51cd12cea5ce9c4087
+index 0000000000000000000000000000000000000000..1f4627a677475a1d62e0274b8f7dddbbb5a15bbd
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,421 @@
+@@ -0,0 +1,650 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43924,7 +45017,9 @@ index 0000000000000000000000000000000000000000..d39196d65c7435b60394dc51cd12cea5
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
++#include "components/thoron_update/release_record.h"
 +#include "components/thoron_update/snapshot.h"
++#include "components/thoron_update/start_guard.h"
 +#include "components/thoron_update/update_client_test_data.h"
 +#include "testing/gtest/include/gtest/gtest.h"
 +
@@ -44176,6 +45271,15 @@ index 0000000000000000000000000000000000000000..d39196d65c7435b60394dc51cd12cea5
 +        .outcome;
 +  }
 +
++  // The start guard's record of a start of `version` that went well
++  // (start_guard.h): the version ran on this copy.
++  void Started(const char* version) {
++    StartGuardRecord record;
++    record.version = *ParseBuildVersion(version);
++    record.phase = StartGuardRecord::Phase::kGood;
++    ASSERT_TRUE(WriteStartGuard(update_, record));
++  }
++
 +  // What the marker holds; empty when there is none.
 +  std::string Marker() {
 +    std::string text;
@@ -44329,6 +45433,224 @@ index 0000000000000000000000000000000000000000..d39196d65c7435b60394dc51cd12cea5
 +  EXPECT_TRUE(SetupUserCopy(from_system, {program_files}).empty());
 +  EXPECT_FALSE(ForEveryUser(application_, {program_files, base::FilePath()}));
 +  EXPECT_TRUE(SetupUserCopy(dir_.GetPath().AppendASCII("none"), {}).empty());
++}
++
++// P3.27: the release Setup installs, as the verified manifest names it.
++ReleaseRecord SetupRelease(const std::string& version, const std::string& thoron) {
++  ReleaseRecord record;
++  record.version = *ParseBuildVersion(version);
++  record.thoron_version = thoron;
++  record.installer = {"https://github.com/KuchiSofts/thoron/releases/download/v" + thoron +
++                          "/thoron-" + version + "-win-x64-avx2-installer.exe",
++                      150000000, std::string(64, 'c')};
++  return record;
++}
++
++std::vector<std::string> Hosts() {
++  return {"github.com"};
++}
++
++TEST(ThoronUpdateSetupPlanTest, OnlyTheCodesOfAnInstallAreAnInstall) {
++  for (const int code : {0, 1, 2, 30}) {
++    EXPECT_TRUE(SetupInstallerInstalled(code)) << code;
++  }
++  for (const int code : {-1, 3, 4, 5, 19, 31}) {
++    EXPECT_FALSE(SetupInstallerInstalled(code)) << code;
++  }
++}
++
++// P3.27, call 2: Setup's install records its release in the copy's update
++// folder, and the record of the version it replaced moves to previous-release.
++TEST_F(ThoronUpdateSetupInstallTest, AnInstallRecordsItsReleaseAndTheVersionBefore) {
++  Started(kOld);
++  const ReleaseRecord old_release = SetupRelease(kOld, "0.1.5");
++  ASSERT_TRUE(RecordInstall(update_, std::nullopt, old_release, Hosts()));
++  const ReleaseRecord release = SetupRelease(kNew, "0.1.9");
++  const std::optional<int> code =
++      RunSetupInstall(application_, {}, release, *ParseBuildVersion(kNew), Hosts(),
++                      [&]() -> std::optional<int> {
++                        // The marker is left around the installer as before.
++                        EXPECT_EQ(Marker(), kOld);
++                        Install(/*in_use=*/true);
++                        return 30;
++                      });
++  EXPECT_EQ(code, 30);
++  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), release);
++  EXPECT_EQ(ReadReleaseRecord(update_, kPreviousReleaseFile, Hosts()), old_release);
++
++  // The next release comes while the new version still waits for a relaunch
++  // (new_thoron.exe): that version never ran, so it is no version to go back
++  // to, and the copy has none.
++  const ReleaseRecord newer = SetupRelease("160.0.8195.4600", "0.1.10");
++  EXPECT_EQ(RunSetupInstall(application_, {}, newer, *ParseBuildVersion(kNew), Hosts(),
++                            [&]() -> std::optional<int> {
++                              EXPECT_TRUE(
++                                  base::CreateDirectory(application_.AppendASCII("160.0.8195.4600")));
++                              return 30;
++                            }),
++            30);
++  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), newer);
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++}
++
++// Installed while Thoron was closed, a version that never started is no
++// version to go back to either; once it has started, it is.
++TEST_F(ThoronUpdateSetupInstallTest, AVersionThatNeverStartedIsNoVersionBefore) {
++  Started(kOld);
++  ASSERT_TRUE(RecordInstall(update_, std::nullopt, SetupRelease(kOld, "0.1.5"), Hosts()));
++  const auto install = [&](const char* version, const char* thoron) {
++    return RunSetupInstall(application_, {}, SetupRelease(version, thoron),
++                           *ParseBuildVersion(kNew), Hosts(), [&]() -> std::optional<int> {
++                             EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(version)));
++                             return 2;
++                           });
++  };
++  EXPECT_EQ(install(kNew, "0.1.9"), 2);
++  EXPECT_EQ(ReadReleaseRecord(update_, kPreviousReleaseFile, Hosts()),
++            SetupRelease(kOld, "0.1.5"));
++  // The next one comes before kNew ever started.
++  EXPECT_EQ(install("160.0.8195.4600", "0.1.10"), 2);
++  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()),
++            SetupRelease("160.0.8195.4600", "0.1.10"));
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++  // It starts, and the next install keeps it as the version before.
++  Started("160.0.8195.4600");
++  EXPECT_EQ(install("160.0.8195.4700", "0.1.11"), 2);
++  EXPECT_EQ(ReadReleaseRecord(update_, kPreviousReleaseFile, Hosts()),
++            SetupRelease("160.0.8195.4600", "0.1.10"));
++}
++
++// A version that crashed at start (no way back, or a count not yet cleared by
++// a good start) did not run well here: it is no version to go back to.
++TEST_F(ThoronUpdateSetupInstallTest, AVersionThatCrashedAtStartIsNoVersionBefore) {
++  const ReleaseRecord old_release = SetupRelease(kOld, "0.1.5");
++  const auto install_over = [&](int crashed, StartGuardRecord::Phase phase) {
++    ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kNew)));
++    ASSERT_TRUE(RecordInstall(update_, std::nullopt, old_release, Hosts()));
++    StartGuardRecord record;
++    record.version = *ParseBuildVersion(kOld);
++    record.crashed = crashed;
++    record.phase = phase;
++    ASSERT_TRUE(WriteStartGuard(update_, record));
++    EXPECT_EQ(RunSetupInstall(application_, {}, SetupRelease(kNew, "0.1.9"),
++                              *ParseBuildVersion(kNew), Hosts(), [&]() -> std::optional<int> {
++                                EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++                                return 2;
++                              }),
++              2);
++  };
++  install_over(kCrashedStartsBeforeFallBack, StartGuardRecord::Phase::kNoWayBack);
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++  install_over(1, StartGuardRecord::Phase::kEnded);
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++  install_over(1, StartGuardRecord::Phase::kStarting);
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++  // A first start still under way has not run well yet either.
++  install_over(0, StartGuardRecord::Phase::kStarting);
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++  // Closed by hand before its first idle moment, with no crash counted: it ran.
++  install_over(0, StartGuardRecord::Phase::kEnded);
++  EXPECT_EQ(ReadReleaseRecord(update_, kPreviousReleaseFile, Hosts()), old_release);
++}
++
++// A first install makes the copy: its record is written once the installer
++// has made it, with no version before.
++TEST_F(ThoronUpdateSetupInstallTest, AFirstInstallRecordsItsRelease) {
++  ASSERT_TRUE(base::DeletePathRecursively(copy_));
++  const ReleaseRecord release = SetupRelease(kNew, "0.1.9");
++  int runs = 0;
++  EXPECT_EQ(RunSetupInstall(application_, {}, release, *ParseBuildVersion(kNew), Hosts(),
++                            [&]() -> std::optional<int> {
++                              ++runs;
++                              EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++                              return 0;
++                            }),
++            0);
++  EXPECT_EQ(runs, 1);
++  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), release);
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++}
++
++// Nothing is recorded when the installer put nothing in place, for a copy
++// installed for every user, and for a release older than Setup's own build
++// (a halted release: it may lack the way back's handling); then the pair goes.
++TEST_F(ThoronUpdateSetupInstallTest, OnlyAnInstallOfThisOrANewerReleaseIsRecorded) {
++  const ReleaseRecord old_release = SetupRelease(kOld, "0.1.5");
++  ASSERT_TRUE(RecordInstall(update_, std::nullopt, old_release, Hosts()));
++  const ReleaseRecord release = SetupRelease(kNew, "0.1.9");
++  for (const int code : {3, 4, 6}) {
++    EXPECT_EQ(RunSetupInstall(application_, {}, release, *ParseBuildVersion(kNew), Hosts(),
++                              [&]() -> std::optional<int> { return code; }),
++              code);
++  }
++  EXPECT_FALSE(RunSetupInstall(application_, {}, release, *ParseBuildVersion(kNew), Hosts(),
++                               [&]() -> std::optional<int> { return std::nullopt; }));
++  // A copy installed for every user.
++  EXPECT_EQ(RunSetupInstall(application_, {copy_}, release, *ParseBuildVersion(kNew), Hosts(),
++                            [&]() -> std::optional<int> { return 2; }),
++            2);
++  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), old_release);
++
++  // Setup of 0.1.10 installs 0.1.9, which a halted release named.
++  EXPECT_EQ(RunSetupInstall(application_, {}, release, *ParseBuildVersion("160.0.8195.4600"),
++                            Hosts(), [&]() -> std::optional<int> {
++                              Install(/*in_use=*/false);
++                              return 2;
++                            }),
++            2);
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kInstalledReleaseFile)));
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++}
++
++// P3.27, call 4; P3.36: the daily task takes the update folder's lock before it
++// reads the copy's version, holds it for the install, and leaves the release
++// the copy passed over as it is.
++TEST_F(ThoronUpdateSetupInstallTest, TheDailyTaskTakesTheLockAndPassesOverWhatTheCopyDid) {
++  const BuildVersion release = *ParseBuildVersion(kNew);
++  base::File lock;
++  EXPECT_EQ(BeginScheduledInstall(application_, release, &lock), ScheduledStart::kInstall);
++  EXPECT_TRUE(lock.IsValid());
++  // Held: a browser of the copy, or a way back, finds it busy.
++  UpdateLock other = UpdateLock::kHeld;
++  EXPECT_FALSE(TakeUpdateLock(update_, &other).IsValid());
++  EXPECT_EQ(other, UpdateLock::kBusy);
++  // And another daily look does nothing.
++  base::File second;
++  EXPECT_EQ(BeginScheduledInstall(application_, release, &second), ScheduledStart::kBusy);
++  EXPECT_FALSE(second.IsValid());
++  lock.Close();
++
++  // The release passed over is up to date for the daily task, until a newer
++  // one comes.
++  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPassedOverFile), kNew));
++  EXPECT_EQ(BeginScheduledInstall(application_, release, &lock), ScheduledStart::kPassedOver);
++  EXPECT_FALSE(lock.IsValid());
++  EXPECT_EQ(BeginScheduledInstall(application_, *ParseBuildVersion("160.0.8195.4600"), &lock),
++            ScheduledStart::kInstall);
++  lock.Close();
++
++  // Not newer than the version installed: up to date, and the lock let go.
++  EXPECT_EQ(BeginScheduledInstall(application_, *ParseBuildVersion(kOld), &lock),
++            ScheduledStart::kUpToDate);
++  EXPECT_FALSE(lock.IsValid());
++  EXPECT_EQ(BeginScheduledInstall(dir_.GetPath().AppendASCII("none"), release, &lock),
++            ScheduledStart::kUpToDate);
++  // A folder that holds no Thoron (a hand run elsewhere) gets no Update folder.
++  const base::FilePath elsewhere = dir_.GetPath().AppendASCII("Elsewhere").AppendASCII("Application");
++  ASSERT_TRUE(base::CreateDirectory(elsewhere));
++  EXPECT_EQ(BeginScheduledInstall(elsewhere, release, &lock), ScheduledStart::kUpToDate);
++  EXPECT_FALSE(lock.IsValid());
++  EXPECT_FALSE(base::PathExists(elsewhere.DirName().AppendASCII("Update")));
++  const base::File again = TakeUpdateLock(update_, &other);
++  EXPECT_EQ(other, UpdateLock::kHeld);
++
++  // An update folder that cannot be made (here a file has its name): no lock,
++  // so nothing is installed, as the browser does.
++  const base::FilePath blocked = dir_.GetPath().AppendASCII("Blocked").AppendASCII("Application");
++  ASSERT_TRUE(base::CreateDirectory(blocked.AppendASCII(kOld)));
++  ASSERT_TRUE(base::WriteFile(blocked.DirName().AppendASCII("Update"), "x"));
++  EXPECT_EQ(BeginScheduledInstall(blocked, release, &lock), ScheduledStart::kNoLock);
++  EXPECT_FALSE(lock.IsValid());
 +}
 +
 +}  // namespace
@@ -47725,10 +49047,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..665b23b753a95a54a4a367622e079a99a4fb3d57
+index 0000000000000000000000000000000000000000..7eb8de984dea5e5f18f758f776c0e85d4f0516d9
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1287 @@
+@@ -0,0 +1,1302 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47755,6 +49077,7 @@ index 0000000000000000000000000000000000000000..665b23b753a95a54a4a367622e079a99
 +#include "components/prefs/pref_registry_simple.h"
 +#include "components/prefs/pref_service.h"
 +#include "components/prefs/scoped_user_pref_update.h"
++#include "components/thoron_update/release_record.h"
 +#include "components/thoron_update/snapshot.h"
 +#include "net/base/load_flags.h"
 +#include "net/base/net_errors.h"
@@ -48957,7 +50280,9 @@ index 0000000000000000000000000000000000000000..665b23b753a95a54a4a367622e079a99
 +      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
 +      base::BindOnce(
 +          [](Installer install, base::FilePath package, PackageFile expected, bool delta,
-+             std::string version, std::optional<BuildVersion> snapshot_of) {
++             std::string version, std::optional<BuildVersion> snapshot_of,
++             std::optional<ReleaseRecord> record, BuildVersion replaced,
++             std::vector<std::string> hosts) {
 +            InstallResult installed = InstallResult::kFailed;
 +            {
 +              // Checked once more and held open until the installer is done:
@@ -48977,13 +50302,25 @@ index 0000000000000000000000000000000000000000..665b23b753a95a54a4a367622e079a99
 +            if (installed == InstallResult::kInstalled && snapshot_of) {
 +              WritePendingSnapshot(package.DirName(), *snapshot_of);
 +            }
++            // P3.27: an installed copy's way back downloads this release's
++            // full installer again; the browser that installed it records it
++            // (a delta install too).
++            if (installed == InstallResult::kInstalled && record) {
++              RecordInstall(package.DirName(), replaced, *record, hosts);
++            }
 +            return installed != InstallResult::kFailed;
 +          },
 +          config_.install, placed, plan_[next_step_].file, delta,
 +          ToString(decision_->manifest->version),
 +          NeedsSnapshot(config_.installed, decision_->manifest->version)
 +              ? std::optional<BuildVersion>(config_.installed)
-+              : std::nullopt),
++              : std::nullopt,
++          config_.kind == Kind::kInstalled && decision_->full
++              ? std::optional<ReleaseRecord>(ReleaseRecord{
++                    decision_->manifest->version, decision_->manifest->thoron_version,
++                    *decision_->full, decision_->manifest->critical})
++              : std::nullopt,
++          config_.installed, config_.allowed_hosts),
 +      base::BindOnce(&UpdateClient::OnInstalled, weak_factory_.GetWeakPtr()));
 +}
 +
@@ -49728,10 +51065,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7d8a7d5e121dbdec50edeeac9b8f4e8fa7a5dd1a
+index 0000000000000000000000000000000000000000..b50803482e2f5676f91eee806c919615fc9cad34
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1853 @@
+@@ -0,0 +1,1911 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49765,6 +51102,7 @@ index 0000000000000000000000000000000000000000..7d8a7d5e121dbdec50edeeac9b8f4e8f
 +#include "crypto/hash.h"
 +#include "mojo/public/cpp/system/data_pipe.h"
 +#include "components/prefs/testing_pref_service.h"
++#include "components/thoron_update/release_record.h"
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/update_client_test_data.h"
 +#include "components/thoron_update/update_log.h"
@@ -49818,12 +51156,17 @@ index 0000000000000000000000000000000000000000..7d8a7d5e121dbdec50edeeac9b8f4e8f
 +  void TearDown() override { task_environment_.RunUntilIdle(); }
 +
 +  // The files every look keeps in the update folder: the lock (P3.36), the
-+  // log and the record of the last verified look (P3.32), and the take-up
-+  // record (P3.29).
++  // log and the record of the last verified look (P3.32), the take-up record
++  // (P3.29), and the records of the way back (P3.27).
 +  static bool IsKeptFile(const base::FilePath& path) {
 +    const std::string name = path.BaseName().MaybeAsASCII();
 +    return name == kUpdateLockFile || name == kUpdateLogFile || name == kLastVerifiedFile ||
-+           name == kTakeUpFile;
++           name == kTakeUpFile || name == kInstalledReleaseFile || name == kPreviousReleaseFile;
++  }
++
++  std::optional<ReleaseRecord> ReadRelease(const char* name) {
++    task_environment_.RunUntilIdle();
++    return ReadReleaseRecord(config_.download_dir, name, config_.allowed_hosts);
 +  }
 +
 +  std::string ReadLog() {
@@ -51456,6 +52799,58 @@ index 0000000000000000000000000000000000000000..7d8a7d5e121dbdec50edeeac9b8f4e8f
 +  EXPECT_FALSE(base::PathExists(marker));
 +  EXPECT_EQ(ReadLog().find("install_failed"), std::string::npos);
 +  EXPECT_TRUE(DownloadFolderIsEmpty());
++}
++
++// P3.27, call 2: the way back of an installed copy downloads the release it
++// ran before again. Its install records the release's full installer, as the
++// verified manifest names it (a delta install too), and moves the record of
++// the version it replaced to previous-release.
++TEST_F(ThoronUpdateClientTest, AnInstallRecordsItsReleaseAndTheVersionBefore) {
++  Publish();
++  ReleaseRecord before;
++  before.version = *ParseBuildVersion(data::kInstalled);
++  before.thoron_version = "0.1.1";
++  before.installer = {"https://github.com/KuchiSofts/thoron/releases/download/v0.1.1/setup.exe",
++                      100, std::string(64, 'a')};
++  ASSERT_TRUE(RecordInstall(config_.download_dir, std::nullopt, before, config_.allowed_hosts));
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(deltas_, std::vector<bool>{true});
++  ReleaseRecord release;
++  release.version = *ParseBuildVersion(data::kNewest);
++  release.thoron_version = "0.1.2";
++  release.installer = {data::kInstallerUrl, 2048,
++                       "6471252a032f0a2b08552cd23f9d975d8c8337aef44388204fdda5397facae5a"};
++  EXPECT_EQ(ReadRelease(kInstalledReleaseFile), release);
++  EXPECT_EQ(ReadRelease(kPreviousReleaseFile), before);
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++
++  // Without a record of the version replaced, there is no version before.
++  ASSERT_TRUE(ClearReleaseRecords(config_.download_dir));
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(ReadRelease(kInstalledReleaseFile), release);
++  EXPECT_FALSE(ReadRelease(kPreviousReleaseFile));
++}
++
++// Only an install this browser made is recorded: not one another browser of
++// the copy made first (it recorded it), not a failed one, and not a portable
++// copy's (it keeps the version before in its own folder, swap.h).
++TEST_F(ThoronUpdateClientTest, OnlyAnInstalledCopysOwnInstallIsRecorded) {
++  Publish();
++  already_installed_ = true;
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_FALSE(ReadRelease(kInstalledReleaseFile));
++
++  already_installed_ = false;
++  install_works_ = false;
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kError);
++  EXPECT_FALSE(ReadRelease(kInstalledReleaseFile));
++
++  install_works_ = true;
++  config_.kind = Kind::kPortable;
++  network_.AddResponse(data::kPortableUrl, Bytes(data::kPortable));
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_FALSE(ReadRelease(kInstalledReleaseFile));
++  EXPECT_FALSE(base::PathExists(config_.download_dir.AppendASCII(kPreviousReleaseFile)));
 +}
 +
 +TEST_F(ThoronUpdateClientTest, AMajorUpdateThatDoesNotInstallLeavesNoMarker) {

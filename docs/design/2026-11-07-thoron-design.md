@@ -310,8 +310,8 @@ Linux has three install types, each with one updater (never both):
 
 ### 7.6a The way back for an installed copy [call]
 Written 2026-12-19 for ROADMAP P3.27 and P3.30, before any code, and revised after its first review the
-same day: it waits for the owner's review (section 15, call 12). What it starts from, read in the code of
-Chromium 160 and Thoron 0.1.11:
+same day: decided on 2026-12-20 (section 15, call 12). Calls 1 to 4 are built in Thoron 0.1.12; calls 5 to
+7 come next. What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
 
 - An installed copy keeps one version folder, and its `Installer` folder holds only `setup.exe`.
   Nothing on the PC can put the version before back.
@@ -352,8 +352,8 @@ Chromium 160 and Thoron 0.1.11:
   registers), so a copy on 0.1.10 or older that goes straight to a Chromium 161 release gets no marker.
   Thoron 0.1.11 is what P3.39 needs (a Setup that leaves the marker); 0.1.12 is what must be published
   before any 161 release (P3.40).
-- The daily task installs every release newer than the installed one: it reads neither `passed-over`
-  nor the update lock (P3.36).
+- Up to Thoron 0.1.11 the daily task installs every release newer than the installed one: it reads
+  neither `passed-over` nor the update lock (P3.36). From 0.1.12 it does both (call 4).
 
 The calls:
 
@@ -364,17 +364,31 @@ The calls:
    installer ran, since that installer is the older release's own. A check plants what Chromium's
    code would act on (a `DowngradeVersion`, a newer `Last Version` and a `User Data\Snapshots\<older>`
    folder), starts the older version and finds `User Data` unchanged; a build check finds the flag
-   off in the release arguments. Whether the flag compiles with Thoron's patches (the downgrade
-   browser test, the snapshot policy's pref) is checked before the rest is written. Chromium's
-   snapshot folders and `*.CHROME_DELETE` folders already on a PC are the person's data and are left
-   as they are; Clear browsing data keeps removing Chromium's snapshots, through a small patch that
-   takes that part out of the flag.
+   off in the release arguments (`thoron-build release-args check` refuses an args file without it).
+   Chromium's snapshot folders and `*.CHROME_DELETE` folders already on a PC are the person's data and
+   are left as they are; Clear browsing data keeps removing Chromium's snapshots, through a small patch
+   that takes that part out of the flag (`snapshot_file_collector` and the remover's step build on every
+   desktop platform), and the snapshot policy's pref stays registered, since the policy still maps to
+   it. What was compiled with the flag off is in ROADMAP P3.27.
 2. **The older program is downloaded again, not kept.** When an install ends, the copy records the
-   installer of the release it now runs in `installed-release` in its update folder: version, URL,
-   size, SHA-256 and whether the release was `critical`, taken only from a manifest that verified (the
-   browser's look, the daily task's look, or ThoronSetup's first install). An install moves that
-   record to `previous-release` only when its version is the version being replaced; anything else
-   (a full installer run by hand in between) clears both. Keeping the file was weighed and set aside:
+   installer of the release it now runs in `installed-release` in its update folder: version, Thoron
+   version, URL, size, SHA-256 and whether the release was `critical`, taken only from a manifest that
+   verified (the browser's look, the daily task's look, or ThoronSetup's first install). An install
+   moves that record to `previous-release` only when its version is the version being replaced;
+   anything else (a full installer run by hand in between) clears `previous-release`, and a record
+   that cannot be written clears both. An install of the same version again over the copy
+   rewrites `installed-release` and keeps `previous-release` when it replaced that same version (a
+   repair, the other build of one release) or the version `previous-release` names (another
+   browser of the copy recorded it first); over any other version it clears it, and a first install
+   clears it too. ThoronSetup counts the newest version folder as the version replaced only when the
+   start guard's record (P3.30) names it as a version that started well here (good, or closed by
+   hand before its first idle moment with no crash counted): a version that waits for a relaunch
+   (`new_thoron.exe`), that the daily task installed while Thoron was closed, or that crashed at
+   start never ran well here, so it is no version to go back to. A record is
+   written only when the install happened: the browser's own install of an installed copy, and
+   ThoronSetup's when the installer's exit code says so (installed, repaired, updated, or updated
+   while in use); ThoronSetup clears both instead when the release is older than its own build, so a
+   release named after a halted one never becomes a target. Keeping the file was weighed and set aside:
    a delta update never has the full installer of the version it makes, and 143 MB kept on every PC
    for a rare case is too much. The cost: the way back needs the network, and the release must still
    be on GitHub. A copy installed by hand from a full installer has no record, so the way back is
@@ -387,8 +401,9 @@ The calls:
 4. **Only the version this copy ran before.** The target is `previous-release` and nothing else:
    never a version a manifest names, never an older one. The serial is not lowered. The release left
    is written to `passed-over`. The daily task honours `passed-over` (it ends as up to date when the
-   release on offer is the one passed over) and takes the update lock, like the browser; both have
-   unit tests. After a way back, `previous-release` is cleared and `installed-release` is the release
+   release on offer is the one passed over) and takes the update lock, like the browser, before it
+   reads the installed version and to the end of the install (when another holds it, or it cannot
+   be made, Setup ends with 12 and installs nothing); both have unit tests. A person's run of ThoronSetup takes neither: it is the person's choice. After a way back, `previous-release` is cleared and `installed-release` is the release
    gone back to. The invariant: only releases that carry call 1 write records, so every target of a
    way back carries it too; call 1 and the records ship in one release.
 5. **The person goes back from the About page.** "Go back to Thoron `<version>`" is shown when
@@ -945,10 +960,11 @@ that is not higher than the previous one; the release script (P2.12) runs both.
    installs use the delta updater.
 10. Licensing: comply with the GPL for GPL-sourced patches rather than strip the features.
 11. Security releases beat ad blocking. Fallback: uBlock Origin Lite for new profiles.
-12. An installed copy goes back to the version it ran before by downloading that release's installer
+12. Decided on 2026-12-20. An installed copy goes back to the version it ran before by downloading that release's installer
     again, checked against the hash a verified manifest gave when it was installed; Chromium's own
     downgrade handling is turned off, so no start moves, deletes or replaces a profile because of a
-    version; the profile is restored only with the person's choice (section 7.6a, 2026-12-19).
+    version; the profile is restored only with the person's choice (section 7.6a, written 2026-12-19,
+    decided on 2026-12-20).
 
 ## 16. Owner decisions log (2026-11-07)
 

@@ -40,7 +40,7 @@ pub struct Decision {
 
 const ALL: &[&str] = &PLATFORMS;
 
-pub const DECISIONS: [Decision; 10] = [
+pub const DECISIONS: [Decision; 11] = [
     Decision {
         name: "enable_rlz",
         value: "false",
@@ -88,6 +88,12 @@ pub const DECISIONS: [Decision; 10] = [
         value: "true",
         platforms: ALL,
         reason: "No Google field-trial configuration compiled in; features keep their coded defaults",
+    },
+    Decision {
+        name: "enable_downgrade_processing",
+        value: "false",
+        platforms: ALL,
+        reason: "No start moves, deletes or replaces a profile because of a version (design 7.6a, call 1)",
     },
     // Thoron's public keys from the key ceremony (docs/release/KEYS.md, docs/release/keys/PUBLIC-KEYS.json)
     Decision {

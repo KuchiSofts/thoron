@@ -238,9 +238,15 @@ What you did after the backup (new bookmarks, saved passwords, open tabs) is onl
 
 ### An installed Thoron
 
-There is no rollback for an installed Thoron, and the browser does not take a profile snapshot by itself
-yet. Before you install a newer version by hand, close Thoron and copy `%LOCALAPPDATA%\Thoron\User Data`
-somewhere.
+From Thoron 0.1.12, a Thoron installed for you goes back to the release it ran before from the About page:
+"Go back to Thoron 0.1.x", then **Go back**, then **Go back** again in the warning. Thoron closes, Thoron
+Setup downloads that release's installer again, checks it against the size and SHA-256 recorded when that
+release was installed, installs it and starts Thoron again. The release you left is skipped until a newer
+one comes out. When the update crossed a Chromium major version, your profile is put back from the
+snapshot taken before it, and what changed since is lost; if that snapshot does not verify, a second
+warning asks first. The line is there from the second update a 0.1.12 or later copy installs, and not on a
+copy installed for every user. Before you install a newer version by hand, close Thoron and copy
+`%LOCALAPPDATA%\Thoron\User Data` somewhere.
 
 ## Updating by hand
 
@@ -272,7 +278,7 @@ against it, so Thoron finds the published releases by itself. To update by hand 
 ## Comes later
 
 - The update mode in Settings.
-- A rollback for an installed Thoron, and a profile snapshot that the browser takes by itself before an
-  update to a new Chromium major version.
+- A rollback button for a portable copy, and an installed Thoron going back by itself after three crashed
+  starts of a new version.
 
 The full guide, with every command: [UPDATES.md](https://github.com/KuchiSofts/thoron/blob/main/docs/user/UPDATES.md).

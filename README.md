@@ -172,7 +172,7 @@ release has:
 
 Thoron installs for your Windows account, without administrator rights, and offers to import from your other
 browser. After that it updates itself; you can also look for an update on its About page or turn automatic
-updates off. The [wiki](https://github.com/KuchiSofts/thoron/wiki) walks through installing, importing,
+updates off, and from 0.1.12 go back there to the release it ran before. The [wiki](https://github.com/KuchiSofts/thoron/wiki) walks through installing, importing,
 updating and the portable package.
 
 Thoron has its own version numbers (the first public release is **0.1.5**); the About page shows it with the Chromium

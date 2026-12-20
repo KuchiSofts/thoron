@@ -97,8 +97,8 @@ while [ $# -gt 0 ]; do
 done
 
 # Allow users to override command-line options with a file.
-if [[ -f $XDG_CONFIG_HOME/thoron/thoron-flags.conf ]]; then
-   CHROME_USER_FLAGS="$(cat $XDG_CONFIG_HOME/thoron/thoron-flags.conf)"
+if [[ -f "$XDG_CONFIG_HOME/thoron/thoron-flags.conf" ]]; then
+   CHROME_USER_FLAGS="$(cat "$XDG_CONFIG_HOME/thoron/thoron-flags.conf")"
 fi
 
 # Sanitize std{in,out,err} because they'll be shared with untrusted child
@@ -126,6 +126,7 @@ fi
 if [ $is_safe_mode -eq 1 ] ; then
   CHROME_USER_FLAGS="$CHROME_USER_FLAGS --no-experiments"
 fi
+
 if [ -v chrome_posixly_correct ]; then
   export POSIXLY_CORRECT="$chrome_posixly_correct"
 fi

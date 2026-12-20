@@ -74,13 +74,23 @@ kernel ends when memory runs out (`oom_score_adj` 1000), so a check never costs 
 
 **dpkg's lock (P2.36).** A machine just put back to its clean state may run Ubuntu's daily apt jobs (unattended
 upgrades), which hold dpkg's lock; apt then stops at once ("Could not get lock /var/lib/dpkg/lock-frontend"). So
-each check's script first writes `DPkg::Lock::Timeout "600";` into apt's configuration
-(`/etc/apt/apt.conf.d/99thoron-check-lock-wait`), and every `apt` and `apt-get` in the machine, those of the
-programs a check runs included, waits up to 10 minutes for the lock (one helper, `waiting_for_dpkg_lock` in
-`crates/qa`, adds it to every script). dpkg itself has no such wait, so the scripts install and remove packages
+each check's script first stops those jobs (`systemctl stop apt-daily.timer apt-daily-upgrade.timer
+apt-daily.service apt-daily-upgrade.service unattended-upgrades.service`, the same units on 24.04 and 26.04; a
+running unattended upgrade is asked to stop, finishes the package it is on, and the stop waits for it), then
+writes `DPkg::Lock::Timeout "600";` into apt's configuration (`/etc/apt/apt.conf.d/99thoron-check-lock-wait`), and
+every `apt` and `apt-get` in the machine, those of the programs a check runs included, waits up to 10 minutes for
+whatever still holds the lock (one helper, `waiting_for_dpkg_lock` in `crates/qa`, adds both to every script).
+Before the stop, a check on 24.04 waited about 8 minutes of those 10 for an unattended upgrade, a margin that
+shrinks as the clean snapshot ages; with it, an unattended upgrade that held the lock stopped within 60 s and left
+nothing half installed. dpkg itself has no such wait, so the scripts install and remove packages
 with `apt-get` only, never `dpkg -r`; dpkg's queries (`dpkg -L`, `dpkg-query`) and `dpkg --add-architecture` take no
 lock. One lock is not covered: `apt-get update` takes the package lists' own lock, and apt does not wait for that
 one.
+
+**Nothing left on the PC.** When a test machine runs, WSLg makes a folder for its desktop apps in the person's
+Start menu (`Programs\thoron-test-2404`). Putting a machine back (`restore`) takes that folder away: only for a
+test machine's name, only its shortcuts (`.lnk`, never one reached through a link), and the folder itself once it
+is empty. The Start menu folders of other distributions are never touched.
 
 The checks that use them, each from Windows, each putting the machines back to their clean state first
 (`thoron-qa linux-package-check`, and the commands of `thoron-qa-linux`, `crates/qa-linux`). Inside a machine they

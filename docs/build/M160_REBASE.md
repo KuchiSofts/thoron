@@ -91,7 +91,7 @@ ported now, so the Linux `.deb` and the portable package are made from 160 again
   `NoDisplay=true` never reached the file). The placeholder takes the place of an empty line, so the package's
   own desktop file is unchanged byte for byte. 160 also turns `enable_snap_package` on whenever the Snap runtime
   is checked out, where 159 had it false; the patch's packaging cannot build a snap, so its `BUILD.gn` sets it
-  to `false`.
+  to `false` and asserts it off, as it does for Flatpak.
 - **Where it goes.** After `ks-native-adblock-hook`, not at its old place: the hook patch changes two of these
   files on 160's code, so the ported patch replaces them with the hook's changes kept, and the hook patch stays as
   it is.
@@ -99,10 +99,11 @@ ported now, so the Linux `.deb` and the portable package are made from 160 again
   applied exactly, the ported patch right after the hook patch. On the Linux tree it applied with `git apply`, and
   `thoron-identity` with the Linux installer passed (8 files changed). The `.deb` built from it holds the same 283
   files as 159's, with the same dependencies, and passed `thoron-qa linux-package-check` on Ubuntu 24.04 and 26.04.
-- **Taken later, in the profile wrappers (P2.35).** Chromium 160 changed its launcher wrapper twice: it turns off
+- **Taken later, in all seven wrappers (P2.35).** Chromium 160 changed its launcher wrapper twice: it turns off
   a POSIX mode inherited from the environment, and it no longer starts the browser with `exec -a "$0"`, which ran
   the wrapper again on every restart from inside the browser and chained two more `cat` processes each time
-  (crbug.com/40555961). On Linux the wrapper the package holds comes from the processor profile
+  (crbug.com/40555961). On Linux, with a processor profile, the wrapper the package holds comes from that profile
   (`other/thor_ver_linux/wrapper-*`), so the six profile wrappers are overlay copies with both changes, their
-  header kept. The installer patch's own `common/wrapper` still has `exec -a "$0"`; on Linux setup replaces it
-  with the profile's.
+  header kept. The installer patch's own `common/wrapper`, which a tree keeps with the `default` profile or when
+  it is set up on another system than Linux, has both changes too: it keeps 160's lines as they are and ends with
+  the same `exec` as the profile wrappers.

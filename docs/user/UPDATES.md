@@ -354,8 +354,12 @@ for the copy's own profile folder (a start with another `--user-data-dir` leaves
 start), and only when the profiles hold less than 2 GB, so the first start never waits long. A database
 that was already damaged is kept and counted, as the command line does. A snapshot that fails never stops
 Thoron from starting and never costs an older one: the failure goes into `update.log`, and a start that
-was cut off is not tried again. The browser does not tell you yet when a snapshot failed; read
-`update.log`. A minor update takes none. The browser has no rollback button yet (ROADMAP P3.27).
+was cut off is not tried again. From 0.1.12, if the new version cannot read the marker that asks for the
+snapshot at its first start (another program holds it), or can read it but not remove it, it takes no
+snapshot at a later start either: by then it has opened the profiles, and a snapshot of them would not be
+the profile the version before left (`snapshot_dropped reason=opened` in `update.log`). The browser does not
+tell you yet when a snapshot failed; read `update.log`. A minor update takes none. The browser has no
+rollback button yet (ROADMAP P3.27).
 
 ### An installed Thoron
 

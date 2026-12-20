@@ -152,9 +152,32 @@ fn lost_said(lost: &[String], previous: &str, new: &str) -> String {
     )
 }
 
-/// Why the new run may not ship against the previous one (empty: it may): it did not measure a page the previous
-/// run measured, or it is slower by more than the limit.
+/// The setting under test a browser of a run was measured with (`page-load run --setting`), by name; `None` for
+/// the build as it ships.
+pub fn setting(results: &Value, label: Option<&str>) -> Option<String> {
+    let record = browser(results, label)?.get("setting")?;
+    Some(record.get("name").map(Value::py_str).unwrap_or_default())
+}
+
+/// Why the new run may not ship against the previous one (empty: it may): the two browsers compared were not
+/// measured with the same setting under test, the new run did not measure a page the previous run measured, or it
+/// is slower by more than the limit.
 pub fn compare(new: &Value, previous: &Value, label: Option<&str>, limit_pct: f64) -> Vec<String> {
+    // the whole record: two sets of --switch are both named "switches"
+    let record = |run: &Value| browser(run, label).and_then(|b| b.get("setting")).cloned();
+    if record(new) != record(previous) {
+        let said = |run: &Value| match setting(run, label) {
+            Some(name) => format!("with the setting under test {name}"),
+            None => "as the build ships".to_string(),
+        };
+        let (now, mut before) = (said(new), said(previous));
+        if now == before {
+            before.push_str(", another one of that name");
+        }
+        return vec![format!(
+            "the new run was measured {now} and the previous one {before}: compare a setting only with itself"
+        )];
+    }
     let lost = lost_pages(new, previous, label);
     if !lost.is_empty() && !cold_lcps(new, label).is_empty() {
         return vec![lost_said(&lost, "the previous run", "the new run")];
@@ -164,7 +187,8 @@ pub fn compare(new: &Value, previous: &Value, label: Option<&str>, limit_pct: f6
         .collect()
 }
 
-/// Why the two runs cannot be compared: one was not replayed from a recording, the release's run loaded each page
+/// Why the two runs cannot be compared: one was not replayed from a recording or its first browser was measured
+/// with a setting under test, the release's run loaded each page
 /// fewer times than the baseline did (a median of fewer loads is a rougher number), or it did not measure a page
 /// the baseline measured (the median of fewer pages is the median of other pages).
 pub fn unlike(baseline: &Value, results: &Value) -> Vec<String> {
@@ -173,6 +197,12 @@ pub fn unlike(baseline: &Value, results: &Value) -> Vec<String> {
         if run.get("mode").and_then(Value::as_str) != Some("replay") {
             out.push(format!(
                 "{what} was not replayed from a recording: run thoron-qa-browser page-load run with --archive"
+            ));
+        }
+        if let Some(name) = setting(run, None) {
+            out.push(format!(
+                "{what}'s first browser was measured with the setting under test {name}: measure the build as it \
+                 ships, without --setting"
             ));
         }
     }

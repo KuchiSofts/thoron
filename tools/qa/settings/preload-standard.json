@@ -1,0 +1,5 @@
+{
+  "name": "preload-standard",
+  "about": "ROADMAP Q.12, the base of every preference setting: Preload pages at its default, standard (net.network_prediction_options = 1), written into the profile's Preferences before the start as a preference setting writes it. A written Preferences makes the profile one that is not new (IsNewProfile false), so a preference setting and this base differ only in the one value (chrome/browser/preloading/preloading_prefs.h:20-27)",
+  "preferences": {"net.network_prediction_options": 1}
+}

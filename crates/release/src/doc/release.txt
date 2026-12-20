@@ -24,7 +24,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                - CHANGELOG.md of --repo is not in its short form or lists no change for the release (D.10);
                - the wiki pages in docs/wiki fail the docs linter or do not name the version (D.9);
                - there is no soak report of this build (--soak, thoron-qa-browser soak), or the run did
-                 not pass or was shorter than 1 h (Q.4). No option leaves the soak out;
+                 not pass, was shorter than 1 h or ran with a setting under test (Q.4). No option leaves
+                 the soak out;
                - a benchmark is given (--bench) and it is not of this build (thoron-qa bench writes the
                  build it measured into the result's "version"; a result without it is refused), or a
                  measure regressed against docs/perf/baseline.json without an explanation in

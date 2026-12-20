@@ -15,6 +15,7 @@ use thoron_common::pyjson::{self, json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::cdp::{Pump, WebSocket};
 use thoron_qa::error::{Error, Result};
+use thoron_qa::setting::Setting;
 use thoron_qa::{files, http, py};
 
 use crate::online_bench::KEEP_RENDERING;
@@ -28,7 +29,9 @@ in a real window, for every page of a fixed list, in each browser given.
               archive folder; the only step that uses the network. It says of each page what the site answered,
               its title and its largest paint, and ends with 1 when a page is not one to measure: the site did
               not answer 200, or answered something else first (a replay gives the first answer), nothing
-              large was painted, or the title is a bot check's
+              large was painted, or the title is a bot check's. A request the recording browser blocks is not
+              in the archive, so a replay refuses it: record with --setting <file> to change that browser
+              (Thoron adblock off, for one), or with another browser
     run       loads every page --runs times in each browser: a cold load (cache and cookies cleared first) and
               then a repeat visit; every request is answered from the archive and a request the archive does
               not hold is refused, so the network is never used. With --online the live sites are loaded instead
@@ -38,10 +41,16 @@ in a real window, for every page of a fixed list, in each browser given.
               A load that did not report a paint is not counted as one of 0 ms: the page's median is of the loads
               that did, and a page without any is left out of the browser's median and shown as - in the report.
               A replayed page whose title is a bot check's, or not the title it had when recorded, is not
-              measured either, and that is said
+              measured either, and that is said.
+              A setting under test (ROADMAP Q.12): --setting <label>=<file> starts the browser of that label
+              with the switches of a file of tools/qa/settings and its preferences written into the new
+              profile first. Give the same program twice, under two labels, to load the pages with and
+              without it in one run; the result and the report name the setting of each browser, and the
+              release gate refuses a run whose first browser has one
     compare   the release gate's rule for two runs of one's own: exit 1 when the new run's median largest
               contentful paint of cold loads is more than --limit percent slower than the previous run's, both
-              taken over the pages the previous run measured, or when the new run did not measure one of them. A
+              taken over the pages the previous run measured, or when the new run did not measure one of them,
+              or when the two browsers compared were not measured with the same setting under test. A
               release is held to it after it is out, by thoron-release follow-up record --page-load <run.json>,
               against the run of the release before in docs/perf/page-load-baseline.json. That run is read by
               its first browser, so give the release's own browser first
@@ -55,6 +64,7 @@ An archive holds other sites' pages: keep it out of the repository. Run nothing 
         --work <scratch dir>
     thoron-qa-browser page-load run --browser Thoron=<exe> --browser Chrome=<exe> --sites <file>
         --archive <dir> --work <scratch dir> [--runs 10] [--online] [--json <file>] [--report <file.md>]
+        [--setting <label>=tools/qa/settings/<name>.json]
     thoron-qa-browser page-load compare --new <run.json> --previous <run.json> [--browser <label>] [--limit 5]
 "#;
 
@@ -159,6 +169,8 @@ pub struct Archive {
     pub entries: Vec<Entry>,
     /// The title of each recorded page, by its address: what a replay of it has to show.
     pub titles: BTreeMap<String, String>,
+    /// The setting under test of the recording browser (`page-load record --setting`), kept in `pages.json`.
+    pub setting: Option<Value>,
     by_key: HashMap<(String, String), usize>,
     by_plain: HashMap<(String, String), usize>,
 }
@@ -184,11 +196,20 @@ pub fn kept_headers(headers: &[(String, String)]) -> Vec<(String, String)> {
 }
 
 impl Archive {
+    /// A new archive for `page-load record`, which keeps the recording browser's setting under test.
+    pub fn recorded_with(dir: &Path, setting: &Setting) -> Archive {
+        Archive {
+            setting: setting.record(),
+            ..Archive::new(dir)
+        }
+    }
+
     pub fn new(dir: &Path) -> Archive {
         Archive {
             dir: dir.to_path_buf(),
             entries: Vec::new(),
             titles: BTreeMap::new(),
+            setting: None,
             by_key: HashMap::new(),
             by_plain: HashMap::new(),
         }
@@ -230,6 +251,7 @@ impl Archive {
                     archive.titles.insert(url.to_string(), title.to_string());
                 }
             }
+            archive.setting = pages.get("setting").filter(|s| s.is_object()).cloned();
         }
         Ok(archive)
     }
@@ -320,6 +342,9 @@ impl Archive {
         let mut pages = Map::new();
         for (url, title) in &self.titles {
             pages.insert(url.as_str().into(), json!(title));
+        }
+        if let Some(setting) = &self.setting {
+            pages.insert("setting".into(), setting.clone());
         }
         files::write_text(
             &self.dir.join("pages.json"),
@@ -655,18 +680,11 @@ fn browser_connection(port: u16) -> Result<WebSocket> {
 }
 
 /// A browser started for the loads, with a throwaway profile, and what answers its requests.
-fn with_browser<T>(
-    browser: &Path,
-    work: &Path,
-    mode: Option<(Mode, Arc<Mutex<Archive>>)>,
-    missing: Arc<AtomicUsize>,
-    body: impl FnOnce(&mut WebSocket) -> Result<T>,
-) -> Result<T> {
-    std::fs::create_dir_all(work)?;
-    let profile = files::mkdtemp("page-load-", work)?;
+/// The command line of a browser of a page-load run, before its setting.
+fn browser_args(browser: &Path, profile: &Path) -> Vec<String> {
     let mut args = vec![
         util::text(browser),
-        format!("--user-data-dir={}", util::text(&profile)),
+        format!("--user-data-dir={}", util::text(profile)),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
         "--disable-background-networking".into(),
@@ -680,6 +698,36 @@ fn with_browser<T>(
         "--remote-debugging-port=0".into(),
         "about:blank".into(),
     ]);
+    args
+}
+
+/// What stops a browser of a run before anything starts: a flags file it would read
+/// ([`thoron_qa::setting::refuse_flags_files`]), or a setting that would give it a switch twice.
+pub fn check_browser(browser: &Path, setting: &Setting) -> Result<()> {
+    thoron_qa::setting::refuse_flags_files(browser)?;
+    setting.args(&browser_args(browser, Path::new("profile"))).map(|_| ())
+}
+
+fn with_browser<T>(
+    browser: &Path,
+    work: &Path,
+    setting: &Setting,
+    mode: Option<(Mode, Arc<Mutex<Archive>>)>,
+    missing: Arc<AtomicUsize>,
+    body: impl FnOnce(&mut WebSocket) -> Result<T>,
+) -> Result<T> {
+    std::fs::create_dir_all(work)?;
+    let profile = files::mkdtemp("page-load-", work)?;
+    let args = setting
+        .write_prefs(&profile, "Default")
+        .and_then(|()| setting.args(&browser_args(browser, &profile)));
+    let args = match args {
+        Ok(args) => args,
+        Err(e) => {
+            files::rmtree(&profile);
+            return Err(e);
+        }
+    };
     let mut proc = util::start(&args)?;
     let mut port = None;
     let result = (|| -> Result<T> {
@@ -718,15 +766,21 @@ pub struct RecordOptions {
     pub sites: Vec<String>,
     pub archive: PathBuf,
     pub work: PathBuf,
+    /// A setting under test for the recording browser (Thoron adblock off keeps the trackers' answers too).
+    pub setting: Setting,
 }
 
 /// `record`: every page loaded once, every response kept.
 pub fn record(a: &RecordOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let archive = Arc::new(Mutex::new(Archive::new(&a.archive)));
+    if let Err(e) = check_browser(&a.browser, &a.setting) {
+        return util::complain(err, &e);
+    }
+    let archive = Arc::new(Mutex::new(Archive::recorded_with(&a.archive, &a.setting)));
     let missing = Arc::new(AtomicUsize::new(0));
     let done = with_browser(
         &a.browser,
         &a.work,
+        &a.setting,
         Some((Mode::Record, archive.clone())),
         missing,
         |ws| {
@@ -803,6 +857,8 @@ pub struct RunOptions {
     pub runs: usize,
     pub json: Option<PathBuf>,
     pub report: Option<PathBuf>,
+    /// (label, setting under test) of the browsers that have one.
+    pub settings: Vec<(String, Setting)>,
 }
 
 /// The medians of loads, by metric. A paint or a load event that a load did not report comes as 0: that is no
@@ -863,9 +919,26 @@ pub fn results_of(replayed: bool, runs: usize, pages: usize, browsers: Map) -> V
 
 /// `run`: every page --runs times, cold and then again, in each browser.
 pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let base = Setting::default();
+    let setting_of = |label: &str| a.settings.iter().find(|(l, _)| l == label).map_or(&base, |(_, s)| s);
+    for (label, program) in &a.browsers {
+        if let Err(e) = check_browser(program, setting_of(label)) {
+            let _ = writeln!(err, "{label}:");
+            return util::complain(err, &e);
+        }
+    }
     let archive = match &a.archive {
         Some(dir) => match Archive::load(dir) {
-            Ok(archive) => Some(Arc::new(Mutex::new(archive))),
+            Ok(archive) => {
+                if let Some(record) = &archive.setting {
+                    let _ = writeln!(
+                        out,
+                        "the archive was recorded with the setting under test {}",
+                        Setting::of_record(record).said()
+                    );
+                }
+                Some(Arc::new(Mutex::new(archive)))
+            }
             Err(e) => return util::complain(err, &e),
         },
         None => None,
@@ -874,7 +947,8 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     for (label, program) in &a.browsers {
         let missing = Arc::new(AtomicUsize::new(0));
         let mode = archive.as_ref().map(|archive| (Mode::Replay, archive.clone()));
-        let measured = with_browser(program, &a.work, mode, missing.clone(), |ws| {
+        let setting = setting_of(label);
+        let measured = with_browser(program, &a.work, setting, mode, missing.clone(), |ws| {
             let mut sites = Map::new();
             for url in &a.sites {
                 let (mut cold, mut warm, mut failed) = (Vec::new(), Vec::new(), 0);
@@ -942,7 +1016,10 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         // the build that was measured, read from the browser itself (as thoron-qa bench does): the follow-up of a
         // release takes a run only for the build it names
         let build = thoron_qa::bench::build_of(program);
-        let entry = browser_entry(&build, sites, missing.load(Ordering::SeqCst));
+        let mut entry = browser_entry(&build, sites, missing.load(Ordering::SeqCst));
+        if let Some(record) = setting.record() {
+            entry.insert("setting".into(), record);
+        }
         browsers.insert(label.as_str().into(), Value::Map(entry));
     }
     let results = results_of(a.archive.is_some(), a.runs, a.sites.len(), browsers);
@@ -1014,6 +1091,15 @@ pub fn report_of(results: &Value) -> String {
             cell("warm", "load"),
             urls.len(),
         ));
+    }
+    for (label, b) in browsers.iter() {
+        if let Some(setting) = b.get("setting") {
+            let said = Setting::of_record(setting).said();
+            text.push_str(&format!(
+                "\n{} ran with the setting under test {said}.\n",
+                label.to_string_lossy()
+            ));
+        }
     }
     if urls.is_empty() {
         return text;

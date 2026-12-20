@@ -1,0 +1,5 @@
+{
+  "name": "adblock-off",
+  "about": "ROADMAP Q.12: Thoron adblock out of the browser, to count what its blocking saves; --disable-default-apps keeps a new profile from installing uBlock Origin in its place (components/thoron_adblock/features.cc:11)",
+  "switches": ["--disable-features=ThoronNativeAdblock", "--disable-default-apps"]
+}

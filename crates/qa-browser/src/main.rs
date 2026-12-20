@@ -96,8 +96,22 @@ fn online_bench_main(argv: &[String]) -> ExitCode {
         Opt::new("--json", Kind::Text),
         Opt::new("--switch", Kind::List)
             .help("one more browser switch, written --switch=--name=value; may be repeated"),
+        Opt::new("--setting", Kind::Text)
+            .help("a setting under test: a file of tools/qa/settings (its switches and preferences)"),
     ];
     let a = parse!("online-bench", online_bench::DOC, opts, argv);
+    let setting = match a.get("--setting") {
+        Some(file) => thoron_qa::setting::Setting::read(std::path::Path::new(file)),
+        None => Ok(thoron_qa::setting::Setting::default()),
+    }
+    .and_then(|s| s.with_switches(&a.list("--switch")));
+    let setting = match setting {
+        Ok(setting) => setting,
+        Err(e) => {
+            eprintln!("{PROGRAM} online-bench: {e}");
+            return ExitCode::from(2);
+        }
+    };
     let options = online_bench::Options {
         browser: path(&a, "--browser"),
         label: text(&a, "--label", "browser"),
@@ -105,7 +119,7 @@ fn online_bench_main(argv: &[String]) -> ExitCode {
         runs: a.int("--runs").unwrap_or(3),
         suites: a.list("--suite"),
         json: a.get("--json").map(PathBuf::from),
-        switches: a.list("--switch"),
+        setting,
     };
     finish(online_bench::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
@@ -132,17 +146,30 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 Opt::new("--sites", Kind::Text).required(),
                 Opt::new("--archive", Kind::Text).required(),
                 Opt::new("--work", Kind::Text).required(),
+                Opt::new("--setting", Kind::Text).help("a setting under test for the recording browser"),
             ];
             let a = parse!("page-load record", page_load::DOC, opts, rest);
             let sites = match sites(&a) {
                 Ok(sites) => sites,
                 Err(code) => return code,
             };
+            let setting = match a
+                .get("--setting")
+                .map(|f| thoron_qa::setting::Setting::read(std::path::Path::new(f)))
+            {
+                None => thoron_qa::setting::Setting::default(),
+                Some(Ok(setting)) => setting,
+                Some(Err(e)) => {
+                    eprintln!("{PROGRAM} page-load record: {e}");
+                    return ExitCode::from(2);
+                }
+            };
             let options = page_load::RecordOptions {
                 browser: path(&a, "--browser"),
                 sites,
                 archive: path(&a, "--archive"),
                 work: path(&a, "--work"),
+                setting,
             };
             finish(page_load::record(&options, &mut io::stdout(), &mut io::stderr()))
         }
@@ -158,6 +185,8 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 Opt::new("--runs", Kind::Int),
                 Opt::new("--json", Kind::Text),
                 Opt::new("--report", Kind::Text),
+                Opt::new("--setting", Kind::List)
+                    .help("label=file: the browser of that label runs with a setting under test; may be repeated"),
             ];
             let a = parse!("page-load run", page_load::DOC, opts, rest);
             if a.flag("--online") == a.get("--archive").is_some() {
@@ -172,6 +201,24 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 };
                 browsers.push((label.to_string(), PathBuf::from(program)));
             }
+            let mut settings = Vec::new();
+            for item in a.list("--setting") {
+                let Some((label, file)) = item.split_once('=') else {
+                    eprintln!("{PROGRAM} page-load run: --setting {item}: write label=file");
+                    return ExitCode::from(2);
+                };
+                if !browsers.iter().any(|(l, _)| l == label) || settings.iter().any(|(l, _)| l == label) {
+                    eprintln!("{PROGRAM} page-load run: --setting {item}: name a --browser label, once");
+                    return ExitCode::from(2);
+                }
+                match thoron_qa::setting::Setting::read(std::path::Path::new(file)) {
+                    Ok(setting) => settings.push((label.to_string(), setting)),
+                    Err(e) => {
+                        eprintln!("{PROGRAM} page-load run: {e}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
             let sites = match sites(&a) {
                 Ok(sites) => sites,
                 Err(code) => return code,
@@ -184,6 +231,7 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 runs: a.int("--runs").unwrap_or(10).max(1) as usize,
                 json: a.get("--json").map(PathBuf::from),
                 report: a.get("--report").map(PathBuf::from),
+                settings,
             };
             finish(page_load::run(&options, &mut io::stdout(), &mut io::stderr()))
         }
@@ -254,8 +302,20 @@ fn soak_main(argv: &[String]) -> ExitCode {
         ),
         Opt::new("--csv", Kind::Text).help("every sample (default: soak.csv in --work)"),
         Opt::new("--report", Kind::Text).help("the short report (default: soak.txt in --work)"),
+        Opt::new("--setting", Kind::Text).help("a setting under test: a file of tools/qa/settings"),
     ];
     let a = parse!("soak", soak::DOC, opts, argv);
+    let setting = match a
+        .get("--setting")
+        .map(|f| thoron_qa::setting::Setting::read(std::path::Path::new(f)))
+    {
+        None => thoron_qa::setting::Setting::default(),
+        Some(Ok(setting)) => setting,
+        Some(Err(e)) => {
+            eprintln!("{PROGRAM} soak: {e}");
+            return ExitCode::from(2);
+        }
+    };
     // type=seconds: argparse checked each length as it read it, so these are good
     let lengths: Vec<f64> = [("--duration", "8h"), ("--interval", "5m"), ("--settle", "10s")]
         .iter()
@@ -280,6 +340,7 @@ fn soak_main(argv: &[String]) -> ExitCode {
         settle: lengths[2],
         csv: a.get("--csv").map(PathBuf::from),
         report: a.get("--report").map(PathBuf::from),
+        setting,
     };
     finish(soak::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
@@ -324,8 +385,20 @@ fn codec_check_main(argv: &[String]) -> ExitCode {
         Opt::new("--seconds", Kind::Float).help("seconds counted, after the first 2"),
         Opt::new("--drops", Kind::Float).help("percent of the frames that may be dropped"),
         Opt::new("--json", Kind::Text),
+        Opt::new("--setting", Kind::Text).help("a setting under test: a file of tools/qa/settings"),
     ];
     let a = parse!("codec-check", codec_check::DOC, opts, argv);
+    let setting = match a
+        .get("--setting")
+        .map(|f| thoron_qa::setting::Setting::read(std::path::Path::new(f)))
+    {
+        None => thoron_qa::setting::Setting::default(),
+        Some(Ok(setting)) => setting,
+        Some(Err(e)) => {
+            eprintln!("{PROGRAM} codec-check: {e}");
+            return ExitCode::from(2);
+        }
+    };
     let options = codec_check::Options {
         browser: path(&a, "--browser"),
         work: path(&a, "--work"),
@@ -336,6 +409,7 @@ fn codec_check_main(argv: &[String]) -> ExitCode {
         seconds: a.float("--seconds").unwrap_or(5.0),
         drops: a.float("--drops").unwrap_or(1.0),
         json: a.get("--json").map(PathBuf::from),
+        setting,
     };
     finish(codec_check::main(&options, &mut io::stdout(), &mut io::stderr()))
 }
@@ -620,7 +694,6 @@ fn update_perf_main(argv: &[String]) -> ExitCode {
                 Opt::new("--warmup", Kind::Int).help("offline warm-up runs dropped (default 1)"),
                 Opt::new("--date", Kind::Text).help("report date YYYY-MM-DD (default: UTC today)"),
                 Opt::new("--notes", Kind::Text).help("Markdown file explaining why measures changed"),
-                Opt::new("--switch", Kind::List).help("extra switch passed to online suites; may be repeated"),
             ];
             let a = parse!("update-perf run", update_perf::RUN_DOC, opts, rest);
             let options = update_perf::RunOptions {
@@ -638,7 +711,6 @@ fn update_perf_main(argv: &[String]) -> ExitCode {
                 warmup: a.int("--warmup").unwrap_or(1),
                 date: a.get("--date").map(String::from),
                 notes: a.get("--notes").map(PathBuf::from),
-                switches: a.list("--switch"),
             };
             finish(update_perf::run_main(
                 &update_perf::Runner::default(),

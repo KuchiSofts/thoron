@@ -229,14 +229,13 @@ pub struct RunOptions {
     pub warmup: i64,
     pub date: Option<String>,
     pub notes: Option<PathBuf>,
-    pub switches: Vec<String>,
 }
 
 /// Injectable execution seam so `run` can be unit-tested without launching a real browser.
 #[allow(clippy::type_complexity)]
 pub struct Runner {
     pub run_offline: Box<dyn Fn(&bench::Options, &mut dyn Write, &mut dyn Write) -> u8>,
-    pub run_online_suite: Box<dyn Fn(&Path, &str, &Path, &[String]) -> Result<f64>>,
+    pub run_online_suite: Box<dyn Fn(&Path, &str, &Path) -> Result<f64>>,
 }
 
 impl Default for Runner {
@@ -311,6 +310,18 @@ fn read_json(path: &Path) -> Result<Value> {
     let value = py::loads(&text)?;
     if !value.is_map() {
         return Err(Error::Value(format!("{} must hold a JSON object", path.display())));
+    }
+    // a result of `bench --setting` or `online-bench --setting` (the key at all, null too, as the perf gate reads it)
+    if let Some(setting) = value.get("setting") {
+        let name = setting
+            .get("name")
+            .map(|n| format!(" {}", n.py_str()))
+            .unwrap_or_default();
+        return Err(Error::Value(format!(
+            "{} was measured with a setting under test{name}: the release's speed report compares the builds as \
+             they ship, measure them without --setting",
+            path.display()
+        )));
     }
     Ok(value)
 }
@@ -948,7 +959,7 @@ fn run_interleaved_online(
                 ]
             };
             for (label, bin, work, is_before) in order {
-                let score = match (runner.run_online_suite)(bin, suite_name, work, &a.switches) {
+                let score = match (runner.run_online_suite)(bin, suite_name, work) {
                     Ok(score) => score,
                     // the suites come from browserbench.org: a run that the network or the site stops is run
                     // again once, so one bad minute does not throw the whole report away
@@ -957,7 +968,7 @@ fn run_interleaved_online(
                         let _ = writeln!(out, "{line}");
                         let _ = out.flush();
                         retried.push(line);
-                        (runner.run_online_suite)(bin, suite_name, work, &a.switches)?
+                        (runner.run_online_suite)(bin, suite_name, work)?
                     }
                 };
                 let _ = writeln!(
@@ -1002,6 +1013,9 @@ pub fn run_main(runner: &Runner, a: &RunOptions, out: &mut dyn Write, err: &mut 
                 "--online-runs and --series must be positive; --warmup must be >= 0".into(),
             ));
         }
+        // a flags file beside either browser would add switches to both halves of the report, unseen
+        thoron_qa::setting::refuse_flags_files(&a.before)?;
+        thoron_qa::setting::refuse_flags_files(&a.after)?;
         let mut notes = a.notes.as_deref().map(read_notes).transpose()?;
         fs::create_dir_all(&a.work)?;
 
@@ -1022,6 +1036,7 @@ pub fn run_main(runner: &Runner, a: &RunOptions, out: &mut dyn Write, err: &mut 
             profiles: true,
             profile_windows: false,
             series: a.series,
+            tabs: None,
             label: label.to_string(),
             out: json_out.to_path_buf(),
             md: None,

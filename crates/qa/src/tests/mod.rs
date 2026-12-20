@@ -25,6 +25,7 @@ mod parity;
 mod process;
 mod py;
 mod sandbox_install_check;
+mod setting;
 mod shared_adblock;
 mod shared_checks;
 mod static_files;

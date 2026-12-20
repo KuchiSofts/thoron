@@ -1,0 +1,5 @@
+{
+  "name": "code-cache-off",
+  "about": "ROADMAP Q.15, a control: no V8 code cache, to show what the cache Chromium keeps today is worth (content_switches.cc:381)",
+  "switches": ["--v8-cache-options=none"]
+}

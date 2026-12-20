@@ -981,7 +981,7 @@ fn report_text_os(path: &Path) -> Result<Result<String, &'static str>, Error> {
 }
 
 /// Why the full soak test of a build is not one (ROADMAP Q.4): there is none, it is of another build, shorter than
-/// 8 hours, or it did not pass (`thoron-qa-browser soak`: memory growing by more than its limit, a crash, an exit).
+/// 8 hours, ran with a setting under test (ROADMAP Q.13), or it did not pass (`thoron-qa-browser soak`: memory growing by more than its limit, a crash, an exit).
 /// A release owes it after it is published (`follow_up`), and the next release waits for it.
 pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, Error> {
     soak_problems_of(soak, version, SOAK_HOURS)
@@ -998,6 +998,7 @@ fn soak_problems_of(soak: Option<&Path>, version: &str, least: f64) -> Result<Ve
     static HOURS: OnceLock<Regex> = OnceLock::new();
     static BUILD: OnceLock<Regex> = OnceLock::new();
     static PASSED: OnceLock<Regex> = OnceLock::new();
+    static SETTING: OnceLock<Regex> = OnceLock::new();
     let Some(soak) = soak else {
         return Ok(vec![format!(
             "no soak test of this build: run thoron-qa-browser soak on it for {} h and give --soak",
@@ -1032,6 +1033,12 @@ fn soak_problems_of(soak: Option<&Path>, version: &str, least: f64) -> Result<Ve
     }
     if !found(&PASSED, r"(?m)^SOAK: PASSED$", &text) {
         out.push("the soak test did not pass".into());
+    }
+    if let Some(said) = search(&SETTING, r"(?m)^Setting under test: (.*)$", &text) {
+        out.push(format!(
+            "the soak test ran with a setting under test ({}): soak the build as it ships, without --setting",
+            said[1].trim_end()
+        ));
     }
     Ok(out)
 }

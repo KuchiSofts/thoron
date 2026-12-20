@@ -6,11 +6,11 @@
 //! same names and print what they printed.
 
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
-use thoron_qa::{bench, cdp, fuzz_run, linux_package_check, sandbox_install_check, texts, wsl_test_vm};
+use thoron_qa::{bench, cdp, fuzz_run, linux_package_check, sandbox_install_check, setting, texts, wsl_test_vm};
 
 const USAGE: &str = "\
 usage: thoron-qa <command> [arguments]
@@ -98,12 +98,34 @@ fn bench_main(argv: &[String]) -> ExitCode {
             "a switch for every browser started, as --browser-arg=--enable-features=X (repeat for more): one build \
              measured with a feature on and off",
         ),
+        Opt::new("--setting", Kind::Text)
+            .help("a setting under test: a file of tools/qa/settings (its switches and preferences)"),
+        Opt::new("--tabs", Kind::Int).help("measure only the memory with this many tabs (2 or more)"),
     ];
     let a = match read("thoron-qa bench", texts::BENCH_DOC, &opts, argv, None) {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let _ = bench::BROWSER_ARGS.set(a.list("--browser-arg"));
+    if a.int("--tabs").is_some_and(|n| n < 2) {
+        eprintln!("thoron-qa bench: --tabs is 2 or more");
+        return ExitCode::from(2);
+    }
+    if a.int("--tabs").is_some() && a.flag("--profile-windows") {
+        eprintln!("thoron-qa bench: --tabs measures only the memory: give it without --profile-windows");
+        return ExitCode::from(2);
+    }
+    // the setting file's switches and --browser-arg are one setting; a flags file the browser would read, or a
+    // switch given twice, stops the run before anything starts
+    let setting = match a.get("--setting") {
+        Some(file) => setting::Setting::read(Path::new(file)),
+        None => Ok(setting::Setting::default()),
+    }
+    .and_then(|s| s.with_switches(&a.list("--browser-arg")))
+    .and_then(|s| bench::use_setting(s, &path(&a, "--browser")));
+    if let Err(e) = setting {
+        eprintln!("thoron-qa bench: {e}");
+        return ExitCode::from(2);
+    }
     let options = bench::Options {
         browser: path(&a, "--browser"),
         work: path(&a, "--work"),
@@ -113,6 +135,7 @@ fn bench_main(argv: &[String]) -> ExitCode {
         profiles: a.flag("--profiles"),
         profile_windows: a.flag("--profile-windows"),
         series: a.int("--series").unwrap_or(1),
+        tabs: a.int("--tabs"),
         label: a.get("--label").unwrap_or_default().to_string(),
         out: path(&a, "--out"),
         md: a.get("--md").map(PathBuf::from),

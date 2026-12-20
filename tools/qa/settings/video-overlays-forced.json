@@ -1,0 +1,5 @@
+{
+  "name": "video-overlays-forced",
+  "about": "ROADMAP Q.14, Windows: video overlays (MPO) on even where a driver workaround turns them off (ui/gl/gl_switches.cc:160)",
+  "switches": ["--enable-direct-composition-video-overlays"]
+}

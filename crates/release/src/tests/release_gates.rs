@@ -3358,6 +3358,22 @@ mod parity_tests {
     }
 
     #[test]
+    fn test_a_soak_with_a_setting_under_test_is_not_the_release_s() {
+        let text = format!(
+            "Soak: 8.00 h, x\r\nBuild: {BUILD}\r\nSetting under test: renderer-process-limit-20: --renderer-process-limit=20\r\nSOAK: PASSED\r\n"
+        );
+        let tmp = tree(&[("soak.txt", text.as_bytes())]);
+        assert_eq!(
+            rel::soak_problems(Some(&tmp.join("soak.txt")), BUILD).unwrap(),
+            vec![
+                "the soak test ran with a setting under test (renderer-process-limit-20: --renderer-process-limit=20): \
+                 soak the build as it ships, without --setting"
+                    .to_string()
+            ]
+        );
+    }
+
+    #[test]
     fn test_a_benchmark_that_is_not_an_object_stops_with_a_traceback() {
         let tmp = tree(&[("docs/perf/baseline.json", b"{}"), ("bench.json", b"[]")]);
         assert_eq!(

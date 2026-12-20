@@ -17,6 +17,7 @@ use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::http::{self, Server};
 use thoron_qa::process::Process;
+use thoron_qa::setting::Setting;
 use thoron_qa::{files, py};
 
 use crate::util;
@@ -56,12 +57,17 @@ only a gross leak rises above the noise, and the limit in MB per hour is what de
 
     thoron-qa-browser soak --browser <out>\Chrome-bin\thoron.exe --work <scratch dir> [--duration 8h] [--interval 5m]
         [--threshold 10] [--tabs 6] [--settle 10s] [--csv <file>] [--report <file>]
+        [--setting tools/qa/settings/<name>.json]
 Exit status 0 only when the run passes. Run nothing heavy beside it. The run is headless, like the other checks:
 a leak that needs a visible window is outside it. The report names the build and, on the line "binary_sha256:",
 the SHA-256 of the browser binary that ran (chrome.dll of the version folder on Windows, the program itself on
 Linux): thoron-release takes it only for the build's own binary (ROADMAP Q.16). On Windows start the copy that
 ships, <out>\Chrome-bin\thoron.exe (or the installed Application\thoron.exe): the out dir's thoron.exe runs the
 unsigned chrome.dll, which is not the release's.
+
+--setting <file> soaks the build with a setting under test of tools/qa/settings (ROADMAP Q.13): its switches and
+its preferences, written into the new profile first. The report names it on the line "Setting under test:", and
+thoron-release refuses such a report as a release's soak.
 "#;
 
 pub const KINDS: [&str; 3] = ["dom", "images", "script"];
@@ -410,6 +416,8 @@ pub struct SoakResult {
     pub verdict: Verdict,
     /// The trend of each process type over the second half, MB per hour, in the order of [`TYPES`].
     pub slopes: [f64; 5],
+    /// The setting under test, as `Setting::said` gives it; empty for the build as it ships.
+    pub setting: String,
 }
 
 /// Why a run fails (empty: it passes).
@@ -476,9 +484,14 @@ pub fn report(result: &SoakResult) -> String {
             }
         ),
         thoron_qa::binary::line(&result.binary),
+    ];
+    if !result.setting.is_empty() {
+        lines.push(format!("Setting under test: {}", result.setting));
+    }
+    lines.extend([
         "Private memory of the browser's process tree, in MB:".to_string(),
         format!("  with the tabs open: at most {:.1}", result.peak),
-    ];
+    ]);
     if let Some(last) = result.unforced.last() {
         lines.insert(
             1,
@@ -1235,6 +1248,7 @@ pub struct Setup<'a> {
     pub csv: &'a Path,
     pub dwell: f64,
     pub settle: f64,
+    pub setting: &'a Setting,
 }
 
 /// One soak run. Returns what `report` and `problems` take.
@@ -1244,13 +1258,29 @@ pub fn run(s: &Setup, say: &mut dyn FnMut(&str)) -> Result<SoakResult> {
     let mut result = SoakResult {
         tabs: s.tabs,
         build: build_of(s.browser),
+        setting: s
+            .setting
+            .record()
+            .map(|r| Setting::of_record(&r).said())
+            .unwrap_or_default(),
         ..SoakResult::default()
     };
     result.binary = thoron_qa::binary::binary_sha256(s.browser, Some(&result.build));
     let pages = Pages::new()?;
     let mut rows = File::create(s.csv)?;
     rows.write_all(csv_line(&csv_header()).as_bytes())?;
-    let mut proc = launch(s.browser, &profile, &[])?;
+    let args = s
+        .setting
+        .write_prefs(&profile, "Default")
+        .and_then(|()| s.setting.args(&launch_args(s.browser, &profile, &[])));
+    let args = match args {
+        Ok(args) => args,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&profile);
+            return Err(e);
+        }
+    };
+    let mut proc = bench::spawn(&args, !cfg!(windows))?;
     let mut port = None;
     let ran = (|| -> Result<()> {
         let found = devtools_port(&profile)?;
@@ -1349,14 +1379,19 @@ pub struct Options {
     pub settle: f64,
     pub csv: Option<PathBuf>,
     pub report: Option<PathBuf>,
+    pub setting: Setting,
 }
 
 /// `main()` once the command line is read: the run, its report printed and written; the exit code.
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    if let Err(e) = std::fs::create_dir_all(&a.work) {
-        return util::complain(err, &e.into());
-    }
     let browser = thoron_common::paths::resolve(&a.browser);
+    // a flags file the browser would read, or a setting that would give it a switch twice, stops the run first
+    let checked = thoron_qa::setting::refuse_flags_files(&browser)
+        .and_then(|()| a.setting.args(&launch_args(&browser, Path::new("profile"), &[])))
+        .and_then(|_| Ok(std::fs::create_dir_all(&a.work)?));
+    if let Err(e) = checked {
+        return util::complain(err, &e);
+    }
     let csv = a.csv.clone().unwrap_or_else(|| a.work.join("soak.csv"));
     let setup = Setup {
         browser: &browser,
@@ -1368,6 +1403,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         csv: &csv,
         dwell: 2.0,
         settle: a.settle,
+        setting: &a.setting,
     };
     // progress shows in a log file too
     let mut say = |line: &str| {

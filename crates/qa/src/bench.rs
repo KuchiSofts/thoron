@@ -21,6 +21,7 @@ use crate::files;
 use crate::http::{self, Server};
 use crate::process::Process;
 use crate::py;
+use crate::setting::Setting;
 
 pub use crate::texts::BENCH_DOC;
 
@@ -63,7 +64,7 @@ pub const PROFILES: [&str; 4] = ["Default", "Profile 1", "Profile 2", "Profile 3
 pub struct Proc {
     pub pid: u64,
     pub ppid: u64,
-    /// Private memory in bytes (the working set on Linux).
+    /// Private memory in bytes (on Linux `Private_Clean` and `Private_Dirty` of `smaps_rollup`).
     pub ws: u64,
     /// CPU time in seconds.
     pub cpu: f64,
@@ -89,11 +90,53 @@ pub fn tree(procs: &[Proc], root: u64) -> Result<Vec<&Proc>> {
     Ok(out)
 }
 
+/// A process's private memory when it could not be read (Linux: its `smaps_rollup` refused); [`total`] refuses a
+/// tree that holds one rather than count it as nothing.
+pub const UNREADABLE: u64 = u64::MAX;
+
+/// The private memory, in bytes, of a `/proc/<pid>/smaps_rollup`: its `Private_Clean` and `Private_Dirty` (kB).
+/// None when either is missing.
+pub fn smaps_private(text: &str) -> Option<u64> {
+    let mut found = 0;
+    let mut sum = 0;
+    for line in text.lines() {
+        for key in ["Private_Clean:", "Private_Dirty:"] {
+            if let Some(rest) = line.strip_prefix(key) {
+                let kb: u64 = rest.trim().strip_suffix("kB")?.trim().parse().ok()?;
+                sum += kb * 1024;
+                found += 1;
+            }
+        }
+    }
+    (found == 2).then_some(sum)
+}
+
+/// The private memory of a process from the read of its `smaps_rollup`: None when the process is gone (the file is
+/// not there), 0 when it has ended and is not yet reaped (the read fails with `ESRCH`; `statm` then says 0), and
+/// [`UNREADABLE`] when the system refuses it or the text holds no private memory.
+pub fn private_of(read: std::io::Result<String>) -> Option<u64> {
+    // Linux's ESRCH, named here as libc is a dependency on Unix only
+    const ESRCH: i32 = 3;
+    match read {
+        Ok(text) => Some(smaps_private(&text).unwrap_or(UNREADABLE)),
+        Err(e) if e.raw_os_error() == Some(ESRCH) => Some(0),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => Some(UNREADABLE),
+    }
+}
+
 /// The sum of `key` ("ws" or "cpu") over [`tree`].
 pub fn total(procs: &[Proc], root: u64, key: &str) -> Result<f64> {
     let members = tree(procs, root)?;
     match key {
-        "ws" => Ok(members.iter().map(|p| p.ws).sum::<u64>() as f64),
+        "ws" => match members.iter().find(|p| p.ws == UNREADABLE) {
+            Some(p) => Err(Error::Bench(format!(
+                "the private memory of process {} could not be read (/proc/{}/smaps_rollup): measure memory where \
+                 the browser's processes can be read",
+                p.pid, p.pid
+            ))),
+            None => Ok(members.iter().map(|p| p.ws).sum::<u64>() as f64),
+        },
         "cpu" => Ok(py::sum(members.iter().map(|p| p.cpu))),
         other => Err(Error::key(other)),
     }
@@ -165,11 +208,18 @@ pub fn to_markdown(results: &Map) -> String {
         .values()
         .any(|s| s.as_object().is_some_and(|m| m.contains_key("series_medians")));
     let field = |s: &Value, key: &str| py::str_of(s.get(key));
-    let first = format!(
+    let mut first = format!(
         "# Benchmark: {} {}",
         results.get("browser").map(py::str).unwrap_or_default(),
         results.get("version").map(py::str).unwrap_or_default()
     );
+    if let Some(name) = results
+        .get("setting")
+        .and_then(|s| s.get("name"))
+        .and_then(Value::as_str)
+    {
+        first = format!("{} with the setting under test {name}", py::rstrip(&first));
+    }
     let mut out = vec![py::rstrip(&first).to_string(), String::new()];
     if series {
         out.push(
@@ -311,7 +361,7 @@ impl Pages for PingServer {
     }
 }
 
-/// pid, parent, private memory (bytes; working set on Linux) and CPU time (s) of every process: on Windows
+/// pid, parent, private memory (bytes) and CPU time (s) of every process: on Windows
 /// Win32_Process's ProcessId, ParentProcessId, PrivatePageCount and KernelModeTime + UserModeTime, with WMI given
 /// 60 s to answer. When WMI cannot list them there are none, as the PowerShell that read them printed none then.
 #[cfg(windows)]
@@ -333,11 +383,12 @@ pub fn processes() -> Result<Vec<Proc>> {
         .collect())
 }
 
-/// pid, parent, private memory (bytes; working set on Linux) and CPU time (s) of every process.
+/// pid, parent, private memory (bytes: `Private_Clean` and `Private_Dirty` of `smaps_rollup`, as Windows counts
+/// private bytes; [`UNREADABLE`] when the system refuses it) and CPU time (s) of every process.
 #[cfg(not(windows))]
 pub fn processes() -> Result<Vec<Proc>> {
     // SAFETY: sysconf takes plain constants and returns numbers.
-    let (tick, page) = unsafe { (libc::sysconf(libc::_SC_CLK_TCK), libc::sysconf(libc::_SC_PAGESIZE)) };
+    let tick = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
     let mut procs = Vec::new();
     for entry in fs::read_dir("/proc")?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -347,13 +398,12 @@ pub fn processes() -> Result<Vec<Proc>> {
         let read = || -> Option<Proc> {
             let stat = fs::read_to_string(entry.path().join("stat")).ok()?;
             let f: Vec<&str> = py::split(stat.rsplit_once(')')?.1);
-            let statm = fs::read_to_string(entry.path().join("statm")).ok()?;
-            let resident: u64 = py::int(py::split(&statm).get(1)?)?.try_into().ok()?;
+            let ws = private_of(fs::read_to_string(entry.path().join("smaps_rollup")))?;
             Some(Proc {
                 pid: name.parse().ok()?,
                 ppid: py::int(f.get(1)?)? as u64,
                 cpu: (py::int(f.get(11)?)? + py::int(f.get(12)?)?) as f64 / tick as f64,
-                ws: resident * page as u64,
+                ws,
             })
         };
         if let Some(p) = read() {
@@ -363,16 +413,44 @@ pub fn processes() -> Result<Vec<Proc>> {
     Ok(procs)
 }
 
-/// The command line [`launch`] starts.
-/// Extra switches for every browser the measurement starts (`--browser-arg`), set once from the command line:
-/// one build measured with a feature on and off, for example `--enable-features=RustyJpegFeature`.
-pub static BROWSER_ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+/// The setting under test for every browser the measurement starts (`--setting`, `--browser-arg`), set once from
+/// the command line: one build measured with a feature on and off, for example `--enable-features=RustyJpegFeature`.
+static SETTING: std::sync::OnceLock<Setting> = std::sync::OnceLock::new();
 
-fn with_browser_args(mut args: Vec<String>) -> Vec<String> {
-    args.extend(BROWSER_ARGS.get().into_iter().flatten().cloned());
-    args
+/// Measures with `setting` from now on, once it is checked against every command line the measurement starts
+/// (a switch given twice is refused) and `browser` has no flags file ([`crate::setting::refuse_flags_files`]).
+/// A second call keeps the first setting.
+pub fn use_setting(setting: Setting, browser: &Path) -> Result<()> {
+    crate::setting::refuse_flags_files(browser)?;
+    let p = Path::new("profile");
+    for base in [
+        launch_command(browser, p, &[], true),
+        profile_command(browser, p, "Default"),
+        picker_command(browser, p),
+        settings_command(browser, p, "Default"),
+        windows_command(browser, p),
+    ] {
+        setting.args(&base)?;
+    }
+    let _ = SETTING.set(setting);
+    Ok(())
 }
 
+/// The setting under test, if [`use_setting`] gave one.
+pub fn setting() -> Option<&'static Setting> {
+    SETTING.get()
+}
+
+fn with_browser_args(args: Vec<String>) -> Vec<String> {
+    match SETTING.get() {
+        Some(setting) => setting
+            .args(&args)
+            .expect("use_setting checked the setting against each command line"),
+        None => args,
+    }
+}
+
+/// The command line [`launch`] starts.
 pub fn launch_command(browser: &Path, profile: &Path, urls: &[String], devtools: bool) -> Vec<String> {
     let extra: Vec<String> = if devtools {
         vec![
@@ -507,7 +585,7 @@ pub fn startup_template(browser: &Path, work: &Path, timeout: f64) -> Result<Pat
 }
 
 pub fn startup_template_with(env: &Env, browser: &Path, work: &Path, timeout: f64) -> Result<PathBuf> {
-    let path = files::mkdtemp("bench-template-", work)?;
+    let path = new_profile("bench-template-", work, &["Default"])?;
     let mut proc: Option<Process> = None;
     let made = (|| -> Result<()> {
         let server = (env.ping_server)()?;
@@ -544,6 +622,21 @@ pub fn startup_template_with(env: &Env, browser: &Path, work: &Path, timeout: f6
         let _ = fs::remove_file(path.join(name));
     }
     Ok(path)
+}
+
+/// A new profile folder in `work` with the setting under test's preferences in it (profiles `names`), written
+/// before any start is timed; the copies of a template carry them.
+fn new_profile(prefix: &str, work: &Path, names: &[&str]) -> Result<PathBuf> {
+    let profile = files::mkdtemp(prefix, work)?;
+    if let Some(setting) = SETTING.get() {
+        for name in names {
+            if let Err(e) = setting.write_prefs(&profile, name) {
+                files::rmtree(&profile);
+                return Err(e);
+            }
+        }
+    }
+    Ok(profile)
 }
 
 /// A fresh copy of `template` in `work`, under a name of its own.
@@ -631,7 +724,7 @@ fn profile_command(browser: &Path, root: &Path, name: &str) -> Vec<String> {
 
 /// A folder of profiles with the four of [`PROFILES`], each made by a start of its own.
 pub fn profiles_template_with(env: &Env, browser: &Path, work: &Path) -> Result<PathBuf> {
-    let root = files::mkdtemp("profiles-", work)?;
+    let root = new_profile("profiles-", work, &PROFILES)?;
     for name in PROFILES {
         let _ = fs::remove_file(root.join("DevToolsActivePort"));
         let mut proc = spawn(&profile_command(browser, &root, name), false)?;
@@ -940,7 +1033,7 @@ pub fn run_memory(browser: &Path, work: &Path, runs: i64, tabs: i64, settle: f64
 pub fn run_memory_with(env: &Env, browser: &Path, work: &Path, runs: i64, tabs: i64, settle: f64) -> Result<Vec<f64>> {
     let mut values = Vec::new();
     for _ in 0..runs.max(0) {
-        let profile = files::mkdtemp("bench-", work)?;
+        let profile = new_profile("bench-", work, &["Default"])?;
         let server = (env.ping_server)()?;
         let mut proc = (env.launch)(browser, &profile, &[server.url("page?0")], tabs > 1)?;
         let measured = (|| -> Result<f64> {
@@ -972,7 +1065,7 @@ pub fn run_idle_cpu_with(
 ) -> Result<Vec<f64>> {
     let (mut values, cpus) = (Vec::new(), py::cpu_count() as f64);
     for _ in 0..runs.max(0) {
-        let profile = files::mkdtemp("bench-", work)?;
+        let profile = new_profile("bench-", work, &["Default"])?;
         let server = (env.ping_server)()?;
         let mut proc = (env.launch)(browser, &profile, &[server.url("page")], false)?;
         let measured = (|| -> Result<f64> {
@@ -1078,6 +1171,8 @@ pub struct Options {
     pub profiles: bool,
     pub profile_windows: bool,
     pub series: i64,
+    /// Only the memory with this many tabs (`--tabs`): memory_<n>_tabs_mb.
+    pub tabs: Option<i64>,
     pub label: String,
     pub out: PathBuf,
     pub md: Option<PathBuf>,
@@ -1118,6 +1213,10 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
     results.insert("version".into(), json!(build));
     results.insert(crate::binary::FIELD.into(), json!(binary));
     results.insert("warmup".into(), json!(a.warmup));
+    // a run with a setting under test says so, and the release gate refuses it (perf_gate::unlike)
+    if let Some(setting) = SETTING.get().and_then(Setting::record) {
+        results.insert("setting".into(), setting);
+    }
     if a.profile_windows {
         let measured = (env.run_startup_profile_windows)(env, &a.browser, &a.work, a.runs + a.warmup)
             .and_then(|values| summarise(&without_warmup(&values, a.warmup), 0.0));
@@ -1132,8 +1231,12 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
         let _ = writeln!(out, "{}", py::dumps(&Value::Map(summary)));
         return 0;
     }
-    let mut keys = vec!["startup_ms", "memory_1_tab_mb", "memory_20_tabs_mb", "idle_cpu_pct"];
-    if a.profiles {
+    let many = a.tabs.map(|n| format!("memory_{n}_tabs_mb"));
+    let mut keys = match &many {
+        Some(key) => vec![key.as_str()],
+        None => vec!["startup_ms", "memory_1_tab_mb", "memory_20_tabs_mb", "idle_cpu_pct"],
+    };
+    if a.profiles && many.is_none() {
         keys.push("startup_4_profiles_ms");
     }
     let measure = |key: &str| -> Result<Vec<f64>> {
@@ -1141,6 +1244,9 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
             "startup_ms" => (env.run_startup)(env, &a.browser, &a.work, a.startup_runs + a.warmup),
             "memory_1_tab_mb" => (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, 1),
             "memory_20_tabs_mb" => (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, 20),
+            key if many.as_deref() == Some(key) => {
+                (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, a.tabs.unwrap_or(20))
+            }
             "idle_cpu_pct" => (env.run_idle_cpu)(env, &a.browser, &a.work, a.runs + a.warmup),
             _ => (env.run_startup_profiles)(env, &a.browser, &a.work, a.runs + a.warmup),
         }

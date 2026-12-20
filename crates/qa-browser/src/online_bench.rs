@@ -12,6 +12,7 @@ use thoron_common::pyjson::{json, Map, Value};
 use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
+use thoron_qa::setting::Setting;
 use thoron_qa::{files, py};
 
 use crate::util;
@@ -28,8 +29,13 @@ throwaway profile of its own.
 
 This is an online measurement: the pages come from browserbench.org; nothing is sent but the requests for them.
 Run nothing else on the PC meanwhile (the numbers are only comparable between quiet runs).
+
+A setting under test (ROADMAP Q.15): --setting <file> starts every run with the switches of a file of
+tools/qa/settings and writes its preferences into the run's new profile first; --switch adds switches of one's
+own. Both are recorded in the result under "setting".
     thoron-qa-browser online-bench --browser <out>\thoron.exe --label "Thoron 158" --work <scratch dir>
         [--runs 3] [--suite speedometer3 --suite jetstream2 --suite motionmark] [--json <file>]
+        [--setting tools/qa/settings/<name>.json]
 "#;
 
 /// A window that another window covers, or that is not in front, is slowed down by Chromium (fewer frames,
@@ -137,13 +143,17 @@ fn score_of_value(value: Value) -> Result<Option<f64>> {
     }
 }
 
-/// One run of a suite; its score. [`Error::Runtime`] when it could not be started or gave no score in time.
-pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> Result<f64> {
-    let suite = suite(name)?;
-    let profile = files::mkdtemp(&format!("{name}-"), work)?;
+/// One run of a suite on the build as it ships; its score. [`Error::Runtime`] when it could not be started or gave
+/// no score in time.
+pub fn run_suite(browser: &Path, name: &str, work: &Path) -> Result<f64> {
+    run_suite_with(browser, name, work, &Setting::default())
+}
+
+/// The command line of a suite's browser, before its setting.
+fn suite_args(browser: &Path, profile: &Path, url: &str) -> Vec<String> {
     let mut args = vec![
         util::text(browser),
-        format!("--user-data-dir={}", util::text(&profile)),
+        format!("--user-data-dir={}", util::text(profile)),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
         "--disable-background-networking".into(),
@@ -151,13 +161,39 @@ pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> R
         "--disable-extensions".into(),
     ];
     args.extend(KEEP_RENDERING.iter().map(|s| s.to_string()));
-    args.extend(extra.iter().cloned());
     args.extend([
         "--window-position=40,40".into(),
         "--window-size=1280,900".into(),
         "--remote-debugging-port=0".into(),
-        suite.url.into(),
+        url.into(),
     ]);
+    args
+}
+
+/// An error when the browser would read a flags file, or `setting` would give it a switch twice; checked before
+/// anything starts.
+pub fn check_setting(browser: &Path, setting: &Setting) -> Result<()> {
+    thoron_qa::setting::refuse_flags_files(browser)?;
+    setting
+        .args(&suite_args(browser, Path::new("profile"), "about:blank"))
+        .map(|_| ())
+}
+
+/// One run of a suite with a setting under test; its score.
+pub fn run_suite_with(browser: &Path, name: &str, work: &Path, setting: &Setting) -> Result<f64> {
+    let suite = suite(name)?;
+    let profile = files::mkdtemp(&format!("{name}-"), work)?;
+    // joined with KEEP_RENDERING's --disable-features: Chromium reads only the last of a switch given twice
+    let args = setting
+        .write_prefs(&profile, "Default")
+        .and_then(|()| setting.args(&suite_args(browser, &profile, suite.url)));
+    let args = match args {
+        Ok(args) => args,
+        Err(e) => {
+            files::rmtree(&profile);
+            return Err(e);
+        }
+    };
     let mut proc = util::start(&args)?;
     let mut port = None;
     let result = (|| -> Result<f64> {
@@ -258,16 +294,20 @@ pub struct Options {
     /// --suite, each time it was given (empty: all three).
     pub suites: Vec<String>,
     pub json: Option<PathBuf>,
-    pub switches: Vec<String>,
+    /// The setting under test, with the --switch switches (none: the build as it ships).
+    pub setting: Setting,
 }
 
 /// `main()`: every run of every suite, the summary printed (and written to --json); the exit code.
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    if let Err(e) = std::fs::create_dir_all(&a.work) {
-        return util::complain(err, &e.into());
+    if let Err(e) = check_setting(&a.browser, &a.setting).and_then(|()| Ok(std::fs::create_dir_all(&a.work)?)) {
+        return util::complain(err, &e);
     }
     let mut results = Map::new();
     results.insert("browser".into(), json!(a.label));
+    if let Some(setting) = a.setting.record() {
+        results.insert("setting".into(), setting);
+    }
     let names: Vec<String> = if a.suites.is_empty() {
         SUITES.iter().map(|(n, _)| n.to_string()).collect()
     } else {
@@ -276,7 +316,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     for name in &names {
         let mut values = Vec::new();
         for n in 0..a.runs.max(0) {
-            match run_suite(&a.browser, name, &a.work, &a.switches) {
+            match run_suite_with(&a.browser, name, &a.work, &a.setting) {
                 Ok(value) => {
                     values.push(value);
                     let _ = writeln!(out, "{name} run {}: {}", n + 1, py::format_g(value));

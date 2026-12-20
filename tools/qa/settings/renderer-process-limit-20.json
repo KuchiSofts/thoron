@@ -1,0 +1,5 @@
+{
+  "name": "renderer-process-limit-20",
+  "about": "ROADMAP Q.13: at most 20 renderer processes, then tabs of one site share one; Chromium 160 has no limit on the desktop (RemoveRendererProcessLimit, content/common/features.cc:389); the switch still sets the limit (content/browser/browser_main_loop.cc:675, render_process_host_impl.cc:5368-5373)",
+  "switches": ["--renderer-process-limit=20"]
+}

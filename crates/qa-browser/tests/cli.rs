@@ -205,3 +205,264 @@ fn the_sandbox_check_is_not_run_where_it_cannot_judge() {
     assert!(text(&out.stdout).starts_with("SANDBOX CHECK: NOT RUN"));
     assert!(!work.exists());
 }
+
+#[test]
+fn a_setting_under_test_is_checked_before_anything_starts() {
+    let tmp = Temp::new("setting");
+    let bad = tmp.0.join("bad.json");
+    std::fs::write(&bad, r#"{"name": "bad", "switches": ["--remote-debugging-port=9222"]}"#).unwrap();
+    let good = tmp.0.join("good.json");
+    std::fs::write(&good, r#"{"name": "good", "switches": ["--disable-quic"]}"#).unwrap();
+    let (bad, good) = (bad.to_str().unwrap(), good.to_str().unwrap());
+    let sites = tmp.0.join("sites.txt");
+    std::fs::write(&sites, "https://example.com/\n").unwrap();
+    let sites_file = sites.to_str().unwrap();
+    for command in [
+        &["online-bench", "--browser", "b.exe", "--work", "w", "--setting", bad][..],
+        &["soak", "--browser", "b.exe", "--work", "w", "--setting", bad],
+        &[
+            "codec-check",
+            "--browser",
+            "b.exe",
+            "--work",
+            "w",
+            "--media",
+            "m",
+            "--setting",
+            bad,
+        ],
+        &[
+            "page-load",
+            "record",
+            "--browser",
+            "b.exe",
+            "--sites",
+            sites_file,
+            "--archive",
+            "a",
+            "--work",
+            "w",
+            "--setting",
+            bad,
+        ],
+    ] {
+        let out = run(command);
+        assert_eq!(out.status.code(), Some(2), "{command:?}");
+        assert!(
+            text(&out.stderr).contains("the harness gives --remote-debugging-port itself"),
+            "{command:?}: {}",
+            text(&out.stderr)
+        );
+    }
+    let page_load = |setting: String| {
+        run(&[
+            "page-load",
+            "run",
+            "--browser",
+            "Thoron=b.exe",
+            "--sites",
+            sites.to_str().unwrap(),
+            "--online",
+            "--work",
+            "w",
+            "--setting",
+            &setting,
+        ])
+    };
+    for (setting, said) in [
+        (format!("Chrome={good}"), "name a --browser label, once"),
+        (
+            format!("Thoron={bad}"),
+            "the harness gives --remote-debugging-port itself",
+        ),
+        (good.to_string(), "write label=file"),
+    ] {
+        let out = page_load(setting.clone());
+        assert_eq!(out.status.code(), Some(2), "{setting}");
+        assert!(text(&out.stderr).contains(said), "{setting}: {}", text(&out.stderr));
+    }
+}
+
+/// The program run with `APPDATA` and `XDG_CONFIG_HOME` in `dir`, so no flags file of this PC is read.
+fn run_in(dir: &std::path::Path, args: &[&str]) -> Output {
+    Command::new(PROGRAM)
+        .args(args)
+        .env("APPDATA", dir.join("appdata"))
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_flags_file_or_a_switch_given_twice_stops_a_run_before_anything_starts() {
+    let tmp = Temp::new("flags");
+    let app = tmp.0.join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::create_dir_all(tmp.0.join("config").join("thoron")).unwrap();
+    let browser = app.join("thoron.exe");
+    let browser = browser.to_str().unwrap();
+    // a second program with no flags file beside it, so each side of update-perf is checked on its own
+    let other = tmp.0.join("other").join("thoron.exe");
+    let other = other.to_str().unwrap();
+    let sites = tmp.0.join("sites.txt");
+    std::fs::write(&sites, "https://example.com/\n").unwrap();
+    let sites = sites.to_str().unwrap();
+    let twice = tmp.0.join("twice.json");
+    std::fs::write(&twice, r#"{"name": "twice", "switches": ["--no-first-run=0"]}"#).unwrap();
+    let twice = twice.to_str().unwrap();
+    let work = tmp.0.join("work");
+    let w = work.to_str().unwrap();
+    let label = format!("A={browser}");
+    let with_twice = format!("A={twice}");
+    let update_perf = |before, after| {
+        vec![
+            "update-perf",
+            "run",
+            "--before",
+            before,
+            "--after",
+            after,
+            "--before-label",
+            "a",
+            "--after-label",
+            "b",
+            "--work",
+            w,
+            "--out",
+            w,
+        ]
+    };
+    let runs: [Vec<&str>; 7] = [
+        vec!["soak", "--browser", browser, "--work", w],
+        vec![
+            "page-load",
+            "run",
+            "--browser",
+            &label,
+            "--sites",
+            sites,
+            "--online",
+            "--work",
+            w,
+        ],
+        vec![
+            "page-load",
+            "record",
+            "--browser",
+            browser,
+            "--sites",
+            sites,
+            "--archive",
+            w,
+            "--work",
+            w,
+        ],
+        vec!["online-bench", "--browser", browser, "--work", w, "--runs", "1"],
+        vec!["codec-check", "--browser", browser, "--work", w, "--media", w],
+        update_perf(browser, other),
+        update_perf(other, browser),
+    ];
+    // a setting that gives a switch the tool gives too, with another value
+    for args in &runs[..5] {
+        let mut args = args.clone();
+        match args[0] {
+            "page-load" if args[1] == "run" => args.extend(["--setting", &with_twice]),
+            _ => args.extend(["--setting", twice]),
+        }
+        let out = run_in(&tmp.0, &args);
+        assert_ne!(out.status.code(), Some(0), "{args:?}");
+        assert!(
+            text(&out.stderr).contains("would be given --no-first-run twice"),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+        assert!(!work.exists(), "{args:?}");
+    }
+    // a flags file the browser would read: beside it on Windows, in $XDG_CONFIG_HOME/thoron on Linux
+    let file = if cfg!(windows) {
+        app.join("thoron-flags.conf")
+    } else {
+        tmp.0.join("config").join("thoron").join("thoron-flags.conf")
+    };
+    std::fs::write(&file, "--no-sandbox\n").unwrap();
+    for args in &runs {
+        let out = run_in(&tmp.0, args);
+        assert_ne!(out.status.code(), Some(0), "{args:?}");
+        assert!(
+            // the file name only: the tool names the long path, the runner's TEMP can be an 8.3 short one
+            text(&out.stderr).contains("thoron-flags.conf exists"),
+            "{args:?}: {}",
+            text(&out.stderr)
+        );
+        assert!(!work.exists(), "{args:?}");
+    }
+}
+
+#[test]
+fn the_release_speed_report_takes_no_switches() {
+    let out = run(&[
+        "update-perf",
+        "run",
+        "--before",
+        "a.exe",
+        "--after",
+        "b.exe",
+        "--before-label",
+        "a",
+        "--after-label",
+        "b",
+        "--work",
+        "w",
+        "--out",
+        "o.md",
+        "--switch=--disable-quic",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        text(&out.stderr).contains("unrecognized arguments: --switch=--disable-quic"),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn a_replay_says_the_setting_its_archive_was_recorded_with() {
+    let tmp = Temp::new("archive-setting");
+    let archive = tmp.0.join("archive");
+    std::fs::create_dir_all(&archive).unwrap();
+    std::fs::write(archive.join("index.json"), "[]\n").unwrap();
+    std::fs::write(
+        archive.join("pages.json"),
+        r#"{"https://example.com/": "Example", "setting": {"name": "adblock-off", "switches": ["--disable-features=ThoronNativeAdblock"], "local_state": {}, "preferences": {}}}"#,
+    )
+    .unwrap();
+    let sites = tmp.0.join("sites.txt");
+    std::fs::write(&sites, "https://example.com/\n").unwrap();
+    let missing = tmp.0.join("app").join("thoron.exe");
+    let label = format!("A={}", missing.display());
+    let out = run_in(
+        &tmp.0,
+        &[
+            "page-load",
+            "run",
+            "--browser",
+            &label,
+            "--sites",
+            sites.to_str().unwrap(),
+            "--archive",
+            archive.to_str().unwrap(),
+            "--work",
+            tmp.0.join("work").to_str().unwrap(),
+            "--runs",
+            "1",
+        ],
+    );
+    assert!(
+        text(&out.stdout).contains(
+            "the archive was recorded with the setting under test adblock-off: \
+             --disable-features=ThoronNativeAdblock"
+        ),
+        "{}",
+        text(&out.stdout)
+    );
+}

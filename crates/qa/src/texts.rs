@@ -50,8 +50,20 @@ binary it measured in "binary_sha256" (ROADMAP Q.16), on Windows and on Linux: t
 that version folder (or beside the program), on Linux of the program itself; the release tools take a result
 only when it is the build's own binary, so on Windows start the copy that ships, <out>\Chrome-bin\thoron.exe
 (or the installed Application\thoron.exe), not the out dir's unsigned one.
+
+A setting under test (ROADMAP Q.12 to Q.15): --setting <file> starts every browser of the measurement with the
+switches of a file of tools/qa/settings and writes its preferences into each new profile before the start;
+--browser-arg adds switches of one's own. Both are recorded in the result under "setting", and the release gate
+refuses such a result, so a setting is never taken for the build as it ships. A setting that would give the
+browser a switch twice with two values is refused before anything starts, and so is a run whose browser would
+read a thoron-flags.conf (beside the program or in %APPDATA%\Thoron on Windows, in $XDG_CONFIG_HOME/thoron on
+Linux), as its switches would be added unseen. --tabs N measures only the memory with N tabs
+(memory_<N>_tabs_mb), the same way as with 20: 50 tabs against Chrome of the same version is ROADMAP Q.13's
+measure. Memory is the private bytes of the browser's processes: on Linux Private_Clean and Private_Dirty of
+each process's smaps_rollup, and a process the system will not show stops the measure.
     thoron-qa bench --browser <out>\Chrome-bin\thoron.exe --work C:\thoron-build\bench --runs 5 --warmup 1
         --series 3 --out docs/perf/<name>.json --md docs/perf/<name>.md
+    thoron-qa bench --browser <exe> --work <dir> --tabs 50 --setting tools/qa/settings/<name>.json --out <file>
 "#;
 
 /// The help of `thoron-qa sandbox-install-check` (the Python tool's docstring).

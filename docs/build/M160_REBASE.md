@@ -37,7 +37,7 @@ Versions: Thoron 0.1.9, build 160.0.8195.1900.
 | `ks-native-adblock-crates` | resolved | 160 itself now allows unsafe code in `aho-corasick`; `regex` stays in the `safe` group for the ad blocker. |
 | `ks-native-adblock-hook` | resolved | 160 passes the browser context to `WillInterceptWebSocket`; Thoron's check kept. 160 itself turned on `kSkipListAccountsWithoutGaiaCookies` (S.15), so the patch no longer changes it. The settings menu's ad blocker link has 160's menu classes. The Debian builder's copyright file (P2.9) is on 160's code. |
 | `downloads-page-enhancements` | resolved | 160 removed the URL link's click handler, which only recorded a metric; the full URL is shown without it. 160's stricter page checks: the flag is a plain read-only field, not a reactive property. |
-| `thorium-linux-installer-packaging` | deferred | 160 changed the code the patch replaces: 77 lines of `installer.py`, 71 of `BUILD.gn`, 37 of the rpm builder and 12 of the Debian builder. That is a port, not a rewrite. Linux packages are not released yet, so it follows the Windows release (ROADMAP). Ported on 2026-12-20 (the last section of this page). |
+| `thorium-linux-installer-packaging` | ported (2026-12-20) | 160 changed the code the patch replaces: 77 lines of `installer.py`, 71 of `BUILD.gn`, 37 of the rpm builder and 12 of the Debian builder. That is a port, not a rewrite. Linux packages are not released yet, so it follows the Windows release (ROADMAP). Ported on 2026-12-20 (the last section of this page). |
 | `android-disable-signin-without-account-manager` | deferred | Android only, and Android is not a Thoron platform. |
 
 Checked again as on 159: upstream's search engine data version stays one above Chromium's (160 is still at
@@ -84,6 +84,12 @@ ported now, so the Linux `.deb` and the portable package are made from 160 again
   desktop file no longer names the invalid MIME type `application/xhtml_xml`, and `postinst` takes 160's POSIX
   shell form (no `local`, `grep -F` and `grep -E` for `fgrep` and `egrep`). In `chrome/installer/linux/BUILD.gn`,
   160's import of `gclient_args.gni` (for Snap) is kept beside the patch's, and the package names are the patch's.
+- **Not taken, open (P2.37).** 160 takes `MimeType` and `StartupWMClass` out of the second desktop file (the one
+  named by the app ID), so file associations and window matching use the package's own desktop file only; the
+  patch's `installer.py` still writes that copy from the whole template, and as in 159 the template has no
+  `@@EXTRA_DESKTOP_ENTRIES@@`, so its `NoDisplay=true` never reaches the file. And 160 turns `enable_snap_package`
+  on whenever the Snap runtime is checked out, where 159 had it false; the patch's packaging cannot build a snap.
+  The default checkout leaves the runtime out, so no build is affected today.
 - **Where it goes.** After `ks-native-adblock-hook`, not at its old place: the hook patch changes two of these
   files on 160's code, so the ported patch replaces them with the hook's changes kept, and the hook patch stays as
   it is.

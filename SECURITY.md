@@ -64,8 +64,9 @@ P3.27). The upstream audit, the binary policy and the automated Chrome Releases 
 - Thoron only contacts its update manifest and package URLs for itself, and sends no telemetry (see
   ROADMAP **S.10**).
 - The updater never writes inside your profile. A portable copy's updater can take a verified snapshot of
-  the profile before an update and put it back on a rollback; the browser will take one by itself before
-  every major update (ROADMAP P3.27); it does not yet.
+  the profile before an update and put it back on a rollback. Since Thoron 0.1.11 the browser takes one by
+  itself at the first start of a new major version, before it opens the profiles (ROADMAP P3.27, P3.39); going
+  back to the version before from the About page is still being built.
 - What the updater, the import and portable encryption defend against, and what they do not, is in
   [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md).
 - Every Windows program of a release is checked for ASLR, DEP, Control Flow Guard and hardware shadow stacks
@@ -76,6 +77,9 @@ P3.27). The upstream audit, the binary policy and the automated Chrome Releases 
   each, and every crash becomes a test once fixed. How it runs is in
   [`docs/security/FUZZING.md`](docs/security/FUZZING.md); the last report is
   [`docs/security/fuzzing/LATEST.md`](docs/security/fuzzing/LATEST.md) (ROADMAP **S.22**).
+- The repository itself is watched by GitHub: CodeQL code scanning of the Rust code and the workflows on every
+  pull request and change to `main`, Dependabot alerts for dependencies with a known vulnerability, and secret
+  scanning with push protection.
 
 ## Security history inherited from Thorium
 

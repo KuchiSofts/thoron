@@ -475,7 +475,8 @@ pub fn publish_problems(
 
 /// Creates the draft from a release folder; the `publish` command runs publish_problems() first. The tag a person
 /// makes by publishing the draft is put on the commit the build was made from, so that the source tag the build
-/// record names is the source of what is handed out. `gh` runs the command (the tests take it instead).
+/// record names is the source of what is handed out. Publishing the draft also opens its announcement in
+/// Discussions, in Announcements, with the notes. `gh` runs the command (the tests take it instead).
 pub fn publish(
     dist: &Path,
     version: &str,
@@ -507,6 +508,8 @@ pub fn publish(
         &release_commit(dist)?,
         "--title",
         &format!("Thoron {version}"),
+        "--discussion-category",
+        "Announcements",
         "--notes-file",
         &shown(&dist.join("NOTES.md")),
     ]

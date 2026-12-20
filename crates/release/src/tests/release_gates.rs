@@ -249,6 +249,7 @@ mod dry_run_tests {
         let after = |flag: &str| cmd.iter().position(|c| c == flag).unwrap() + 1;
         assert_eq!(cmd[after("--target")], COMMIT);
         assert_eq!(cmd[after("--title")], "Thoron 0.1.2");
+        assert_eq!(cmd[after("--discussion-category")], "Announcements");
         assert_eq!(cmd[after("--notes-file")], rel::shown(&dist.join("NOTES.md")));
         let uploaded: Vec<String> = cmd[after("--notes-file") + 1..].to_vec();
         let expected: Vec<String> = [

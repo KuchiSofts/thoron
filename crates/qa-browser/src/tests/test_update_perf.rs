@@ -80,6 +80,57 @@ fn verdicts_and_q3_gate_follow_direction_and_noise() {
 }
 
 #[test]
+fn report_refuses_each_input_measured_with_a_setting_under_test() {
+    let tmp = Temp::new("update-perf-setting");
+    let paths = ["before-off.json", "after-off.json", "before-on.json", "after-on.json"].map(|n| tmp.0.join(n));
+    let samples = [
+        sample_offline(320.0, 910.0, 300.0, 660.0, 0.05, 1.5),
+        sample_offline(285.0, 870.0, 295.0, 650.0, 0.05, 1.5),
+        sample_online(28.5, 345.0, 3090.0, 2.0),
+        sample_online(30.4, 348.0, 3110.0, 2.0),
+    ];
+    let out_md = tmp.0.join("report.md");
+    for setting in [r#"{"name": "quic-off", "switches": ["--disable-quic"]}"#, "null"] {
+        for bad in 0..4 {
+            for (at, (path, sample)) in paths.iter().zip(&samples).enumerate() {
+                let text = if at == bad {
+                    sample.replacen('{', &format!("{{\"setting\": {setting}, "), 1)
+                } else {
+                    sample.clone()
+                };
+                fs::write(path, text).unwrap();
+            }
+            let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+            let code = report_main(
+                &ReportOptions {
+                    before_offline: Some(paths[0].clone()),
+                    after_offline: Some(paths[1].clone()),
+                    before_online: Some(paths[2].clone()),
+                    after_online: Some(paths[3].clone()),
+                    before_label: Some("Thoron 0.1.1".into()),
+                    after_label: Some("Thoron 0.1.2".into()),
+                    date: Some("2026-12-11".into()),
+                    notes: None,
+                    out: out_md.clone(),
+                },
+                &mut stdout,
+                &mut stderr,
+            );
+            let said = String::from_utf8_lossy(&stderr);
+            assert_ne!(code, 0, "{setting} in input {bad}");
+            assert!(
+                said.contains(&format!(
+                    "{} was measured with a setting under test",
+                    paths[bad].display()
+                )),
+                "{said}"
+            );
+            assert!(!out_md.exists());
+        }
+    }
+}
+
+#[test]
 fn report_writes_markdown_svg_charts_and_json_cleanly() {
     let tmp = Temp::new("update-perf-report");
     let b_off = tmp.0.join("before-off.json");

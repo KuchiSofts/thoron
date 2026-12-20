@@ -311,6 +311,18 @@ fn read_json(path: &Path) -> Result<Value> {
     if !value.is_map() {
         return Err(Error::Value(format!("{} must hold a JSON object", path.display())));
     }
+    // a result of `bench --setting` or `online-bench --setting` (the key at all, null too, as the perf gate reads it)
+    if let Some(setting) = value.get("setting") {
+        let name = setting
+            .get("name")
+            .map(|n| format!(" {}", n.py_str()))
+            .unwrap_or_default();
+        return Err(Error::Value(format!(
+            "{} was measured with a setting under test{name}: the release's speed report compares the builds as \
+             they ship, measure them without --setting",
+            path.display()
+        )));
+    }
     Ok(value)
 }
 

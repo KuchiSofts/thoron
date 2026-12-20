@@ -10,7 +10,7 @@ The portable packages of Thoron 0.1.11 for Windows x64 are in the [latest releas
 ## What the folder holds
 
 The release file is `thoron-<version>-<variant>-portable.zip`, for example
-`thoron-159.0.8154.1300-win-x64-avx2-portable.zip`. It holds one folder:
+`thoron-160.0.8195.4500-win-x64-avx2-portable.zip`. It holds one folder:
 
 ```
 ThoronPortable\

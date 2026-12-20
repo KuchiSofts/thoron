@@ -33,7 +33,8 @@ Checks: relative links (inline, reference-style, nested badges, HTML href/src) r
 exist with exact case, inside the repository and not git-ignored; CHANGELOG has [Unreleased],
 well-formed releases and the short form (one line per change under Added, Changed, Fixed, Removed and
 Security); the wiki pages in docs/wiki have a home page and link only to pages that exist; ROADMAP has
-its date, legend and unique task IDs; with --private, every text
+its date, legend and unique task IDs; the README's Chromium badge names the Chromium of
+source/UPSTREAM.json and its release lines the newest release of the CHANGELOG; with --private, every text
 file we author contains no personal paths, personal e-mails or entries from the owner's
 private-strings list (never echoed), and nothing that describes one particular PC: no path on a
 drive other than C: (examples use the C: drive or a <placeholder>) and no exact CPU or GPU model (a build

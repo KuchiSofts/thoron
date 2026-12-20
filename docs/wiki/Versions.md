@@ -18,7 +18,7 @@ product version show it too.
 
 ## The build version
 
-The build version has four numbers, like Chromium's: `159.0.8154.3400`. The first three are Chromium's. The
+The build version has four numbers, like Chromium's: `160.0.8195.4500`. The first three are Chromium's. The
 last one is Chromium's own last number times 100, plus the number of the rebuild:
 
 | Chromium | Thoron build | What it is |
@@ -35,7 +35,7 @@ upgrade order rely on it. Websites and extensions see the Chromium version, as t
 
 You meet the build version:
 
-- in the names of the packages, such as `thoron-159.0.8154.1300-win-x64-avx2-portable.zip`;
+- in the names of the packages, such as `thoron-160.0.8195.4500-win-x64-avx2-portable.zip`;
 - as the name of the version folder in `Application`, next to `thoron.exe`;
 - in the updater's messages, after the Thoron version, in brackets: "Thoron `<version>` is out"
   ([Updates](Updates#what-the-about-page-says)).

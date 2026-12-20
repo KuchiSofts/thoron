@@ -36,7 +36,7 @@ message. Only the portable launcher tells you.
 ## 2. The portable package
 
 The file is called `thoron-<version>-<variant>-portable.zip`, for example
-`thoron-159.0.8154.1300-win-x64-avx2-portable.zip`.
+`thoron-160.0.8195.4500-win-x64-avx2-portable.zip`.
 
 1. Download the `.zip` for your processor from the
    [releases page](https://github.com/KuchiSofts/thoron/releases).

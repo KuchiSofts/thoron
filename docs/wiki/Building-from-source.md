@@ -18,7 +18,7 @@ of Chromium. The repository holds only Thoron's part, in
 | `REMOVED.txt` | The upstream files Thoron leaves out |
 
 Today `UPSTREAM.json` pins commit `efc0fffc` of [gz83/thorium](https://github.com/gz83/thorium) and Chromium
-160.0.8195.45. Upstream's own files are not copied into the repository: the build fetches them at the pinned
+160.0.8195.80. Upstream's own files are not copied into the repository: the build fetches them at the pinned
 commit.
 
 To check the overlay, or to write the build tree:

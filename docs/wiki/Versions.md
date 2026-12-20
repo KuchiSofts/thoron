@@ -48,8 +48,8 @@ Open the About page (menu, Help, About Thoron), or `chrome://version`. When you 
 
 The browser's source is pinned to one upstream commit and one Chromium version, named in
 [source/UPSTREAM.json](https://github.com/KuchiSofts/thoron/blob/main/source/UPSTREAM.json). Today that is
-Chromium 160.0.8195.45, which Thoron 0.1.11 is built on (0.1.9 and 0.1.10 were built on 160.0.8195.19, and
-the first release, 0.1.5, on Chromium 159.0.8154.34). A new Chromium version, or a security update of
+Chromium 160.0.8195.80, for the next release, Thoron 0.1.12. Thoron 0.1.11 is built on 160.0.8195.45 (0.1.9
+and 0.1.10 on 160.0.8195.19, and the first release, 0.1.5, on Chromium 159.0.8154.34). A new Chromium version, or a security update of
 it, comes as a new Thoron release ([Privacy and security](Privacy-and-security#upstream-changes)).
 
 ## Supported versions

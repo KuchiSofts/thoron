@@ -302,8 +302,20 @@ fn soak_main(argv: &[String]) -> ExitCode {
         ),
         Opt::new("--csv", Kind::Text).help("every sample (default: soak.csv in --work)"),
         Opt::new("--report", Kind::Text).help("the short report (default: soak.txt in --work)"),
+        Opt::new("--setting", Kind::Text).help("a setting under test: a file of tools/qa/settings"),
     ];
     let a = parse!("soak", soak::DOC, opts, argv);
+    let setting = match a
+        .get("--setting")
+        .map(|f| thoron_qa::setting::Setting::read(std::path::Path::new(f)))
+    {
+        None => thoron_qa::setting::Setting::default(),
+        Some(Ok(setting)) => setting,
+        Some(Err(e)) => {
+            eprintln!("{PROGRAM} soak: {e}");
+            return ExitCode::from(2);
+        }
+    };
     // type=seconds: argparse checked each length as it read it, so these are good
     let lengths: Vec<f64> = [("--duration", "8h"), ("--interval", "5m"), ("--settle", "10s")]
         .iter()
@@ -328,6 +340,7 @@ fn soak_main(argv: &[String]) -> ExitCode {
         settle: lengths[2],
         csv: a.get("--csv").map(PathBuf::from),
         report: a.get("--report").map(PathBuf::from),
+        setting,
     };
     finish(soak::main(&options, &mut io::stdout(), &mut io::stderr()))
 }

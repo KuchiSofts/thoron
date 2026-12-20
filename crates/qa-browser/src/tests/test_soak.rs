@@ -732,6 +732,19 @@ fn test_a_clean_run_passes() {
     );
     // the report passes the release's soak gate of that build and names that binary
     assert_eq!(thoron_release::release::evidence_binary(&text), Some("ab".repeat(32)));
+    // ROADMAP Q.13: a soak with a setting under test names it, so the release's gate can refuse it
+    assert!(!text.contains("Setting under test"), "{text}");
+    let set = soak::report(&SoakResult {
+        setting: "renderer-process-limit-20: --renderer-process-limit=20".into(),
+        ..named
+    });
+    assert!(
+        set.contains(&format!(
+            "binary_sha256: {}\nSetting under test: renderer-process-limit-20: --renderer-process-limit=20\n",
+            "ab".repeat(32)
+        )),
+        "{set}"
+    );
 }
 
 #[test]

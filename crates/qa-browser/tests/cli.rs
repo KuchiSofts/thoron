@@ -219,6 +219,7 @@ fn a_setting_under_test_is_checked_before_anything_starts() {
     let sites_file = sites.to_str().unwrap();
     for command in [
         &["online-bench", "--browser", "b.exe", "--work", "w", "--setting", bad][..],
+        &["soak", "--browser", "b.exe", "--work", "w", "--setting", bad],
         &[
             "codec-check",
             "--browser",

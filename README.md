@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-83%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -27,7 +27,7 @@ Ad blocking and a mail notifier are part of the browser, and every update is sig
 </div>
 
 > [!TIP]
-> **Thoron 0.1.10 is out** for Windows 11 x64. `ThoronSetup.exe` installs it and
+> **Thoron 0.1.11 is out** for Windows 11 x64. `ThoronSetup.exe` installs it and
 > every release after it; an installed Thoron updates itself. What is in it:
 > [release notes](https://github.com/KuchiSofts/thoron/releases/latest).
 
@@ -212,7 +212,7 @@ Verify the download as shown above, then choose **More info** and **Run anyway**
 
 | Platform | When | Packages |
 |---|---|---|
-| Windows 11 x64 (AMD and Intel) | **Available**: 0.1.10 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
+| Windows 11 x64 (AMD and Intel) | **Available**: 0.1.11 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
 | Windows 11 ARM64 | Beta, after the first release | The installer and the portable `.zip` |
 | Ubuntu 24.04 and 26.04 LTS, x64 and ARM64 | After Windows | A `.deb` from a signed APT repository, and a portable `.tar.xz` |
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 84% complete
+### 83% complete
 
-`█████████████████░░░` **229 of 274** tasks done · 32 in progress · updated 2026-12-20
+`█████████████████░░░` **229 of 275** tasks done · 32 in progress · updated 2026-12-20
 
 #### Phases
 
@@ -233,7 +233,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
-| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 91% | 29 / 32 |
+| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 88% | 29 / 33 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 68% | 27 / 40 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
@@ -261,9 +261,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 #### Up next
 
+- ⬜ **P2.33** No test-only file in the Windows package
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
 - ⬜ **P3.25** An update keeps every Google sign-in
-- ⬜ **P3.40** The marker for the snapshot survives an older version started during the daily task's install
 
 #### Every task
 
@@ -301,7 +301,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P2 · First release</b> · 29 / 32</summary>
+<summary>🔄 <b>P2 · First release</b> · 29 / 33</summary>
 
 - ✅ **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
 - ✅ **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
@@ -335,6 +335,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.30** Chromium 160 for the security release 0.1.9 (issue #133, Class B, 14 days from 2026-12-09)
 - ✅ **P2.31** No local path in a shipped file: the seven Rust tools of the tools file carry the folder of the package cache they were built from, in the messages of the libraries they use (found 2026-12-17 by searching every file of 0.1.10; no user name, computer name or personal folder is in any shipped file, and the browser's own programs carry no such path)
 - 🔄 **P2.32** Chromium 160.0.8195.45 for the security release 0.1.11 (issue #160, Class C, 14 days from 2026-12-15)
+- ⬜ **P2.33** No test-only file in the Windows package: the installer's file list (`chrome.release`, changed by `mini_installer.patch`) names `content_shell.pak`, `shell_resources.pak` and `ui_resources_100_percent.pak`, which only test builds make, so a test build that leaves them in the out folder gets them packed (found 2026-12-20: the AVX2 package of 0.1.11 held all three; the package audit of the portable update check refused the first two, the files were moved out and the package made again before any release)
 
 </details>
 <details>

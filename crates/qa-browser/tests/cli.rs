@@ -389,7 +389,8 @@ fn a_flags_file_or_a_switch_given_twice_stops_a_run_before_anything_starts() {
         let out = run_in(&tmp.0, args);
         assert_ne!(out.status.code(), Some(0), "{args:?}");
         assert!(
-            text(&out.stderr).contains(&format!("{} exists", file.display())),
+            // the file name only: the tool names the long path, the runner's TEMP can be an 8.3 short one
+            text(&out.stderr).contains("thoron-flags.conf exists"),
             "{args:?}: {}",
             text(&out.stderr)
         );

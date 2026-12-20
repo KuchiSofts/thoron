@@ -256,7 +256,7 @@ fn run_interleaves_online_suites_and_writes_full_report() {
             fs::write(&opts.out, json).unwrap();
             0
         }),
-        run_online_suite: Box::new(move |bin, suite, _work, _switches| {
+        run_online_suite: Box::new(move |bin, suite, _work| {
             let name = bin.file_name().unwrap().to_string_lossy().into_owned();
             order_cb.borrow_mut().push((suite.to_string(), name.clone()));
             let is_after = name.contains("new");
@@ -292,7 +292,6 @@ fn run_interleaves_online_suites_and_writes_full_report() {
             warmup: 0,
             date: Some("2026-12-11".into()),
             notes: None,
-            switches: Vec::new(),
         },
         &mut out,
         &mut err,
@@ -330,7 +329,7 @@ fn run_runs_a_failed_online_run_again_once() {
                 fs::write(&opts.out, sample_offline(300.0, 900.0, 300.0, 650.0, 0.05, 1.5)).unwrap();
                 0
             }),
-            run_online_suite: Box::new(move |bin, suite, _work, _switches| {
+            run_online_suite: Box::new(move |bin, suite, _work| {
                 *calls_cb.borrow_mut() += 1;
                 let after = bin.ends_with("new-thoron.exe");
                 let mut left = left_cb.borrow_mut();
@@ -360,7 +359,6 @@ fn run_runs_a_failed_online_run_again_once() {
                 warmup: 0,
                 date: Some("2026-12-11".into()),
                 notes: None,
-                switches: Vec::new(),
             },
             &mut out,
             &mut err,
@@ -405,7 +403,7 @@ fn run_rejects_fewer_than_three_offline_runs_before_starting_browsers() {
             *called_cb.borrow_mut() = true;
             0
         }),
-        run_online_suite: Box::new(|_, _, _, _| Ok(1.0)),
+        run_online_suite: Box::new(|_, _, _| Ok(1.0)),
     };
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -426,7 +424,6 @@ fn run_rejects_fewer_than_three_offline_runs_before_starting_browsers() {
             warmup: 0,
             date: Some("2026-12-12".into()),
             notes: None,
-            switches: Vec::new(),
         },
         &mut out,
         &mut err,

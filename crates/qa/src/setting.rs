@@ -2,8 +2,8 @@
 // LICENSE file.
 
 //! A setting under test (ROADMAP Q.12 to Q.15): the same build started with more switches, or with preferences
-//! written into its new profile before it starts, as a changed default would give them. Each one is a JSON file
-//! of its own, `tools/qa/settings/<name>.json`:
+//! written into its new profile before it starts. Each one is a JSON file of its own,
+//! `tools/qa/settings/<name>.json`:
 //!
 //! ```json
 //! {"name": "quic-off", "about": "HTTP/3 off", "switches": ["--disable-quic"],
@@ -11,28 +11,48 @@
 //! ```
 //!
 //! `local_state` goes into the user data folder's `Local State`, `preferences` into the profile's `Preferences`;
-//! "a.b.c" names a value inside dictionaries. A run that measured a setting records it, and the release gates
-//! refuse such a run, so a report never takes a setting's numbers for the build's own.
+//! "a.b.c" names a value inside dictionaries. A written `Preferences` changes more than its one value: the browser
+//! then takes the profile for one made before (`Profile::IsNewProfile` is false, and its `created_by_version`
+//! stays 1.0.0.0), so a setting with `preferences` is compared with a control that writes the default value of
+//! the same preference (`preload-standard` for `preload-off`), never with the build started on an empty profile.
+//! A run that measured a setting records it, and the release gates refuse such a run, so a report never takes a
+//! setting's numbers for the build's own.
 
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 use thoron_common::pyjson::{json, Map, Value};
 
 use crate::error::{Error, Result};
 use crate::{files, py};
 
-/// Switches the harness gives itself: a setting that gave them would move the throwaway profile (or the person's
-/// own one) or the DevTools port the harness reads.
-pub const HARNESS_SWITCHES: [&str; 5] = [
+/// Switches the harness decides: a setting that gave them would move the throwaway profile (or point at the
+/// person's own one), the DevTools connection the harness reads, the window, or where the requests go. Every
+/// `--remote-debugging-` switch is one of them too.
+pub const HARNESS_SWITCHES: [&str; 7] = [
     "--user-data-dir",
     "--profile-directory",
-    "--remote-debugging-port",
-    "--remote-debugging-address",
-    "--remote-debugging-pipe",
+    "--remote-allow-origins",
+    "--headless",
+    "--host-resolver-rules",
+    "--proxy-server",
+    "--proxy-pac-url",
 ];
 
-/// Lists Chromium reads from one switch each, with the switch that does the opposite. Chromium keeps only the
-/// last of a switch given twice (`CommandLine::AppendSwitchNative`), so two of them are joined into one.
+/// Switches no setting gives: they turn a protection off, or load code from outside the build.
+pub const UNSAFE_SWITCHES: [&str; 4] = [
+    "--no-sandbox",
+    "--disable-web-security",
+    "--disable-site-isolation-trials",
+    "--load-extension",
+];
+
+/// The file an inherited patch reads more switches from at start, and adds after the ones the browser was given.
+pub const FLAGS_FILE: &str = "thoron-flags.conf";
+
+/// Lists Chromium reads from one switch each, with the switch of the same kind that does the opposite. Chromium
+/// keeps only the last of a switch given twice (`CommandLine::AppendSwitchNative`), and on Windows a switch's name
+/// in any case is the same switch, so two of them are joined into one.
 const LISTS: [(&str, &str); 4] = [
     ("--enable-features", "--disable-features"),
     ("--disable-features", "--enable-features"),
@@ -63,47 +83,39 @@ fn feature(entry: &str) -> &str {
     entry.split([':', '<']).next().unwrap_or(entry)
 }
 
-/// The list switch an argument is, and its entries.
+/// The list switch an argument is (its name in any case), and its entries.
 fn list_of(arg: &str) -> Option<(&'static str, Vec<&str>)> {
-    LISTS.iter().find_map(|(name, _)| {
-        let value = arg.strip_prefix(name)?.strip_prefix('=')?;
-        Some((*name, value.split(',').filter(|e| !e.trim().is_empty()).collect()))
-    })
+    let (name, value) = arg.split_once('=')?;
+    let (list, _) = LISTS.iter().find(|(list, _)| list.eq_ignore_ascii_case(name))?;
+    Some((*list, value.split(',').filter(|e| !e.trim().is_empty()).collect()))
 }
 
-/// `base` with `extra` added. The lists Chromium reads once are joined, and what `extra` names wins: a feature it
-/// turns on leaves the base's list of features turned off, and the other way round. The other switches of `extra`
-/// follow the base's, so they win too (Chromium takes the last).
+/// `base` with `extra` added. The lists Chromium reads once are joined into one switch each, and the last mention
+/// of a feature wins: an entry drops every earlier entry of the same feature in both lists of its kind (the
+/// features, or the Blink features), whatever its parameters, so `extra` wins over the base and a later switch of
+/// `extra` over an earlier one. The other switches of `extra` follow the base's.
 pub fn merge_switches(base: &[String], extra: &[String]) -> Vec<String> {
     let mut lists: Vec<(&str, Vec<String>)> = LISTS.iter().map(|(name, _)| (*name, Vec::new())).collect();
-    let opposite = |name: &str| LISTS.iter().find(|(n, _)| *n == name).map(|(_, o)| *o).unwrap_or("");
-    let named_by_extra = |list: &str| -> Vec<String> {
-        extra
-            .iter()
-            .filter_map(|a| list_of(a))
-            .filter(|(n, _)| *n == list)
-            .flat_map(|(_, entries)| entries.into_iter().map(|e| feature(e).to_string()))
-            .collect()
-    };
     let mut out = Vec::new();
-    for (args, from_base) in [(base, true), (extra, false)] {
-        for arg in args {
-            let Some((name, entries)) = list_of(arg) else {
-                out.push(arg.clone());
-                continue;
-            };
-            let overridden = if from_base {
-                named_by_extra(opposite(name))
-            } else {
-                Vec::new()
-            };
-            let list = &mut lists.iter_mut().find(|(n, _)| *n == name).expect("a list of LISTS").1;
-            for entry in entries {
-                let entry = entry.trim().to_string();
-                if !overridden.iter().any(|f| f == feature(&entry)) && !list.contains(&entry) {
-                    list.push(entry);
+    for arg in base.iter().chain(extra) {
+        let Some((name, entries)) = list_of(arg) else {
+            out.push(arg.clone());
+            continue;
+        };
+        let opposite = LISTS.iter().find(|(n, _)| *n == name).map_or("", |(_, o)| *o);
+        for entry in entries {
+            let entry = entry.trim().to_string();
+            for (list, held) in lists.iter_mut() {
+                if *list == name || *list == opposite {
+                    held.retain(|e| feature(e) != feature(&entry));
                 }
             }
+            lists
+                .iter_mut()
+                .find(|(n, _)| *n == name)
+                .expect("a list of LISTS")
+                .1
+                .push(entry);
         }
     }
     for (name, entries) in lists {
@@ -112,6 +124,88 @@ pub fn merge_switches(base: &[String], extra: &[String]) -> Vec<String> {
         }
     }
     out
+}
+
+/// `args` with a switch given twice in the same way kept once; an error when a switch's name (in any case) comes
+/// twice with different values, as Chromium would quietly keep only the last.
+fn without_twice(args: Vec<String>) -> Result<Vec<String>> {
+    let mut seen: Vec<(String, String)> = Vec::new();
+    let mut out = Vec::new();
+    for arg in args {
+        if !arg.starts_with("--") {
+            out.push(arg);
+            continue;
+        }
+        let name = switch_name(&arg).to_ascii_lowercase();
+        let value = arg[switch_name(&arg).len()..].to_string();
+        match seen.iter().find(|(n, _)| *n == name) {
+            Some((_, v)) if *v == value => {}
+            Some((_, v)) => {
+                return Err(Error::Value(format!(
+                    "the browser would be given {name} twice ({name}{v} and {arg}), and Chromium keeps only the \
+                     last: give it once"
+                )))
+            }
+            None => {
+                seen.push((name, value));
+                out.push(arg);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The files the browser would read more switches from ([`FLAGS_FILE`]), of those that exist: on Windows beside
+/// the program and in `%APPDATA%\Thoron`, on Linux `$XDG_CONFIG_HOME/thoron` (`~/.config/thoron`), which the
+/// launcher script reads. `env` reads an environment variable.
+pub fn flags_files_with(browser: &Path, env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    let mut places = Vec::new();
+    if cfg!(windows) {
+        if let Some(dir) = browser.parent() {
+            places.push(dir.join(FLAGS_FILE));
+        }
+        if let Some(appdata) = env("APPDATA").filter(|v| !v.is_empty()) {
+            places.push(PathBuf::from(appdata).join("Thoron").join(FLAGS_FILE));
+        }
+    } else {
+        let config = env("XDG_CONFIG_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| env("HOME").map(|home| PathBuf::from(home).join(".config")));
+        if let Some(config) = config {
+            places.push(config.join("thoron").join(FLAGS_FILE));
+        }
+    }
+    places.into_iter().filter(|p| p.exists()).collect()
+}
+
+/// An error naming the first [`flags_files_with`] file that exists for `browser`: its switches would be added to
+/// the tool's, unseen, so nothing measured would be the build as the tool started it.
+pub fn refuse_flags_files(browser: &Path) -> Result<()> {
+    match flags_files_with(browser, |name| std::env::var_os(name)).first() {
+        Some(file) => Err(Error::Value(format!(
+            "{} exists: the browser adds the switches in it to the ones the tool gives; move it away while \
+             measuring",
+            file.display()
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// An error when one preference name holds another ("a" and "a.b"), or has an empty part: both could not be set.
+fn check_pref_names(prefs: &Map, key: &str) -> Result<()> {
+    let names: Vec<String> = prefs.keys().map(|k| k.to_string_lossy()).collect();
+    for name in &names {
+        if name.split('.').any(str::is_empty) {
+            return Err(Error::Value(format!("{key}: {name:?} is not a preference name")));
+        }
+        if let Some(inner) = names.iter().find(|other| other.starts_with(&format!("{name}."))) {
+            return Err(Error::Value(format!(
+                "{key}: {name:?} and {inner:?} set the same place: give one"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// `prefs` (dotted names) set in the JSON file `path`, which keeps everything else it holds; made when missing.
@@ -210,6 +304,8 @@ impl Setting {
             local_state: prefs("local_state")?,
             preferences: prefs("preferences")?,
         };
+        check_pref_names(&setting.local_state, "local_state")?;
+        check_pref_names(&setting.preferences, "preferences")?;
         setting.check_switches()?;
         if setting.record().is_none() {
             return Err(Error::Value(format!(
@@ -228,15 +324,19 @@ impl Setting {
 
     fn check_switches(&self) -> Result<()> {
         for switch in &self.switches {
-            if !switch.starts_with("--") {
+            let name = switch_name(switch).to_ascii_lowercase();
+            if !switch.starts_with("--") || name == "--" {
                 return Err(Error::Value(format!(
                     "{switch:?} is not a switch (--name or --name=value)"
                 )));
             }
-            if HARNESS_SWITCHES.contains(&switch_name(switch).to_ascii_lowercase().as_str()) {
+            if HARNESS_SWITCHES.contains(&name.as_str()) || name.starts_with("--remote-debugging-") {
+                return Err(Error::Value(format!("{switch:?}: the harness gives {name} itself")));
+            }
+            if UNSAFE_SWITCHES.contains(&name.as_str()) {
                 return Err(Error::Value(format!(
-                    "{switch:?}: the harness gives {} itself",
-                    switch_name(switch)
+                    "{switch:?}: a setting may not give {name}, which turns a protection off or loads code from \
+                     outside the build"
                 )));
             }
         }
@@ -253,12 +353,13 @@ impl Setting {
         Ok(self)
     }
 
-    /// The command line `base` with this setting's switches.
-    pub fn args(&self, base: &[String]) -> Vec<String> {
+    /// The command line `base` with this setting's switches ([`merge_switches`]); an error when it would give a
+    /// switch twice with different values. A tool calls it on its command line before anything starts.
+    pub fn args(&self, base: &[String]) -> Result<Vec<String>> {
         if self.switches.is_empty() {
-            return base.to_vec();
+            return Ok(base.to_vec());
         }
-        merge_switches(base, &self.switches)
+        without_twice(merge_switches(base, &self.switches))
     }
 
     /// Writes the setting's preferences into a user data folder before the browser starts on it: `local_state`

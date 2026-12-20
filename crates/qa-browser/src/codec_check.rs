@@ -483,11 +483,17 @@ pub fn run_adapter(
     out: &mut dyn Write,
 ) -> Result<Map> {
     let profile = files::mkdtemp("codec-", work)?;
-    if let Err(e) = setting.write_prefs(&profile, "Default") {
-        let _ = std::fs::remove_dir_all(&profile);
-        return Err(e);
-    }
-    let mut proc = util::start(&setting.args(&launch_args(browser, &profile, luid)))?;
+    let args = setting
+        .write_prefs(&profile, "Default")
+        .and_then(|()| setting.args(&launch_args(browser, &profile, luid)));
+    let args = match args {
+        Ok(args) => args,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&profile);
+            return Err(e);
+        }
+    };
+    let mut proc = util::start(&args)?;
     let mut port = None;
     let mut result = Map::new();
     result.insert("luid".into(), luid.map_or(Value::Null, |l| json!(l)));
@@ -602,6 +608,10 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 fn run_main(a: &Options, out: &mut dyn Write) -> Result<u8> {
+    // a flags file the browser would read, or a setting that would give it a switch twice, stops it first
+    thoron_qa::setting::refuse_flags_files(&a.browser)?;
+    a.setting
+        .args(&launch_args(&a.browser, Path::new("profile"), Some("0")))?;
     std::fs::create_dir_all(&a.work)?;
     if a.make_media {
         make_media(&a.media, &a.ffmpeg)?;

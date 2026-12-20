@@ -59,6 +59,64 @@ fn test_a_setting_that_could_mislead_or_touch_a_real_profile_is_refused() {
 }
 
 #[test]
+fn test_a_switch_of_the_harness_or_one_that_turns_a_protection_off_is_refused_in_any_case() {
+    for (switch, why) in [
+        (
+            "--remote-debugging-port=9222",
+            "the harness gives --remote-debugging-port",
+        ),
+        ("--REMOTE-DEBUGGING-PIPE", "the harness gives --remote-debugging-pipe"),
+        (
+            "--remote-debugging-targets=x",
+            "the harness gives --remote-debugging-targets",
+        ),
+        ("--remote-allow-origins=*", "the harness gives --remote-allow-origins"),
+        ("--User-Data-Dir=C:\\real", "the harness gives --user-data-dir"),
+        ("--profile-directory=Default", "the harness gives --profile-directory"),
+        ("--headless", "the harness gives --headless"),
+        (
+            "--host-resolver-rules=MAP * 1.2.3.4",
+            "the harness gives --host-resolver-rules",
+        ),
+        ("--proxy-server=http://x", "the harness gives --proxy-server"),
+        ("--Proxy-Pac-Url=http://x", "the harness gives --proxy-pac-url"),
+        ("--no-sandbox", "may not give --no-sandbox"),
+        ("--Disable-Web-Security", "may not give --disable-web-security"),
+        (
+            "--disable-site-isolation-trials",
+            "may not give --disable-site-isolation-trials",
+        ),
+        ("--load-extension=C:\\x", "may not give --load-extension"),
+        ("--", "is not a switch"),
+        ("--=x", "is not a switch"),
+    ] {
+        let e = Setting::of_switches(&strings(&[switch])).unwrap_err().to_string();
+        assert!(e.contains(why), "{switch}: {e}");
+        let file = format!(r#"{{"name": "a", "switches": [{}]}}"#, py::dumps(&json!(switch)));
+        assert!(Setting::parse(&file).is_err(), "{file}");
+    }
+    // a switch that only starts like one of them is a setting's to give
+    assert!(Setting::of_switches(&strings(&["--headless-mode-x", "--no-sandbox-x"])).is_ok());
+}
+
+#[test]
+fn test_two_preference_names_for_one_place_are_refused_when_the_file_is_read() {
+    for (prefs, why) in [
+        (r#"{"a": 1, "a.b": 2}"#, "set the same place"),
+        (r#"{"a.b": 2, "a": 1}"#, "set the same place"),
+        (r#"{"a..b": 1}"#, "is not a preference name"),
+        (r#"{".a": 1}"#, "is not a preference name"),
+    ] {
+        for key in ["preferences", "local_state"] {
+            let text = format!(r#"{{"name": "a", "{key}": {prefs}}}"#);
+            let e = Setting::parse(&text).unwrap_err().to_string();
+            assert!(e.contains(why) && e.contains(key), "{text}: {e}");
+        }
+    }
+    assert!(Setting::parse(r#"{"name": "a", "preferences": {"a.b": 1, "a.c": 2, "ab": 3}}"#).is_ok());
+}
+
+#[test]
 fn test_chromium_reads_a_list_switch_once_so_the_lists_are_joined() {
     let base = strings(&[
         "b.exe",
@@ -101,7 +159,104 @@ fn test_what_the_setting_names_wins_over_the_base() {
         merge_switches(&strings(&["--enable-features=A"]), &strings(&["--enable-features=A,B"])),
         strings(&["--enable-features=A,B"])
     );
-    assert_eq!(Setting::default().args(&base), base);
+    assert_eq!(Setting::default().args(&base).unwrap(), base);
+}
+
+#[test]
+fn test_the_last_mention_of_a_feature_wins_in_both_lists_whatever_its_parameters() {
+    // the setting's feature with other parameters replaces the base's, and turning it off drops it from the
+    // list that turns it on
+    assert_eq!(
+        merge_switches(
+            &strings(&["--enable-features=Foo:a/1,Bar"]),
+            &strings(&["--enable-features=Foo:a/2"])
+        ),
+        strings(&["--enable-features=Bar,Foo:a/2"])
+    );
+    assert_eq!(
+        merge_switches(
+            &strings(&["--enable-features=Foo:a/1,Bar"]),
+            &strings(&["--disable-features=Foo"])
+        ),
+        strings(&["--enable-features=Bar", "--disable-features=Foo"])
+    );
+    // a list switch's name in another case is the same switch (Windows reads names in any case)
+    assert_eq!(
+        merge_switches(
+            &strings(&["--disable-features=CalculateNativeWinOcclusion"]),
+            &strings(&["--Disable-Features=Foo"])
+        ),
+        strings(&["--disable-features=CalculateNativeWinOcclusion,Foo"])
+    );
+    // the setting file's switches and the command line's are one setting: the later one wins
+    let s = Setting::parse(r#"{"name": "a", "switches": ["--enable-features=Foo"]}"#)
+        .unwrap()
+        .with_switches(&strings(&["--disable-features=Foo"]))
+        .unwrap();
+    assert_eq!(
+        s.args(&strings(&["b.exe"])).unwrap(),
+        strings(&["b.exe", "--disable-features=Foo"])
+    );
+    // Blink features are their own kind: a feature of the same name is not touched
+    assert_eq!(
+        merge_switches(
+            &strings(&["--enable-features=Foo"]),
+            &strings(&["--disable-blink-features=Foo"])
+        ),
+        strings(&["--enable-features=Foo", "--disable-blink-features=Foo"])
+    );
+}
+
+#[test]
+fn test_a_switch_the_browser_would_get_twice_with_two_values_is_refused() {
+    let base = strings(&[
+        "b.exe",
+        "--headless=new",
+        "--disable-default-apps",
+        "--js-flags=--a",
+        "about:blank",
+    ]);
+    for extra in [
+        "--js-flags=--b",
+        "--JS-Flags=--b",
+        "--force-fieldtrials=A/B",
+        "--Disable-Default-Apps=x",
+    ] {
+        let s = Setting::of_switches(&strings(&[extra, "--force-fieldtrials=C/D"])).unwrap();
+        let e = s.args(&base).unwrap_err().to_string();
+        assert!(e.contains("twice"), "{extra}: {e}");
+    }
+    // the same switch given the same way is kept once
+    let same = Setting::of_switches(&strings(&["--disable-default-apps", "--js-flags=--a"])).unwrap();
+    assert_eq!(same.args(&base).unwrap(), base);
+}
+
+#[test]
+fn test_a_flags_file_the_browser_would_read_is_found() {
+    let tmp = Temp::new("setting-flags");
+    let browser = tmp.path().join("app").join("thoron.exe");
+    fs::create_dir_all(browser.parent().unwrap()).unwrap();
+    let appdata = tmp.path().join("appdata");
+    let config = tmp.path().join("config");
+    let env = |name: &str| match name {
+        "APPDATA" => Some(appdata.clone().into_os_string()),
+        "XDG_CONFIG_HOME" => Some(config.clone().into_os_string()),
+        _ => None,
+    };
+    assert!(flags_files_with(&browser, env).is_empty());
+    let mut expected = Vec::new();
+    if cfg!(windows) {
+        fs::write(tmp.path().join("app").join(FLAGS_FILE), "--x").unwrap();
+        fs::create_dir_all(appdata.join("Thoron")).unwrap();
+        fs::write(appdata.join("Thoron").join(FLAGS_FILE), "--x").unwrap();
+        expected.push(tmp.path().join("app").join(FLAGS_FILE));
+        expected.push(appdata.join("Thoron").join(FLAGS_FILE));
+    } else {
+        fs::create_dir_all(config.join("thoron")).unwrap();
+        fs::write(config.join("thoron").join(FLAGS_FILE), "--x").unwrap();
+        expected.push(config.join("thoron").join(FLAGS_FILE));
+    }
+    assert_eq!(flags_files_with(&browser, env), expected);
 }
 
 #[test]

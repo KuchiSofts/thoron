@@ -169,6 +169,8 @@ pub struct Archive {
     pub entries: Vec<Entry>,
     /// The title of each recorded page, by its address: what a replay of it has to show.
     pub titles: BTreeMap<String, String>,
+    /// The setting under test of the recording browser (`page-load record --setting`), kept in `pages.json`.
+    pub setting: Option<Value>,
     by_key: HashMap<(String, String), usize>,
     by_plain: HashMap<(String, String), usize>,
 }
@@ -194,11 +196,20 @@ pub fn kept_headers(headers: &[(String, String)]) -> Vec<(String, String)> {
 }
 
 impl Archive {
+    /// A new archive for `page-load record`, which keeps the recording browser's setting under test.
+    pub fn recorded_with(dir: &Path, setting: &Setting) -> Archive {
+        Archive {
+            setting: setting.record(),
+            ..Archive::new(dir)
+        }
+    }
+
     pub fn new(dir: &Path) -> Archive {
         Archive {
             dir: dir.to_path_buf(),
             entries: Vec::new(),
             titles: BTreeMap::new(),
+            setting: None,
             by_key: HashMap::new(),
             by_plain: HashMap::new(),
         }
@@ -240,6 +251,7 @@ impl Archive {
                     archive.titles.insert(url.to_string(), title.to_string());
                 }
             }
+            archive.setting = pages.get("setting").filter(|s| s.is_object()).cloned();
         }
         Ok(archive)
     }
@@ -330,6 +342,9 @@ impl Archive {
         let mut pages = Map::new();
         for (url, title) in &self.titles {
             pages.insert(url.as_str().into(), json!(title));
+        }
+        if let Some(setting) = &self.setting {
+            pages.insert("setting".into(), setting.clone());
         }
         files::write_text(
             &self.dir.join("pages.json"),
@@ -665,23 +680,11 @@ fn browser_connection(port: u16) -> Result<WebSocket> {
 }
 
 /// A browser started for the loads, with a throwaway profile, and what answers its requests.
-fn with_browser<T>(
-    browser: &Path,
-    work: &Path,
-    setting: &Setting,
-    mode: Option<(Mode, Arc<Mutex<Archive>>)>,
-    missing: Arc<AtomicUsize>,
-    body: impl FnOnce(&mut WebSocket) -> Result<T>,
-) -> Result<T> {
-    std::fs::create_dir_all(work)?;
-    let profile = files::mkdtemp("page-load-", work)?;
-    if let Err(e) = setting.write_prefs(&profile, "Default") {
-        files::rmtree(&profile);
-        return Err(e);
-    }
+/// The command line of a browser of a page-load run, before its setting.
+fn browser_args(browser: &Path, profile: &Path) -> Vec<String> {
     let mut args = vec![
         util::text(browser),
-        format!("--user-data-dir={}", util::text(&profile)),
+        format!("--user-data-dir={}", util::text(profile)),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
         "--disable-background-networking".into(),
@@ -695,7 +698,37 @@ fn with_browser<T>(
         "--remote-debugging-port=0".into(),
         "about:blank".into(),
     ]);
-    let mut proc = util::start(&setting.args(&args))?;
+    args
+}
+
+/// What stops a browser of a run before anything starts: a flags file it would read
+/// ([`thoron_qa::setting::refuse_flags_files`]), or a setting that would give it a switch twice.
+pub fn check_browser(browser: &Path, setting: &Setting) -> Result<()> {
+    thoron_qa::setting::refuse_flags_files(browser)?;
+    setting.args(&browser_args(browser, Path::new("profile"))).map(|_| ())
+}
+
+fn with_browser<T>(
+    browser: &Path,
+    work: &Path,
+    setting: &Setting,
+    mode: Option<(Mode, Arc<Mutex<Archive>>)>,
+    missing: Arc<AtomicUsize>,
+    body: impl FnOnce(&mut WebSocket) -> Result<T>,
+) -> Result<T> {
+    std::fs::create_dir_all(work)?;
+    let profile = files::mkdtemp("page-load-", work)?;
+    let args = setting
+        .write_prefs(&profile, "Default")
+        .and_then(|()| setting.args(&browser_args(browser, &profile)));
+    let args = match args {
+        Ok(args) => args,
+        Err(e) => {
+            files::rmtree(&profile);
+            return Err(e);
+        }
+    };
+    let mut proc = util::start(&args)?;
     let mut port = None;
     let result = (|| -> Result<T> {
         let found = devtools_port(&profile)?;
@@ -739,7 +772,10 @@ pub struct RecordOptions {
 
 /// `record`: every page loaded once, every response kept.
 pub fn record(a: &RecordOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let archive = Arc::new(Mutex::new(Archive::new(&a.archive)));
+    if let Err(e) = check_browser(&a.browser, &a.setting) {
+        return util::complain(err, &e);
+    }
+    let archive = Arc::new(Mutex::new(Archive::recorded_with(&a.archive, &a.setting)));
     let missing = Arc::new(AtomicUsize::new(0));
     let done = with_browser(
         &a.browser,
@@ -883,9 +919,26 @@ pub fn results_of(replayed: bool, runs: usize, pages: usize, browsers: Map) -> V
 
 /// `run`: every page --runs times, cold and then again, in each browser.
 pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let base = Setting::default();
+    let setting_of = |label: &str| a.settings.iter().find(|(l, _)| l == label).map_or(&base, |(_, s)| s);
+    for (label, program) in &a.browsers {
+        if let Err(e) = check_browser(program, setting_of(label)) {
+            let _ = writeln!(err, "{label}:");
+            return util::complain(err, &e);
+        }
+    }
     let archive = match &a.archive {
         Some(dir) => match Archive::load(dir) {
-            Ok(archive) => Some(Arc::new(Mutex::new(archive))),
+            Ok(archive) => {
+                if let Some(record) = &archive.setting {
+                    let _ = writeln!(
+                        out,
+                        "the archive was recorded with the setting under test {}",
+                        Setting::of_record(record).said()
+                    );
+                }
+                Some(Arc::new(Mutex::new(archive)))
+            }
             Err(e) => return util::complain(err, &e),
         },
         None => None,
@@ -894,8 +947,7 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     for (label, program) in &a.browsers {
         let missing = Arc::new(AtomicUsize::new(0));
         let mode = archive.as_ref().map(|archive| (Mode::Replay, archive.clone()));
-        let base = Setting::default();
-        let setting = a.settings.iter().find(|(l, _)| l == label).map_or(&base, |(_, s)| s);
+        let setting = setting_of(label);
         let measured = with_browser(program, &a.work, setting, mode, missing.clone(), |ws| {
             let mut sites = Map::new();
             for url in &a.sites {

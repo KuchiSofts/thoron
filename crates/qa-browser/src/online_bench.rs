@@ -143,23 +143,17 @@ fn score_of_value(value: Value) -> Result<Option<f64>> {
     }
 }
 
-/// One run of a suite with `extra` switches; its score. [`Error::Runtime`] when it could not be started or gave no
-/// score in time.
-pub fn run_suite(browser: &Path, name: &str, work: &Path, extra: &[String]) -> Result<f64> {
-    run_suite_with(browser, name, work, &Setting::of_switches(extra)?)
+/// One run of a suite on the build as it ships; its score. [`Error::Runtime`] when it could not be started or gave
+/// no score in time.
+pub fn run_suite(browser: &Path, name: &str, work: &Path) -> Result<f64> {
+    run_suite_with(browser, name, work, &Setting::default())
 }
 
-/// One run of a suite with a setting under test; its score.
-pub fn run_suite_with(browser: &Path, name: &str, work: &Path, setting: &Setting) -> Result<f64> {
-    let suite = suite(name)?;
-    let profile = files::mkdtemp(&format!("{name}-"), work)?;
-    if let Err(e) = setting.write_prefs(&profile, "Default") {
-        files::rmtree(&profile);
-        return Err(e);
-    }
+/// The command line of a suite's browser, before its setting.
+fn suite_args(browser: &Path, profile: &Path, url: &str) -> Vec<String> {
     let mut args = vec![
         util::text(browser),
-        format!("--user-data-dir={}", util::text(&profile)),
+        format!("--user-data-dir={}", util::text(profile)),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
         "--disable-background-networking".into(),
@@ -171,10 +165,36 @@ pub fn run_suite_with(browser: &Path, name: &str, work: &Path, setting: &Setting
         "--window-position=40,40".into(),
         "--window-size=1280,900".into(),
         "--remote-debugging-port=0".into(),
-        suite.url.into(),
+        url.into(),
     ]);
+    args
+}
+
+/// An error when the browser would read a flags file, or `setting` would give it a switch twice; checked before
+/// anything starts.
+pub fn check_setting(browser: &Path, setting: &Setting) -> Result<()> {
+    thoron_qa::setting::refuse_flags_files(browser)?;
+    setting
+        .args(&suite_args(browser, Path::new("profile"), "about:blank"))
+        .map(|_| ())
+}
+
+/// One run of a suite with a setting under test; its score.
+pub fn run_suite_with(browser: &Path, name: &str, work: &Path, setting: &Setting) -> Result<f64> {
+    let suite = suite(name)?;
+    let profile = files::mkdtemp(&format!("{name}-"), work)?;
     // joined with KEEP_RENDERING's --disable-features: Chromium reads only the last of a switch given twice
-    let mut proc = util::start(&setting.args(&args))?;
+    let args = setting
+        .write_prefs(&profile, "Default")
+        .and_then(|()| setting.args(&suite_args(browser, &profile, suite.url)));
+    let args = match args {
+        Ok(args) => args,
+        Err(e) => {
+            files::rmtree(&profile);
+            return Err(e);
+        }
+    };
+    let mut proc = util::start(&args)?;
     let mut port = None;
     let result = (|| -> Result<f64> {
         let found = devtools_port(&profile)?;
@@ -280,8 +300,8 @@ pub struct Options {
 
 /// `main()`: every run of every suite, the summary printed (and written to --json); the exit code.
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    if let Err(e) = std::fs::create_dir_all(&a.work) {
-        return util::complain(err, &e.into());
+    if let Err(e) = check_setting(&a.browser, &a.setting).and_then(|()| Ok(std::fs::create_dir_all(&a.work)?)) {
+        return util::complain(err, &e);
     }
     let mut results = Map::new();
     results.insert("browser".into(), json!(a.label));

@@ -1,5 +1,5 @@
 {
   "name": "preload-off",
-  "about": "ROADMAP Q.12, a control: Preload pages off (the profile preference net.network_prediction_options = 2): no DNS prefetch, preconnect, prefetch or prerender, to show what Chromium's standard preloading (1, the default) is worth (chrome/browser/prefetch/pref_names.cc:29, preloading_prefs.h:20)",
+  "about": "ROADMAP Q.12, a control: Preload pages off (the profile preference net.network_prediction_options = 2): no DNS prefetch, preconnect, prefetch or prerender, to show what Chromium's standard preloading (1, the default) is worth; measured against preload-standard, which writes the default the same way (chrome/browser/prefetch/pref_names.cc:29, preloading_prefs.h:20)",
   "preferences": {"net.network_prediction_options": 2}
 }

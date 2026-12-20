@@ -1269,11 +1269,18 @@ pub fn run(s: &Setup, say: &mut dyn FnMut(&str)) -> Result<SoakResult> {
     let pages = Pages::new()?;
     let mut rows = File::create(s.csv)?;
     rows.write_all(csv_line(&csv_header()).as_bytes())?;
-    if let Err(e) = s.setting.write_prefs(&profile, "Default") {
-        let _ = std::fs::remove_dir_all(&profile);
-        return Err(e);
-    }
-    let mut proc = bench::spawn(&s.setting.args(&launch_args(s.browser, &profile, &[])), !cfg!(windows))?;
+    let args = s
+        .setting
+        .write_prefs(&profile, "Default")
+        .and_then(|()| s.setting.args(&launch_args(s.browser, &profile, &[])));
+    let args = match args {
+        Ok(args) => args,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&profile);
+            return Err(e);
+        }
+    };
+    let mut proc = bench::spawn(&args, !cfg!(windows))?;
     let mut port = None;
     let ran = (|| -> Result<()> {
         let found = devtools_port(&profile)?;
@@ -1377,10 +1384,14 @@ pub struct Options {
 
 /// `main()` once the command line is read: the run, its report printed and written; the exit code.
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    if let Err(e) = std::fs::create_dir_all(&a.work) {
-        return util::complain(err, &e.into());
-    }
     let browser = thoron_common::paths::resolve(&a.browser);
+    // a flags file the browser would read, or a setting that would give it a switch twice, stops the run first
+    let checked = thoron_qa::setting::refuse_flags_files(&browser)
+        .and_then(|()| a.setting.args(&launch_args(&browser, Path::new("profile"), &[])))
+        .and_then(|_| Ok(std::fs::create_dir_all(&a.work)?));
+    if let Err(e) = checked {
+        return util::complain(err, &e);
+    }
     let csv = a.csv.clone().unwrap_or_else(|| a.work.join("soak.csv"));
     let setup = Setup {
         browser: &browser,

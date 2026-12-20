@@ -110,19 +110,21 @@ fn bench_main(argv: &[String]) -> ExitCode {
         eprintln!("thoron-qa bench: --tabs is 2 or more");
         return ExitCode::from(2);
     }
+    if a.int("--tabs").is_some() && a.flag("--profile-windows") {
+        eprintln!("thoron-qa bench: --tabs measures only the memory: give it without --profile-windows");
+        return ExitCode::from(2);
+    }
+    // the setting file's switches and --browser-arg are one setting; a flags file the browser would read, or a
+    // switch given twice, stops the run before anything starts
     let setting = match a.get("--setting") {
         Some(file) => setting::Setting::read(Path::new(file)),
         None => Ok(setting::Setting::default()),
     }
-    .and_then(|s| s.with_switches(&a.list("--browser-arg")));
-    match setting {
-        Ok(setting) => {
-            let _ = bench::SETTING.set(setting);
-        }
-        Err(e) => {
-            eprintln!("thoron-qa bench: {e}");
-            return ExitCode::from(2);
-        }
+    .and_then(|s| s.with_switches(&a.list("--browser-arg")))
+    .and_then(|s| bench::use_setting(s, &path(&a, "--browser")));
+    if let Err(e) = setting {
+        eprintln!("thoron-qa bench: {e}");
+        return ExitCode::from(2);
     }
     let options = bench::Options {
         browser: path(&a, "--browser"),

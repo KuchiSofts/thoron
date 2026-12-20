@@ -64,7 +64,7 @@ fn each_command_has_the_python_tools_help() {
 /// Each command's help as a fixed width prints it: its length in bytes and its FNV-1a hash.
 const HELP: [(&str, usize, u64); 5] = [
     ("cdp", 960, 0x324b351eb0a46f27),
-    ("bench", 4949, 0x4fd4d66ee1590a86),
+    ("bench", 5433, 0x3a928e70cc02c55a),
     ("sandbox-install-check", 4490, 0x2b3b0f676ba2f625),
     ("wsl-test-vm", 1281, 0xc0b8f0ab7a764c93),
     ("linux-package-check", 3953, 0xa0962dcd211081b8),
@@ -211,11 +211,55 @@ fn a_setting_under_test_and_a_count_of_tabs_are_checked_before_anything_starts()
             "the harness gives --user-data-dir itself",
         ),
         (vec!["--tabs", "1"], "--tabs is 2 or more"),
+        (
+            vec!["--tabs", "50", "--profile-windows"],
+            "give it without --profile-windows",
+        ),
+        (
+            vec!["--browser-arg=--no-first-run=0"],
+            "would be given --no-first-run twice",
+        ),
     ] {
         let out = run(&[&base[..], &more[..]].concat());
         assert_eq!(out.status.code(), Some(2), "{more:?}");
         assert!(text(&out.stderr).contains(said), "{more:?}: {}", text(&out.stderr));
     }
+    assert!(!work.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_flags_file_the_browser_would_read_stops_the_benchmark() {
+    let dir = std::env::temp_dir().join(format!("thoron-qa-cli-flags-{}", std::process::id()));
+    let app = dir.join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::create_dir_all(dir.join("config").join("thoron")).unwrap();
+    let browser = app.join("thoron.exe");
+    let work = dir.join("work");
+    let bench = |env_dir: &std::path::Path| {
+        Command::new(env!("CARGO_BIN_EXE_thoron-qa"))
+            .args(["bench", "--browser", browser.to_str().unwrap(), "--work"])
+            .arg(&work)
+            .args(["--out", "o.json"])
+            .env("APPDATA", env_dir.join("appdata"))
+            .env("XDG_CONFIG_HOME", env_dir.join("config"))
+            .output()
+            .unwrap()
+    };
+    // beside the program on Windows; in $XDG_CONFIG_HOME/thoron on Linux
+    let file = if cfg!(windows) {
+        app.join("thoron-flags.conf")
+    } else {
+        dir.join("config").join("thoron").join("thoron-flags.conf")
+    };
+    std::fs::write(&file, "--no-sandbox\n").unwrap();
+    let out = bench(&dir);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stderr).contains(&format!("{} exists", file.display())),
+        "{}",
+        text(&out.stderr)
+    );
     assert!(!work.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }

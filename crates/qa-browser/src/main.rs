@@ -694,7 +694,6 @@ fn update_perf_main(argv: &[String]) -> ExitCode {
                 Opt::new("--warmup", Kind::Int).help("offline warm-up runs dropped (default 1)"),
                 Opt::new("--date", Kind::Text).help("report date YYYY-MM-DD (default: UTC today)"),
                 Opt::new("--notes", Kind::Text).help("Markdown file explaining why measures changed"),
-                Opt::new("--switch", Kind::List).help("extra switch passed to online suites; may be repeated"),
             ];
             let a = parse!("update-perf run", update_perf::RUN_DOC, opts, rest);
             let options = update_perf::RunOptions {
@@ -712,7 +711,6 @@ fn update_perf_main(argv: &[String]) -> ExitCode {
                 warmup: a.int("--warmup").unwrap_or(1),
                 date: a.get("--date").map(String::from),
                 notes: a.get("--notes").map(PathBuf::from),
-                switches: a.list("--switch"),
             };
             finish(update_perf::run_main(
                 &update_perf::Runner::default(),

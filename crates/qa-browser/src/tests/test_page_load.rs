@@ -296,6 +296,19 @@ fn test_the_archive_says_what_a_page_was_first_answered_with_and_keeps_its_title
     assert_eq!(read.first_status("https://example.org/"), None);
     assert_eq!(read.titles.get(page).map(String::as_str), Some("The shop"));
 
+    assert_eq!(read.setting, None);
+
+    // the setting under test of the recording browser is kept beside the titles, and is not a page
+    let setting = thoron_qa::setting::Setting::of_switches(&["--disable-quic".to_string()]).unwrap();
+    assert_eq!(pl::Archive::recorded_with(&t.0, &setting).setting, setting.record());
+    assert_eq!(pl::Archive::recorded_with(&t.0, &Default::default()).setting, None);
+    let mut recorded = read;
+    recorded.setting = setting.record();
+    recorded.save().unwrap();
+    let again = pl::Archive::load(&t.0).unwrap();
+    assert_eq!(again.setting, setting.record());
+    assert_eq!(again.titles.len(), 1);
+
     // an archive made before the titles were kept is still read
     std::fs::remove_file(t.0.join("pages.json")).unwrap();
     assert!(pl::Archive::load(&t.0).unwrap().titles.is_empty());

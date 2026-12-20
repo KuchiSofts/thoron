@@ -47,6 +47,41 @@ fn test_totals() {
 }
 
 #[test]
+fn test_linux_private_memory_is_read_from_smaps_rollup_and_an_unreadable_one_is_never_counted_as_nothing() {
+    let rollup = "55d0c0de0000-7ffd0000f000 ---p 00000000 fd:01 0                          [rollup]\n\
+                  Rss:              204800 kB\nPss:              150000 kB\nShared_Clean:      80000 kB\n\
+                  Shared_Dirty:       4000 kB\nPrivate_Clean:      20000 kB\nPrivate_Dirty:     100800 kB\n\
+                  Swap:                  0 kB\n";
+    assert_eq!(smaps_private(rollup), Some(120800 * 1024));
+    assert_eq!(smaps_private("Rss: 1 kB\nPrivate_Dirty: 2 kB\n"), None);
+    assert_eq!(smaps_private("Private_Clean: x kB\nPrivate_Dirty: 2 kB\n"), None);
+    // what a read of the file says (seen on Linux 6.18): a process that ended and is not yet reaped fails with
+    // ESRCH and holds nothing; a reaped one is gone; one the system refuses (EACCES) is marked
+    let os = |code| Err(std::io::Error::from_raw_os_error(code));
+    assert_eq!(private_of(Ok(rollup.to_string())), Some(120800 * 1024));
+    assert_eq!(private_of(os(3)), Some(0)); // ESRCH
+    assert_eq!(
+        private_of(Err(std::io::Error::from(std::io::ErrorKind::NotFound))),
+        None
+    );
+    assert_eq!(private_of(os(13)), Some(UNREADABLE)); // EACCES
+    assert_eq!(private_of(Ok(String::new())), Some(UNREADABLE));
+    // a renderer whose memory the system would not show stops the measure; one outside the tree does not
+    let mut all = procs();
+    all.push(Proc {
+        pid: 14,
+        ppid: 11,
+        ws: UNREADABLE,
+        cpu: 0.0,
+    });
+    let e = total(&all, 10, "ws").unwrap_err().to_string();
+    assert!(e.contains("process 14 could not be read"), "{e}");
+    all.last_mut().unwrap().ppid = 1;
+    assert_eq!(total(&all, 10, "ws").unwrap(), 1550.0);
+    assert_eq!(total(&all, 10, "cpu").unwrap(), 2.0);
+}
+
+#[test]
 fn test_missing_root_is_an_error() {
     assert!(matches!(tree(&procs(), 99), Err(Error::Bench(_))));
 }
@@ -656,4 +691,15 @@ fn test_the_report_names_a_setting_under_test() {
         "{md}"
     );
     assert!(md.contains("| memory_50_tabs_mb | 500.0 | 2.0 % | 3 | yes |"), "{md}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn test_this_process_has_private_memory_on_linux() {
+    // the reader itself, on a real system: this process is always readable to itself
+    let procs = processes().unwrap();
+    let me = u64::from(std::process::id());
+    let mine = procs.iter().find(|p| p.pid == me).expect("this process is listed");
+    assert!(mine.ws > 0 && mine.ws != UNREADABLE, "{}", mine.ws);
+    assert!(total(&procs, me, "ws").unwrap() >= mine.ws as f64);
 }

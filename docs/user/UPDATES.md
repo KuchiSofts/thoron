@@ -360,16 +360,46 @@ was cut off is not tried again. From 0.1.12, if the new version cannot read the 
 snapshot at its first start (another program holds it), or can read it but not remove it, it takes no
 snapshot at a later start either: by then it has opened the profiles, and a snapshot of them would not be
 the profile the version before left (`snapshot_dropped reason=opened` in `update.log`). The browser does not
-tell you yet when a snapshot failed; read `update.log`. A minor update takes none. The browser has no
-rollback button yet (ROADMAP P3.27).
+tell you yet when a snapshot failed; read `update.log`. A minor update takes none. From Thoron 0.1.12 an
+installed Thoron's About page puts the snapshot back when it goes back across a major version (below);
+a portable copy's browser has no rollback button yet (ROADMAP P3.27).
 
 ### An installed Thoron
 
-An installed Thoron has no rollback yet: only the portable package holds Thoron's own updater
-(ROADMAP P3.27). Before you install a newer version, close Thoron and copy `%LOCALAPPDATA%\Thoron\User Data`
-somewhere. From Thoron 0.1.12 an installed copy notes, in `installed-release` and `previous-release` in its
-`Update` folder, which release it runs and which one it ran before, for the way back that comes next: it
-will download that release's installer again and check it against the hash the signed manifest gave.
+From Thoron 0.1.12, a Thoron installed for you can go back to the release it ran before, from the About
+page. The copy notes, in `installed-release` and `previous-release` in its `Update` folder, which release
+it runs and which one it ran before. Only 0.1.12 and later write them, so the way back is there once
+such a copy has updated from a release it recorded: after its first update when ThoronSetup 0.1.12 or later
+installed it, and after its second when it was installed by hand from a full installer or came to 0.1.12
+by an update from an older release.
+
+1. Open the About page (`thoron://settings/help`). The line "Go back to Thoron 0.1.x" is there when the
+   copy has a version before, Thoron runs on its own profile folder (not another `--user-data-dir`) and
+   no update is being checked, downloaded, installed or waits for a relaunch.
+2. Click **Go back** and read the warning: the older version lacks the newer one's fixes (its security
+   fixes, when the newer release was a security release). After an update across a major version, your
+   bookmarks, settings, saved passwords, history, cookies, autofill data, address bar suggestions, most
+   visited sites and open tabs are put back as they were before that update, so what changed in them
+   since is lost; the rest of the profile stays as it is, and site icons may be lost.
+3. Click **Go back** in the warning. If the update crossed a major version and the snapshot from before it
+   does not verify, a second warning asks whether to go back anyway, keeping the profile as it is: the
+   older version then erases what the newer one moved ahead in some databases (autofill data, site icons
+   and top sites) and keeps the rest.
+4. Thoron closes and Thoron Setup's window says what it does: it downloads that release's installer again
+   (in every update mode and on a metered connection, since you asked for it), checks it against the size
+   and SHA-256 the signed manifest gave when that release was installed, waits until Thoron has closed,
+   puts the snapshot back when the update crossed a major version, installs the older release, and starts
+   Thoron again. Closing Setup's window while it downloads or waits stops it, and nothing has changed.
+   Starting Thoron meanwhile only shows Setup's window.
+
+The release you left is skipped until a newer one comes out, by the browser and by the daily task. If
+the download or the check fails, nothing changes. If the snapshot cannot be put back whole, nothing is
+installed: the newer version stays and updates any older files that did come back, Setup says so, and the
+snapshot stays in `Snapshots` beside `User Data`. If the installer fails, or the older version is not in
+the program folder afterwards, the newer version stays, with the profile as the snapshot put it back.
+Setup starts Thoron again in each case. Each step goes into `update.log`. A copy installed
+for every user has no way back from the About page: reinstall the older release as its administrator.
+After three crashed starts an installed Thoron does not go back by itself yet (ROADMAP P3.30).
 If you start Thoron with another `--user-data-dir`, the daily task's installs keep no `previous-release`
 (the browser's own installs still do). From Thoron 0.1.12, starting an older version of 0.1.12 or later
 never moves or deletes your profile.
@@ -381,4 +411,4 @@ never moves or deletes your profile.
 | The same on Linux (a portable copy, a per-user install with a systemd user timer; a `.deb` copy is updated by apt) | P3.23 |
 | The update mode switch checked on an installed copy (the switch is there from Thoron 0.1.11) | P3.26 |
 | The badge for a release not installed, checked for a copy installed for every user, a metered connection and a `.deb` copy | P3.33 |
-| In the browser itself: a profile snapshot before a major update, and a rollback with a warning and your confirmation (today a portable copy's command line has both) | P3.27 |
+| A rollback button for a portable copy, and an installed copy going back by itself after three crashed starts (an installed copy's About page has its way back from 0.1.12) | P3.27, P3.30 |

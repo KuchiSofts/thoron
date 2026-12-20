@@ -310,8 +310,8 @@ Linux has three install types, each with one updater (never both):
 
 ### 7.6a The way back for an installed copy [call]
 Written 2026-12-19 for ROADMAP P3.27 and P3.30, before any code, and revised after its first review the
-same day: decided on 2026-12-20 (section 15, call 12). Calls 1 to 4 are built in Thoron 0.1.12; calls 5 to
-7 come next. What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
+same day: decided on 2026-12-20 (section 15, call 12). Calls 1 to 6 are built in Thoron 0.1.12 (5 and 6
+with the changes noted under them); call 7 comes next. What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
 
 - An installed copy keeps one version folder, and its `Installer` folder holds only `setup.exe`.
   Nothing on the PC can put the version before back.
@@ -417,6 +417,17 @@ The calls:
    newer one moved ahead in some databases (autofill data, favicons, top sites) and keeps the rest.
    The way back is something the person asked for, so it downloads in every update mode and on a
    metered connection, as Check again does.
+   Built 2026-12-20: the line and its button are on the About page of a copy installed for this user
+   (`WayBackForPage`, `OfferWayBack` in `way_back.h`), only when `installed-release` names the version
+   that runs, `previous-release` an older one, and neither a newer version folder nor `new_thoron.exe`
+   nor the browser's own update waits (it checks, downloads, installs or waits for its relaunch; the
+   page asks again when a look ends); the
+   browser must run on the copy's own `User Data`, since another `--user-data-dir` has no snapshot of
+   its own. The click asks the warning, which names what the snapshot puts back (bookmarks,
+   settings, saved passwords, history, cookies, autofill data, address bar suggestions, most visited
+   sites and open tabs) and that site icons may be lost; its OK checks the snapshot
+   (`VerifySnapshot`) when the update crossed a major version, and a snapshot that does not verify
+   brings the second warning; only then does the browser start ThoronSetup and close.
 6. **ThoronSetup does the work, in this order.** The browser starts ThoronSetup in a new mode,
    `--way-back`, from a copy of itself in a new temporary folder (so the installer can replace the
    version folder), with the program folder named on its command line; ThoronSetup checks that it is
@@ -432,6 +443,44 @@ The calls:
    install fails, nothing has changed; when the install fails, the copy is still the newer version
    and the `passed-over` record is removed; when the restore fails, the first start asks as in call
    7. `update.log` names the step.
+   Built 2026-12-20 (`RunWayBack` in `way_back.h`, with the steps ThoronSetup gives it), with these
+   changes. A start that finds the marker does not wait: waiting would keep the program folder in
+   use, and ThoronSetup waits for exactly that, so the start shows ThoronSetup's window and ends.
+   That check runs before the start takes the process singleton or reads `Local State`
+   (`ChromeMainDelegate::PostEarlyInitialization`), since `Local State` is in the snapshot put back
+   before the install. ThoronSetup starts Thoron at its end (with `--restore-last-session`) once no
+   process of the program folder runs, after every end but a wait the person stopped (`kStopped`):
+   there Thoron still runs. A version's `Installer\setup.exe` does not count, there and in the wait
+   before the install: Chromium's installer leaves it running with `--delete-old-versions` after a
+   rename or a folder it could not delete, for minutes, and it gives way to the next install itself.
+   It waits 60 seconds at most for the browser to end; a Thoron still running then is left as it is.
+   The marker counts only while the way back holds both the lock and the marker open (a file held
+   open cannot be deleted on Windows): a stale marker found while another update holds the lock is
+   removed too. The snapshot is verified again under the lock, before the download. Closing
+   ThoronSetup's window during the download stops the way back, as during the wait. The installer
+   also gets `--silent` (without it the installer shows its own dialog) and may take 15 minutes at
+   most, as in the browser; it runs in a job object, so then it is ended with the `setup.exe` it
+   started (the browser's own installs run the same way, and a process setup starts to leave the
+   job, its `--delete-old-versions` retry, leaves it). Chromium's installer ends a downgrade with 0,
+   as any install (`GetInstallReturnCode`), so the way back is done only when the installer ended
+   with 0 and the program is the older version, read as Chromium's installer reads it: the version
+   resource of `new_thoron.exe` when a Thoron started meanwhile, else of `thoron.exe`, with that
+   version's folder there. A newer folder the installer could not delete (a file held open) does not
+   count against it: `thoron.exe` loads only its own version's folder. When `new_thoron.exe` waits,
+   ThoronSetup runs the rename command the installer registered (as `SwapNewChromeExeIfPresent` does
+   at a start; only a version's `setup.exe` with `--rename-chrome-exe`) once Thoron has ended, so
+   the newer `thoron.exe` never starts on the `Local State` put back; if that command fails, the
+   next start swaps it in itself after reading `Local State`, the one file that then meets the newer
+   version. Setup's window says "Going back to Thoron `<version>`" while the snapshot goes back. The
+   snapshot is put back after `passed-over` and before the install, not after it: the older version
+   never opens a profile the newer one changed, and when the restore fails nothing is installed and
+   the newer version stays, which reads the older files it finds (Chromium moves a profile forward,
+   never back). So no record is left for call 7 here; call 7 writes its own. The installer a record
+   names must be a file of Thoron's own releases (`/KuchiSofts/thoron/releases/download/` on the
+   host). The copies of ThoronSetup left in the temporary folder (the one `CreateNewTempDirectory`
+   uses, the system's for an administrator without UAC) are removed at the next way back and at a
+   start that finds no way back running; only plain folders named `ThoronWayBack*` holding plain
+   files go, and no link is followed.
 7. **After three crashed starts, the person decides about the profile.** An installed copy falls back
    by itself as a portable copy does (P3.30): the fourth start hands off to `--way-back` without the
    restore and ends. When the fall-back crossed a major version, the first start of the older version

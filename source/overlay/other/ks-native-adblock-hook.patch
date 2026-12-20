@@ -32186,10 +32186,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..6e5ad1edb75cc5da029140882d4407079126f975
+index 0000000000000000000000000000000000000000..a98c79806cc7ad8cb123c425c1b00289482efed5
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,447 @@
+@@ -0,0 +1,450 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32370,6 +32370,9 @@ index 0000000000000000000000000000000000000000..6e5ad1edb75cc5da029140882d440707
 +  a job object and waits at most its time limit; then it is ended with what it started (the
 +  installer's `setup.exe`), and a process started to leave the job (setup's `--delete-old-versions`
 +  retry) leaves it. ThoronSetup's way back and the browser's own installs use it.
++  `KindOfProgramFile` tells a version's `Installer\setup.exe` from the rest of the program folder:
++  that retry may run for minutes and does not keep Thoron in use, and the rename command ThoronSetup
++  runs must be such a `setup.exe`.
 +- `cli.h`: the command line, `thoron_update.exe`, and the update modes (P3.11).
 +- `launcher/`: `Thoron.exe` of the portable package (P3.12).
 +- `setup/`: `ThoronSetup.exe`, the one installer for good (P3.19): it fetches the channel's signed manifest
@@ -43981,10 +43984,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b3d1ad53475ed0af07a8c6ef0ac971832a6b7556
+index 0000000000000000000000000000000000000000..936b1b0657d2d03d9d1c6b86e235c10fdf9556e0
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,1195 @@
+@@ -0,0 +1,1194 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44096,7 +44099,6 @@ index 0000000000000000000000000000000000000000..b3d1ad53475ed0af07a8c6ef0ac97183
 +#include "base/process/process.h"
 +#include "base/rand_util.h"
 +#include "base/strings/string_number_conversions.h"
-+#include "base/strings/string_util.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "base/threading/platform_thread.h"
 +#include "base/time/time.h"
@@ -44633,10 +44635,10 @@ index 0000000000000000000000000000000000000000..b3d1ad53475ed0af07a8c6ef0ac97183
 +// --- the way back (P3.27) -------------------------------------------------------
 +
 +// Whether a process runs from `program` or a folder in it (the browser, its
-+// helpers, the crash handler). Processes this user cannot look at are not
-+// this copy's.
++// helpers, the crash handler), a version's setup.exe aside (KindOfProgramFile:
++// the --delete-old-versions retry the installer leaves may run for minutes).
++// Processes this user cannot look at are not this copy's.
 +bool AnyProcessIn(const base::FilePath& program) {
-+  const std::wstring prefix = program.StripTrailingSeparators().value() + L"\\";
 +  base::win::ScopedHandle snapshot(::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
 +  if (!snapshot.is_valid()) {
 +    return true;  // cannot tell: wait
@@ -44653,8 +44655,8 @@ index 0000000000000000000000000000000000000000..b3d1ad53475ed0af07a8c6ef0ac97183
 +    std::wstring image(MAX_PATH * 4, L'\0');
 +    DWORD size = static_cast<DWORD>(image.size());
 +    if (::QueryFullProcessImageNameW(process.get(), 0, image.data(), &size) &&
-+        size > prefix.size() &&
-+        base::FilePath::CompareEqualIgnoreCase(image.substr(0, prefix.size()), prefix)) {
++        thoron_update::KindOfProgramFile(program, base::FilePath(image.substr(0, size))) ==
++            thoron_update::ProgramFile::kOther) {
 +      return true;
 +    }
 +  }
@@ -44734,9 +44736,9 @@ index 0000000000000000000000000000000000000000..b3d1ad53475ed0af07a8c6ef0ac97183
 +    return false;
 +  }
 +  const base::CommandLine command = base::CommandLine::FromString(text);
-+  if (command.GetProgram().ReferencesParent() ||
-+      !base::StartsWith(command.GetProgram().value(), program.AsEndingWithSeparator().value(),
-+                        base::CompareCase::INSENSITIVE_ASCII)) {
++  if (thoron_update::KindOfProgramFile(program, command.GetProgram()) !=
++          thoron_update::ProgramFile::kVersionSetup ||
++      !command.HasSwitch("rename-chrome-exe")) {
 +    return false;
 +  }
 +  base::LaunchOptions options;
@@ -45182,10 +45184,10 @@ index 0000000000000000000000000000000000000000..b3d1ad53475ed0af07a8c6ef0ac97183
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9308200aa64a6e814c78444924c7269c79f9ba6
+index 0000000000000000000000000000000000000000..7b97cc29a85e70f6501cb1a1178eb44e6f2601b8
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,375 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45507,6 +45509,30 @@ index 0000000000000000000000000000000000000000..c9308200aa64a6e814c78444924c7269
 +  return code;
 +}
 +
++ProgramFile KindOfProgramFile(const base::FilePath& program, const base::FilePath& file) {
++  const std::vector<base::FilePath::StringType> folder =
++      program.StripTrailingSeparators().GetComponents();
++  const std::vector<base::FilePath::StringType> parts = file.GetComponents();
++  if (folder.empty() || parts.size() <= folder.size() || program.ReferencesParent() ||
++      file.ReferencesParent()) {
++    return ProgramFile::kOutside;
++  }
++  for (size_t i = 0; i < folder.size(); ++i) {
++    if (!base::FilePath::CompareEqualIgnoreCase(parts[i], folder[i])) {
++      return ProgramFile::kOutside;
++    }
++  }
++  const size_t below = folder.size();
++  return parts.size() == below + 3 &&
++                 ParseBuildVersion(base::FilePath(parts[below]).AsUTF8Unsafe()) &&
++                 base::FilePath::CompareEqualIgnoreCase(parts[below + 1],
++                                                        FILE_PATH_LITERAL("Installer")) &&
++                 base::FilePath::CompareEqualIgnoreCase(parts[below + 2],
++                                                        FILE_PATH_LITERAL("setup.exe"))
++             ? ProgramFile::kVersionSetup
++             : ProgramFile::kOther;
++}
++
 +#if BUILDFLAG(IS_WIN)
 +std::optional<int> RunInstallerProcess(const base::CommandLine& command,
 +                                       base::LaunchOptions options,
@@ -45539,10 +45565,10 @@ index 0000000000000000000000000000000000000000..c9308200aa64a6e814c78444924c7269
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4ac96a04bc5c772eb66e54cf44663d5ec33fddbe
+index 0000000000000000000000000000000000000000..87a4f8b520ebcc2902c7d54238f0068c2fc0463d
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,216 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45730,6 +45756,19 @@ index 0000000000000000000000000000000000000000..4ac96a04bc5c772eb66e54cf44663d5e
 +                                   const std::vector<std::string>& allowed_hosts,
 +                                   base::FunctionRef<std::optional<int>()> install);
 +
++// What a program file is to the program folder `program` (P3.27).
++enum class ProgramFile {
++  kOutside,
++  // <program>\<version>\Installer\setup.exe: the one the installer
++  // registers its rename command with, and the one it leaves running with
++  // --delete-old-versions for up to minutes (it gives way to the next install
++  // by itself), so it does not keep Thoron in use.
++  kVersionSetup,
++  // Any other: Thoron and its helpers.
++  kOther,
++};
++ProgramFile KindOfProgramFile(const base::FilePath& program, const base::FilePath& file);
++
 +#if BUILDFLAG(IS_WIN)
 +// Runs an installer (or the portable copy's updater) and waits at most `limit`
 +// for it: its exit code, or nothing when it did not start or did not end in
@@ -45748,10 +45787,10 @@ index 0000000000000000000000000000000000000000..4ac96a04bc5c772eb66e54cf44663d5e
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..d98465a74d42b5c5f703a2971425f5085d37930a
+index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5eba53c4a
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,773 @@
+@@ -0,0 +1,807 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46209,6 +46248,40 @@ index 0000000000000000000000000000000000000000..d98465a74d42b5c5f703a2971425f508
 +
 +std::vector<std::string> Hosts() {
 +  return {"github.com"};
++}
++
++// P3.27: what keeps the program folder in use while a way back waits, and the
++// one setup.exe whose rename command it runs.
++TEST(ThoronUpdateSetupPlanTest, OnlyAVersionsSetupInTheProgramFolderIsItsSetup) {
++  const base::FilePath program =
++      base::FilePath(FILE_PATH_LITERAL("top")).AppendASCII("Thoron").AppendASCII("Application");
++  const base::FilePath version = program.AppendASCII("160.0.8195.45");
++  EXPECT_EQ(KindOfProgramFile(program, version.AppendASCII("Installer").AppendASCII("setup.exe")),
++            ProgramFile::kVersionSetup);
++  EXPECT_EQ(KindOfProgramFile(program.AsEndingWithSeparator(),
++                              version.AppendASCII("INSTALLER").AppendASCII("Setup.EXE")),
++            ProgramFile::kVersionSetup);
++  EXPECT_EQ(KindOfProgramFile(base::FilePath(FILE_PATH_LITERAL("TOP"))
++                                  .AppendASCII("thoron")
++                                  .AppendASCII("APPLICATION"),
++                              version.AppendASCII("Installer").AppendASCII("setup.exe")),
++            ProgramFile::kVersionSetup);
++  for (const base::FilePath& other :
++       {program.AppendASCII("thoron.exe"), program.AppendASCII("old_thoron.exe"),
++        version.AppendASCII("notification_helper.exe"),
++        program.AppendASCII("Installer").AppendASCII("setup.exe"),
++        program.AppendASCII("x").AppendASCII("Installer").AppendASCII("setup.exe"),
++        version.AppendASCII("Installer").AppendASCII("thoron.exe"),
++        version.AppendASCII("Installer").AppendASCII("x").AppendASCII("setup.exe")}) {
++    EXPECT_EQ(KindOfProgramFile(program, other), ProgramFile::kOther) << other;
++  }
++  for (const base::FilePath& outside :
++       {program, program.DirName().AppendASCII("thoron.exe"),
++        program.DirName().AppendASCII("Application2").AppendASCII("thoron.exe"),
++        program.AppendASCII("..").AppendASCII("Installer").AppendASCII("setup.exe"),
++        base::FilePath(FILE_PATH_LITERAL("other")).AppendASCII("Application")}) {
++    EXPECT_EQ(KindOfProgramFile(program, outside), ProgramFile::kOutside) << outside;
++  }
 +}
 +
 +TEST(ThoronUpdateSetupPlanTest, OnlyTheCodesOfAnInstallAreAnInstall) {

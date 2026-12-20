@@ -450,28 +450,31 @@ The calls:
    (`ChromeMainDelegate::PostEarlyInitialization`), since `Local State` is in the snapshot put back
    before the install. ThoronSetup starts Thoron at its end (with `--restore-last-session`) once no
    process of the program folder runs, after every end but a wait the person stopped (`kStopped`):
-   there Thoron still runs. It waits 60 seconds at most for the browser to end; a Thoron still
-   running then is left as it is. The marker counts only while the way back holds both the lock and
-   the marker open (a file held open cannot be deleted on Windows): a stale marker found while
-   another update holds the lock is removed too. The snapshot is verified again under the lock,
-   before the download. Closing ThoronSetup's window during the download stops the way back, as
-   during the wait. The installer also gets `--silent` (without it the installer shows its own
-   dialog) and may take 15 minutes at most, as in the browser; it runs in a job object, so then it
-   is ended with the `setup.exe` it started (the browser's own installs run the same way, and a
-   process setup starts to leave the job, its `--delete-old-versions` retry, leaves it). Chromium's
-   installer ends a downgrade with 0, as any install (`GetInstallReturnCode`), so the way back is
-   done only when the installer ended with 0 and the program is the older version, read as
-   Chromium's installer reads it: the version resource of `new_thoron.exe` when a Thoron started
-   meanwhile, else of `thoron.exe`, with that version's folder there. A newer folder the installer
-   could not delete (a file held open) does not count against it: `thoron.exe` loads only its own
-   version's folder. When `new_thoron.exe` waits, ThoronSetup runs the rename command the installer
-   registered (as `SwapNewChromeExeIfPresent` does at a start) once Thoron has ended, so the newer
-   `thoron.exe` never starts on the `Local State` put back; if that command fails, the next start
-   swaps it in itself after reading `Local State`, the one file that then meets the newer version.
-   Setup's window says "Going back to Thoron `<version>`" while the snapshot goes back. The snapshot
-   is put back after `passed-over` and before the install, not after it: the older version never
-   opens a profile the newer one changed, and when the restore fails nothing is installed and the
-   newer version stays, which reads the older files it finds (Chromium moves a profile forward,
+   there Thoron still runs. A version's `Installer\setup.exe` does not count, there and in the wait
+   before the install: Chromium's installer leaves it running with `--delete-old-versions` after a
+   rename or a folder it could not delete, for minutes, and it gives way to the next install itself.
+   It waits 60 seconds at most for the browser to end; a Thoron still running then is left as it is.
+   The marker counts only while the way back holds both the lock and the marker open (a file held
+   open cannot be deleted on Windows): a stale marker found while another update holds the lock is
+   removed too. The snapshot is verified again under the lock, before the download. Closing
+   ThoronSetup's window during the download stops the way back, as during the wait. The installer
+   also gets `--silent` (without it the installer shows its own dialog) and may take 15 minutes at
+   most, as in the browser; it runs in a job object, so then it is ended with the `setup.exe` it
+   started (the browser's own installs run the same way, and a process setup starts to leave the
+   job, its `--delete-old-versions` retry, leaves it). Chromium's installer ends a downgrade with 0,
+   as any install (`GetInstallReturnCode`), so the way back is done only when the installer ended
+   with 0 and the program is the older version, read as Chromium's installer reads it: the version
+   resource of `new_thoron.exe` when a Thoron started meanwhile, else of `thoron.exe`, with that
+   version's folder there. A newer folder the installer could not delete (a file held open) does not
+   count against it: `thoron.exe` loads only its own version's folder. When `new_thoron.exe` waits,
+   ThoronSetup runs the rename command the installer registered (as `SwapNewChromeExeIfPresent` does
+   at a start; only a version's `setup.exe` with `--rename-chrome-exe`) once Thoron has ended, so
+   the newer `thoron.exe` never starts on the `Local State` put back; if that command fails, the
+   next start swaps it in itself after reading `Local State`, the one file that then meets the newer
+   version. Setup's window says "Going back to Thoron `<version>`" while the snapshot goes back. The
+   snapshot is put back after `passed-over` and before the install, not after it: the older version
+   never opens a profile the newer one changed, and when the restore fails nothing is installed and
+   the newer version stays, which reads the older files it finds (Chromium moves a profile forward,
    never back). So no record is left for call 7 here; call 7 writes its own. The installer a record
    names must be a file of Thoron's own releases (`/KuchiSofts/thoron/releases/download/` on the
    host). The copies of ThoronSetup left in the temporary folder (the one `CreateNewTempDirectory`

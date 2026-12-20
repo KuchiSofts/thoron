@@ -6,6 +6,9 @@ Explanations live in the design docs under `docs/design/`.
 
 ## [Unreleased]
 
+### Fixed
+- **Release tools:** no test-only file in the Windows package (P2.33). The installer's file list no longer names the content shell's resources (`content_shell.pak`, `shell_resources.pak`, `ui_resources_100_percent.pak`, `content_resources.pak`), which only test builds make, so a test build that leaves them in the out folder no longer gets them packed, and the package audit refuses them in a Windows package. The AVX2 package of 0.1.11 held three of them until it was made again, before the release.
+
 ## [0.1.11] - 2026-12-20
 
 ### Added

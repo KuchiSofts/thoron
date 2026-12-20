@@ -512,6 +512,28 @@ mod exe_name_tests {
     }
 
     #[test]
+    fn test_the_content_shell_resources_are_not_packed() {
+        // only test builds make them; one left in the out folder would be packed (ROADMAP P2.33)
+        let text = format!(
+            "{}content_resources.pak: %(VersionDir)s\\\ncontent_shell.pak: %(VersionDir)s\\\nui_resources_100_percent.pak: %(VersionDir)s\\\nresources.pak: %(VersionDir)s\\\n",
+            fixture(&EXE_FIXTURES, RELEASE)
+        );
+        let entries: Vec<String> = release_entries(&edit_exe_names(RELEASE, &text).unwrap())
+            .into_iter()
+            .map(String::from)
+            .collect();
+        for name in [
+            "content_resources.pak",
+            "content_shell.pak",
+            "shell_resources.pak",
+            "ui_resources_100_percent.pak",
+        ] {
+            assert!(!entries.iter().any(|e| e == name), "{name}: {entries:?}");
+        }
+        assert!(entries.iter().any(|e| e == "resources.pak"), "{entries:?}");
+    }
+
+    #[test]
     fn test_thoron_named_installed_files_are_allowed() {
         // Thoron's own files (the native ad-blocking engine and lists) are not Thorium names
         let text = format!(

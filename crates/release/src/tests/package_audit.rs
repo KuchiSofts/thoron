@@ -72,6 +72,23 @@ fn test_upstream_only_tools_are_refused() {
 }
 
 #[test]
+fn test_content_shell_resources_are_refused_on_windows() {
+    // only test builds make them (ROADMAP P2.33)
+    for name in [
+        "Chrome-bin/158.0.8127.3000/content_shell.pak",
+        "Chrome-bin/158.0.8127.3000/shell_resources.pak",
+        "Chrome-bin/158.0.8127.3000/ui_resources_100_percent.pak",
+        "Chrome-bin/158.0.8127.3000/content_resources.pak",
+        "Chrome-bin/158.0.8127.3000/ui_test.pak",
+    ] {
+        assert!(!pa::audit(&with(GOOD_WIN, &[name]), "win").is_empty(), "{name}");
+    }
+    // the Linux package needs this one
+    let linux = with(GOOD_LINUX, &["opt/kuchisofts/thoron/ui_resources_100_percent.pak"]);
+    assert_eq!(pa::audit(&linux, "linux"), Vec::<String>::new());
+}
+
+#[test]
 fn test_the_program_must_be_there() {
     assert!(pa::audit(&GOOD_WIN[1..], "win")
         .iter()

@@ -177,7 +177,8 @@ const NL: &str = r"\r?\n";
 pub const RELEASE: &str = "chrome/installer/mini_installer/chrome.release";
 
 /// Windows program file and installer names (ROADMAP P2.20). Removals drop Thorium-only installed files:
-/// thor_ver (read by the Thorium updater), the Thorium icons and content shell.
+/// thor_ver (read by the Thorium updater), the Thorium icons and content shell, and the content shell's
+/// resources, which only test builds make (ROADMAP P2.33).
 pub static EXE_EDITS: LazyLock<Specs> = LazyLock::new(|| {
     vec![
         (
@@ -268,6 +269,10 @@ pub static EXE_EDITS: LazyLock<Specs> = LazyLock::new(|| {
                     re(&format!(r"(?m)^thor_ver: %\(ChromeDir\)s\\{NL}")),
                     re(&format!(r"(?m)^thorium_shell\.(?:exe|ico): %\(VersionDir\)s\\{NL}")),
                     re(&format!(r"(?m)^thorium\.(?:ico|svg): %\(VersionDir\)s\\{NL}")),
+                    // a test build that leaves them in the out folder would get them packed
+                    re(&format!(
+                        r"(?m)^(?:content_resources|content_shell|shell_resources|ui_resources_100_percent)\.pak: %\(VersionDir\)s\\{NL}"
+                    )),
                 ],
                 // no installed file may be named after Thorium (Thoron's own names, "thoron...", are fine)
                 forbid: vec![Pattern::Find(thorium_named_entry)],

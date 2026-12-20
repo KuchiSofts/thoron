@@ -17,6 +17,7 @@ mod problems;
 mod report;
 mod shown;
 mod steps;
+mod update_cases;
 
 /// A folder for one test, removed afterwards.
 pub struct Temp(pub PathBuf);

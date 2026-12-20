@@ -195,6 +195,19 @@ A build with the staged take-up (from Thoron 0.1.11) waits its turn first: the c
 in its take-up record (`Update/take-up`), so the About page says it installs by itself within 48 hours and the
 package is not asked for, and then presses Check again; the timer's run first ends by itself and installs
 nothing, then runs again with a share of 0 (ROADMAP P3.38).
+Two more runs of it: `--badge` installs the `.deb` with apt and starts it in a window on a virtual display
+(Xvfb, inside the machine), opens its About page so that it looks at once, and reads the app menu: the button
+must say "Update" and its menu name the release ("Thoron <version> is available"), while nothing is downloaded
+and `dpkg --verify` finds the package as apt installed it (ROADMAP P3.33). The button is read and pressed through
+UI DevTools (`--enable-ui-devtools`), and the open menu is read from the window's accessibility tree on
+chrome://accessibility, both on 127.0.0.1 inside the machine. `--two-at-once` starts two browsers of one portable
+copy (the launcher, and the version's own program with a second profile) and opens both About pages together:
+one installs, the other finds the copy busy (`update.lock`; a run without `busy` in update.log fails), opens
+its page again, and its install finds the version current (exit 11) and asks for a relaunch; the copy ends with
+one whole update, the next version's folder holding the same files byte for byte (ROADMAP P3.36). The stand-in
+sends the `.zip` at about 30 MB a second, so the two looks meet. The copy's own view after the relaunch (its
+About page up to date) is shown on Windows only, where two builds are used; here the next version is the same
+build with its folder renamed.
 
 The launcher sets `BREAKPAD_DUMP_LOCATION`, because Chromium on Linux otherwise keeps crash reports beside the
 default profile (`~/.config/thoron`) whatever `--user-data-dir` says. `thoron-qa-linux linux-portable-check` checks the

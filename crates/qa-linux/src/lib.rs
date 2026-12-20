@@ -13,7 +13,8 @@
 //! - [`apt_repo`]: the signed APT repository with apt itself (P2.10);
 //! - [`arm64`], [`sse4`]: the ARM64 package under emulation (P2b.3), the SSE4 package without AVX (P2.7);
 //! - [`browser_update`]: a Linux copy updated by its own updater (P3.23), with its stand-in for github.com
-//!   ([`tls`] through the machine's OpenSSL, [`cert`] a P-256 key and certificate made on Windows);
+//!   ([`tls`] through the machine's OpenSSL, [`cert`] a P-256 key and certificate made on Windows), and with
+//!   [`update_cases`] the `.deb` copy's badge (P3.33) and two browsers of one portable copy at once (P3.36);
 //! - [`dark_mode`]: the desktop's light and dark style (P2.22);
 //! - [`keyring`], [`settings_import`]: saved passwords with GNOME's keyring or KWallet (P3.16, P5.8), the import
 //!   from Thorium (P3.14);
@@ -48,6 +49,7 @@ pub mod sse4;
 pub mod texts;
 #[cfg(target_os = "linux")]
 pub mod tls;
+pub mod update_cases;
 pub mod widevine;
 
 #[cfg(test)]

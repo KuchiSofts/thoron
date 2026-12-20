@@ -1,0 +1,270 @@
+id=132 window class_name=BrowserRootView name=Accessibility Internals - Thoron name_from=attribute url=chrome://accessibility/ (0, 0)-(1050, 780) 
+++id=133 client class_name=NonClientView offset_container_id=132 (0, 0)-(1050, 780) actions=showContextMenu 
+++++id=135 pane class_name=BrowserFrameViewLinux offset_container_id=133 (0, 0)-(1050, 780) 
+++++++id=136 button INVISIBLE class_name=FrameCaptionButton name=Minimize name_from=attribute offset_container_id=135 (0, 0)-(0, 0) action=press 
+++++++id=138 button INVISIBLE class_name=FrameCaptionButton name=Maximize name_from=attribute offset_container_id=135 (0, 0)-(0, 0) action=press 
+++++++id=140 button INVISIBLE class_name=FrameCaptionButton name=Restore name_from=attribute offset_container_id=135 (0, 0)-(0, 0) action=press 
+++++++id=142 button INVISIBLE class_name=FrameCaptionButton name=Close name_from=attribute offset_container_id=135 (0, 0)-(0, 0) action=press 
+++++++id=144 staticText INVISIBLE class_name=Label name=Untitled - Thoron offset_container_id=135 (0, 0)-(0, 0) actions=showContextMenu 
+++++++id=2 client class_name=BrowserView offset_container_id=135 (0, 0)-(1050, 780) 
+++++++++id=3 unknown INVISIBLE class_name=MainBackgroundRegionView offset_container_id=2 (0, 40)-(1050, 740) 
+++++++++id=4 unknown class_name=TopContainerView offset_container_id=2 (0, 40)-(1050, 47) 
+++++++++++id=5 toolbar class_name=ToolbarView offset_container_id=4 (0, 0)-(1050, 46) 
+++++++++++++id=163 button FOCUSABLE class_name=BackForwardButton name=Back name_from=attribute offset_container_id=5 (6, 6)-(34, 34) action=press description_from=ariaDescription description=Press to go back, context menu to see history actions=showContextMenu 
+++++++++++++id=168 button class_name=BackForwardButton name=Forward name_from=attribute offset_container_id=5 (42, 6)-(34, 34) description_from=ariaDescription restriction=disabled description=Press to go forward, context menu to see history actions=showContextMenu 
+++++++++++++id=173 button FOCUSABLE class_name=ReloadButton name=Reload name_from=attribute offset_container_id=5 (78, 6)-(34, 34) action=press description_from=ariaDescription description=Reload this page, hold to see more options actions=showContextMenu 
+++++++++++++id=178 button FOCUSABLE class_name=HomeButton name=Home name_from=attribute offset_container_id=5 (114, 6)-(34, 34) action=press description_from=ariaDescription description=Open the home page actions=showContextMenu 
+++++++++++++id=183 button INVISIBLE class_name=SplitTabsToolbarButton name=Open tab in split view name_from=attribute offset_container_id=5 (0, 0)-(0, 0) action=open actions=showContextMenu 
+++++++++++++id=146 group class_name=LocationBarView offset_container_id=5 (157, 6)-(616, 34) actions=showContextMenu 
+++++++++++++++id=233 unknown INVISIBLE class_name=PermissionDashboardView offset_container_id=146 (0, 0)-(0, 0) 
+++++++++++++++++id=234 button INVISIBLE class_name=PermissionChipView offset_container_id=233 (0, 0)-(0, 0) action=press 
+++++++++++++++++id=241 button INVISIBLE class_name=PermissionChipView offset_container_id=233 (0, 0)-(0, 0) action=press 
+++++++++++++++id=247 popUpButton FOCUSABLE class_name=LocationIconView name=Thoron name_from=attribute offset_container_id=146 (5, 5)-(77, 24) action=press 
+++++++++++++++++id=253 alert INVISIBLE class_name=AXVirtualView offset_container_id=247 (0, 0)-(0, 0) 
+++++++++++++++id=254 textField EDITABLE FOCUSABLE class_name=OmniboxViewViews name=Address and search bar name_from=attribute offset_container_id=146 (90, 5)-(450, 24) action=activate scroll_x=0 sel_start=22 sel_end=0 text_direction=ltr autocomplete=both key_shortcuts=Ctrl+L placeholder=Search Google or type a URL. Press up or down arrow for auto completions. Type to autocomplete.. value=chrome://accessibility type=url actions=showContextMenu 
+++++++++++++++id=260 staticText INVISIBLE class_name=Label offset_container_id=146 (0, 0)-(0, 0) actions=showContextMenu 
+++++++++++++++id=261 staticText INVISIBLE class_name=Label offset_container_id=146 (0, 0)-(0, 0) actions=showContextMenu 
+++++++++++++++id=262 button INVISIBLE class_name=SelectedKeywordView name_from=attributeExplicitlyEmpty offset_container_id=146 (0, 0)-(0, 0) action=press container_relevant=additions text container_live=polite relevant=additions text live=polite atomic=true 
+++++++++++++++++id=268 alert INVISIBLE class_name=AXVirtualView offset_container_id=262 (0, 0)-(0, 0) container_relevant=additions text container_live=polite 
+++++++++++++++id=277 alert INVISIBLE class_name=AXVirtualView offset_container_id=271 (0, 0)-(0, 0) 
+++++++++++++++id=284 alert INVISIBLE class_name=AXVirtualView offset_container_id=278 (0, 0)-(0, 0) 
+++++++++++++++id=291 alert INVISIBLE class_name=AXVirtualView offset_container_id=285 (0, 0)-(0, 0) 
+++++++++++++++id=298 alert INVISIBLE class_name=AXVirtualView offset_container_id=292 (0, 0)-(0, 0) 
+++++++++++++++id=305 alert INVISIBLE class_name=AXVirtualView offset_container_id=299 (0, 0)-(0, 0) 
+++++++++++++++id=312 alert INVISIBLE class_name=AXVirtualView offset_container_id=306 (0, 0)-(0, 0) 
+++++++++++++++id=319 alert INVISIBLE class_name=AXVirtualView offset_container_id=313 (0, 0)-(0, 0) 
+++++++++++++++id=320 button INVISIBLE class_name=ContentSettingImageView name_from=attributeExplicitlyEmpty offset_container_id=146 (0, 0)-(0, 0) action=press 
+++++++++++++++++id=326 alert INVISIBLE class_name=AXVirtualView offset_container_id=320 (0, 0)-(0, 0) 
+++++++++++++++id=333 alert INVISIBLE class_name=AXVirtualView offset_container_id=327 (0, 0)-(0, 0) 
+++++++++++++++id=340 alert INVISIBLE class_name=AXVirtualView offset_container_id=334 (0, 0)-(0, 0) 
+++++++++++++++id=347 alert INVISIBLE class_name=AXVirtualView offset_container_id=341 (0, 0)-(0, 0) 
+++++++++++++++id=354 alert INVISIBLE class_name=AXVirtualView offset_container_id=348 (0, 0)-(0, 0) 
+++++++++++++++id=361 alert INVISIBLE class_name=AXVirtualView offset_container_id=355 (0, 0)-(0, 0) 
+++++++++++++++id=368 alert INVISIBLE class_name=AXVirtualView offset_container_id=362 (0, 0)-(0, 0) 
+++++++++++++++id=375 alert INVISIBLE class_name=AXVirtualView offset_container_id=369 (0, 0)-(0, 0) 
+++++++++++++++id=382 alert INVISIBLE class_name=AXVirtualView offset_container_id=376 (0, 0)-(0, 0) 
+++++++++++++++id=389 alert INVISIBLE class_name=AXVirtualView offset_container_id=383 (0, 0)-(0, 0) 
+++++++++++++++id=390 button INVISIBLE class_name=ThoronMailAddressIcon name=Thoron M-Notifier: sign in to Gmail to see your mail here name_from=attribute offset_container_id=146 (0, 0)-(0, 0) action=press 
+++++++++++++++id=399 unknown class_name=PageActionContainerView offset_container_id=146 (548, 5)-(56, 24) 
+++++++++++++++++id=392 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=398 alert INVISIBLE class_name=AXVirtualView offset_container_id=392 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=400 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=406 alert INVISIBLE class_name=AXVirtualView offset_container_id=400 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=407 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=413 alert INVISIBLE class_name=AXVirtualView offset_container_id=407 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=414 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=420 alert INVISIBLE class_name=AXVirtualView offset_container_id=414 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=421 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=427 alert INVISIBLE class_name=AXVirtualView offset_container_id=421 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=428 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=434 alert INVISIBLE class_name=AXVirtualView offset_container_id=428 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=435 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=441 alert INVISIBLE class_name=AXVirtualView offset_container_id=435 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=442 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=448 alert INVISIBLE class_name=AXVirtualView offset_container_id=442 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=449 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=455 alert INVISIBLE class_name=AXVirtualView offset_container_id=449 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=456 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=462 alert INVISIBLE class_name=AXVirtualView offset_container_id=456 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=463 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=469 alert INVISIBLE class_name=AXVirtualView offset_container_id=463 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=470 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=476 alert INVISIBLE class_name=AXVirtualView offset_container_id=470 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=477 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=483 alert INVISIBLE class_name=AXVirtualView offset_container_id=477 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=484 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=490 alert INVISIBLE class_name=AXVirtualView offset_container_id=484 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=491 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=497 alert INVISIBLE class_name=AXVirtualView offset_container_id=491 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=498 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=504 alert INVISIBLE class_name=AXVirtualView offset_container_id=498 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=505 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=511 alert INVISIBLE class_name=AXVirtualView offset_container_id=505 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=512 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=518 alert INVISIBLE class_name=AXVirtualView offset_container_id=512 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=519 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=525 alert INVISIBLE class_name=AXVirtualView offset_container_id=519 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=526 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=532 alert INVISIBLE class_name=AXVirtualView offset_container_id=526 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=533 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=539 alert INVISIBLE class_name=AXVirtualView offset_container_id=533 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=540 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=546 alert INVISIBLE class_name=AXVirtualView offset_container_id=540 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=547 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=553 alert INVISIBLE class_name=AXVirtualView offset_container_id=547 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=554 button FOCUSABLE class_name=PageActionView name=Share name_from=attribute offset_container_id=399 (0, 0)-(24, 24) action=press description_from=ariaDescription description=Share this page 
+++++++++++++++++++id=560 alert INVISIBLE class_name=AXVirtualView offset_container_id=554 (0, 0)-(0, 0) 
+++++++++++++++++id=561 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=567 alert INVISIBLE class_name=AXVirtualView offset_container_id=561 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=568 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=574 alert INVISIBLE class_name=AXVirtualView offset_container_id=568 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=575 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=581 alert INVISIBLE class_name=AXVirtualView offset_container_id=575 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=582 button INVISIBLE class_name=PageActionView offset_container_id=399 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++++id=588 alert INVISIBLE class_name=AXVirtualView offset_container_id=582 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=589 button FOCUSABLE class_name=PageActionView name=Bookmark this tab name_from=attribute offset_container_id=399 (32, 0)-(24, 24) action=press 
+++++++++++++++++++id=595 alert INVISIBLE class_name=AXVirtualView offset_container_id=589 (0, 0)-(0, 0) 
+++++++++++++++id=596 button INVISIBLE class_name=ImageButton name=Clear input name_from=attribute offset_container_id=146 (0, 0)-(0, 0) action=press 
+++++++++++++++id=598 staticText INVISIBLE class_name=Label offset_container_id=146 (0, 0)-(0, 0) actions=showContextMenu 
+++++++++++++id=152 unknown INVISIBLE class_name=ExtensionsToolbarDesktop offset_container_id=5 (0, 0)-(0, 0) 
+++++++++++++++id=147 popUpButton INVISIBLE class_name=ExtensionsToolbarButton name=Extensions name_from=attribute offset_container_id=152 (0, 0)-(28, 28) action=open haspopup=menu actions=showContextMenu 
+++++++++++++++id=153 button INVISIBLE class_name=ToolbarButton name=Close side panel name_from=attribute offset_container_id=152 (0, 0)-(0, 0) action=press actions=showContextMenu 
+++++++++++++id=194 button FOCUSABLE class_name=ThoronMailButton name=Thoron M-Notifier: sign in to Gmail to see your mail here name_from=attribute offset_container_id=5 (782, 6)-(34, 34) action=press actions=showContextMenu 
+++++++++++++id=189 button FOCUSABLE class_name=ThoronAdblockButton name=Thoron adblock: nothing to block on this page name_from=attribute offset_container_id=5 (818, 6)-(34, 34) action=press actions=showContextMenu 
+++++++++++++id=199 unknown INVISIBLE class_name=ToolbarDivider offset_container_id=5 (0, 0)-(0, 0) 
+++++++++++++id=200 unknown class_name=PinnedToolbarActionsContainer offset_container_id=5 (854, 6)-(52, 34) 
+++++++++++++++id=202 toggleButton FOCUSABLE class_name=PinnedActionToolbarButton name=Thoron Labs - pinned name_from=attribute offset_container_id=200 (0, 0)-(34, 34) action=press description_from=attributeExplicitlyEmpty checked_state=false description= actions=showContextMenu 
+++++++++++++++id=201 unknown class_name=ToolbarDivider offset_container_id=200 (43, 9)-(2, 16) 
+++++++++++++id=208 button INVISIBLE class_name=BatterySaverButton name=Energy Saver is on name_from=attribute offset_container_id=5 (0, 0)-(0, 0) action=press haspopup=dialog actions=showContextMenu 
+++++++++++++id=213 button INVISIBLE class_name=PerformanceInterventionButton name=Performance issue alert name_from=attribute offset_container_id=5 (0, 0)-(0, 0) action=press actions=showContextMenu 
+++++++++++++id=158 button INVISIBLE class_name=MediaToolbarButtonView name=Control your music, videos, and more name_from=attribute offset_container_id=5 (0, 0)-(0, 0) action=press haspopup=dialog actions=showContextMenu 
+++++++++++++id=218 button FOCUSABLE class_name=AvatarToolbarButton name=You name_from=attribute offset_container_id=5 (908, 6)-(34, 34) action=press haspopup=menu actions=showContextMenu 
+++++++++++++id=223 popUpButton INVISIBLE class_name=OverflowButton name=Hidden toolbar buttons name_from=attribute offset_container_id=5 (0, 0)-(0, 0) action=open haspopup=menu actions=showContextMenu 
+++++++++++++id=228 popUpButton FOCUSABLE class_name=BrowserAppMenuButton name=Update name_from=attribute offset_container_id=5 (947, 5)-(96, 36) action=open description_from=ariaDescription haspopup=menu checked_state=true description=Customize and control Thoron. Update is available. actions=showContextMenu 
+++++++++++id=614 toolbar INVISIBLE class_name=BookmarkBarView name=Bookmarks name_from=attribute offset_container_id=4 (0, 46)-(1050, 0) actions=showContextMenu 
+++++++++++++id=615 button INVISIBLE class_name=ShortcutButton name=Apps name_from=attribute offset_container_id=614 (0, 0)-(0, 0) action=press description_from=ariaDescription description=Show apps role_description=Bookmark button actions=showContextMenu 
+++++++++++++id=620 popUpButton INVISIBLE class_name=BookmarkFolderButton name=Managed bookmarks name_from=attribute offset_container_id=614 (0, 0)-(0, 0) action=open haspopup=menu role_description=Bookmark folder button actions=showContextMenu 
+++++++++++++id=625 toolbar INVISIBLE class_name=SavedTabGroupBar name=Saved Tab Groups name_from=attribute offset_container_id=614 (0, 0)-(0, 0) 
+++++++++++++++id=654 button INVISIBLE class_name=SavedTabGroupOverflowButton name=Tab groups name_from=attribute offset_container_id=625 (0, 0)-(0, 0) action=open haspopup=menu 
+++++++++++++id=631 splitter INVISIBLE class_name=BookmarkBarView::ButtonSeparatorView name=Separator name_from=attribute offset_container_id=614 (0, 0)-(0, 0) 
+++++++++++++id=632 popUpButton INVISIBLE class_name=BookmarkMenuButtonBase name=Menu containing hidden bookmarks name_from=attribute offset_container_id=614 (1000, 0)-(28, 28) action=open description_from=ariaDescription haspopup=menu description=Hidden bookmarks 
+++++++++++++id=637 popUpButton INVISIBLE class_name=BookmarkFolderButton name=All Bookmarks name_from=attribute offset_container_id=614 (0, 0)-(0, 0) action=open haspopup=menu role_description=Bookmark folder button actions=showContextMenu 
+++++++++++++id=642 splitter INVISIBLE class_name=BookmarkBarView::ButtonSeparatorView name=Separator name_from=attribute offset_container_id=614 (0, 0)-(0, 0) 
+++++++++++id=6 unknown class_name=ContentsSeparator offset_container_id=4 (0, 46)-(1050, 1) 
+++++++++id=7 unknown class_name=MultiContentsView offset_container_id=2 (0, 143)-(1050, 637) 
+++++++++++id=8 unknown INVISIBLE class_name=MultiContentsBackgroundView offset_container_id=7 (0, 0)-(1050, 637) 
+++++++++++id=11 unknown class_name=ContentsContainerView offset_container_id=7 (0, 0)-(1050, 637) 
+++++++++++++id=9 webView INVISIBLE class_name=WebView name_from=attributeExplicitlyEmpty offset_container_id=11 (0, 0)-(1050, 637) 
+++++++++++++++id=10 unknown INVISIBLE class_name=NativeViewHost offset_container_id=9 (0, 0)-(1050, 637) 
+++++++++++++id=12 unknown INVISIBLE class_name=ScrimView offset_container_id=11 (0, 0)-(1050, 637) 
+++++++++++++id=13 unknown class_name=View offset_container_id=11 (0, 0)-(1050, 0) 
+++++++++++++id=-1000000000 rootWebArea clips_children (0, 0)-(0, 0) 
+++++++++++++id=16 unknown INVISIBLE class_name=ContentsSeparator offset_container_id=11 (0, 0)-(0, 0) 
+++++++++++++id=17 webView INVISIBLE class_name=NewTabFooterWebView name_from=attributeExplicitlyEmpty offset_container_id=11 (0, 0)-(0, 0) 
+++++++++++++++id=18 unknown INVISIBLE class_name=NativeViewHost offset_container_id=17 (0, 0)-(0, 0) 
+++++++++++++id=19 unknown INVISIBLE class_name=DataProtectionOverlayView offset_container_id=11 (0, 0)-(1050, 637) 
+++++++++++++id=20 unknown INVISIBLE class_name=ReadAnythingImmersiveOverlayView offset_container_id=11 (0, 0)-(1050, 637) 
+++++++++++++id=21 unknown INVISIBLE class_name=ScrimView offset_container_id=11 (0, 0)-(1050, 637) 
+++++++++++++id=23 unknown INVISIBLE class_name=NativeViewHost offset_container_id=22 (0, 0)-(1050, 637) 
+++++++++++++id=24 unknown INVISIBLE class_name=View offset_container_id=11 (0, 0)-(1050, 637) 
+++++++++++++id=25 unknown INVISIBLE class_name=MultiContentsViewMiniToolbar offset_container_id=11 (0, 0)-(0, 0) 
+++++++++++++++id=27 staticText INVISIBLE class_name=Label name=chrome://accessibility offset_container_id=25 (0, 0)-(0, 0) description_from=ariaDescription description=chrome://accessibility/ actions=showContextMenu 
+++++++++++++++id=29 button INVISIBLE class_name=ImageButton name=Close this view name_from=attribute offset_container_id=25 (-11, 0)-(22, 22) action=press 
+++++++++++++id=31 unknown INVISIBLE class_name=ContentsContainerOutline offset_container_id=11 (0, 0)-(1050, 637) 
+++++++++++++id=32 unknown INVISIBLE class_name=ContentsCaptureBorderView offset_container_id=11 (0, 0)-(1050, 637) 
+++++++++++id=33 splitter INVISIBLE class_name=MultiContentsResizeArea offset_container_id=7 (0, 0)-(0, 0) 
+++++++++++++id=34 slider INVISIBLE class_name=MultiContentsResizeHandle name=Split View Resize Handle (draggable) name_from=attribute offset_container_id=33 (0, -12)-(4, 24) 
+++++++++++id=38 unknown INVISIBLE class_name=ContentsContainerView offset_container_id=7 (0, 0)-(0, 0) 
+++++++++++++id=36 webView INVISIBLE class_name=WebView name_from=attributeExplicitlyEmpty offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++++id=37 unknown INVISIBLE class_name=NativeViewHost offset_container_id=36 (0, 0)-(0, 0) 
+++++++++++++id=39 unknown INVISIBLE class_name=ScrimView offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++id=40 unknown INVISIBLE class_name=View offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++id=41 webView INVISIBLE class_name=ContentsWebView name_from=attributeExplicitlyEmpty offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++++id=42 unknown INVISIBLE class_name=NativeViewHost offset_container_id=41 (0, 0)-(0, 0) 
+++++++++++++id=43 unknown INVISIBLE class_name=ContentsSeparator offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++id=44 webView INVISIBLE class_name=NewTabFooterWebView name_from=attributeExplicitlyEmpty offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++++id=45 unknown INVISIBLE class_name=NativeViewHost offset_container_id=44 (0, 0)-(0, 0) 
+++++++++++++id=46 unknown INVISIBLE class_name=DataProtectionOverlayView offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++id=47 unknown INVISIBLE class_name=ReadAnythingImmersiveOverlayView offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++id=48 unknown INVISIBLE class_name=ScrimView offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++id=50 unknown INVISIBLE class_name=NativeViewHost offset_container_id=49 (0, 0)-(0, 0) 
+++++++++++++id=51 unknown INVISIBLE class_name=View offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++id=52 unknown INVISIBLE class_name=MultiContentsViewMiniToolbar offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++++id=54 staticText INVISIBLE class_name=Label offset_container_id=52 (0, 0)-(0, 0) actions=showContextMenu 
+++++++++++++++id=56 button INVISIBLE class_name=ImageButton name=Close this view name_from=attribute offset_container_id=52 (-11, 0)-(22, 22) action=press 
+++++++++++++id=58 unknown INVISIBLE class_name=ContentsContainerOutline offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++++id=59 unknown INVISIBLE class_name=ContentsCaptureBorderView offset_container_id=38 (0, 0)-(0, 0) 
+++++++++++id=60 unknown INVISIBLE class_name=MultiContentsDropTargetView offset_container_id=7 (0, 0)-(0, 0) 
+++++++++++++id=62 unknown INVISIBLE class_name=View offset_container_id=60 (0, 0)-(0, 0) 
+++++++++++++++id=63 staticText INVISIBLE class_name=Label name=Create split view offset_container_id=62 (0, 0)-(0, 0) actions=showContextMenu 
+++++++++++id=64 unknown INVISIBLE class_name=ContentsSeparator offset_container_id=7 (0, 0)-(1050, 1) 
+++++++++++id=65 unknown INVISIBLE class_name=ContentsSeparator offset_container_id=7 (0, 0)-(0, 0) 
+++++++++++id=66 unknown INVISIBLE class_name=ContentsSeparator offset_container_id=7 (0, 0)-(0, 0) 
+++++++++++id=67 unknown INVISIBLE class_name=CustomFloatingCorner offset_container_id=7 (0, 0)-(0, 0) 
+++++++++++id=68 unknown INVISIBLE class_name=View offset_container_id=7 (0, 0)-(1050, 637) 
+++++++++id=69 group class_name=InfoBarContainerView name=Infobar Container name_from=attribute offset_container_id=2 (0, 87)-(1050, 56) 
+++++++++++id=643 alertDialog class_name=ConfirmInfoBarWithNormalLabel aria_role=alertdialog name=Infobar name_from=attribute offset_container_id=69 (0, 0)-(1050, 56) key_shortcuts=Alt+Shift+A 
+++++++++++++id=644 unknown INVISIBLE class_name=View offset_container_id=643 (0, 0)-(0, 0) 
+++++++++++++id=645 unknown INVISIBLE class_name=View offset_container_id=643 (0, 0)-(0, 0) 
+++++++++++++id=646 unknown class_name=View offset_container_id=643 (16, 18)-(974, 20) 
+++++++++++++++id=653 staticText class_name=Label name=You are using an unsupported command-line flag: --host-resolver-rules=MAP github.com 127.0.0.1:4443, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1. Stability and security will suffer. offset_container_id=646 (0, 0)-(958, 20) actions=showContextMenu 
+++++++++++++id=647 unknown INVISIBLE class_name=View offset_container_id=643 (0, 0)-(0, 0) 
+++++++++++++id=648 unknown class_name=View offset_container_id=643 (990, 14)-(44, 28) 
+++++++++++++++id=649 button FOCUSABLE class_name=ImageButton name=Close name_from=attribute offset_container_id=648 (16, 0)-(28, 28) action=press 
+++++++++++id=70 unknown class_name=ContentShadow offset_container_id=69 (0, 56)-(1050, 14) 
+++++++++id=71 unknown INVISIBLE class_name=ShadowOverlayView offset_container_id=2 (0, 40)-(1050, 740) 
+++++++++++id=72 unknown INVISIBLE class_name=CornerView offset_container_id=71 (-1, -1)-(10, 10) 
+++++++++++id=73 unknown INVISIBLE class_name=CornerView offset_container_id=71 (1041, -1)-(10, 10) 
+++++++++++id=74 unknown INVISIBLE class_name=CornerView offset_container_id=71 (-1, 731)-(10, 10) 
+++++++++++id=75 unknown INVISIBLE class_name=CornerView offset_container_id=71 (1041, 731)-(10, 10) 
+++++++++++id=76 unknown INVISIBLE class_name=ShadowFrameView offset_container_id=71 (0, 0)-(1050, 740) 
+++++++++id=77 pane INVISIBLE class_name=SidePanel offset_container_id=2 (0, 0)-(0, 0) 
+++++++++++id=78 unknown INVISIBLE class_name=ContentParentView offset_container_id=77 (0, 0)-(0, 0) 
+++++++++++id=79 slider INVISIBLE class_name=SidePanelResizeArea name=Side Panel Resize Handle (draggable) name_from=attribute offset_container_id=77 (0, 0)-(0, 0) 
+++++++++id=82 pane class_name=HorizontalTabStripRegionViewOld offset_container_id=2 (0, 0)-(1050, 41) 
+++++++++++id=88 unknown class_name=TabStripComboButton offset_container_id=82 (1016, 0)-(28, 41) 
+++++++++++++id=83 popUpButton FOCUSABLE class_name=TabStripFlatEdgeButton name=Tab search name_from=attribute offset_container_id=88 (0, 6)-(28, 28) action=open haspopup=menu actions=showContextMenu 
+++++++++++id=89 unknown class_name=TabStrip offset_container_id=82 (0, 0)-(256, 41) 
+++++++++++++id=599 tabList MULTISELECTABLE class_name=TabContainer offset_container_id=89 (0, 0)-(256, 41) 
+++++++++++++++id=603 tab FOCUSABLE class_name=Tab name=Accessibility Internals name_from=attribute offset_container_id=599 (0, 0)-(256, 41) setsize=1 posinset=1 selected=true actions=showContextMenu 
+++++++++++++++++id=605 button INVISIBLE class_name=AlertIndicatorButton name=Mute tab name_from=attribute offset_container_id=603 (0, 0)-(0, 0) restriction=disabled 
+++++++++++++++++id=608 button FOCUSABLE class_name=TabCloseButton name=Close name_from=attribute offset_container_id=603 (216, 7)-(26, 26) action=press 
+++++++++++++++id=600 unknown INVISIBLE class_name=View offset_container_id=599 (0, 0)-(256, 0) 
+++++++++++++id=90 unknown class_name=TabStrip::TabDragContextImpl offset_container_id=89 (0, 0)-(256, 41) 
+++++++++++id=91 button FOCUSABLE class_name=TabStripControlButton name=New Tab name_from=attribute offset_container_id=82 (250, 0)-(28, 41) action=press description_from=ariaDescription description=New tab actions=showContextMenu 
+++++++++++id=96 unknown class_name=FrameGrabHandle offset_container_id=82 (290, 0)-(720, 41) 
+++++++++id=97 pane INVISIBLE class_name=VerticalTabStripRegionView offset_container_id=2 (0, 0)-(0, 0) 
+++++++++++id=103 unknown INVISIBLE class_name=VerticalTabStripTopContainer offset_container_id=97 (12, 0)-(0, 113) 
+++++++++++++id=98 button INVISIBLE class_name=TopContainerButton name=Collapse tabs (Ctrl+Shift+L) name_from=attribute offset_container_id=103 (0, 7)-(32, 32) restriction=disabled actions=showContextMenu 
+++++++++++++id=109 unknown INVISIBLE class_name=TabStripComboButton offset_container_id=103 (2, 47)-(28, 58) 
+++++++++++++++id=104 popUpButton INVISIBLE class_name=TabStripFlatEdgeButton name=Tab groups name_from=attribute offset_container_id=109 (0, 0)-(28, 28) action=open haspopup=menu actions=showContextMenu 
+++++++++++++++id=110 button INVISIBLE class_name=TabStripFlatEdgeButton name=Tab search name_from=attribute offset_container_id=109 (0, 30)-(28, 28) action=press actions=showContextMenu 
+++++++++++id=115 unknown INVISIBLE class_name=FlexLayoutView offset_container_id=97 (0, 113)-(0, 1) 
+++++++++++++id=116 unknown INVISIBLE class_name=FrameSeparator offset_container_id=115 (12, 0)-(32, 1) 
+++++++++++++id=122 unknown INVISIBLE class_name=VerticalTabStripBottomContainer offset_container_id=115 (12, 9)-(32, 32) 
+++++++++++++++id=117 button INVISIBLE class_name=NewTabButton name=New tab name_from=attribute offset_container_id=122 (0, 0)-(32, 32) action=press actions=showContextMenu 
+++++++++++++id=123 unknown INVISIBLE class_name=View offset_container_id=115 (0, 0)-(0, 0) 
+++++++++++id=124 slider INVISIBLE class_name=ResizeArea name=Vertical Tab Strip Resize Handle (Draggable) name_from=attribute offset_container_id=97 (-5, 0)-(5, 0) 
+++++++++++id=126 unknown INVISIBLE class_name=ShadowFrameView offset_container_id=97 (0, 0)-(0, 0) 
+++++++++id=127 unknown INVISIBLE class_name=CustomFloatingCorner offset_container_id=2 (0, 0)-(0, 0) 
+++++++++id=128 unknown INVISIBLE class_name=CustomFloatingCorner offset_container_id=2 (0, 0)-(0, 0) 
+++++++++id=129 unknown class_name=View offset_container_id=2 (0, 0)-(0, 0) 
+++++++++id=130 unknown INVISIBLE class_name=ScrimView offset_container_id=2 (0, 0)-(1050, 780) 
+++++++++id=131 unknown INVISIBLE class_name=ScrimView offset_container_id=2 (0, 0)-(0, 0) 
+++++id=134 unknown INVISIBLE class_name=TopContainerOverlayView offset_container_id=133 (0, 0)-(1050, 780) 
+++id=973 window class_name=MenuHostRootView name_from=attributeExplicitlyEmpty (0, 0)-(364, 710) 
+++++id=966 menuBar VERTICAL class_name=MenuScrollViewContainer offset_container_id=973 (0, 0)-(364, 710) 
+++++++id=967 unknown class_name=View offset_container_id=966 (0, 4)-(364, 702) 
+++++++++id=969 unknown INVISIBLE class_name=MenuScrollButton offset_container_id=967 (0, 0)-(0, 0) 
+++++++++id=664 menu VERTICAL class_name=SubmenuView offset_container_id=970 (0, 0)-(364, 709) haspopup=menu 
+++++++++++id=662 menuItem FOCUSABLE class_name=MenuItemView name=Thoron 0.1.2 is available name_from=attribute offset_container_id=664 (0, 0)-(364, 29) action=select setsize=23 posinset=1 selected=false 
+++++++++++id=667 menuItemSeparator class_name=MenuSeparator offset_container_id=664 (0, 29)-(364, 17) 
+++++++++++id=668 menuItem FOCUSABLE class_name=MenuItemView name=New tab Ctrl+T name_from=attribute offset_container_id=664 (0, 46)-(364, 29) action=select setsize=23 posinset=2 key_shortcuts=t selected=false 
+++++++++++id=671 menuItem FOCUSABLE class_name=MenuItemView name=New window Ctrl+N name_from=attribute offset_container_id=664 (0, 75)-(364, 29) action=select setsize=23 posinset=3 key_shortcuts=n selected=false 
+++++++++++id=674 menuItem FOCUSABLE class_name=MenuItemView name=New Incognito window Ctrl+Shift+N name_from=attribute offset_container_id=664 (0, 104)-(364, 29) action=select setsize=23 posinset=4 key_shortcuts=i selected=false 
+++++++++++id=677 menuItemSeparator class_name=MenuSeparator offset_container_id=664 (0, 133)-(364, 17) 
+++++++++++id=678 menuItem COLLAPSED FOCUSABLE class_name=MenuItemView name=Your Thoron name_from=attribute offset_container_id=664 (0, 150)-(364, 40) action=open setsize=23 posinset=5 haspopup=menu selected=false 
+++++++++++id=699 menuItemSeparator class_name=MenuSeparator offset_container_id=664 (0, 190)-(364, 4) 
+++++++++++id=700 menuItem COLLAPSED FOCUSABLE class_name=MenuItemView name=Passwords and autofill name_from=attribute offset_container_id=664 (0, 194)-(364, 29) action=open setsize=23 posinset=6 haspopup=menu key_shortcuts=a selected=false 
+++++++++++id=719 menuItem COLLAPSED FOCUSABLE class_name=MenuItemView name=History name_from=attribute offset_container_id=664 (0, 223)-(364, 29) action=open setsize=23 posinset=7 haspopup=menu key_shortcuts=h selected=false 
+++++++++++id=736 menuItem FOCUSABLE class_name=MenuItemView name=Downloads Ctrl+J name_from=attribute offset_container_id=664 (0, 252)-(364, 29) action=select setsize=23 posinset=8 key_shortcuts=d selected=false 
+++++++++++id=739 menuItem COLLAPSED FOCUSABLE class_name=MenuItemView name=Bookmarks and lists name_from=attribute offset_container_id=664 (0, 281)-(364, 29) action=open setsize=23 posinset=9 haspopup=menu key_shortcuts=b selected=false 
+++++++++++id=780 menuItem COLLAPSED FOCUSABLE class_name=MenuItemView name=Tab groups name_from=attribute offset_container_id=664 (0, 310)-(364, 29) action=open setsize=23 posinset=10 haspopup=menu selected=false 
+++++++++++id=784 menuItem COLLAPSED FOCUSABLE class_name=MenuItemView name=Extensions name_from=attribute offset_container_id=664 (0, 339)-(364, 29) action=open setsize=23 posinset=11 haspopup=menu key_shortcuts=e selected=false 
+++++++++++id=792 menuItem FOCUSABLE class_name=MenuItemView name=Delete browsing data… Ctrl+Shift+Del name_from=attribute offset_container_id=664 (0, 368)-(364, 29) action=select setsize=23 posinset=12 key_shortcuts=d selected=false 
+++++++++++id=795 menuItemSeparator class_name=MenuSeparator offset_container_id=664 (0, 397)-(364, 17) 
+++++++++++id=796 menuItem FOCUSABLE class_name=MenuItemView name=Zoom name_from=attribute offset_container_id=664 (0, 414)-(364, 29) action=select selected=false 
+++++++++++++id=799 menuItem FOCUSABLE class_name=InMenuImageButton name=Make text smaller name_from=attribute offset_container_id=798 (0, 0)-(46, 29) action=press setsize=23 posinset=13 
+++++++++++++id=802 menuItem FOCUSABLE class_name=InMenuImageButton name=Make text larger name_from=attribute offset_container_id=798 (90, 0)-(46, 29) action=press setsize=23 posinset=14 
+++++++++++++id=804 menuItem FOCUSABLE class_name=FullscreenButton name=Full screen F11 name_from=attribute offset_container_id=798 (136, 0)-(54, 29) action=press description_from=ariaDescription setsize=23 posinset=15 description=Full screen 
+++++++++++id=806 menuItemSeparator class_name=MenuSeparator offset_container_id=664 (0, 443)-(364, 17) 
+++++++++++id=807 menuItem FOCUSABLE class_name=MenuItemView name=Print… Ctrl+P name_from=attribute offset_container_id=664 (0, 460)-(364, 29) action=select setsize=23 posinset=16 key_shortcuts=p selected=false 
+++++++++++id=810 menuItem class_name=MenuItemView name=Translate… name_from=attribute offset_container_id=664 (0, 489)-(364, 29) restriction=disabled setsize=23 posinset=17 key_shortcuts=r selected=false 
+++++++++++id=813 menuItem COLLAPSED FOCUSABLE class_name=MenuItemView name=Find and edit name_from=attribute offset_container_id=664 (0, 518)-(364, 29) action=open setsize=23 posinset=18 haspopup=menu key_shortcuts=f selected=false 
+++++++++++id=830 menuItem COLLAPSED FOCUSABLE class_name=MenuItemView name=Cast, save, and share name_from=attribute offset_container_id=664 (0, 547)-(364, 29) action=open setsize=23 posinset=19 haspopup=menu selected=false 
+++++++++++id=858 menuItem COLLAPSED FOCUSABLE class_name=MenuItemView name=More tools name_from=attribute offset_container_id=664 (0, 576)-(364, 29) action=open setsize=23 posinset=20 haspopup=menu key_shortcuts=l selected=false 
+++++++++++id=893 menuItemSeparator class_name=MenuSeparator offset_container_id=664 (0, 605)-(364, 17) 
+++++++++++id=894 menuItem FOCUSABLE class_name=MenuItemView name=About Thoron name_from=attribute offset_container_id=664 (0, 622)-(364, 29) action=select setsize=23 posinset=21 key_shortcuts=t selected=false 
+++++++++++id=897 menuItem FOCUSABLE class_name=MenuItemView name=Settings name_from=attribute offset_container_id=664 (0, 651)-(364, 29) action=select setsize=23 posinset=22 key_shortcuts=g selected=false 
+++++++++++id=900 menuItem FOCUSABLE class_name=MenuItemView name=Exit Ctrl+Shift+Q name_from=attribute offset_container_id=664 (0, 680)-(364, 29) action=select setsize=23 posinset=23 key_shortcuts=x selected=false 
+++++++++id=972 unknown class_name=MenuScrollButton offset_container_id=967 (0, 673)-(364, 29) 

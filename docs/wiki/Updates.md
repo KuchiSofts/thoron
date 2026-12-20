@@ -244,8 +244,9 @@ Setup downloads that release's installer again, checks it against the size and S
 release was installed, installs it and starts Thoron again. The release you left is skipped until a newer
 one comes out. When the update crossed a Chromium major version, your profile is put back from the
 snapshot taken before it, and what changed since is lost; if that snapshot does not verify, a second
-warning asks first. The line is there from the second update a 0.1.12 or later copy installs, and not on a
-copy installed for every user. Before you install a newer version by hand, close Thoron and copy
+warning asks first. The line is there once a 0.1.12 or later copy has updated from a release it recorded
+(after the first update when ThoronSetup 0.1.12 or later installed it, else after the second), and not on
+a copy installed for every user. Before you install a newer version by hand, close Thoron and copy
 `%LOCALAPPDATA%\Thoron\User Data` somewhere.
 
 ## Updating by hand

@@ -368,8 +368,10 @@ a portable copy's browser has no rollback button yet (ROADMAP P3.27).
 
 From Thoron 0.1.12, a Thoron installed for you can go back to the release it ran before, from the About
 page. The copy notes, in `installed-release` and `previous-release` in its `Update` folder, which release
-it runs and which one it ran before, so the way back is there from the second update a 0.1.12 or later
-copy installs (a copy installed by hand from a full installer has none until then).
+it runs and which one it ran before. Only 0.1.12 and later write them, so the way back is there once
+such a copy has updated from a release it recorded: after its first update when ThoronSetup 0.1.12 or later
+installed it, and after its second when it was installed by hand from a full installer or came to 0.1.12
+by an update from an older release.
 
 1. Open the About page (`thoron://settings/help`). The line "Go back to Thoron 0.1.x" is there when the
    copy has a version before and no update waits for a relaunch.

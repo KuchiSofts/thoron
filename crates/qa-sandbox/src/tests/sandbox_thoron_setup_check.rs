@@ -30,7 +30,8 @@ fn passed() -> Value {
         "profile": {"window": true, "closed": true, "profile_made": true, "marker": false},
         "next": {"exit": "0", "said": "Thoron 0.1.2 is installed.", "folders": "159.0.8154.3401", "temp_left": "0",
                  "swap": {"launched_before": false, "write": "refused 32", "rename": "refused 32",
-                          "delete": "refused", "folder": "refused 5"}},
+                          "delete": "refused", "folder": "refused 5",
+                          "ran": {"from_download": true, "checked_file": true}}},
         "start": {"marker": "", "window": true, "closed": true, "snapshots": "", "marker_left": false,
                   "snapshot_log": ""},
         "changed": {"exit": "5", "said": "The download is not the installer Thoron's signed release names, so it \
@@ -926,7 +927,7 @@ fn test_a_sandbox_that_already_runs_is_not_touched() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     assert_eq!(main_with(&hooks, &args(), &mut out, &mut err), 2);
     assert_eq!(
-        run(&hooks, temp.path(), 1.0, false)["error"],
+        run(&hooks, temp.path(), 1.0, "")["error"],
         json!("a Windows Sandbox already runs; only one can, and this check closes its own at the end")
     );
     assert_eq!(calls.prepare.get(), 0);
@@ -1014,7 +1015,7 @@ fn test_the_sandbox_starts_the_logon_command_of_the_program_inside() {
         start: &start,
         close: &close,
     };
-    run(&hooks, temp.path(), 0.0, false);
+    run(&hooks, temp.path(), 0.0, "");
     let config = started.borrow();
     let command = logon::logon_command(LOGON);
     assert!(config.contains(&format!("<Command>{command}</Command>")), "{config}");
@@ -1038,8 +1039,15 @@ fn swapped(held: bool) -> (FakeSystem, String) {
             Box::new(move |s: &FakeSystem| s.put(&download, b"MZ the installer of B")),
         )];
         if held {
-            s.held.push(file.clone());
+            s.held.borrow_mut().push(file.clone());
         }
+        // let go on, Setup launches the download
+        let ready: &'static str = Box::leak(format!(r"write {}\{READY}", temp()).into_boxed_str());
+        let launched = file.clone();
+        s.on_args.push((
+            ready,
+            Box::new(move |s: &FakeSystem| s.listed.borrow_mut().push((4242, launched.clone()))),
+        ));
     });
     (system, file)
 }
@@ -1063,6 +1071,10 @@ fn test_the_checked_installer_cannot_be_swapped_before_its_launch() {
             ("rename", Ps::from("refused 32")),
             ("delete", Ps::from("refused")),
             ("folder", Ps::from("refused 32")),
+            (
+                "ran",
+                Ps::ordered([("from_download", Ps::Bool(true)), ("checked_file", Ps::Bool(true))])
+            ),
         ])
     );
     assert_eq!(system.text(&file).unwrap(), "MZ the installer of B");
@@ -1101,6 +1113,11 @@ fn test_a_swap_that_gets_through_is_named() {
             ("rename", Ps::from("done")),
             ("delete", Ps::from("done")),
             ("folder", Ps::from("done")),
+            // what runs from the download's place is not the file Setup checked
+            (
+                "ran",
+                Ps::ordered([("from_download", Ps::Bool(true)), ("checked_file", Ps::Bool(false))])
+            ),
         ])
     );
     assert!(system
@@ -1119,8 +1136,24 @@ fn test_a_swap_that_gets_through_is_named() {
             "next: the installer was already running when the swaps were tried",
             "next: the write swap of the checked installer was not refused ('done')",
             "next: the folder swap of the checked installer was not refused ('done')",
+            "next: the installer that ran after the swaps was never seen",
         ]
     );
+    let ran = |from: bool, same: bool| json!({"from_download": from, "checked_file": same});
+    for (seen, words) in [
+        (
+            ran(true, false),
+            "next: the installer that ran is not the file Setup checked (from the download True, same SHA-256 False)",
+        ),
+        (
+            ran(false, true),
+            "next: the installer that ran is not the file Setup checked (from the download False, same SHA-256 True)",
+        ),
+    ] {
+        let mut r = object(passed());
+        r.get_mut("next").unwrap()["swap"]["ran"] = seen;
+        assert_eq!(swap_problems(&r), [words]);
+    }
 }
 
 // --- P3.27: the way back ---------------------------------------------------------------------------------------
@@ -1131,7 +1164,7 @@ const B: &str = "159.0.8154.3401";
 /// A Sandbox where the way back does what it should. Starts: 0 Setup first, 1 A, 2 the snapshot before, 3 Setup
 /// next, 4 B, 5 changed, 6 forged, 7 the way back, 8 the daily task after it, 9 A, 10 the snapshot after, 11 the
 /// comparison.
-fn went_back(change: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
+fn went_back(arg: &str, change: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
     let update = format!(r"{}\Update", thoron());
     let exe = format!(r"{}\Application\thoron.exe", thoron());
     let (mut system, _) = (FakeSystem::sandbox(), ());
@@ -1193,7 +1226,7 @@ fn went_back(change: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
         ),
     ];
     change(&mut system);
-    assert_eq!(logon_as(&system, true, &mut Vec::new()), 0);
+    assert_eq!(logon_as(&system, arg, &mut Vec::new()), 0);
     system
 }
 
@@ -1204,7 +1237,7 @@ fn way_back_results(system: &FakeSystem) -> thoron_qa::sandbox_install_check::Re
 
 #[test]
 fn test_the_way_back_runs_setup_then_the_daily_task_then_a_with_its_profile() {
-    let system = went_back(|_| {});
+    let system = went_back(WAY_BACK, |_| {});
     let r = way_back_results(&system);
     let versions = Versions {
         first: A.into(),
@@ -1273,7 +1306,7 @@ fn test_the_way_back_runs_setup_then_the_daily_task_then_a_with_its_profile() {
 
 #[test]
 fn test_what_the_way_back_did_wrong_is_named() {
-    let system = went_back(|s| {
+    let system = went_back(WAY_BACK, |s| {
         // the installer's downgrade value left, the marker lost after B, a way back folder left in %TEMP%
         s.registry
             .borrow_mut()
@@ -1378,10 +1411,78 @@ fn test_the_way_back_needs_the_profile_check_and_logs_on_with_its_steps() {
     );
     assert_eq!((calls.prepare.get(), calls.start.get()), (0, 0));
     // the Sandbox of --way-back runs the logon with its steps
-    let config = wsb(temp.path(), true);
+    let config = wsb(temp.path(), WAY_BACK);
     assert!(
         config.contains(&format!("<Command>{} way-back</Command>", logon::logon_command(LOGON))),
         "{config}"
     );
-    assert!(!wsb(temp.path(), false).contains("way-back"));
+    assert!(!wsb(temp.path(), "").contains("way-back"));
+}
+
+#[test]
+fn test_a_way_back_with_b_s_folder_held_leaves_it_and_still_goes_back() {
+    let exe = format!(r"{}\Application\thoron.exe", thoron());
+    let held = format!(r"{}\Application\{B}\{HELD_FILE}", thoron());
+    let versions = Versions {
+        first: A.into(),
+        next: B.into(),
+        newer: "159.0.8154.3402".into(),
+    };
+    let b_before = exe.clone();
+    let system = went_back(WAY_BACK_HELD, move |s| {
+        s.versions.borrow_mut().push((b_before, B.into()))
+    });
+    let r = way_back_results(&system);
+    assert_eq!(r["held"], json!({"version": B, "holding": true, "folder_left": true}));
+    assert_eq!(way_back_problems(&r, &versions), Vec::<String>::new(), "{r:?}");
+    // held from before the way back's Setup started until it ended
+    let done = system.done.borrow();
+    let at = |line: &str| done.iter().position(|l| l.contains(line)).unwrap();
+    assert!(at(&format!("hold {held}")) < at("--way-back --program-folder"));
+    assert!(at("--way-back --program-folder") < at("let go"));
+    assert!(
+        at("let go") < at(r"--from-folder=C:\ThoronTest\in\www\next --message-file=C:\ThoronTest\out\message-passed")
+    );
+    drop(done);
+
+    // the installer removed B's folder anyway: the leftover case was not shown
+    let b_before = exe.clone();
+    let gone = format!(r"{}\Application\{B}", thoron());
+    let system = went_back(WAY_BACK_HELD, move |s| {
+        s.versions.borrow_mut().push((b_before, B.into()));
+        s.on_start.push((
+            7,
+            Box::new(move |s: &FakeSystem| crate::logon::System::remove_tree(s, &gone)),
+        ));
+    });
+    let found = way_back_problems(&way_back_results(&system), &versions);
+    assert_eq!(
+        found,
+        ["held: B's folder was not held and left through the way back (version '159.0.8154.3401', held True, left False)"]
+    );
+    // without --hold-newer nothing is held
+    assert!(way_back_results(&went_back(WAY_BACK, |_| {})).get("held").is_none());
+}
+
+#[test]
+fn test_hold_newer_needs_the_way_back() {
+    let running = || false;
+    let prepare = |_: &Path, _: &Path, _: &Path, _: &Path, _: &Path| -> thoron_qa::Result<Versions> { Ok(versions()) };
+    let start = |_: &Path| -> std::io::Result<()> { Ok(()) };
+    let close = || {};
+    let hooks = Hooks {
+        sandbox: std::path::PathBuf::from("missing.exe"),
+        sandbox_running: &running,
+        prepare: &prepare,
+        start: &start,
+        close: &close,
+    };
+    let mut argv = args();
+    argv.push("--hold-newer".into());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(main_with(&hooks, &argv, &mut out, &mut err), 2);
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "error: --hold-newer needs --way-back\n"
+    );
 }

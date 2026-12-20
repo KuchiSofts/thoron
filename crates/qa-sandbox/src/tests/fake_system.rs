@@ -123,7 +123,7 @@ pub struct FakeSystem {
     pub waited: RefCell<Vec<usize>>,
     /// Files held open by a program that lets others only read them: a write, a move or a removal is refused with
     /// a sharing violation.
-    pub held: Vec<String>,
+    pub held: RefCell<Vec<String>>,
     /// The cost of the connection as Windows' network list gives it (None: it cannot be asked), and what it becomes
     /// once the Data Usage service is started again.
     pub cost: Cell<Option<u32>>,
@@ -204,7 +204,7 @@ impl FakeSystem {
             registry: RefCell::new(BTreeMap::new()),
             processes: RefCell::new(Vec::new()),
             waited: RefCell::new(Vec::new()),
-            held: Vec::new(),
+            held: RefCell::new(Vec::new()),
             cost: Cell::new(Some(1)),
             cost_on_restart: None,
             menu: (Vec::new(), Vec::new(), Vec::new()),
@@ -254,6 +254,7 @@ impl FakeSystem {
         // a folder that holds a held file cannot be renamed either
         if self
             .held
+            .borrow()
             .iter()
             .any(|h| h == path || h.starts_with(&format!("{path}\\")))
         {
@@ -432,6 +433,7 @@ impl System for FakeSystem {
         self.log(format!("write {path}"));
         self.refused(path)?;
         self.put(path, bytes);
+        self.act_on(&format!("write {path}"));
         Ok(())
     }
 
@@ -987,6 +989,20 @@ impl System for FakeSystem {
     fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
         self.log(format!("app menu of {name}"));
         self.menu.clone()
+    }
+
+    fn hold(&self, path: &str) -> io::Result<()> {
+        self.log(format!("hold {path}"));
+        if !self.files.borrow().contains_key(path) {
+            return Err(Self::missing(path));
+        }
+        self.held.borrow_mut().push(path.to_string());
+        Ok(())
+    }
+
+    fn let_go(&self) {
+        self.log("let go".into());
+        self.held.borrow_mut().clear();
     }
 
     fn stop_computer(&self) {

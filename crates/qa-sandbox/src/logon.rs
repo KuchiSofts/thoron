@@ -253,6 +253,11 @@ pub trait System {
     /// The app menu of the processes named `name` read by UI Automation, up to MENU_TRIES times, as a person
     /// opens it (ROADMAP P3.33): the names of the buttons pressed to open it, its items, and what stopped a read.
     fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>);
+    /// The file at `path` opened and kept open until [`System::let_go`], shared for reading only, so that nothing
+    /// can write, rename or delete it, nor the folder that holds it (ROADMAP P3.27).
+    fn hold(&self, path: &str) -> io::Result<()>;
+    /// Every file [`System::hold`] keeps open closed.
+    fn let_go(&self);
     /// `Stop-Computer -Force`: the PC shut down, programs that still run closed.
     fn stop_computer(&self);
 }
@@ -263,6 +268,8 @@ pub struct Real {
     processes: RefCell<Vec<Child>>,
     /// Set to stop the pages of `record_cookies`.
     pages_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The files [`System::hold`] keeps open.
+    held: RefCell<Vec<fs::File>>,
 }
 
 impl System for Real {
@@ -709,6 +716,20 @@ impl System for Real {
 
     fn move_clock(&self, seconds: i64) -> io::Result<()> {
         native::move_clock(seconds)
+    }
+
+    fn hold(&self, path: &str) -> io::Result<()> {
+        let mut open = fs::OpenOptions::new();
+        open.read(true);
+        // FILE_SHARE_READ only: no write, rename or delete while it is held
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut open, 1);
+        self.held.borrow_mut().push(open.open(path)?);
+        Ok(())
+    }
+
+    fn let_go(&self) {
+        self.held.borrow_mut().clear();
     }
 
     fn network_cost(&self) -> Option<u32> {

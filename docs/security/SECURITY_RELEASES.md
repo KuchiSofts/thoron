@@ -341,7 +341,8 @@ Commands are run from the repository root in the build window of
 
     `<Thoron version>` is the `0.MINOR.PATCH` of step 8, as `prepare` printed it: the draft's tag is
     `v<Thoron version>`, the tag in the manifest's download addresses.
-15. The owner reads the draft and publishes it. Nothing else publishes a release.
+15. The owner reads the draft and publishes it. Nothing else publishes a release. Publishing it opens the
+    release's announcement in Discussions, in Announcements, with its notes (step 14 asks for it).
 16. Afterwards: publish the wiki (`cargo run -q -p thoron-docs -- publish-wiki --repo KuchiSofts/thoron`; step 14
     prints the command and never runs it, and `--dry-run` shows what would change),
     publish the advisory (class E and F), close the issue, and fill in a row of section 8.

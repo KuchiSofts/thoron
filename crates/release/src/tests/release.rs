@@ -1382,6 +1382,7 @@ mod publish_tests {
         let after = |flag: &str| cmd[cmd.iter().position(|c| c == flag).unwrap() + 1].clone();
         assert_eq!(after("--repo"), "KuchiSofts/thoron");
         assert_eq!(after("--target"), COMMIT); // the tag stands on the commit that was built
+        assert_eq!(after("--discussion-category"), "Announcements"); // publishing announces it
     }
 }
 

@@ -437,15 +437,15 @@ fault is the emulator's. On Linux, QEMU's Westmere draws the page ([LINUX.md](LI
 Every build also writes `BUILDINFO.json` next to its output with the exact versions it used
 (ROADMAP **P1.6**).
 
-## 10. Building current Thoron (Chromium 159 from `source/`)
+## 10. Building current Thoron (Chromium 160 from `source/`)
 
 Sections 5 through 9 above walk through the Phase P1 reproduction of upstream M156. To build the
 current Thoron release from this repository's `source/` overlay instead, read the pinned Chromium version
 and upstream commit from [`source/UPSTREAM.json`](../../source/UPSTREAM.json) (today Chromium
-`159.0.8154.34` on `gz83/thorium` commit `efc0fffc`) and materialize the build tree:
+`160.0.8195.80` on `gz83/thorium` commit `efc0fffc`) and materialize the build tree:
 
 1. Build `thoron-release` alongside the build tools from section 3 (`cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-audit -p thoron-browser-checks -p thoron-release`) and keep `target\release` on `PATH`.
-2. Sync Chromium at the tag named in `source/UPSTREAM.json` (`159.0.8154.34`) into a fresh folder such as `C:\thoron-build\chromium159`, following section 5.
+2. Sync Chromium at the tag named in `source/UPSTREAM.json` (`160.0.8195.80`) into a fresh folder such as `C:\thoron-build\chromium160`, following section 5.
 3. Clone `gz83/thorium` (or fetch the pinned commit from `source/UPSTREAM.json`), verify the overlay against the recorded git tree hash, and materialize the build tree into a new empty folder:
 
    ```powershell
@@ -459,11 +459,11 @@ and upstream commit from [`source/UPSTREAM.json`](../../source/UPSTREAM.json) (t
 
    ```powershell
    thoron-build pipeline apply --tree $env:THORON_BUILD_ROOT\thoron-tree `
-       --src $env:THORON_BUILD_ROOT\chromium159\src --profile avx2 `
-       --log $env:THORON_BUILD_ROOT\logs\apply-M159-win.log
-   thoron-identity --src $env:THORON_BUILD_ROOT\chromium159\src
-   thoron-build rust-crates --src $env:THORON_BUILD_ROOT\chromium159\src
-   thoron-release version set --src $env:THORON_BUILD_ROOT\chromium159\src --rebuild 0
+       --src $env:THORON_BUILD_ROOT\chromium160\src --profile avx2 `
+       --log $env:THORON_BUILD_ROOT\logs\apply-M160-win.log
+   thoron-identity --src $env:THORON_BUILD_ROOT\chromium160\src
+   thoron-build rust-crates --src $env:THORON_BUILD_ROOT\chromium160\src
+   thoron-release version set --src $env:THORON_BUILD_ROOT\chromium160\src --rebuild 0
    ```
 
    Use `thoron-release version thoron --src <chromium src> --to <0.MINOR.PATCH> --rebuild 0 --repo .` to give the tree its Thoron version (`docs/security/SECURITY_RELEASES.md`, step 8); it reads the release tags of `--repo`, takes only the version right after the newest release, and raises a tree once for each release.

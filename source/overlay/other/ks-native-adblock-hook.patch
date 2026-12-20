@@ -31631,10 +31631,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b6cf1b689d2ae38e02552c02fd2851af78b2a94
+index 0000000000000000000000000000000000000000..9b78768d76e8f017f8d42e56a9a8d13bca3d9540
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,370 @@
+@@ -0,0 +1,376 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -31715,9 +31715,15 @@ index 0000000000000000000000000000000000000000..9b6cf1b689d2ae38e02552c02fd2851a
 +  one or right after it, one after a way back, a minor update) leaves it as it is and logs nothing, so no
 +  start of the older version can lose it, and a minor update takes no snapshot; the same goes for a
 +  `.try` (an older version would clean up under its own label and remove a whole snapshot of its own).
-+  A marker that names no version is removed; one that cannot be read at that moment, or a `.try` that
-+  cannot, waits for a later start. `update.log` gets `snapshot_taken`, `snapshot_failed` or
-+  `snapshot_dropped` with counts and fixed codes only. It never stops the start; a failure is only logged
++  A marker that names no version is removed. One that cannot be read at that moment, or a `.try` that
++  cannot, stays (that start may be the older version's), and the start is noted in
++  `pending-snapshot.seen` (`snapshot_deferred reason=unreadable`); so is a start whose marker could be
++  neither renamed nor removed (`marker_stuck`). When the start that would take the marker finds a note of
++  a version of a higher major than the marker names, that version may have opened the profiles: it drops
++  the marker and takes nothing (`snapshot_dropped reason=opened`), since a rollback would put profiles the
++  new version changed back under the older one; no snapshot is the safe end. The note goes with the
++  marker. `update.log` gets `snapshot_taken`, `snapshot_failed`, `snapshot_dropped` or
++  `snapshot_deferred` with counts and fixed codes only. It never stops the start; a failure is only logged
 +  for now, and telling the person comes with the About page's work.
 +- `start_guard.h`: a new version that crashes at start is not kept (P3.30). At each start of a version that
 +  has not yet started well, the browser writes one line, `start-guard`, in the update folder (never in a
@@ -44327,10 +44333,10 @@ index 0000000000000000000000000000000000000000..d39196d65c7435b60394dc51cd12cea5
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..02da571b9208e722ded21ceb1a4808def0dc55d4
+index 0000000000000000000000000000000000000000..1b785086f7f6a7c73060a9ce4c6af2172c8bf59b
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,573 @@
+@@ -0,0 +1,623 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44716,6 +44722,32 @@ index 0000000000000000000000000000000000000000..02da571b9208e722ded21ceb1a4808de
 +  return release.parts[0] > installed.parts[0];
 +}
 +
++namespace {
++
++// P3.40: notes in kPendingSnapshotSeenFile that `running` started and left the
++// marker, or a `.try`, where it was. A higher major version noted already
++// stays. True when the note is there.
++bool NoteStartThatLeftTheMarker(const base::FilePath& update_folder,
++                                const BuildVersion& running) {
++  const base::FilePath seen = update_folder.AppendASCII(kPendingSnapshotSeenFile);
++  const std::optional<BuildVersion> there = ReadMarker(seen);
++  return (there && !IsNewMajorVersion(*there, running)) ||
++         base::ImportantFileWriter::WriteFileAtomically(seen, ToString(running));
++}
++
++// P3.40: whether a start noted in kPendingSnapshotSeenFile may have opened the
++// profiles since `before` left them: one of a higher major version, or one
++// the note does not name.
++bool OpenedSince(const base::FilePath& seen, const BuildVersion& before) {
++  if (!base::PathExists(seen)) {
++    return false;
++  }
++  const std::optional<BuildVersion> version = ReadMarker(seen);
++  return !version || IsNewMajorVersion(before, *version);
++}
++
++}  // namespace
++
 +bool MarkSnapshotBeforeInstall(const base::FilePath& update_folder,
 +                               const BuildVersion& installed,
 +                               const BuildVersion& release) {
@@ -44760,6 +44792,7 @@ index 0000000000000000000000000000000000000000..02da571b9208e722ded21ceb1a4808de
 +  }
 +  const base::FilePath marker = update_folder.AppendASCII(kPendingSnapshotFile);
 +  const base::FilePath trying = update_folder.AppendASCII(kPendingSnapshotTryFile);
++  const base::FilePath seen = update_folder.AppendASCII(kPendingSnapshotSeenFile);
 +  const std::string label = SnapshotLabel(running);
 +  const base::FilePath snapshots = SnapshotsFolder(user_data);
 +  const base::FilePath taken = snapshots.AppendASCII(label);
@@ -44796,6 +44829,15 @@ index 0000000000000000000000000000000000000000..02da571b9208e722ded21ceb1a4808de
 +    return version;
 +  };
 +  bool readable = false;
++  // P3.40: a marker, or a `.try`, that cannot be read now stays for the older
++  // version's sake (it may be that version's start), and this start is noted:
++  // if it is the new version's, it opens the profiles now, and a later start
++  // must not copy them.
++  auto defer = [&]() {
++    return end(Outcome::kKept, "snapshot_deferred",
++               NoteStartThatLeftTheMarker(update_folder, running) ? "unreadable"
++                                                                  : "note_failed");
++  };
 +
 +  if (base::PathExists(trying)) {
 +    // An earlier attempt was stopped before its end (the browser was killed or
@@ -44806,10 +44848,13 @@ index 0000000000000000000000000000000000000000..02da571b9208e722ded21ceb1a4808de
 +    // attempt's marker named cleans up: the cleanup is of the label `running`
 +    // gives, so an older version started since (a way back) would remove a
 +    // whole snapshot of its own. One that cannot be read now waits for a later
-+    // start; one that names no version came from a marker that named none, for
-+    // which nothing was taken, so it only goes.
++    // start (`defer`); one that names no version came from a marker that named
++    // none, for which nothing was taken, so it only goes.
 +    const std::optional<BuildVersion> tried = read_version(trying, &readable);
-+    if (!readable || (tried && !IsNewMajorVersion(*tried, running))) {
++    if (!readable) {
++      return defer();
++    }
++    if (tried && !IsNewMajorVersion(*tried, running)) {
 +      result.outcome = Outcome::kKept;
 +      return result;
 +    }
@@ -44827,6 +44872,7 @@ index 0000000000000000000000000000000000000000..02da571b9208e722ded21ceb1a4808de
 +      // none started) is this start's: the profiles are still as they were, and
 +      // a later start would copy them after this version opened them.
 +      if (!base::PathExists(marker)) {
++        base::DeleteFile(seen);
 +        return interrupted;
 +      }
 +      before_text.clear();
@@ -44841,21 +44887,31 @@ index 0000000000000000000000000000000000000000..02da571b9208e722ded21ceb1a4808de
 +  // new version, nor one that has started but not yet read it when the install
 +  // ends; and a minor update takes none. Decided before the rename, which Setup
 +  // would take for a marker that is gone. One that cannot be read now waits
-+  // for a later start; one that reads but names no version goes.
-+  if (!readable || (before && !IsNewMajorVersion(*before, running))) {
++  // for a later start (`defer`); one that reads but names no version goes.
++  if (!readable) {
++    return defer();
++  }
++  if (before && !IsNewMajorVersion(*before, running)) {
 +    if (result.outcome == Outcome::kNone) {
 +      result.outcome = Outcome::kKept;
 +    }
 +    return result;
 +  }
++  // A start of the new version (or a later one) that left the marker where it
++  // was opened the profiles after it: a snapshot now would copy what it
++  // changed, and a rollback would put that back under the older version. No
++  // snapshot is the safe end.
++  const bool opened = before && OpenedSince(seen, *before);
 +  // The marker becomes the record of an attempt under way, so that a start
 +  // after a kill knows of it and gives up; nothing here runs at every start.
 +  if (!base::Move(marker, trying) && !base::DeleteFile(marker)) {
++    NoteStartThatLeftTheMarker(update_folder, running);
 +    return end(Outcome::kFailed, "snapshot_failed", "marker_stuck");
 +  }
-+  if (!before || user_data.empty()) {
++  base::DeleteFile(seen);
++  if (!before || user_data.empty() || opened) {
 +    base::DeleteFile(trying);
-+    return end(Outcome::kDropped, "snapshot_dropped", std::string());
++    return end(Outcome::kDropped, "snapshot_dropped", opened ? "opened" : std::string());
 +  }
 +  if (SnapshotBytes(user_data) > most_bytes) {
 +    base::DeleteFile(trying);
@@ -44906,10 +44962,10 @@ index 0000000000000000000000000000000000000000..02da571b9208e722ded21ceb1a4808de
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.h b/components/thoron_update/snapshot.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..39a094b22438cd167147a6ad963b5a8b9a6f3cd4
+index 0000000000000000000000000000000000000000..92c59a10df59163982abb6c7201746ad879a0e12
 --- /dev/null
 +++ b/components/thoron_update/snapshot.h
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,198 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44990,6 +45046,11 @@ index 0000000000000000000000000000000000000000..39a094b22438cd167147a6ad963b5a8b
 +// The marker while an attempt is under way: a start that finds it knows the
 +// attempt before was stopped (a kill, a crash) and does not try again.
 +inline constexpr char kPendingSnapshotTryFile[] = "pending-snapshot.try";
++// P3.40: the highest version that started and left the marker, or a `.try`,
++// where it was, unread or stuck: it may have opened the profiles since. A
++// start that would take the marker for an older major version than this one
++// drops it instead, so no snapshot holds profiles the new version opened.
++inline constexpr char kPendingSnapshotSeenFile[] = "pending-snapshot.seen";
 +// Above this, the profiles are too big for a snapshot at the start.
 +inline constexpr int64_t kMostPendingSnapshotBytes = int64_t{2} * 1024 * 1024 * 1024;
 +inline constexpr int kPendingSnapshotsKept = 2;
@@ -45043,11 +45104,15 @@ index 0000000000000000000000000000000000000000..39a094b22438cd167147a6ad963b5a8b
 +    // P3.40: the marker, or an attempt's `.try`, is not this start's: it names
 +    // a version whose major is not below the running one's (the older version
 +    // itself, started during or right after the install of the new one, or
-+    // after a way back; or a minor update), or it cannot be read now. Nothing
-+    // was touched and nothing logged: the start of the newer major version
-+    // takes it.
++    // after a way back; or a minor update). Nothing was touched and nothing
++    // logged: the start of the newer major version takes it. Or it cannot be
++    // read now (`reason` "unreadable"): it stays, this start is noted in
++    // kPendingSnapshotSeenFile ("note_failed" when that could not be written)
++    // and snapshot_deferred logged.
 +    kKept,
-+    // The marker named no version: it was removed and nothing was taken.
++    // The marker named no version, or (`reason` "opened", P3.40) a start noted
++    // in kPendingSnapshotSeenFile may have opened the profiles since: it was
++    // removed and nothing was taken.
 +    kDropped,
 +    // A snapshot was taken and kept: every copy verified. A database SQLite
 +    // finds damaged is kept as it is (as the command line keeps it) and
@@ -45062,7 +45127,8 @@ index 0000000000000000000000000000000000000000..39a094b22438cd167147a6ad963b5a8b
 +  // or could not be read; what was written is removed), "too_big" (the files
 +  // come to more than kMostPendingSnapshotBytes), "interrupted" (an earlier
 +  // attempt was stopped; it is not tried again), or "marker_stuck" (the
-+  // marker could be neither renamed nor removed).
++  // marker could be neither renamed nor removed; this start is noted in
++  // kPendingSnapshotSeenFile, as for a marker that cannot be read).
 +  std::string reason;
 +  int profiles = 0;
 +  int files = 0;
@@ -45075,14 +45141,18 @@ index 0000000000000000000000000000000000000000..39a094b22438cd167147a6ad963b5a8b
 +// kPendingSnapshotsKept are left. Only a start whose major version is above
 +// the one the marker names touches it (P3.40, kKept): so no start of the older
 +// version, during the install of the new one or after it, can lose it, and a
-+// minor update takes no snapshot. The marker is renamed to
++// minor update takes no snapshot. A start that cannot read the marker, or a
++// `.try`, leaves it and is noted (kKept); the first later start that would
++// take it drops it instead when that noted start was of a higher major
++// version than the marker names (kDropped, "opened"): never a snapshot of
++// profiles the new version opened. The marker is renamed to
 +// kPendingSnapshotTryFile while it is taken and removed at the end, whatever
 +// the result; an attempt stopped by a kill is not tried again, but a marker
 +// written after it (by Setup) is taken at the same start. A whole snapshot of
 +// the same version already there is set aside
 +// as "<label>-older" (replacing an earlier one), and takes its name again
-+// when the new one fails. update.log gets snapshot_taken, snapshot_failed or
-+// snapshot_dropped, with counts and a fixed code only. It never stops the
++// when the new one fails. update.log gets snapshot_taken, snapshot_failed,
++// snapshot_dropped or snapshot_deferred, with counts and a fixed code only. It never stops the
 +// start. Blocks. The caller decides that `user_data` is the copy's own profile
 +// folder: for any other (a --user-data-dir of tests or automation) it should
 +// not call this, so the marker waits for the start of the real profile.
@@ -45096,10 +45166,10 @@ index 0000000000000000000000000000000000000000..39a094b22438cd167147a6ad963b5a8b
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..cb9c201a349d18beb90dfc1fa62d1eb540856cd7
+index 0000000000000000000000000000000000000000..d3046fb5fe5c037547d0629a2586986a1904ec4f
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,630 @@
+@@ -0,0 +1,783 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45124,8 +45194,56 @@ index 0000000000000000000000000000000000000000..cb9c201a349d18beb90dfc1fa62d1eb5
 +#include "testing/gtest/include/gtest/gtest.h"
 +#include "third_party/sqlite/sqlite3.h"
 +
++#if BUILDFLAG(IS_POSIX)
++#include <unistd.h>
++#endif
++
 +namespace thoron_update {
 +namespace {
++
++// chmod 0 does not keep root out (Linux CI and WSL builds may run as root).
++bool RunsAsRoot() {
++#if BUILDFLAG(IS_POSIX)
++  return geteuid() == 0;
++#else
++  return false;
++#endif
++}
++
++// While it lives, the file cannot be read: another program holds it
++// (Windows), or its permissions say so.
++class Unreadable {
++ public:
++  explicit Unreadable(const base::FilePath& path) {
++#if BUILDFLAG(IS_WIN)
++    held_ = base::File(path, base::File::FLAG_OPEN | base::File::FLAG_READ |
++                                 base::File::FLAG_WIN_EXCLUSIVE_READ |
++                                 base::File::FLAG_WIN_EXCLUSIVE_WRITE);
++    ok_ = held_.IsValid();
++#else
++    path_ = path;
++    ok_ = base::SetPosixFilePermissions(path, 0);
++#endif
++  }
++  Unreadable(const Unreadable&) = delete;
++  Unreadable& operator=(const Unreadable&) = delete;
++  ~Unreadable() {
++#if !BUILDFLAG(IS_WIN)
++    if (ok_) {
++      base::SetPosixFilePermissions(path_, 0600);
++    }
++#endif
++  }
++  bool ok() const { return ok_; }
++
++ private:
++  bool ok_ = false;
++#if BUILDFLAG(IS_WIN)
++  base::File held_;
++#else
++  base::FilePath path_;
++#endif
++};
 +
 +void MakeDatabase(const base::FilePath& path, const std::string& row) {
 +  ASSERT_TRUE(base::CreateDirectory(path.DirName()));
@@ -45301,6 +45419,9 @@ index 0000000000000000000000000000000000000000..cb9c201a349d18beb90dfc1fa62d1eb5
 +}
 +
 +TEST_F(ThoronUpdatePendingSnapshotTest, AFailedCopyRemovesTheMarkerKeepsTheOlderOnesAndSaysSo) {
++  if (RunsAsRoot()) {
++    GTEST_SKIP() << "chmod 0 does not keep root out";
++  }
 +  MakeOlderSnapshots();
 +  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
 +  {
@@ -45478,25 +45599,73 @@ index 0000000000000000000000000000000000000000..cb9c201a349d18beb90dfc1fa62d1eb5
 +  EXPECT_TRUE(base::PathExists(own.AppendASCII("snapshot.json")));
 +}
 +
-+TEST_F(ThoronUpdatePendingSnapshotTest, AMarkerThatCannotBeReadNowWaitsForALaterStart) {
-+  // P3.40: a marker another program holds at this moment is not taken for one
-+  // that names no version: it stays, and a later start takes it.
++TEST_F(ThoronUpdatePendingSnapshotTest, AMarkerTheNewVersionCouldNotReadIsNotTakenAtALaterStart) {
++  // P3.40: another program held the marker at the new version's first start,
++  // which then opened the profiles. A later start would copy what it changed,
++  // and a rollback would put that back under the older version: no snapshot
++  // is taken, and the marker goes.
++  if (RunsAsRoot()) {
++    GTEST_SKIP() << "chmod 0 does not keep root out";
++  }
++  const base::FilePath seen = update_.AppendASCII(kPendingSnapshotSeenFile);
 +  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
 +  {
-+#if BUILDFLAG(IS_WIN)
-+    base::File held(marker_, base::File::FLAG_OPEN | base::File::FLAG_READ |
-+                                 base::File::FLAG_WIN_EXCLUSIVE_READ |
-+                                 base::File::FLAG_WIN_EXCLUSIVE_WRITE);
-+    ASSERT_TRUE(held.IsValid());
-+#else
-+    ASSERT_TRUE(base::SetPosixFilePermissions(marker_, 0));
-+#endif
++    Unreadable held(marker_);
++    ASSERT_TRUE(held.ok());
 +    EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kKept);
-+#if !BUILDFLAG(IS_WIN)
-+    ASSERT_TRUE(base::SetPosixFilePermissions(marker_, 0600));
-+#endif
++    // An older version that cannot read it either does not hide that start.
++    EXPECT_EQ(TakePendingSnapshot(update_, user_data_, *ParseBuildVersion(kBefore)).outcome,
++              PendingSnapshotResult::Outcome::kKept);
 +  }
++  EXPECT_TRUE(base::PathExists(marker_));
++  std::string text;
++  EXPECT_TRUE(base::ReadFileToString(seen, &text));
++  EXPECT_EQ(text, kRunning);
++  EXPECT_NE(Log().find(" snapshot_deferred running=" + std::string(kRunning) +
++                       " reason=unreadable\n"),
++            std::string::npos)
++      << Log();
++  const PendingSnapshotResult result = TakeIt();
++  EXPECT_EQ(result.outcome, PendingSnapshotResult::Outcome::kDropped);
++  EXPECT_EQ(result.reason, "opened");
++  EXPECT_FALSE(base::PathExists(marker_));
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPendingSnapshotTryFile)));
++  EXPECT_FALSE(base::PathExists(seen));
++  EXPECT_FALSE(base::PathExists(SnapshotsFolder(user_data_)));
++  EXPECT_NE(Log().find(" snapshot_dropped before=" + std::string(kBefore) + " running=" + kRunning +
++                       " reason=opened\n"),
++            std::string::npos)
++      << Log();
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kNone);
++  // The same after a minor update: an earlier build of this major version
++  // opened them.
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  ASSERT_TRUE(base::WriteFile(seen, "160.0.7000.1"));
++  EXPECT_EQ(TakeIt().reason, "opened");
++  EXPECT_FALSE(base::PathExists(SnapshotsFolder(user_data_)));
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AMarkerAnOlderVersionCouldNotReadIsStillTakenByTheNewOne) {
++  // P3.40: the older version, started during the install of the new one,
++  // could not read the marker: the profiles are still as that version leaves
++  // them, so the new version's first start takes it.
++  if (RunsAsRoot()) {
++    GTEST_SKIP() << "chmod 0 does not keep root out";
++  }
++  const base::FilePath seen = update_.AppendASCII(kPendingSnapshotSeenFile);
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  {
++    Unreadable held(marker_);
++    ASSERT_TRUE(held.ok());
++    EXPECT_EQ(TakePendingSnapshot(update_, user_data_, *ParseBuildVersion(kBefore)).outcome,
++              PendingSnapshotResult::Outcome::kKept);
++  }
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(seen, &text));
++  EXPECT_EQ(text, kBefore);
 +  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kTaken);
++  EXPECT_FALSE(base::PathExists(marker_));
++  EXPECT_FALSE(base::PathExists(seen));
 +  // A `.try` that names no version came from a marker that named none, for
 +  // which nothing was taken: it only goes, and this version's snapshot stays.
 +  std::string record;
@@ -45508,6 +45677,60 @@ index 0000000000000000000000000000000000000000..cb9c201a349d18beb90dfc1fa62d1eb5
 +  ASSERT_TRUE(base::ReadFileToString(taken_.AppendASCII("snapshot.json"), &still));
 +  EXPECT_EQ(still, record);
 +}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AStoppedAttemptThatCannotBeReadIsCleanedUpLater) {
++  // P3.40: a `.try` another program holds is not taken for one that names no
++  // version: the stopped attempt's partial snapshot stays until a start that
++  // can read it cleans it up.
++  if (RunsAsRoot()) {
++    GTEST_SKIP() << "chmod 0 does not keep root out";
++  }
++  ASSERT_TRUE(base::CreateDirectory(taken_));
++  ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("Local State"), "half"));
++  ASSERT_TRUE(base::CreateDirectory(update_));
++  const base::FilePath trying = update_.AppendASCII(kPendingSnapshotTryFile);
++  ASSERT_TRUE(base::WriteFile(trying, kBefore));
++  {
++    Unreadable held(trying);
++    ASSERT_TRUE(held.ok());
++    EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kKept);
++  }
++  EXPECT_TRUE(base::PathExists(trying));
++  EXPECT_TRUE(base::PathExists(taken_.AppendASCII("Local State")));
++  EXPECT_NE(Log().find(" snapshot_deferred running=" + std::string(kRunning) +
++                       " reason=unreadable\n"),
++            std::string::npos)
++      << Log();
++  const PendingSnapshotResult result = TakeIt();
++  EXPECT_EQ(result.outcome, PendingSnapshotResult::Outcome::kFailed);
++  EXPECT_EQ(result.reason, "interrupted");
++  EXPECT_FALSE(base::PathExists(trying));
++  EXPECT_FALSE(base::PathExists(taken_));
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPendingSnapshotSeenFile)));
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kNone);
++}
++
++#if BUILDFLAG(IS_WIN)
++TEST_F(ThoronUpdatePendingSnapshotTest, AMarkerThatCouldNotBeMovedIsNotTakenAtALaterStart) {
++  // Another program held the marker open, readable but not to be renamed or
++  // removed, at the new version's first start, which then opened the
++  // profiles: the same as a marker it could not read.
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  {
++    base::File held(marker_, base::File::FLAG_OPEN | base::File::FLAG_READ);
++    ASSERT_TRUE(held.IsValid());
++    const PendingSnapshotResult stuck = TakeIt();
++    EXPECT_EQ(stuck.outcome, PendingSnapshotResult::Outcome::kFailed);
++    EXPECT_EQ(stuck.reason, "marker_stuck");
++  }
++  EXPECT_TRUE(base::PathExists(update_.AppendASCII(kPendingSnapshotSeenFile)));
++  const PendingSnapshotResult result = TakeIt();
++  EXPECT_EQ(result.outcome, PendingSnapshotResult::Outcome::kDropped);
++  EXPECT_EQ(result.reason, "opened");
++  EXPECT_FALSE(base::PathExists(marker_));
++  EXPECT_FALSE(base::PathExists(SnapshotsFolder(user_data_)));
++}
++#endif
 +
 +TEST_F(ThoronUpdatePendingSnapshotTest, AStoppedAttemptIsCleanedUpAndAMarkerForTheNextVersionKept) {
 +  // This version's own first start was stopped during its snapshot; Setup has

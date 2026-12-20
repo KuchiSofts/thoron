@@ -340,15 +340,18 @@ Chromium 160 and Thoron 0.1.11:
   one may have started without it, and a marker written then would take a snapshot of profiles it
   opened; it leaves it again only while `new_thoron.exe` waits, for an older version of 0.1.11 or
   before, and replaces a marker the release would not take. The fix acts once the version replaced is
-  0.1.12 or later, so 0.1.12 is published before any 161 release. One narrow case stays: two major
+  0.1.12 or later, so 0.1.12 is published before any 161 release. A marker that cannot be read at a
+  start stays, and the start is noted (`pending-snapshot.seen`); when the noted start was the new
+  version's, the start that would take the marker drops it and takes nothing (`opened`): no snapshot is
+  a safe failure, a snapshot of profiles the new version opened is not. One narrow case stays: two major
   versions installed one after the other before either started, and the one between started and closed
   during the next one's install, before the in-use check. A marker Setup left after an older version's first start was stopped during its own
   snapshot (`pending-snapshot.try`) is taken at the next start, before the profiles are opened, never at
   a later one that would copy profiles the new version opened. The order of releases matters: the daily
   task runs the installed version's own ThoronSetup (`<version>\ThoronSetup.exe`, the task its installer
   registers), so a copy on 0.1.10 or older that goes straight to a Chromium 161 release gets no marker.
-  Thoron 0.1.11 on Chromium 160 is published before any 161 release, so that copies run a Setup that
-  leaves it.
+  Thoron 0.1.11 is what P3.39 needs (a Setup that leaves the marker); 0.1.12 is what must be published
+  before any 161 release (P3.40).
 - The daily task installs every release newer than the installed one: it reads neither `passed-over`
   nor the update lock (P3.36).
 

@@ -117,6 +117,34 @@ index 623a6c0ca8e4da89413ebcf486b50ce0dbff9632..fb730d9590235730c5ddc58bbc71b7a2
      // TODO(wfh): Add a DCHECK for success. See https://crbug.com/40226723.
      std::ignore = crash_reporter::InitializeCrashpadWithEmbeddedHandler(
          /*initial_client=*/process_type.empty(),
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..51bbdd44a82f86c0209f274086c100990b38db37 100644
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -204,6 +204,7 @@
+ #if BUILDFLAG(IS_WIN)
+ #include "chrome/browser/chrome_browser_main_win.h"  // nogncheck
+ #include "chrome/browser/first_run/upgrade_util.h"   // nogncheck
++#include "chrome/browser/thoron_update/thoron_update_win.h"  // nogncheck
+ #include "chrome/browser/win/browser_util.h"  // nogncheck
+ #include "chrome/browser/win/isolated_browser/isolated_browser_support.h"  // nogncheck
+ #include "chrome/chrome_elf/chrome_elf_main.h"
+@@ -1019,6 +1020,15 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
+   }
+ 
+ #if !defined(BUILDING_CHROME_RENDERER)
++#if BUILDFLAG(IS_WIN)
++  // Thoron (P3.27): while ThoronSetup takes this copy back to the version
++  // before, no start takes the process singleton or reads Local State, which
++  // the snapshot put back holds: it shows ThoronSetup's window and ends, and
++  // ThoronSetup starts Thoron at its end.
++  if (thoron_update_win::WayBackRunsNow()) {
++    return content::RESULT_CODE_NORMAL_EXIT;
++  }
++#endif
+ #if BUILDFLAG(ENABLE_PROCESS_SINGLETON)
+   // The User Data dir is guaranteed to be valid as per InitializeUserDataDir.
+   base::FilePath user_data_dir =
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
 index 5794e6d1b5eb8486891daf388dbbf2807765f75b..dda773e51de8a669b0982e01a2c2a2a6b2963b95 100644
 --- a/chrome/app/generated_resources.grd
@@ -156,7 +184,7 @@ index a6086876f801e1444f86b24a32ec2fa3c38f6a45..88ded9041df7ed9584b5f93e1efed1bc
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index ac6ab6ad0909dd83770232bb4a6a4d5e34ada7c2..66ea2add792803338871dfbdbe852b9426e74ba6 100644
+index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..876349ff50894bca4a635a822b80049fdc587523 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
 @@ -3624,6 +3624,22 @@
@@ -399,7 +427,7 @@ index a09eb48f14d5ef045f76e4b90e8ab68f4db6d0af..cd290a71f8ccbaf9f833de540fd638e2
    //////////////////////////////////////////////////////////////////////////////
    // Login detection data:
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index d49298a9645b4698d84cffd3bf126702ff2ebbf1..d6ac97ccb4aeefb682f40936864f47d39595e99c 100644
+index d49298a9645b4698d84cffd3bf126702ff2ebbf1..aa0a3e797d20859d172da5c80d465e35f2abc97d 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -29,6 +29,17 @@
@@ -457,17 +485,11 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..d6ac97ccb4aeefb682f40936864f47d3
  
  #if BUILDFLAG(ENABLE_PROCESS_SINGLETON)
    // Allow ProcessSingleton to process messages.
-@@ -1947,6 +1981,27 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+@@ -1947,6 +1981,21 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
    }
  #endif
  
 +#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
-+  // Thoron (P3.27): while ThoronSetup takes this copy back to the version
-+  // before, no start opens a profile or keeps the program in use: it shows
-+  // ThoronSetup's window and ends, and ThoronSetup starts Thoron at its end.
-+  if (thoron_update_win::WayBackRunsNow()) {
-+    return content::RESULT_CODE_NORMAL_EXIT;
-+  }
 +  // Thoron (P3.27): at the first start of a new major version, the snapshot of
 +  // the profiles as the version before left them, before any is opened.
 +  thoron_update_win::TakePendingSnapshot(user_data_dir_);
@@ -485,7 +507,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..d6ac97ccb4aeefb682f40936864f47d3
    // Desktop construction occurs here, (required before profile creation).
    PreProfileInit();
  
-@@ -2266,6 +2321,12 @@ void ChromeBrowserMainParts::WillRunMainMessageLoop(
+@@ -2266,6 +2315,12 @@ void ChromeBrowserMainParts::WillRunMainMessageLoop(
  void ChromeBrowserMainParts::OnFirstIdle() {
    startup_metric_utils::GetBrowser().RecordBrowserMainLoopFirstIdle(
        base::TimeTicks::Now());
@@ -498,7 +520,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..d6ac97ccb4aeefb682f40936864f47d3
  #if !BUILDFLAG(IS_ANDROID)
    first_idle_ref_.reset();
  #endif
-@@ -2287,6 +2348,12 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
+@@ -2287,6 +2342,12 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
    // disconnects DBus services in its PostDestroyThreads.
    UpgradeDetector::GetInstance()->Shutdown();
  
@@ -511,7 +533,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..d6ac97ccb4aeefb682f40936864f47d3
    // Start watching hangs up to the end of the process.
    StartWatchingForProcessShutdownHangs();
  
-@@ -2350,6 +2417,15 @@ void ChromeBrowserMainParts::PostDestroyThreads() {
+@@ -2350,6 +2411,15 @@ void ChromeBrowserMainParts::PostDestroyThreads() {
  
    browser_shutdown::RestartMode restart_mode = restart_mode_;
  
@@ -4806,10 +4828,10 @@ index 0000000000000000000000000000000000000000..90f2e0c0a59204407c3b740c4592809d
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..75d564f4f05344a2112fb9112d25475497165f4d
+index 0000000000000000000000000000000000000000..13c4c3b31fa6d4ed50edf73b9bfdf67cad4010ad
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,556 @@
+@@ -0,0 +1,552 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5034,18 +5056,15 @@ index 0000000000000000000000000000000000000000..75d564f4f05344a2112fb9112d254754
 +  command.AppendSwitch(thoron_update::kUpdateLockHeldSwitch);
 +  base::LaunchOptions options;
 +  options.start_hidden = true;
-+  base::Process process = base::LaunchProcess(command, options);
-+  if (!process.IsValid()) {
++  // Waited for: the update client lets go of the update folder's lock (P3.36)
++  // once this returns, and the program and what it started must have ended by
++  // then (RunInstallerProcess).
++  const std::optional<int> exit_code =
++      thoron_update::RunInstallerProcess(command, options, kMostInstallerTime);
++  if (!exit_code) {
 +    return kFailed;
 +  }
-+  int exit_code = -1;
-+  if (!process.WaitForExitWithTimeout(kMostInstallerTime, &exit_code)) {
-+    // Waited for: the update client lets go of the update folder's lock
-+    // (P3.36) once this returns, and the program must have ended by then.
-+    process.Terminate(/*exit_code=*/1, /*wait=*/true);
-+    return kFailed;
-+  }
-+  return thoron_update::InstallResultOf(exit_code, root, version);
++  return thoron_update::InstallResultOf(*exit_code, root, version);
 +}
 +
 +thoron_update::InstallResult RunInstaller(const base::FilePath& package,
@@ -5079,19 +5098,16 @@ index 0000000000000000000000000000000000000000..75d564f4f05344a2112fb9112d254754
 +  }
 +  base::LaunchOptions options;
 +  options.start_hidden = true;
-+  base::Process process = base::LaunchProcess(command, options);
-+  int exit_code = -1;
-+  const bool ended = process.IsValid() && process.WaitForExitWithTimeout(kMostInstallerTime, &exit_code);
-+  if (process.IsValid() && !ended) {
-+    // Waited for: the update client lets go of the update folder's lock
-+    // (P3.36) once this returns, and the program must have ended by then.
-+    process.Terminate(/*exit_code=*/1, /*wait=*/true);
-+  }
++  // Waited for: the update client lets go of the update folder's lock (P3.36)
++  // once this returns, and the installer and its setup.exe must have ended by
++  // then (RunInstallerProcess).
++  const std::optional<int> exit_code =
++      thoron_update::RunInstallerProcess(command, options, kMostInstallerTime);
 +  if (!staged.empty()) {
 +    base::DeletePathRecursively(staged);
 +  }
-+  return ended && InstallerSucceeded(exit_code) ? thoron_update::InstallResult::kInstalled
-+                                                : thoron_update::InstallResult::kFailed;
++  return exit_code && InstallerSucceeded(*exit_code) ? thoron_update::InstallResult::kInstalled
++                                                     : thoron_update::InstallResult::kFailed;
 +}
 +
 +thoron_update::UpdateClient::Config ConfigForThisCopy() {
@@ -5267,9 +5283,11 @@ index 0000000000000000000000000000000000000000..75d564f4f05344a2112fb9112d254754
 +  return portable || install_static::IsSystemInstall() ? base::FilePath() : program;
 +}
 +
++// Where CreateNewTempDirectory makes StartWayBack's copy (the system's temp
++// folder for an administrator without UAC).
 +void RemoveWayBackCopies() {
 +  base::FilePath temp;
-+  if (base::GetTempDir(&temp)) {
++  if (base::GetSecureTempDirectory(&temp)) {
 +    thoron_update::RemoveWayBackCopies(temp);
 +  }
 +}
@@ -5368,10 +5386,10 @@ index 0000000000000000000000000000000000000000..75d564f4f05344a2112fb9112d254754
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0c7e70230617c4977802dc1f51c69742eb7d0a35
+index 0000000000000000000000000000000000000000..a3bf935ad8a8bcba06028355c39fce0bda891078
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,143 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5464,7 +5482,8 @@ index 0000000000000000000000000000000000000000..0c7e70230617c4977802dc1f51c69742
 +// program folder. Blocks.
 +WayBackStart StartWayBack(bool without_snapshot);
 +
-+// P3.27: at each start, before any profile is opened, whatever the profile
++// P3.27: at each start, before the process singleton is taken and Local State
++// is read (ChromeMainDelegate::PostEarlyInitialization), whatever the profile
 +// folder: true while a way back holds this copy (way_back.h,
 +// CheckWayBackAtStart). ThoronSetup's window is shown and the caller ends
 +// this start; ThoronSetup starts Thoron at its end. A marker no way back holds
@@ -32167,10 +32186,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..5bbe70fb1076b3373b85cfc6dac7902f717f6d5b
+index 0000000000000000000000000000000000000000..6e5ad1edb75cc5da029140882d4407079126f975
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,439 @@
+@@ -0,0 +1,447 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32335,14 +32354,22 @@ index 0000000000000000000000000000000000000000..5bbe70fb1076b3373b85cfc6dac7902f
 +  back (a major version without `--without-snapshot`), the installer downloaded and checked, the wait
 +  until no process of the program folder runs, `passed-over` written, the snapshot put back, the
 +  installer run, `WayBackInstalled` (the installer ends a downgrade with 0, as any install, so the
-+  program folder must hold the older version), the installer's `DowngradeVersion` deleted, the records
++  version resource of `new_thoron.exe`, else of `thoron.exe`, read by the caller's step, must be the
++  older version, with its folder there; a newer folder left behind does not count), the installer's
++  `DowngradeVersion` deleted, the records
 +  moved (`installed-release` is the release gone back to, `previous-release` goes), the marker removed.
 +  A failure before the restore changes nothing; a restore that fails installs nothing; a failed install
 +  removes `passed-over` again and keeps the profile put back. `update.log` has a line for each step.
 +  `RemoveWayBackCopies` removes the copies of ThoronSetup earlier way backs left in the temporary
-+  folder (plain `ThoronWayBack*` folders of plain files only; no link is followed). `CheckWayBackAtStart` is the browser's start: a marker counts only while a way back holds the lock
-+  and keeps it open (a file held open cannot be deleted on Windows), so the start shows ThoronSetup's
-+  window and ends; any other marker is removed and the start goes on.
++  folder (plain `ThoronWayBack*` folders of plain files only; no link is followed).
++  `CheckWayBackAtStart` is the browser's start, before it takes the process singleton or reads `Local
++  State`: a marker counts only while a way back holds the lock and keeps it open (a file held open
++  cannot be deleted on Windows), so the start shows ThoronSetup's window and ends; any other marker is
++  removed and the start goes on.
++- `setup_plan.h`, `RunInstallerProcess` (Windows): an installer, or a portable copy's updater, runs in
++  a job object and waits at most its time limit; then it is ended with what it started (the
++  installer's `setup.exe`), and a process started to leave the job (setup's `--delete-old-versions`
++  retry) leaves it. ThoronSetup's way back and the browser's own installs use it.
 +- `cli.h`: the command line, `thoron_update.exe`, and the update modes (P3.11).
 +- `launcher/`: `Thoron.exe` of the portable package (P3.12).
 +- `setup/`: `ThoronSetup.exe`, the one installer for good (P3.19): it fetches the channel's signed manifest
@@ -43954,10 +43981,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e66a014e140cae29a055c7d298d219e35de0151
+index 0000000000000000000000000000000000000000..b3d1ad53475ed0af07a8c6ef0ac971832a6b7556
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,1141 @@
+@@ -0,0 +1,1195 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44051,6 +44078,7 @@ index 0000000000000000000000000000000000000000..0e66a014e140cae29a055c7d298d219e
 +
 +#include <algorithm>
 +#include <atomic>
++#include <memory>
 +#include <optional>
 +#include <string>
 +#include <vector>
@@ -44059,6 +44087,7 @@ index 0000000000000000000000000000000000000000..0e66a014e140cae29a055c7d298d219e
 +#include "base/base64.h"
 +#include "base/command_line.h"
 +#include "base/containers/span.h"
++#include "base/file_version_info.h"
 +#include "base/files/file.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
@@ -44067,6 +44096,7 @@ index 0000000000000000000000000000000000000000..0e66a014e140cae29a055c7d298d219e
 +#include "base/process/process.h"
 +#include "base/rand_util.h"
 +#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "base/threading/platform_thread.h"
 +#include "base/time/time.h"
@@ -44663,16 +44693,64 @@ index 0000000000000000000000000000000000000000..0e66a014e140cae29a055c7d298d219e
 +  return key.DeleteValue(L"DowngradeVersion") == ERROR_SUCCESS;
 +}
 +
++// Whether no process of `program` runs any more, waiting kMostCloseTime at most.
++bool AllEnded(const base::FilePath& program) {
++  const base::TimeTicks until = base::TimeTicks::Now() + kMostCloseTime;
++  while (AnyProcessIn(program)) {
++    if (base::TimeTicks::Now() >= until) {
++      return false;
++    }
++    base::PlatformThread::Sleep(base::Milliseconds(250));
++  }
++  return true;
++}
++
++// The version thoron.exe or new_thoron.exe names, as Chromium's installer reads
++// it (delete_old_versions.cc).
++std::optional<thoron_update::BuildVersion> ExecutableVersion(const base::FilePath& exe) {
++  const std::unique_ptr<FileVersionInfo> info = FileVersionInfo::CreateFileVersionInfo(exe);
++  return info ? thoron_update::ParseBuildVersion(base::UTF16ToUTF8(info->file_version()))
++              : std::nullopt;
++}
++
++// A thoron.exe started while the installer ran, so the older version waits as
++// new_thoron.exe. Once Thoron has ended, the command the installer registered
++// for that (Chromium's SwapNewChromeExeIfPresent runs it at a start) swaps it
++// in, so no start of the newer thoron.exe opens the profile put back. Only a
++// command of a program in `program` is run. False when the older version
++// still waits.
++bool SwapInWaitingVersion(const base::FilePath& program) {
++  // installer::RENAME_SUCCESSFUL (chrome/installer/util/util_constants.h).
++  constexpr int kRenameSuccessful = 23;
++  if (!base::PathExists(program.AppendASCII("new_thoron.exe"))) {
++    return true;
++  }
++  base::win::RegKey key;
++  std::wstring text;
++  if (!AllEnded(program) ||
++      key.Open(HKEY_CURRENT_USER, L"Software\\Thoron\\Commands\\cmd",
++               KEY_QUERY_VALUE | KEY_WOW64_32KEY) != ERROR_SUCCESS ||
++      key.ReadValue(L"CommandLine", &text) != ERROR_SUCCESS) {
++    return false;
++  }
++  const base::CommandLine command = base::CommandLine::FromString(text);
++  if (command.GetProgram().ReferencesParent() ||
++      !base::StartsWith(command.GetProgram().value(), program.AsEndingWithSeparator().value(),
++                        base::CompareCase::INSENSITIVE_ASCII)) {
++    return false;
++  }
++  base::LaunchOptions options;
++  options.start_hidden = true;
++  return thoron_update::RunInstallerProcess(command, options, kMostInstallerTime) ==
++         kRenameSuccessful;
++}
++
 +// Starts Thoron once the browser told to close at the hand-off has ended (its
 +// process singleton would take the start otherwise); a Thoron still running
 +// after kMostCloseTime is left as it is.
 +void StartThoron(const base::FilePath& program) {
-+  const base::TimeTicks until = base::TimeTicks::Now() + kMostCloseTime;
-+  while (AnyProcessIn(program)) {
-+    if (base::TimeTicks::Now() >= until) {
-+      return;
-+    }
-+    base::PlatformThread::Sleep(base::Milliseconds(250));
++  if (!AllEnded(program)) {
++    return;
 +  }
 +  base::CommandLine command(program.AppendASCII("thoron.exe"));
 +  // Thoron was closed for the way back: its windows come back.
@@ -44712,8 +44790,12 @@ index 0000000000000000000000000000000000000000..0e66a014e140cae29a055c7d298d219e
 +  };
 +  const auto wait = [&] {
 +    const bool closed = WaitUntilClosed(program, older);
-+    // From here on the work is not stopped halfway.
++    // From here on the work is not stopped halfway; the snapshot may take a
++    // while to put back.
 +    g_way_back_can_stop = false;
++    if (closed) {
++      SetLabel(base::UTF8ToWide("Going back to Thoron " + older + "..."));
++    }
 +    return closed;
 +  };
 +  const auto install = [&]() -> std::optional<int> {
@@ -44724,22 +44806,21 @@ index 0000000000000000000000000000000000000000..0e66a014e140cae29a055c7d298d219e
 +    command.AppendSwitch("silent");
 +    command.AppendSwitch("do-not-launch-chrome");
 +    command.AppendSwitch("allow-downgrade");
-+    base::Process process = base::LaunchProcess(command, base::LaunchOptions());
-+    int exit_code = -1;
-+    const bool ended =
-+        process.IsValid() && process.WaitForExitWithTimeout(kMostInstallerTime, &exit_code);
-+    if (process.IsValid() && !ended) {
-+      // Ended before the lock and the marker go; RunWayBack then reads the
-+      // folder, and the way back counts as failed.
-+      process.Terminate(/*exit_code=*/1, /*wait=*/true);
++    // On the time limit it ends with its setup.exe, before the lock and the
++    // marker go; RunWayBack then reads the program, and the way back counts as
++    // failed.
++    const std::optional<int> code =
++        thoron_update::RunInstallerProcess(command, base::LaunchOptions(), kMostInstallerTime);
++    if (code == 0) {
++      SwapInWaitingVersion(program);
 +    }
-+    return ended ? std::optional<int>(exit_code) : std::nullopt;
++    return code;
 +  };
 +  // Closing the window stops the download and the wait (WindowProc).
 +  g_way_back_can_stop = true;
 +  const thoron_update::WayBackResult result = thoron_update::RunWayBack(
 +      program, user_data, Command().HasSwitch("without-snapshot"), {"github.com"},
-+      {download, wait, install, &DeleteDowngradeVersion});
++      {download, wait, install, &DeleteDowngradeVersion, &ExecutableVersion});
 +  g_way_back_can_stop = false;
 +  held.Close();
 +  if (!folder.empty()) {
@@ -45101,10 +45182,10 @@ index 0000000000000000000000000000000000000000..0e66a014e140cae29a055c7d298d219e
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..72429942c280dd2983aa57e6c0302fcb74c9d2d6
+index 0000000000000000000000000000000000000000..c9308200aa64a6e814c78444924c7269c79f9ba6
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,315 @@
+@@ -0,0 +1,351 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45122,6 +45203,13 @@ index 0000000000000000000000000000000000000000..72429942c280dd2983aa57e6c0302fcb
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/start_guard.h"
 +#include "components/thoron_update/update_log.h"
++
++#if BUILDFLAG(IS_WIN)
++#include <windows.h>
++
++#include "base/process/process.h"
++#include "base/win/scoped_handle.h"
++#endif
 +
 +namespace thoron_update {
 +
@@ -45419,13 +45507,42 @@ index 0000000000000000000000000000000000000000..72429942c280dd2983aa57e6c0302fcb
 +  return code;
 +}
 +
++#if BUILDFLAG(IS_WIN)
++std::optional<int> RunInstallerProcess(const base::CommandLine& command,
++                                       base::LaunchOptions options,
++                                       base::TimeDelta limit) {
++  base::win::ScopedHandle job(::CreateJobObject(nullptr, nullptr));
++  if (job.is_valid() &&
++      base::SetJobObjectLimitFlags(
++          job.get(), JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK)) {
++    options.job_handle = job.get();
++  }
++  base::Process process = base::LaunchProcess(command, options);
++  if (!process.IsValid() && options.job_handle) {
++    // As cli.cc: a process in a job that allows no other runs it without one.
++    options.job_handle = nullptr;
++    process = base::LaunchProcess(command, options);
++  }
++  if (!process.IsValid()) {
++    return std::nullopt;
++  }
++  int exit_code = -1;
++  if (process.WaitForExitWithTimeout(limit, &exit_code)) {
++    return exit_code;
++  }
++  // The job's handle closes on the way out, which ends what it started.
++  process.Terminate(/*exit_code=*/1, /*wait=*/true);
++  return std::nullopt;
++}
++#endif
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0aa6b8b30e25516378ca352a2f911e1ba8297026
+index 0000000000000000000000000000000000000000..4ac96a04bc5c772eb66e54cf44663d5ec33fddbe
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,203 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45439,10 +45556,13 @@ index 0000000000000000000000000000000000000000..0aa6b8b30e25516378ca352a2f911e1b
 +#include <string_view>
 +#include <vector>
 +
++#include "base/command_line.h"
 +#include "base/files/file.h"
 +#include "base/files/file_path.h"
 +#include "base/functional/function_ref.h"
++#include "base/process/launch.h"
 +#include "base/time/time.h"
++#include "build/build_config.h"
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/package.h"
 +#include "components/thoron_update/release_record.h"
@@ -45610,15 +45730,28 @@ index 0000000000000000000000000000000000000000..0aa6b8b30e25516378ca352a2f911e1b
 +                                   const std::vector<std::string>& allowed_hosts,
 +                                   base::FunctionRef<std::optional<int>()> install);
 +
++#if BUILDFLAG(IS_WIN)
++// Runs an installer (or the portable copy's updater) and waits at most `limit`
++// for it: its exit code, or nothing when it did not start or did not end in
++// time. It runs in a job that ends with it, so the time limit ends what it
++// started too (mini_installer's setup.exe), before the caller lets go of the
++// update lock; a process started to leave the job (CREATE_BREAKAWAY_FROM_JOB,
++// as setup's --delete-old-versions retry) leaves it. Where no job can be made
++// it runs without one.
++std::optional<int> RunInstallerProcess(const base::CommandLine& command,
++                                       base::LaunchOptions options,
++                                       base::TimeDelta limit);
++#endif
++
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1f4627a677475a1d62e0274b8f7dddbbb5a15bbd
+index 0000000000000000000000000000000000000000..d98465a74d42b5c5f703a2971425f5085d37930a
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,650 @@
+@@ -0,0 +1,773 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45636,6 +45769,20 @@ index 0000000000000000000000000000000000000000..1f4627a677475a1d62e0274b8f7dddbb
 +#include "components/thoron_update/start_guard.h"
 +#include "components/thoron_update/update_client_test_data.h"
 +#include "testing/gtest/include/gtest/gtest.h"
++
++#if BUILDFLAG(IS_WIN)
++#include <vector>
++
++#include "base/base_switches.h"
++#include "base/command_line.h"
++#include "base/process/launch.h"
++#include "base/process/process.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_split.h"
++#include "base/test/multiprocess_test.h"
++#include "base/threading/platform_thread.h"
++#include "testing/multiprocess_func_list.h"
++#endif
 +
 +namespace thoron_update {
 +namespace {
@@ -46266,6 +46413,115 @@ index 0000000000000000000000000000000000000000..1f4627a677475a1d62e0274b8f7dddbb
 +  EXPECT_EQ(BeginScheduledInstall(blocked, release, &lock), ScheduledStart::kNoLock);
 +  EXPECT_FALSE(lock.IsValid());
 +}
++
++#if BUILDFLAG(IS_WIN)
++// Stand-ins for an installer. ThoronInstallerStandIn is mini_installer: it
++// starts setup.exe (ThoronInstallerChild) in its job and one process that
++// leaves the job (as setup's --delete-old-versions retry), writes their ids
++// (0 for one that could not start) to --ids, and runs on, or with --quick
++// ends with 7.
++MULTIPROCESS_TEST_MAIN(ThoronInstallerStandIn) {
++  const base::CommandLine& self = *base::CommandLine::ForCurrentProcess();
++  base::CommandLine child(self.GetProgram());
++  child.AppendSwitchASCII(switches::kTestChildProcess, "ThoronInstallerChild");
++  base::Process stays = base::LaunchProcess(child, base::LaunchOptions());
++  base::LaunchOptions away;
++  away.force_breakaway_from_job_ = true;
++  base::Process leaves = base::LaunchProcess(child, away);
++  base::WriteFile(self.GetSwitchValuePath("ids"),
++                  base::NumberToString(stays.IsValid() ? stays.Pid() : 0) + " " +
++                      base::NumberToString(leaves.IsValid() ? leaves.Pid() : 0));
++  if (self.HasSwitch("quick")) {
++    return 7;
++  }
++  base::PlatformThread::Sleep(base::Seconds(60));
++  return 0;
++}
++
++MULTIPROCESS_TEST_MAIN(ThoronInstallerChild) {
++  base::PlatformThread::Sleep(base::Seconds(60));
++  return 0;
++}
++
++class ThoronUpdateInstallerProcessTest : public testing::Test {
++ protected:
++  void SetUp() override { ASSERT_TRUE(dir_.CreateUniqueTempDir()); }
++
++  base::CommandLine StandIn(bool quick) {
++    base::CommandLine command = base::GetMultiProcessTestChildBaseCommandLine();
++    command.AppendSwitchASCII(switches::kTestChildProcess, "ThoronInstallerStandIn");
++    command.AppendSwitchPath("ids", Ids());
++    if (quick) {
++      command.AppendSwitch("quick");
++    }
++    return command;
++  }
++  base::FilePath Ids() { return dir_.GetPath().AppendASCII("ids"); }
++
++  // The stand-in's children, by id; an invalid Process for one that did not
++  // start or has already gone.
++  std::vector<base::Process> Children() {
++    std::string text;
++    base::ReadFileToString(Ids(), &text);
++    std::vector<base::Process> children;
++    for (const std::string& id :
++         base::SplitString(text, " ", base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
++      int pid = 0;
++      base::StringToInt(id, &pid);
++      children.push_back(pid ? base::Process::Open(static_cast<base::ProcessId>(pid))
++                             : base::Process());
++    }
++    return children;
++  }
++
++  static bool Ended(base::Process& process) {
++    return !process.IsValid() || process.WaitForExitWithTimeout(base::Seconds(10), nullptr);
++  }
++
++  base::ScopedTempDir dir_;
++};
++
++// An installer that runs past its time is ended with what it started, as
++// mini_installer's setup.exe, so no install goes on after the update lock is
++// let go.
++TEST_F(ThoronUpdateInstallerProcessTest, TheTimeLimitEndsTheInstallerAndWhatItStarted) {
++  EXPECT_EQ(RunInstallerProcess(StandIn(/*quick=*/false), base::LaunchOptions(), base::Seconds(5)),
++            std::nullopt);
++  std::vector<base::Process> children = Children();
++  ASSERT_EQ(children.size(), 2u);
++  EXPECT_TRUE(Ended(children[0]));
++  if (children[1].IsValid()) {
++    children[1].Terminate(0, /*wait=*/true);
++  }
++}
++
++// An installer that ends gives its exit code, and a process started to leave
++// its job (setup's --delete-old-versions retry) can start and stays.
++TEST_F(ThoronUpdateInstallerProcessTest, AnInstallerGivesItsCodeAndWhatLeavesItsJobStays) {
++  base::CommandLine child(base::GetMultiProcessTestChildBaseCommandLine().GetProgram());
++  child.AppendSwitchASCII(switches::kTestChildProcess, "ThoronInstallerChild");
++  base::LaunchOptions away;
++  away.force_breakaway_from_job_ = true;
++  base::Process probe = base::LaunchProcess(child, away);
++  const bool can_leave = probe.IsValid();
++  if (can_leave) {
++    probe.Terminate(0, /*wait=*/true);
++  }
++
++  EXPECT_EQ(RunInstallerProcess(StandIn(/*quick=*/true), base::LaunchOptions(), base::Seconds(30)),
++            7);
++  std::vector<base::Process> children = Children();
++  ASSERT_EQ(children.size(), 2u);
++  EXPECT_TRUE(Ended(children[0]));
++  if (!can_leave) {
++    GTEST_SKIP() << "this test runs in a job no process may leave (the test launcher's); "
++                    "--single-process-tests runs the rest";
++  }
++  ASSERT_TRUE(children[1].IsValid());
++  EXPECT_FALSE(children[1].WaitForExitWithTimeout(base::TimeDelta(), nullptr));
++  children[1].Terminate(0, /*wait=*/true);
++}
++#endif
 +
 +}  // namespace
 +}  // namespace thoron_update
@@ -54508,10 +54764,10 @@ index 0000000000000000000000000000000000000000..498e476a15f27a2a8ee53918d72b5a11
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.cc b/components/thoron_update/way_back.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8567b5fa891523ce960dd0288206c1782ae0e834
+index 0000000000000000000000000000000000000000..4d76a4c0b84ba31191e83ce5f06c6c3495f45e81
 --- /dev/null
 +++ b/components/thoron_update/way_back.cc
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,274 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -54556,11 +54812,14 @@ index 0000000000000000000000000000000000000000..8567b5fa891523ce960dd0288206c178
 +
 +}  // namespace
 +
-+bool WayBackInstalled(const base::FilePath& application, const BuildVersion& target) {
-+  if (base::PathExists(application.AppendASCII("new_thoron.exe"))) {
-+    return base::DirectoryExists(application.AppendASCII(ToString(target)));
-+  }
-+  return InstalledVersion(application) == target;
++bool WayBackInstalled(const base::FilePath& application,
++                      const BuildVersion& target,
++                      ExecutableVersion version_of) {
++  const base::FilePath waiting = application.AppendASCII("new_thoron.exe");
++  const base::FilePath exe =
++      base::PathExists(waiting) ? waiting : application.AppendASCII("thoron.exe");
++  return version_of(exe) == target &&
++         base::DirectoryExists(application.AppendASCII(ToString(target)));
 +}
 +
 +void RemoveWayBackCopies(const base::FilePath& temp_dir) {
@@ -54767,7 +55026,8 @@ index 0000000000000000000000000000000000000000..8567b5fa891523ce960dd0288206c178
 +    Log(update_folder, "way_back", "restored", result.offer);
 +  }
 +  result.installer_code = steps.install();
-+  if (result.installer_code != 0 || !WayBackInstalled(application, offer.target.version)) {
++  if (result.installer_code != 0 ||
++      !WayBackInstalled(application, offer.target.version, steps.executable_version)) {
 +    // The copy is still the release left: it is not passed over.
 +    base::DeleteFile(passed_over);
 +    return finish(WayBackEnd::kInstallFailed);
@@ -54784,10 +55044,10 @@ index 0000000000000000000000000000000000000000..8567b5fa891523ce960dd0288206c178
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.h b/components/thoron_update/way_back.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0fb41e9bf26cb62458fb93f0cbba4d520f2d7858
+index 0000000000000000000000000000000000000000..fc267033ba048c3a07b5b6dd6e5a13f3fd543298
 --- /dev/null
 +++ b/components/thoron_update/way_back.h
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,183 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -54827,12 +55087,20 @@ index 0000000000000000000000000000000000000000..0fb41e9bf26cb62458fb93f0cbba4d52
 +// temporary folder: kWayBackCopyPrefix and a random part.
 +inline constexpr char kWayBackCopyPrefix[] = "ThoronWayBack";
 +
++// The version an executable's version resource names, or nothing.
++using ExecutableVersion = base::FunctionRef<std::optional<BuildVersion>(const base::FilePath& exe)>;
++
 +// Whether the older release's installer left `target` installed in
 +// `application`. The installer ends a downgrade with 0, as any install
-+// (install_util.cc, GetInstallReturnCode), so the folder says it: `target` is
-+// the newest version folder and no new_thoron.exe waits, or, when a thoron.exe
-+// started in between, new_thoron.exe waits beside the folder of `target`.
-+bool WayBackInstalled(const base::FilePath& application, const BuildVersion& target);
++// (install_util.cc, GetInstallReturnCode), so the program says it, as Chromium's
++// installer tells the version in use (delete_old_versions.cc): new_thoron.exe
++// when a thoron.exe started in between, else thoron.exe, is `target`, and the
++// folder of `target` is there. A newer folder the installer could not delete
++// (a file held open) changes nothing: thoron.exe loads only its own version's
++// folder.
++bool WayBackInstalled(const base::FilePath& application,
++                      const BuildVersion& target,
++                      ExecutableVersion version_of);
 +
 +// Removes the copies of ThoronSetup that earlier way backs left in `temp_dir`:
 +// only its folders named kWayBackCopyPrefix..., never a link, and only a folder
@@ -54895,11 +55163,15 @@ index 0000000000000000000000000000000000000000..0fb41e9bf26cb62458fb93f0cbba4d52
 +  // stopped the way back.
 +  base::FunctionRef<bool()> wait_until_closed;
 +  // Runs the installer held, with --allow-downgrade, and gives its exit code,
-+  // or nothing when it did not run or did not end in time (then it is ended).
++  // or nothing when it did not run or did not end in time (then it is ended
++  // with all it started). When a thoron.exe started meanwhile, so the older
++  // version waits as new_thoron.exe, it swaps that in once Thoron has ended.
 +  base::FunctionRef<std::optional<int>()> install;
 +  // Deletes DowngradeVersion, which the older release's installer may write
 +  // (design 7.6a, call 1). False when it is still there.
 +  base::FunctionRef<bool()> delete_downgrade_version;
++  // The version of thoron.exe or new_thoron.exe (WayBackInstalled).
++  ExecutableVersion executable_version;
 +};
 +
 +enum class WayBackEnd {
@@ -54961,10 +55233,10 @@ index 0000000000000000000000000000000000000000..0fb41e9bf26cb62458fb93f0cbba4d52
 +#endif  // COMPONENTS_THORON_UPDATE_WAY_BACK_H_
 diff --git a/components/thoron_update/way_back_unittest.cc b/components/thoron_update/way_back_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..aafcc35e2743e35af07e19c09ce9a051f17a9113
+index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc4132de2165f
 --- /dev/null
 +++ b/components/thoron_update/way_back_unittest.cc
-@@ -0,0 +1,544 @@
+@@ -0,0 +1,581 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -55013,7 +55285,7 @@ index 0000000000000000000000000000000000000000..aafcc35e2743e35af07e19c09ce9a051
 +    update_ = copy.AppendASCII("Update");
 +    user_data_ = copy.AppendASCII("User Data");
 +    ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
-+    ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), "new"));
++    ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kNew));
 +    const base::FilePath profile = user_data_.AppendASCII("Default");
 +    ASSERT_TRUE(base::CreateDirectory(profile));
 +    // A profile folder is one with Preferences (snapshot.h).
@@ -55065,13 +55337,23 @@ index 0000000000000000000000000000000000000000..aafcc35e2743e35af07e19c09ce9a051
 +  }
 +  std::string Bookmarks() { return Read(user_data_.AppendASCII("Default").AppendASCII("Bookmarks")); }
 +
++  // The stand-in executables hold their version as text, as the version
++  // resource names it (ThoronSetup reads that).
++  static std::optional<BuildVersion> VersionOf(const base::FilePath& exe) {
++    std::string text;
++    return base::ReadFileToString(exe, &text) ? ParseBuildVersion(text) : std::nullopt;
++  }
++  bool Installed(const char* version) {
++    return WayBackInstalled(application_, V(version), &VersionOf);
++  }
++
 +  // The older release's installer, as Chromium's installer ends a downgrade
 +  // while Thoron is closed: the older version folder and thoron.exe, the newer
 +  // folder deleted, and 0, as for any install (install_util.cc).
 +  std::optional<int> InstallOlder(const char* version) {
 +    EXPECT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kNew)));
 +    EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(version)));
-+    EXPECT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), "old"));
++    EXPECT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), version));
 +    return 0;
 +  }
 +
@@ -55080,7 +55362,7 @@ index 0000000000000000000000000000000000000000..aafcc35e2743e35af07e19c09ce9a051
 +    explicit Steps(ThoronUpdateWayBackTest* test, const char* older = kOld)
 +        : test(test), older(older) {}
 +    WayBackSteps Get() {
-+      return {download, wait, install, downgrade};
++      return {download, wait, install, downgrade, &VersionOf};
 +    }
 +    ThoronUpdateWayBackTest* test;
 +    const char* older;
@@ -55224,20 +55506,46 @@ index 0000000000000000000000000000000000000000..aafcc35e2743e35af07e19c09ce9a051
 +// maps OLD_VERSION_DOWNGRADE and IN_USE_DOWNGRADE to it), so the folder says
 +// whether it went back.
 +TEST_F(ThoronUpdateWayBackTest, OnlyAnInstallThatLeftTheOlderReleaseIsAWayBack) {
-+  EXPECT_FALSE(WayBackInstalled(application_, V(kOld)));
++  EXPECT_FALSE(Installed(kOld));
 +  // A thoron.exe started in between: the older version waits as
 +  // new_thoron.exe beside its folder.
-+  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), "old"));
-+  EXPECT_FALSE(WayBackInstalled(application_, V(kOld)));
++  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), kOld));
++  EXPECT_FALSE(Installed(kOld));
 +  ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kOld)));
-+  EXPECT_TRUE(WayBackInstalled(application_, V(kOld)));
++  EXPECT_TRUE(Installed(kOld));
 +  ASSERT_TRUE(base::DeleteFile(application_.AppendASCII("new_thoron.exe")));
-+  // Both folders and no new_thoron.exe: the newer one is still what starts.
-+  EXPECT_FALSE(WayBackInstalled(application_, V(kOld)));
++  // Both folders, thoron.exe still the newer one: not gone back.
++  EXPECT_FALSE(Installed(kOld));
++  // thoron.exe the older one, with the newer folder still there (a file in it
++  // held open): gone back, thoron.exe loads only its own version's folder.
++  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kOld));
++  EXPECT_TRUE(Installed(kOld));
 +  ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kNew)));
-+  EXPECT_TRUE(WayBackInstalled(application_, V(kOld)));
++  EXPECT_TRUE(Installed(kOld));
++  // No version to read, or no folder of it: not gone back.
++  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), "MZ"));
++  EXPECT_FALSE(Installed(kOld));
++  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kOld));
 +  ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kOld)));
++  EXPECT_FALSE(Installed(kOld));
 +  ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kNew));
++
++  // 0 with the newer folder left behind is a way back.
++  {
++    Steps steps(this);
++    steps.install_fn = [&]() -> std::optional<int> {
++      calls_.push_back("install");
++      EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(kOld)));
++      EXPECT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kOld));
++      return 0;
++    };
++    EXPECT_EQ(Run(steps).end, WayBackEnd::kBack);
++    ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kOld)));
++    ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kNew));
++    Ran(kOld, "0.1.11");
++    calls_.clear();
++  }
 +
 +  // 0 with the older release in the folder is a way back, also in use.
 +  {
@@ -55245,7 +55553,7 @@ index 0000000000000000000000000000000000000000..aafcc35e2743e35af07e19c09ce9a051
 +    steps.install_fn = [&]() -> std::optional<int> {
 +      calls_.push_back("install");
 +      EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(kOld)));
-+      EXPECT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), "old"));
++      EXPECT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), kOld));
 +      return 0;
 +    };
 +    EXPECT_EQ(Run(steps).end, WayBackEnd::kBack);
@@ -55270,6 +55578,7 @@ index 0000000000000000000000000000000000000000..aafcc35e2743e35af07e19c09ce9a051
 +    if (code != 0) {
 +      ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kOld)));
 +      ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++      ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kNew));
 +    }
 +  }
 +}

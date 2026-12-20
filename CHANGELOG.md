@@ -6,6 +6,8 @@ Explanations live in the design docs under `docs/design/`.
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-20
+
 ### Added
 - **Benchmarks:** the speed report of Thoron 0.1.10 against 0.1.9 (`docs/perf/2026-12-19-0.1.9-to-0.1.10.md`, ROADMAP Q.9): Speedometer 3, JetStream 2, MotionMark, start-up with one profile, memory and idle CPU are within noise; start-up with 4 profiles was 42 % slower on series that disagree and is measured again. JetStream 2 gave no score in 4 of 5 starts on 0.1.9 and finished every time on 0.1.10.
 

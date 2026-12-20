@@ -27,7 +27,7 @@ Ad blocking and a mail notifier are part of the browser, and every update is sig
 </div>
 
 > [!TIP]
-> **Thoron 0.1.10 is out** for Windows 11 x64. `ThoronSetup.exe` installs it and
+> **Thoron 0.1.11 is out** for Windows 11 x64. `ThoronSetup.exe` installs it and
 > every release after it; an installed Thoron updates itself. What is in it:
 > [release notes](https://github.com/KuchiSofts/thoron/releases/latest).
 
@@ -212,7 +212,7 @@ Verify the download as shown above, then choose **More info** and **Run anyway**
 
 | Platform | When | Packages |
 |---|---|---|
-| Windows 11 x64 (AMD and Intel) | **Available**: 0.1.10 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
+| Windows 11 x64 (AMD and Intel) | **Available**: 0.1.11 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
 | Windows 11 ARM64 | Beta, after the first release | The installer and the portable `.zip` |
 | Ubuntu 24.04 and 26.04 LTS, x64 and ARM64 | After Windows | A `.deb` from a signed APT repository, and a portable `.tar.xz` |
 

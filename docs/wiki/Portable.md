@@ -5,7 +5,7 @@ your profile inside the folder. Nothing is installed. This page is about Windows
 is on [Install on Linux](Install-on-Linux#the-portable-package), and its passphrase lock below
 ([On Linux](#on-linux)).
 
-The portable packages of Thoron 0.1.10 for Windows x64 are in the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
+The portable packages of Thoron 0.1.11 for Windows x64 are in the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
 
 ## What the folder holds
 

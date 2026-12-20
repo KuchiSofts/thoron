@@ -242,11 +242,14 @@ From Thoron 0.1.12, a Thoron installed for you goes back to the release it ran b
 "Go back to Thoron 0.1.x", then **Go back**, then **Go back** again in the warning. Thoron closes, Thoron
 Setup downloads that release's installer again, checks it against the size and SHA-256 recorded when that
 release was installed, installs it and starts Thoron again. The release you left is skipped until a newer
-one comes out. When the update crossed a Chromium major version, your profile is put back from the
-snapshot taken before it, and what changed since is lost; if that snapshot does not verify, a second
-warning asks first. The line is there once a 0.1.12 or later copy has updated from a release it recorded
-(after the first update when ThoronSetup 0.1.12 or later installed it, else after the second), and not on
-a copy installed for every user. Before you install a newer version by hand, close Thoron and copy
+one comes out. When the update crossed a Chromium major version, the snapshot taken before it is put back
+first: your bookmarks, settings, saved passwords, history, cookies, autofill data, address bar
+suggestions, most visited sites and open tabs, so what changed in them since is lost; the rest of the
+profile stays as it is, and site icons may be lost. If that snapshot does not verify, a second warning
+asks first. The line is there once a 0.1.12 or later copy has updated from a release it recorded
+(after the first update when ThoronSetup 0.1.12 or later installed it, else after the second), while no
+update is under way and Thoron runs on its own profile folder, and not on a copy installed for every
+user. Before you install a newer version by hand, close Thoron and copy
 `%LOCALAPPDATA%\Thoron\User Data` somewhere.
 
 ## Updating by hand

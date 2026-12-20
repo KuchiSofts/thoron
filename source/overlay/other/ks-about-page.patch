@@ -10,7 +10,7 @@ Author: KuchiSofts
 License: BSD-3-Clause
 
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index c8b580b62400227c47a3f36b1383708f6da183f5..ac6ab6ad0909dd83770232bb4a6a4d5e34ada7c2 100644
+index c8b580b62400227c47a3f36b1383708f6da183f5..77d18ec349cc37f7cfad894ab35b7f35eadc6dd9 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
 @@ -50,6 +50,77 @@
@@ -67,7 +67,7 @@ index c8b580b62400227c47a3f36b1383708f6da183f5..ac6ab6ad0909dd83770232bb4a6a4d5e
 +        Thoron closes, downloads Thoron <ph name="OLDER">$1<ex>0.1.11</ex></ph> again, installs it in place of Thoron <ph name="NEWER">$2<ex>0.1.12</ex></ph> and starts again. The version left is skipped until a newer release comes out.
 +      </message>
 +      <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_PROFILE" desc="About page: the way back's warning when the update crossed a major version.">
-+        Your profile is put back as it was before the update to Thoron <ph name="NEWER">$1<ex>0.1.12</ex></ph>. Everything changed in it since then is lost, such as new bookmarks, saved passwords, history and settings.
++        Your bookmarks, settings, saved passwords, history, cookies, autofill data, address bar suggestions, most visited sites and open tabs are put back as they were before the update to Thoron <ph name="NEWER">$1<ex>0.1.12</ex></ph>, and what changed in them since then is lost. The rest of your profile stays as it is now, and site icons may be lost.
 +      </message>
 +      <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_FIXES" desc="About page: the way back's warning about what the older version lacks.">
 +        Thoron <ph name="OLDER">$1<ex>0.1.11</ex></ph> lacks the fixes of Thoron <ph name="NEWER">$2<ex>0.1.12</ex></ph>.
@@ -243,7 +243,7 @@ index f8ea05e788f4ee22b5eee78c21dd680d28c977bd..993095132f68e10ac72e73834839013b
  
      <div class="info-section">
 diff --git a/chrome/browser/resources/settings/about_page/about_page.ts b/chrome/browser/resources/settings/about_page/about_page.ts
-index 528bbe93162a184ebd81a645e539edf0937a5548..75bb4298a6eccfedab352d55bb97e3b227b30e2c 100644
+index 528bbe93162a184ebd81a645e539edf0937a5548..aff0ed7460be8b920e59e0cb489b4253bb495090 100644
 --- a/chrome/browser/resources/settings/about_page/about_page.ts
 +++ b/chrome/browser/resources/settings/about_page/about_page.ts
 @@ -12,6 +12,9 @@ import '../relaunch_confirmation_dialog.js';
@@ -312,7 +312,7 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..75bb4298a6eccfedab352d55bb97e3b2
    // </if>
  
    protected accessor settingsRefresh2026Enabled_: boolean =
-@@ -151,6 +189,18 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -151,6 +189,16 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
      this.startListening_();
      // </if>
  
@@ -323,15 +323,13 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..75bb4298a6eccfedab352d55bb97e3b2
 +    // </if>
 +
 +    // <if expr="is_win">
-+    this.aboutBrowserProxy_.getThoronWayBack().then(wayBack => {
-+      this.thoronWayBack_ = wayBack;
-+    });
++    this.refreshThoronWayBack_();
 +    // </if>
 +
      // <if expr="_google_chrome">
      if (!this.feedbackDisabledDialogEnabled_) {
        this.mirrorPref('feedback_allowed', 'feedbackAllowedPref_');
-@@ -172,12 +222,14 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -172,12 +220,14 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
  
      if (changedPrivateProperties.has('currentUpdateStatusEvent_')) {
        this.showRelaunch_ = this.checkStatus_(UpdateStatus.NEARLY_UPDATED);
@@ -348,7 +346,34 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..75bb4298a6eccfedab352d55bb97e3b2
      }
    }
    // </if>
-@@ -242,6 +294,83 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -206,6 +256,26 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+ 
+   private onUpdateStatusChanged_(event: UpdateStatusChangedEvent) {
+     this.currentUpdateStatusEvent_ = event;
++    // <if expr="is_win">
++    // Thoron (ROADMAP P3.27): the way back is hidden while an update checks or
++    // downloads, so it is asked again once that ends.
++    if (event.status !== UpdateStatus.CHECKING &&
++        event.status !== UpdateStatus.UPDATING) {
++      this.refreshThoronWayBack_();
++    }
++    // </if>
++  }
++  // </if>
++
++  // <if expr="is_win">
++  private refreshThoronWayBack_() {
++    // A warning on screen keeps the offer it was opened for.
++    if (this.thoronWayBackDialog_ || this.thoronWayBackStarting_) {
++      return;
++    }
++    this.aboutBrowserProxy_.getThoronWayBack().then(wayBack => {
++      this.thoronWayBack_ = wayBack;
++    });
+   }
+   // </if>
+ 
+@@ -242,6 +312,83 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
      this.performRestart(RestartType.RELAUNCH);
    }
  
@@ -432,7 +457,7 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..75bb4298a6eccfedab352d55bb97e3b2
    private updateShowUpdateStatus_() {
      if (this.obsoleteSystemInfo_.endOfLine) {
        this.showUpdateStatus_ = false;
-@@ -251,8 +380,22 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -251,8 +398,22 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
          this.currentUpdateStatusEvent_!.status !== UpdateStatus.DISABLED;
    }
  
@@ -456,7 +481,7 @@ index 528bbe93162a184ebd81a645e539edf0937a5548..75bb4298a6eccfedab352d55bb97e3b2
    }
  
    protected getUpdateStatusMessage_(): TrustedHTML {
-@@ -311,6 +454,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+@@ -311,6 +472,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
        case UpdateStatus.DISABLED_BY_ADMIN:
          return 'cr20:domain';
        case UpdateStatus.FAILED:
@@ -696,3 +721,55 @@ index 8449e74fa0e26f4e289c64846787222a04cbbba4..a385930efb10fd3d37d3d3a85e1be335
  
  // Branding Information
  
+diff --git a/chrome/test/data/webui/settings/test_about_page_browser_proxy.ts b/chrome/test/data/webui/settings/test_about_page_browser_proxy.ts
+index 89b2a7f5efe37a19b8bab197318eeb0492d8ff90..dc1b5efce6004901507925f5b02b3dfedda03c4f 100644
+--- a/chrome/test/data/webui/settings/test_about_page_browser_proxy.ts
++++ b/chrome/test/data/webui/settings/test_about_page_browser_proxy.ts
+@@ -18,6 +18,16 @@ export class TestAboutPageBrowserProxy extends TestBrowserProxy implements
+       // <if expr="is_macosx">
+       'promoteUpdater',
+       // </if>
++
++      // <if expr="is_win or is_linux">
++      'getThoronUpdateMode',
++      'setThoronUpdateMode',
++      // </if>
++
++      // <if expr="is_win">
++      'getThoronWayBack',
++      'startThoronWayBack',
++      // </if>
+     ]);
+   }
+ 
+@@ -50,4 +60,30 @@ export class TestAboutPageBrowserProxy extends TestBrowserProxy implements
+     this.methodCalled('promoteUpdater');
+   }
+   // </if>
++
++  // <if expr="is_win or is_linux">
++  // Thoron (ROADMAP P3.26): no update mode is the person's to set here.
++  getThoronUpdateMode() {
++    this.methodCalled('getThoronUpdateMode');
++    return Promise.resolve('');
++  }
++
++  setThoronUpdateMode(mode: string) {
++    this.methodCalled('setThoronUpdateMode', mode);
++    return Promise.resolve(false);
++  }
++  // </if>
++
++  // <if expr="is_win">
++  // Thoron (ROADMAP P3.27): no way back is offered here.
++  getThoronWayBack() {
++    this.methodCalled('getThoronWayBack');
++    return Promise.resolve(null);
++  }
++
++  startThoronWayBack(withoutSnapshot: boolean) {
++    this.methodCalled('startThoronWayBack', withoutSnapshot);
++    return Promise.resolve('gone');
++  }
++  // </if>
+ }

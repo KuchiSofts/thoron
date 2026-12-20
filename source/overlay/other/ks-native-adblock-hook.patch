@@ -156,10 +156,10 @@ index a6086876f801e1444f86b24a32ec2fa3c38f6a45..88ded9041df7ed9584b5f93e1efed1bc
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index 1de4bb043bc59469e142a166b7b118d55bf67be0..f789b7ad9175f60d203b40a1b4f8d34f30f15651 100644
+index ac6ab6ad0909dd83770232bb4a6a4d5e34ada7c2..66ea2add792803338871dfbdbe852b9426e74ba6 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -3583,6 +3583,22 @@
+@@ -3624,6 +3624,22 @@
        <message name="IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX" desc="Checkbox for importing form data for autofill">
          Autofill form data
        </message>
@@ -182,7 +182,7 @@ index 1de4bb043bc59469e142a166b7b118d55bf67be0..f789b7ad9175f60d203b40a1b4f8d34f
  
        <message name="IDS_SETTINGS_IMPORT_CHOOSE_FILE" desc="Text for the Choose File on dialog">
          Choose File
-@@ -3593,6 +3609,22 @@
+@@ -3634,6 +3650,22 @@
        <message name="IDS_SETTINGS_IMPORT_SUCCESS" desc="Message displayed after settings and bookmarks have been imported">
          Your bookmarks and settings are ready
        </message>
@@ -4806,10 +4806,10 @@ index 0000000000000000000000000000000000000000..90f2e0c0a59204407c3b740c4592809d
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..19ce373b21ff52c71da6fc7aa3d993ee4c364e0d
+index 0000000000000000000000000000000000000000..75d564f4f05344a2112fb9112d25475497165f4d
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,530 @@
+@@ -0,0 +1,556 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4820,6 +4820,7 @@ index 0000000000000000000000000000000000000000..19ce373b21ff52c71da6fc7aa3d993ee
 +#include <algorithm>
 +#include <optional>
 +#include <string>
++#include <vector>
 +
 +#include "base/base64.h"
 +#include "base/command_line.h"
@@ -4842,10 +4843,12 @@ index 0000000000000000000000000000000000000000..19ce373b21ff52c71da6fc7aa3d993ee
 +#include "chrome/browser/browser_process.h"
 +#include "chrome/browser/thoron_update/thoron_update_badge.h"
 +#include "chrome/browser/upgrade_detector/build_state.h"
++#include "chrome/common/chrome_paths.h"
 +#include "chrome/common/chrome_paths_internal.h"
 +#include "chrome/install_static/install_util.h"
 +#include "components/thoron_update/cli.h"
 +#include "components/thoron_update/delta_package.h"
++#include "components/thoron_update/setup_plan.h"
 +#include "content/public/browser/browser_thread.h"
 +#include "net/base/network_change_notifier.h"
 +#include "services/network/public/cpp/shared_url_loader_factory.h"
@@ -4869,6 +4872,12 @@ index 0000000000000000000000000000000000000000..19ce373b21ff52c71da6fc7aa3d993ee
 +constexpr base::TimeDelta kFirstLook = base::Minutes(10);
 +constexpr base::TimeDelta kBetweenLooks = base::Hours(5);
 +constexpr base::TimeDelta kMostInstallerTime = base::Minutes(15);
++
++// The hosts a release's files come from. A constant, so the way back reads it
++// on the thread pool without the update client's config.
++std::vector<std::string> ReleaseHosts() {
++  return {"github.com"};
++}
 +
 +// The installer's exit codes that mean it installed
 +// (chrome/installer/util/util_constants.h): FIRST_INSTALL_SUCCESS,
@@ -5091,7 +5100,7 @@ index 0000000000000000000000000000000000000000..19ce373b21ff52c71da6fc7aa3d993ee
 +  if (base::Base64Decode(kPublicKey, &key) && key.size() == thoron_update::kPublicKeyBytes) {
 +    std::copy(key.begin(), key.end(), config.public_key.begin());
 +  }
-+  config.allowed_hosts = {"github.com"};
++  config.allowed_hosts = ReleaseHosts();
 +  config.manifest_url = GURL(kManifestUrl);
 +  config.channel = kChannel;
 +  const std::optional<thoron_update::BuildVersion> version =
@@ -5258,16 +5267,24 @@ index 0000000000000000000000000000000000000000..19ce373b21ff52c71da6fc7aa3d993ee
 +  return portable || install_static::IsSystemInstall() ? base::FilePath() : program;
 +}
 +
++void RemoveWayBackCopies() {
++  base::FilePath temp;
++  if (base::GetTempDir(&temp)) {
++    thoron_update::RemoveWayBackCopies(temp);
++  }
++}
++
 +}  // namespace
 +
 +std::optional<thoron_update::WayBackOffer> WayBackForPage() {
 +  const base::FilePath program = UserInstallFolder();
 +  const std::optional<thoron_update::BuildVersion> running =
 +      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
-+  if (program.empty() || !running) {
++  base::FilePath user_data;
++  if (program.empty() || !running || !base::PathService::Get(chrome::DIR_USER_DATA, &user_data)) {
 +    return std::nullopt;
 +  }
-+  return thoron_update::OfferWayBack(program, *running, ConfigForThisCopy().allowed_hosts);
++  return thoron_update::OfferWayBack(program, user_data, *running, ReleaseHosts());
 +}
 +
 +WayBackStart StartWayBack(bool without_snapshot) {
@@ -5289,10 +5306,12 @@ index 0000000000000000000000000000000000000000..19ce373b21ff52c71da6fc7aa3d993ee
 +  }
 +  // From a copy in a new temporary folder: the installer replaces the version
 +  // folder this one is in.
++  RemoveWayBackCopies();
 +  base::FilePath temp;
 +  const base::FilePath setup = program.AppendASCII(version_info::GetVersionNumber())
 +                                   .AppendASCII("ThoronSetup.exe");
-+  if (!base::CreateNewTempDirectory(FILE_PATH_LITERAL("ThoronWayBack"), &temp) ||
++  if (!base::CreateNewTempDirectory(
++          base::FilePath::FromASCII(thoron_update::kWayBackCopyPrefix).value(), &temp) ||
 +      !base::CopyFile(setup, temp.AppendASCII("ThoronSetup.exe"))) {
 +    return WayBackStart::kFailed;
 +  }
@@ -5309,9 +5328,16 @@ index 0000000000000000000000000000000000000000..19ce373b21ff52c71da6fc7aa3d993ee
 +}
 +
 +bool WayBackRunsNow() {
-+  if (UserInstallFolder().empty() ||
-+      thoron_update::CheckWayBackAtStart(ConfigForThisCopy().download_dir) !=
-+          thoron_update::WayBackAtStart::kRunning) {
++  const base::FilePath program = UserInstallFolder();
++  if (program.empty()) {
++    return false;
++  }
++  if (thoron_update::CheckWayBackAtStart(thoron_update::SetupUpdateFolder(program)) !=
++      thoron_update::WayBackAtStart::kRunning) {
++    base::ThreadPool::PostTask(FROM_HERE,
++                               {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
++                                base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
++                               base::BindOnce(&RemoveWayBackCopies));
 +    return false;
 +  }
 +  // ThoronSetup's window says what the way back does (thoron_setup_win.cc
@@ -5342,10 +5368,10 @@ index 0000000000000000000000000000000000000000..19ce373b21ff52c71da6fc7aa3d993ee
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4ed3de82b0c135d27758924c39c5da673dd17efb
+index 0000000000000000000000000000000000000000..0c7e70230617c4977802dc1f51c69742eb7d0a35
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,142 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5411,9 +5437,10 @@ index 0000000000000000000000000000000000000000..4ed3de82b0c135d27758924c39c5da67
 +bool FellBack();
 +
 +// P3.27 (design 7.6a, call 5): the way back the About page offers: to the
-+// release this copy ran before, for a copy installed for this user whose
-+// update waits for no relaunch (way_back.h, OfferWayBack). The caller checks
-+// the update client's own state too. Blocks.
++// release this copy ran before, for a copy installed for this user that runs
++// on its own User Data and whose update waits for no relaunch (way_back.h,
++// OfferWayBack). The caller checks the update client's own state too
++// (UpdateHoldsWayBack). Blocks; never reads the update client.
 +std::optional<thoron_update::WayBackOffer> WayBackForPage();
 +
 +enum class WayBackStart {
@@ -5431,16 +5458,18 @@ index 0000000000000000000000000000000000000000..4ed3de82b0c135d27758924c39c5da67
 +
 +// P3.27 (call 6): after the person's confirmation, the way back: the snapshot
 +// is checked now when the update crossed a major version (unless
-+// `without_snapshot`, the person's OK to the second warning), then ThoronSetup
-+// is copied into a new temporary folder and started from there with
-+// --way-back and this copy's program folder. Blocks.
++// `without_snapshot`, the person's OK to the second warning), the copies
++// earlier way backs left are removed, then ThoronSetup is copied into a new
++// temporary folder and started from there with --way-back and this copy's
++// program folder. Blocks.
 +WayBackStart StartWayBack(bool without_snapshot);
 +
 +// P3.27: at each start, before any profile is opened, whatever the profile
 +// folder: true while a way back holds this copy (way_back.h,
 +// CheckWayBackAtStart). ThoronSetup's window is shown and the caller ends
 +// this start; ThoronSetup starts Thoron at its end. A marker no way back holds
-+// is removed and the start goes on. Blocks.
++// is removed and the start goes on, and the copies of ThoronSetup earlier way
++// backs left in the temporary folder are removed on the thread pool. Blocks.
 +bool WayBackRunsNow();
 +
 +// Starts the looks the copy takes on its own: a few minutes after the start,
@@ -9340,7 +9369,7 @@ index f0596c82d3aa7fb3d12b978c4a260fd6277bb474..687f278077217160c5d5c96e3c7fc096
      sources += [ "settings_utils_linux.cc" ]
      deps += [
 diff --git a/chrome/browser/ui/webui/settings/about_handler.cc b/chrome/browser/ui/webui/settings/about_handler.cc
-index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..cf5451538179be9f70e33208de95bfeee6c03697 100644
+index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b019abc285 100644
 --- a/chrome/browser/ui/webui/settings/about_handler.cc
 +++ b/chrome/browser/ui/webui/settings/about_handler.cc
 @@ -7,6 +7,7 @@
@@ -9478,10 +9507,10 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..cf5451538179be9f70e33208de95bfee
 +  return "failed";
 +}
 +
-+// An update installed by this browser waits for its relaunch: no way back.
++// This browser's own update is under way or waits for its relaunch: no way
++// back, on the page or on the click.
 +bool ThoronUpdateWaits() {
-+  return thoron_update_win::Client()->status().state ==
-+         thoron_update::UpdateClient::State::kReadyToRelaunch;
++  return thoron_update::UpdateHoldsWayBack(thoron_update_win::Client()->status().state);
 +}
 +
 +// Once ThoronSetup runs, the browser closes whether or not the page is still
@@ -9677,7 +9706,7 @@ index 9e8523ea452d31c56e1109ef18818e210889e5ee..74a21f369b5971c064b50a85bce48c4f
      browser_profiles.Append(std::move(browser_profile));
    }
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index b0260116fd455c180b7bd034d2e542eff3d3325e..3374db878cf984a2cac4428b37498961a152cc50 100644
+index 2fb9b5a72df664af25143c041a6403312cf91738..5fce2de945abb70c0e93b6eb381c5b1ad5ad219c 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 @@ -111,6 +111,7 @@
@@ -9688,7 +9717,7 @@ index b0260116fd455c180b7bd034d2e542eff3d3325e..3374db878cf984a2cac4428b37498961
  #include "components/subresource_filter/core/browser/subresource_filter_features.h"
  #include "components/subscription_eligibility/subscription_eligibility_service.h"
  #include "components/supervised_user/core/common/features.h"
-@@ -1415,10 +1416,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
+@@ -1437,10 +1438,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
        {"importSearch", IDS_SETTINGS_IMPORT_SEARCH_ENGINES_CHECKBOX},
        {"importAutofillFormData",
         IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX},
@@ -9713,7 +9742,7 @@ index b0260116fd455c180b7bd034d2e542eff3d3325e..3374db878cf984a2cac4428b37498961
    };
    html_source->AddLocalizedStrings(kLocalizedStrings);
  }
-@@ -4291,6 +4306,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
+@@ -4313,6 +4328,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
    // The exception placeholder should not be translated. See
    // crbug.com/40700443.
    html_source->AddString("addSiteExceptionPlaceholder", "[*.]example.com");
@@ -32138,10 +32167,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..e59988e4ed185bb31cbc3868f449b3adc0abbc2d
+index 0000000000000000000000000000000000000000..5bbe70fb1076b3373b85cfc6dac7902f717f6d5b
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,434 @@
+@@ -0,0 +1,439 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32289,25 +32318,29 @@ index 0000000000000000000000000000000000000000..e59988e4ed185bb31cbc3868f449b3ad
 +  of six fields, single spaces, digits without a leading zero, a lowercase hash), at most 1280 bytes, read
 +  back only when writing the record again gives the same bytes, and the manifest's rules apply once more to
 +  the installer (https, an allowed host, no port, query or `..`, a size from 1 byte to 2 GiB, 64 hex
-+  digits); anything else is no record. Written by the browser's own install of an installed copy (the
++  digits), whose address must also be a file of Thoron's own releases
++  (`/KuchiSofts/thoron/releases/download/`, `IsThoronReleaseFile` in `manifest.h`); anything else is no
++  record. Written by the browser's own install of an installed copy (the
 +  full installer of the release, also when a delta made it) and by ThoronSetup's (`RunSetupInstall`):
 +  never by a portable copy, a copy for every user, an install another process made, or one that failed.
 +  The fuzzer `thoron_update_release_record_fuzzer` holds the parser to that one form (S.22).
 +- `way_back.h`: an installed copy's way back to the release it ran before (P3.27, design doc section 7.6a,
-+  calls 5 and 6). `OfferWayBack` is what the About page shows: only when `installed-release` names the
-+  version that runs and `previous-release` an older one, and no newer version folder or `new_thoron.exe`
-+  waits; `major` when the two differ in their Chromium major. `RunWayBack` does the work for
++  calls 5 and 6). `OfferWayBack` is what the About page shows: only for the copy's own `User Data`, when
++  `installed-release` names the version that runs and `previous-release` an older one, and no newer
++  version folder or `new_thoron.exe` waits; `major` when the two differ in their Chromium major.
++  `UpdateHoldsWayBack` (`update_client.h`) hides it while the browser's own update is under way. `RunWayBack` does the work for
 +  `ThoronSetup --way-back`, with the steps that touch the network, the processes and the installer given
 +  by its caller, in this order: the update lock (none, and nothing is done), the `way-back` marker
 +  written and held open, the offer read again under the lock, the snapshot verified when it is to be put
 +  back (a major version without `--without-snapshot`), the installer downloaded and checked, the wait
-+  until no process of the program folder runs, `passed-over` (and `way-back-profile` when the snapshot
-+  is to be put back) written, the installer run (only its downgrade codes, 58 and 59, count), the
-+  installer's `DowngradeVersion` deleted, the records moved (`installed-release` is the release gone
-+  back to, `previous-release` goes), the snapshot put back, the marker removed. A failure before the
-+  install changes nothing; a failed install removes both records again; a failed restore leaves
-+  `way-back-profile` and the snapshot for the first start (call 7). `update.log` has a line for each
-+  step. `CheckWayBackAtStart` is the browser's start: a marker counts only while a way back holds the lock
++  until no process of the program folder runs, `passed-over` written, the snapshot put back, the
++  installer run, `WayBackInstalled` (the installer ends a downgrade with 0, as any install, so the
++  program folder must hold the older version), the installer's `DowngradeVersion` deleted, the records
++  moved (`installed-release` is the release gone back to, `previous-release` goes), the marker removed.
++  A failure before the restore changes nothing; a restore that fails installs nothing; a failed install
++  removes `passed-over` again and keeps the profile put back. `update.log` has a line for each step.
++  `RemoveWayBackCopies` removes the copies of ThoronSetup earlier way backs left in the temporary
++  folder (plain `ThoronWayBack*` folders of plain files only; no link is followed). `CheckWayBackAtStart` is the browser's start: a marker counts only while a way back holds the lock
 +  and keeps it open (a file held open cannot be deleted on Windows), so the start shows ThoronSetup's
 +  window and ends; any other marker is removed and the start goes on.
 +- `cli.h`: the command line, `thoron_update.exe`, and the update modes (P3.11).
@@ -32353,10 +32386,11 @@ index 0000000000000000000000000000000000000000..e59988e4ed185bb31cbc3868f449b3ad
 +  it holds none of the test build's switches. With `--way-back --program-folder <Application>
 +  [--without-snapshot]` (the About page starts it from a copy in a new temporary folder) it takes that
 +  copy back to the release before with `RunWayBack`, for a copy installed for this user only; it reads no
-+  manifest, downloads in every update mode, says each step in its window (closing it while it waits for
-+  Thoron to close stops the way back), and starts Thoron again at its end unless the profile could not
-+  be put back or the wait was stopped (exit 0 back, 12 busy, 13 nothing changed, 14 back
-+  without the profile, and the download and installer codes of a person's run).
++  manifest, downloads in every update mode, says each step in its window (closing it while it downloads
++  or waits for Thoron to close stops the way back), gives the installer 15 minutes at most, and starts
++  Thoron again at its end, once the browser has ended, unless the wait was stopped (exit 0 back, 12
++  busy, 13 nothing changed, 14 the profile could not be put back whole and nothing was installed, and
++  the download and installer codes of a person's run).
 +- `update_client.h`: the browser's own updater (P3.20, P3.9): fetches `update.json`, `update.json.sig` and
 +  `update.key` beside it (no cookies, no cache, https only, redirects included), decides with
 +  `CheckUpdateWithKeys`, keeps the highest accepted serial and the key statements that lead to a trusted
@@ -36400,10 +36434,10 @@ index 0000000000000000000000000000000000000000..2582f8ca3e279b2882611c579656d871
 +    sys.exit(main(sys.argv[1:]))
 diff --git a/components/thoron_update/manifest.cc b/components/thoron_update/manifest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d17f858af35e7923e94dc513ed8707dcf3edbda
+index 0000000000000000000000000000000000000000..89575bbb9b8e5b9bdbb3daa5d4caf0e8b951e64b
 --- /dev/null
 +++ b/components/thoron_update/manifest.cc
-@@ -0,0 +1,792 @@
+@@ -0,0 +1,803 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -36961,6 +36995,17 @@ index 0000000000000000000000000000000000000000..1d17f858af35e7923e94dc513ed8707d
 +         std::ranges::any_of(allowed_hosts, [host](const std::string& h) { return h == host; });
 +}
 +
++bool IsThoronReleaseFile(const PackageFile& file, const std::vector<std::string>& allowed_hosts) {
++  constexpr std::string_view kReleaseFiles = "/KuchiSofts/thoron/releases/download/";
++  if (!IsPackageFile(file, allowed_hosts)) {
++    return false;
++  }
++  const std::string_view host = HostOfPlainUrl(file.url);
++  return std::string_view(file.url)
++      .substr(std::string_view("https://").size() + host.size())
++      .starts_with(kReleaseFiles);
++}
++
 +std::optional<BuildVersion> ParseBuildVersion(std::string_view text) {
 +  BuildVersion version;
 +  if (!ReadNumbers(text, 4, 5, 65535, version.parts)) {
@@ -37198,10 +37243,10 @@ index 0000000000000000000000000000000000000000..1d17f858af35e7923e94dc513ed8707d
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/manifest.h b/components/thoron_update/manifest.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..dcff7b9fe0631916518a5492e7197e3f02fc0f50
+index 0000000000000000000000000000000000000000..4aafebd364da15464fc781353406b872291eb819
 --- /dev/null
 +++ b/components/thoron_update/manifest.h
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,243 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -37295,6 +37340,12 @@ index 0000000000000000000000000000000000000000..dcff7b9fe0631916518a5492e7197e3f
 +// (release_record.h): the address in its one plain form on one of
 +// `allowed_hosts`, the size, and 64 characters of 0-9a-f.
 +bool IsPackageFile(const PackageFile& file, const std::vector<std::string>& allowed_hosts);
++
++// IsPackageFile, and the address is a file of one of Thoron's own releases
++// (/KuchiSofts/thoron/releases/download/ on the host): what a record of the way
++// back may name (release_record.h). A manifest itself is held to the rules the
++// reference tool shares (docs/update/MANIFEST.md), which take any path.
++bool IsThoronReleaseFile(const PackageFile& file, const std::vector<std::string>& allowed_hosts);
 +
 +// Thoron's own version as a manifest holds it: three numbers of 0 to 9999.
 +bool IsThoronVersion(std::string_view text);
@@ -41129,10 +41180,10 @@ index 0000000000000000000000000000000000000000..088e36d9b9750bb6967fcc441469aeb8
 +#endif  // COMPONENTS_THORON_UPDATE_MANIFEST_TEST_VECTORS_H_
 diff --git a/components/thoron_update/manifest_unittest.cc b/components/thoron_update/manifest_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..750d4e09f63d37834aa6e3af9c6067cb7b9bbabb
+index 0000000000000000000000000000000000000000..a2a7197f5a34fa08cb78058d6cd0f0dbc779f03b
 --- /dev/null
 +++ b/components/thoron_update/manifest_unittest.cc
-@@ -0,0 +1,576 @@
+@@ -0,0 +1,600 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -41704,6 +41755,30 @@ index 0000000000000000000000000000000000000000..750d4e09f63d37834aa6e3af9c6067cb
 +       {"", "msi", "Installed", "portable\n", "win-x64-avx2"}) {
 +    EXPECT_FALSE(ParseKind(wrong)) << wrong;
 +  }
++}
++
++// The file a way back downloads is one of Thoron's own releases on an allowed
++// host, not any file there: another repository's release, or a page of this
++// one, is refused (P3.27).
++TEST(ThoronUpdateManifestTest, AReleaseFileIsOnlyOneOfThoronsOwnReleases) {
++  const std::vector<std::string> hosts = {"github.com"};
++  const auto file = [](std::string url) { return PackageFile{std::move(url), 1, std::string(64, 'a')}; };
++  EXPECT_TRUE(IsThoronReleaseFile(
++      file("https://github.com/KuchiSofts/thoron/releases/download/v0.1.12/thoron.exe"), hosts));
++  for (const char* url : {"https://github.com/someone/thoron/releases/download/v0.1.12/thoron.exe",
++                          "https://github.com/KuchiSofts/other/releases/download/v1/thoron.exe",
++                          "https://github.com/KuchiSofts/thoron/archive/v0.1.12.zip",
++                          "https://github.com/KuchiSofts/thoron/releases/latest/thoron.exe",
++                          "https://github.com/KuchiSofts/thoron/releases/download",
++                          "https://github.com/kuchisofts/thoron/releases/download/v1/thoron.exe",
++                          "https://github.com/x/KuchiSofts/thoron/releases/download/v1/a.exe",
++                          "https://github.com/a.exe"}) {
++    EXPECT_FALSE(IsThoronReleaseFile(file(url), hosts)) << url;
++    // A manifest's file keeps the shared rules, which take any path.
++    EXPECT_TRUE(IsPackageFile(file(url), hosts)) << url;
++  }
++  EXPECT_FALSE(IsThoronReleaseFile(
++      file("https://example.com/KuchiSofts/thoron/releases/download/v0.1.12/thoron.exe"), hosts));
 +}
 +
 +}  // namespace
@@ -43205,7 +43280,7 @@ index 0000000000000000000000000000000000000000..919297dd3d758f9cfe667cade867ad78
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/release_record.cc b/components/thoron_update/release_record.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..194c051d4a539501f13f7a339aa1f6daf1e598c8
+index 0000000000000000000000000000000000000000..430e4e4317c2cc6b8d1bcc855acf309bf6f63b3a
 --- /dev/null
 +++ b/components/thoron_update/release_record.cc
 @@ -0,0 +1,133 @@
@@ -43262,7 +43337,7 @@ index 0000000000000000000000000000000000000000..194c051d4a539501f13f7a339aa1f6da
 +  record.critical = parts[4] == kCritical;
 +  // The one written form only: a size with a sign or a leading zero, and
 +  // anything else a reader might let through, is no record.
-+  if (!IsPackageFile(record.installer, allowed_hosts) ||
++  if (!IsThoronReleaseFile(record.installer, allowed_hosts) ||
 +      ReleaseRecordText(record) != base::StrCat({text, "\n"})) {
 +    return std::nullopt;
 +  }
@@ -43344,7 +43419,7 @@ index 0000000000000000000000000000000000000000..194c051d4a539501f13f7a339aa1f6da
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/release_record.h b/components/thoron_update/release_record.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..cff12bd23fb3c87e210874a41061f873fad2f927
+index 0000000000000000000000000000000000000000..968c076000ce8ea092c485419b4f5a2d7d141135
 --- /dev/null
 +++ b/components/thoron_update/release_record.h
 @@ -0,0 +1,92 @@
@@ -43375,8 +43450,8 @@ index 0000000000000000000000000000000000000000..cff12bd23fb3c87e210874a41061f873
 +//
 +// The records are untrusted input: whatever can write the update folder can
 +// write them. They are read in one fixed form, with a length limit, and the
-+// manifest's rules for a file (IsPackageFile) are applied again; anything else
-+// is no record.
++// manifest's rules for a file are applied again, with the address pinned to
++// Thoron's own releases (IsThoronReleaseFile); anything else is no record.
 +//
 +// Every function here may block.
 +
@@ -43442,7 +43517,7 @@ index 0000000000000000000000000000000000000000..cff12bd23fb3c87e210874a41061f873
 +#endif  // COMPONENTS_THORON_UPDATE_RELEASE_RECORD_H_
 diff --git a/components/thoron_update/release_record_fuzzer.cc b/components/thoron_update/release_record_fuzzer.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c076df2a6075af1368e9ade1fc4b71d8dc67270f
+index 0000000000000000000000000000000000000000..4fa71f319f2e113037794230db6563b18edaf47c
 --- /dev/null
 +++ b/components/thoron_update/release_record_fuzzer.cc
 @@ -0,0 +1,35 @@
@@ -43476,7 +43551,7 @@ index 0000000000000000000000000000000000000000..c076df2a6075af1368e9ade1fc4b71d8
 +  if (record) {
 +    CHECK_LE(size, thoron_update::kMostReleaseRecordBytes);
 +    CHECK_EQ(thoron_update::ReleaseRecordText(*record), text);
-+    CHECK(thoron_update::IsPackageFile(record->installer, hosts));
++    CHECK(thoron_update::IsThoronReleaseFile(record->installer, hosts));
 +    CHECK(record->version != thoron_update::BuildVersion());
 +  }
 +  return 0;
@@ -43512,10 +43587,10 @@ index 0000000000000000000000000000000000000000..e02bc68b0481a13b9edee097947524f4
 +160.0.8195.4501 0.1.12 150000000 6471252a032f0a2b08552cd23f9d975d8c8337aef44388204fdda5397facae5a normal https://github.com/KuchiSofts/thoron/releases/download/v0.1.12/thoron-160.0.8195.4501-win-x64-avx2-installer.exe
 diff --git a/components/thoron_update/release_record_unittest.cc b/components/thoron_update/release_record_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8b974e4a42fa865610b0ed74c91a720bc814d5f0
+index 0000000000000000000000000000000000000000..745d0ca87feccd321d02b495bbfede118b9791f9
 --- /dev/null
 +++ b/components/thoron_update/release_record_unittest.cc
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,311 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43626,6 +43701,10 @@ index 0000000000000000000000000000000000000000..8b974e4a42fa865610b0ed74c91a720b
 +          " normal https://github.com/KuchiSofts/thoron/x.exe?a=b\n",       // a query
 +      "160.0.8195.4501 0.1.12 150000000 " + hash +
 +          " normal https://github.com/KuchiSofts/../x.exe\n",               // a step up
++      "160.0.8195.4501 0.1.12 150000000 " + hash +
++          " normal https://github.com/someone/thoron/releases/download/v0.1.12/x.exe\n",
++      "160.0.8195.4501 0.1.12 150000000 " + hash +
++          " normal https://github.com/KuchiSofts/thoron/archive/v0.1.12.zip\n",
 +      "160.0.8195.4501 0.1.12 150000000 " + hash + " normal https://github.com/" +
 +          std::string(1100, 'a') + "\n",                                    // too long
 +  };
@@ -43647,7 +43726,7 @@ index 0000000000000000000000000000000000000000..8b974e4a42fa865610b0ed74c91a720b
 +      const std::optional<ReleaseRecord> record = ParseReleaseRecord(text, Hosts());
 +      if (record) {
 +        EXPECT_EQ(ReleaseRecordText(*record), text);
-+        EXPECT_TRUE(IsPackageFile(record->installer, Hosts()));
++        EXPECT_TRUE(IsThoronReleaseFile(record->installer, Hosts()));
 +      }
 +    }
 +  }
@@ -43875,10 +43954,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e05dba2fe2
+index 0000000000000000000000000000000000000000..0e66a014e140cae29a055c7d298d219e35de0151
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,1089 @@
+@@ -0,0 +1,1141 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43899,8 +43978,8 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +// --scheduled) the release is taken up in turns and this copy's turn has not
 +// come (ROADMAP P3.29); 12 (with --scheduled or --way-back) another update of
 +// the copy holds its update folder's lock, or the lock cannot be made (P3.36);
-+// 13 (with --way-back) nothing was changed; 14 (with --way-back) the copy went
-+// back but its profile was not put back.
++// 13 (with --way-back) nothing was changed; 14 (with --way-back) the profile
++// could not be put back whole, so nothing was installed.
 +//
 +// Each run ends with one line in the update folder's update.log, and a
 +// manifest it verified renews the record of the last verified look there
@@ -43947,10 +44026,10 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +// the copy's previous-release names, checked against its size and SHA-256
 +// (way_back.h, RunWayBack). A copy installed for every user is refused. It
 +// downloads in every update mode and on a metered connection, as the person
-+// asked for it; its window says what it does, and a start of Thoron meanwhile
-+// shows the window and ends. At the end it starts Thoron again, unless the
-+// profile could not be put back or the person stopped the wait for Thoron to
-+// close.
++// asked for it; its window says what it does (closing it during the download
++// or the wait for Thoron to close stops it), and a start of Thoron meanwhile
++// shows the window and ends. At the end it starts Thoron again once the browser
++// has ended, unless the person stopped the wait for Thoron to close.
 +//
 +// The build for tests (thoron_setup_for_tests, never shipped: its key is the
 +// published test key) also takes --from-folder <dir> (the release's files from
@@ -44015,6 +44094,12 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +// The browser's update client has the same value and must keep it: the
 +// installer download is checked for progress this often.
 +constexpr base::TimeDelta kDownloadCheckEvery = base::Seconds(60);
++// --way-back: the most the older release's installer may take, as in the
++// browser (thoron_update_win.cc); the lock and the marker are held meanwhile.
++constexpr base::TimeDelta kMostInstallerTime = base::Minutes(15);
++// --way-back: how long Thoron may take to end after the hand-off before Setup
++// starts it again.
++constexpr base::TimeDelta kMostCloseTime = base::Seconds(60);
 +// The browser's update client has the same value and must keep it: at least
 +// this much must arrive between progress checks.
 +constexpr int64_t kLeastBytesPerCheck = 256 * 1024;
@@ -44050,10 +44135,10 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +constexpr UINT kProgressMessage = WM_APP + 1;
 +constexpr UINT kDoneMessage = WM_APP + 2;
 +
-+// --way-back: while it waits for Thoron to close, closing Setup's window stops
-+// the way back, and nothing has changed yet.
-+std::atomic<bool> g_waiting_for_thoron{false};
-+std::atomic<bool> g_stop_waiting{false};
++// --way-back: while it downloads the installer or waits for Thoron to close,
++// closing Setup's window stops the way back, and nothing has changed yet.
++std::atomic<bool> g_way_back_can_stop{false};
++std::atomic<bool> g_way_back_stopped{false};
 +
 +struct State {
 +  HWND window = nullptr;
@@ -44139,6 +44224,10 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +      std::string data;
 +      bool ok = true;
 +      while (ok) {
++        if (g_way_back_stopped) {
++          ok = false;
++          break;
++        }
 +        DWORD available = 0;
 +        if (!::WinHttpQueryDataAvailable(request, &available)) {
 +          ok = false;
@@ -44235,6 +44324,10 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +      bool ok = true;
 +      bool too_slow = false;
 +      while (ok) {
++        if (g_way_back_stopped) {
++          ok = false;
++          break;
++        }
 +        DWORD available = 0;
 +        if (!::WinHttpQueryDataAvailable(request, &available)) {
 +          ok = false;
@@ -44311,6 +44404,9 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +    std::vector<uint8_t> buffer(kDownloadChunkBytes);
 +    int64_t total = 0;
 +    while (true) {
++      if (g_way_back_stopped) {
++        return DownloadResult::kFailed;
++      }
 +      const std::optional<size_t> read = in.ReadAtCurrentPos(buffer);
 +      if (!read) {
 +        return DownloadResult::kFailed;
@@ -44538,11 +44634,9 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +// Waits until no process of `program` runs; false when the person closed
 +// Setup's window meanwhile.
 +bool WaitUntilClosed(const base::FilePath& program, const std::string& older) {
-+  g_waiting_for_thoron = true;
 +  bool said = false;
 +  while (AnyProcessIn(program)) {
-+    if (g_stop_waiting) {
-+      g_waiting_for_thoron = false;
++    if (g_way_back_stopped) {
 +      return false;
 +    }
 +    if (!said) {
@@ -44552,8 +44646,7 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +    }
 +    base::PlatformThread::Sleep(base::Seconds(1));
 +  }
-+  g_waiting_for_thoron = false;
-+  return !g_stop_waiting;
++  return !g_way_back_stopped;
 +}
 +
 +// The older release's installer writes DowngradeVersion under Thoron's
@@ -44570,7 +44663,17 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +  return key.DeleteValue(L"DowngradeVersion") == ERROR_SUCCESS;
 +}
 +
++// Starts Thoron once the browser told to close at the hand-off has ended (its
++// process singleton would take the start otherwise); a Thoron still running
++// after kMostCloseTime is left as it is.
 +void StartThoron(const base::FilePath& program) {
++  const base::TimeTicks until = base::TimeTicks::Now() + kMostCloseTime;
++  while (AnyProcessIn(program)) {
++    if (base::TimeTicks::Now() >= until) {
++      return;
++    }
++    base::PlatformThread::Sleep(base::Milliseconds(250));
++  }
 +  base::CommandLine command(program.AppendASCII("thoron.exe"));
 +  // Thoron was closed for the way back: its windows come back.
 +  command.AppendSwitch("restore-last-session");
@@ -44607,7 +44710,12 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +    }
 +    return held.IsValid() && check == thoron_update::FileCheck::kOk;
 +  };
-+  const auto wait = [&] { return WaitUntilClosed(program, older); };
++  const auto wait = [&] {
++    const bool closed = WaitUntilClosed(program, older);
++    // From here on the work is not stopped halfway.
++    g_way_back_can_stop = false;
++    return closed;
++  };
 +  const auto install = [&]() -> std::optional<int> {
 +    SetLabel(base::UTF8ToWide("Installing Thoron " + older + "..."));
 +    base::CommandLine command(file);
@@ -44618,12 +44726,21 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +    command.AppendSwitch("allow-downgrade");
 +    base::Process process = base::LaunchProcess(command, base::LaunchOptions());
 +    int exit_code = -1;
-+    const bool ran = process.IsValid() && process.WaitForExit(&exit_code);
-+    return ran ? std::optional<int>(exit_code) : std::nullopt;
++    const bool ended =
++        process.IsValid() && process.WaitForExitWithTimeout(kMostInstallerTime, &exit_code);
++    if (process.IsValid() && !ended) {
++      // Ended before the lock and the marker go; RunWayBack then reads the
++      // folder, and the way back counts as failed.
++      process.Terminate(/*exit_code=*/1, /*wait=*/true);
++    }
++    return ended ? std::optional<int>(exit_code) : std::nullopt;
 +  };
++  // Closing the window stops the download and the wait (WindowProc).
++  g_way_back_can_stop = true;
 +  const thoron_update::WayBackResult result = thoron_update::RunWayBack(
 +      program, user_data, Command().HasSwitch("without-snapshot"), {"github.com"},
 +      {download, wait, install, &DeleteDowngradeVersion});
++  g_way_back_can_stop = false;
 +  held.Close();
 +  if (!folder.empty()) {
 +    base::DeletePathRecursively(folder);
@@ -44632,7 +44749,11 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +    g_state.version = thoron_update::ToString(result.offer->target.version);
 +    g_state.installed = thoron_update::ToString(result.offer->left.version);
 +  }
-+  const std::string reason(thoron_update::WayBackEndName(result.end));
++  // A download the person stopped ends as one that failed; it changed nothing.
++  const bool stopped = g_way_back_stopped;
++  const std::string reason = stopped && result.end == thoron_update::WayBackEnd::kDownloadFailed
++                                 ? std::string("stopped")
++                                 : std::string(thoron_update::WayBackEndName(result.end));
 +  const std::string left = result.offer ? result.offer->left.thoron_version : std::string();
 +  switch (result.end) {
 +    case thoron_update::WayBackEnd::kBack:
@@ -44651,6 +44772,10 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +                 "About page asks whether to go back without it.");
 +      break;
 +    case thoron_update::WayBackEnd::kDownloadFailed:
++      if (stopped) {
++        Finish(kNotWentBack, reason, "Nothing was changed: Thoron stays as it is.");
++        break;
++      }
 +      Finish(kNetwork, reason,
 +             "Thoron " + older +
 +                 " could not be downloaded, or it is not the installer recorded for it, so "
@@ -44658,15 +44783,22 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +      break;
 +    case thoron_update::WayBackEnd::kInstallFailed:
 +      Finish(kInstallerFailed, reason,
-+             "The installer of Thoron " + older + " stopped with code " +
-+                 base::NumberToString(result.installer_code.value_or(-1)) +
-+                 ", so Thoron " + left + " stays installed.");
++             "The installer of Thoron " + older + " did not install it (code " +
++                 base::NumberToString(result.installer_code.value_or(-1)) + "), so Thoron " +
++                 left + " stays installed." +
++                 (result.offer && result.offer->major &&
++                          !Command().HasSwitch("without-snapshot")
++                      ? " Your profile was put back from the snapshot taken before Thoron " +
++                            left + "; Thoron " + left + " updates those files when it opens them."
++                      : std::string()));
 +      break;
 +    case thoron_update::WayBackEnd::kRestoreFailed:
 +      Finish(kProfileNotBack, reason,
-+             "Thoron " + older + " is installed again, but your profile could not be put back "
-+             "from the snapshot taken before Thoron " + left +
-+                 ". The snapshot is kept in the Snapshots folder beside User Data.");
++             "Your profile could not be put back whole from the snapshot taken before Thoron " +
++                 left + ", so Thoron " + older + " was not installed and Thoron " + left +
++                 " stays. Some files may be back from before the update: Thoron " + left +
++                 " updates them when it opens them. The snapshot is kept in the Snapshots "
++                 "folder beside User Data.");
 +      break;
 +    case thoron_update::WayBackEnd::kNoWayBack:
 +    case thoron_update::WayBackEnd::kNotWritten:
@@ -44674,11 +44806,9 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +      Finish(kNotWentBack, reason, "Nothing was changed: Thoron stays as it is.");
 +      break;
 +  }
-+  // Thoron was told to close for the way back. Once the profile could not be
-+  // put back, the person decides first; a wait the person stopped ends with
-+  // Thoron still running.
-+  if (result.end != thoron_update::WayBackEnd::kRestoreFailed &&
-+      result.end != thoron_update::WayBackEnd::kStopped) {
++  // Thoron was told to close for the way back; a wait the person stopped ends
++  // with Thoron still running.
++  if (result.end != thoron_update::WayBackEnd::kStopped) {
 +    StartThoron(program);
 +  }
 +}
@@ -44910,9 +45040,10 @@ index 0000000000000000000000000000000000000000..2fe0abb1ef64d4cf548a4711607f18e0
 +      return 0;
 +    case WM_CLOSE:
 +      // The work is not stopped halfway; the window goes when it is done.
-+      // A way back that only waits for Thoron to close has changed nothing.
-+      if (g_waiting_for_thoron) {
-+        g_stop_waiting = true;
++      // A way back that only downloads or waits for Thoron to close has
++      // changed nothing.
++      if (g_way_back_can_stop) {
++        g_way_back_stopped = true;
 +      }
 +      return 0;
 +    case WM_DESTROY:
@@ -49554,10 +49685,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7eb8de984dea5e5f18f758f776c0e85d4f0516d9
+index 0000000000000000000000000000000000000000..0d8919c1b2c03b88e42b2ca93dd43a45382894cf
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1302 @@
+@@ -0,0 +1,1308 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49955,6 +50086,12 @@ index 0000000000000000000000000000000000000000..7eb8de984dea5e5f18f758f776c0e85d
 +  const std::string version = answer.thoron_version.empty() ? answer.version : answer.thoron_version;
 +  return answer.critical ? "Important security update: Thoron " + version
 +                         : "Thoron " + version + " is available";
++}
++
++bool UpdateHoldsWayBack(UpdateClient::State state) {
++  using State = UpdateClient::State;
++  return state == State::kChecking || state == State::kDownloading ||
++         state == State::kInstalling || state == State::kReadyToRelaunch;
 +}
 +
 +namespace {
@@ -50862,10 +50999,10 @@ index 0000000000000000000000000000000000000000..7eb8de984dea5e5f18f758f776c0e85d
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..486da2dfc2661448747093f0258e64e257dd017d
+index 0000000000000000000000000000000000000000..786e86dbcc662f165643d51536093ade3478174a
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,415 @@
+@@ -0,0 +1,419 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -51277,6 +51414,10 @@ index 0000000000000000000000000000000000000000..486da2dfc2661448747093f0258e64e2
 +
 +  base::WeakPtrFactory<UpdateClient> weak_factory_{this};
 +};
++
++// P3.27: whether the browser's own update is under way (a look, a download, an
++// install) or waits for a relaunch; the About page then offers no way back.
++bool UpdateHoldsWayBack(UpdateClient::State state);
 +
 +}  // namespace thoron_update
 +
@@ -54367,10 +54508,10 @@ index 0000000000000000000000000000000000000000..498e476a15f27a2a8ee53918d72b5a11
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.cc b/components/thoron_update/way_back.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6e6ad3c9cfd4c64ec5b0180d681ca70902929487
+index 0000000000000000000000000000000000000000..8567b5fa891523ce960dd0288206c1782ae0e834
 --- /dev/null
 +++ b/components/thoron_update/way_back.cc
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,270 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -54380,6 +54521,7 @@ index 0000000000000000000000000000000000000000..6e6ad3c9cfd4c64ec5b0180d681ca709
 +
 +#include "base/containers/span.h"
 +#include "base/files/file.h"
++#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
 +#include "base/files/important_file_writer.h"
 +#include "base/strings/string_number_conversions.h"
@@ -54394,9 +54536,6 @@ index 0000000000000000000000000000000000000000..6e6ad3c9cfd4c64ec5b0180d681ca709
 +namespace thoron_update {
 +
 +namespace {
-+
-+constexpr int kInstallerInUseDowngrade = 58;
-+constexpr int kInstallerDowngrade = 59;
 +
 +// One line of update.log for a step: the step's code, the versions, and the
 +// installer's exit code when it ran. Never a path or a sentence.
@@ -54417,14 +54556,59 @@ index 0000000000000000000000000000000000000000..6e6ad3c9cfd4c64ec5b0180d681ca709
 +
 +}  // namespace
 +
-+bool WayBackInstallerInstalled(int installer_code) {
-+  return installer_code == kInstallerDowngrade || installer_code == kInstallerInUseDowngrade;
++bool WayBackInstalled(const base::FilePath& application, const BuildVersion& target) {
++  if (base::PathExists(application.AppendASCII("new_thoron.exe"))) {
++    return base::DirectoryExists(application.AppendASCII(ToString(target)));
++  }
++  return InstalledVersion(application) == target;
++}
++
++void RemoveWayBackCopies(const base::FilePath& temp_dir) {
++  if (temp_dir.empty()) {
++    return;
++  }
++  base::FileEnumerator copies(temp_dir, /*recursive=*/false, base::FileEnumerator::DIRECTORIES,
++                              base::FilePath::FromASCII(std::string(kWayBackCopyPrefix) + "*")
++                                  .value());
++  for (base::FilePath copy = copies.Next(); !copy.empty(); copy = copies.Next()) {
++    if (base::IsLink(copy)) {
++      continue;
++    }
++    // Only plain files, as StartWayBack left them: a folder or a link inside
++    // means someone else made it, and it is left alone.
++    std::vector<base::FilePath> files;
++    bool plain = true;
++    base::FileEnumerator inside(copy, /*recursive=*/false,
++                                base::FileEnumerator::FILES | base::FileEnumerator::DIRECTORIES);
++    for (base::FilePath path = inside.Next(); !path.empty(); path = inside.Next()) {
++      if (inside.GetInfo().IsDirectory() || base::IsLink(path)) {
++        plain = false;
++        break;
++      }
++      files.push_back(path);
++    }
++    if (!plain) {
++      continue;
++    }
++    bool removed = true;
++    for (const base::FilePath& file : files) {
++      removed = base::DeleteFile(file) && removed;
++    }
++    if (removed) {
++      base::DeleteFile(copy);
++    }
++  }
 +}
 +
 +std::optional<WayBackOffer> OfferWayBack(const base::FilePath& application,
++                                         const base::FilePath& user_data,
 +                                         const BuildVersion& running,
 +                                         const std::vector<std::string>& allowed_hosts) {
-+  if (application.empty()) {
++  // The copy's own profiles only: the snapshot and the records are theirs.
++  if (application.empty() ||
++      !base::FilePath::CompareEqualIgnoreCase(
++          application.DirName().AppendASCII("User Data").StripTrailingSeparators().value(),
++          user_data.StripTrailingSeparators().value())) {
 +    return std::nullopt;
 +  }
 +  const base::FilePath update_folder = SetupUpdateFolder(application);
@@ -54524,7 +54708,8 @@ index 0000000000000000000000000000000000000000..6e6ad3c9cfd4c64ec5b0180d681ca709
 +  const base::FilePath marker_path = update_folder.AppendASCII(kWayBackFile);
 +  base::File marker(marker_path, base::File::FLAG_CREATE_ALWAYS | base::File::FLAG_WRITE);
 +  const std::optional<BuildVersion> running = InstalledVersion(application);
-+  result.offer = running ? OfferWayBack(application, *running, allowed_hosts) : std::nullopt;
++  result.offer =
++      running ? OfferWayBack(application, user_data, *running, allowed_hosts) : std::nullopt;
 +  const auto finish = [&](WayBackEnd how) {
 +    marker.Close();
 +    base::DeleteFile(marker_path);
@@ -54564,21 +54749,27 @@ index 0000000000000000000000000000000000000000..6e6ad3c9cfd4c64ec5b0180d681ca709
 +  // The release left is passed over before the install, so the daily task and
 +  // the browser never take it again; without the record nothing is installed.
 +  const base::FilePath passed_over = update_folder.AppendASCII(kPassedOverFile);
-+  const base::FilePath profile_record = update_folder.AppendASCII(kWayBackProfileFile);
 +  if (!base::ImportantFileWriter::WriteFileAtomically(passed_over,
-+                                                      ToString(offer.left.version)) ||
-+      (restore && !base::ImportantFileWriter::WriteFileAtomically(
-+                      profile_record, ToString(offer.left.version)))) {
++                                                      ToString(offer.left.version))) {
 +    base::DeleteFile(passed_over);
-+    base::DeleteFile(profile_record);
 +    return finish(WayBackEnd::kNotWritten);
 +  }
 +  Log(update_folder, "way_back", "passed_over", result.offer);
++  // The profile goes back while the newer version is still installed: if this
++  // fails or is cut off, the version that opens it is one that reads both the
++  // older files and its own; the older one never meets a newer profile.
++  if (restore) {
++    std::vector<std::string> problems;
++    if (!RestoreSnapshot(snapshot, user_data, &problems)) {
++      base::DeleteFile(passed_over);
++      return finish(WayBackEnd::kRestoreFailed);
++    }
++    Log(update_folder, "way_back", "restored", result.offer);
++  }
 +  result.installer_code = steps.install();
-+  if (!result.installer_code || !WayBackInstallerInstalled(*result.installer_code)) {
++  if (result.installer_code != 0 || !WayBackInstalled(application, offer.target.version)) {
 +    // The copy is still the release left: it is not passed over.
 +    base::DeleteFile(passed_over);
-+    base::DeleteFile(profile_record);
 +    return finish(WayBackEnd::kInstallFailed);
 +  }
 +  Log(update_folder, "way_back", "installed", result.offer, result.installer_code);
@@ -54587,24 +54778,16 @@ index 0000000000000000000000000000000000000000..6e6ad3c9cfd4c64ec5b0180d681ca709
 +      result.offer);
 +  // installed-release is the release gone back to; previous-release goes.
 +  RecordInstall(update_folder, offer.left.version, offer.target, allowed_hosts);
-+  if (restore) {
-+    std::vector<std::string> problems;
-+    if (!RestoreSnapshot(snapshot, user_data, &problems)) {
-+      return finish(WayBackEnd::kRestoreFailed);
-+    }
-+    base::DeleteFile(profile_record);
-+    Log(update_folder, "way_back", "restored", result.offer);
-+  }
 +  return finish(WayBackEnd::kBack);
 +}
 +
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.h b/components/thoron_update/way_back.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..472163be641c1c69b2012d22adb189daf33ca1dd
+index 0000000000000000000000000000000000000000..0fb41e9bf26cb62458fb93f0cbba4d520f2d7858
 --- /dev/null
 +++ b/components/thoron_update/way_back.h
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,171 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -54640,19 +54823,22 @@ index 0000000000000000000000000000000000000000..472163be641c1c69b2012d22adb189da
 +// meanwhile (Windows); then it removes it.
 +inline constexpr char kWayBackFile[] = "way-back";
 +
-+// The record of a way back across a major version whose profile has not been
-+// put back from its snapshot: the version gone back from. Written before the
-+// install and removed once the snapshot is back, so a restore that failed, or
-+// a way back cut off after its install, leaves it. It counts only for a start
-+// of a version older than the one it names: the first start of the older
-+// version asks what to do with the profile (design 7.6a, call 7; that question
-+// is the crash fall-back's work and is not built yet).
-+inline constexpr char kWayBackProfileFile[] = "way-back-profile";
++// The folders the browser copies ThoronSetup into for a way back, in the
++// temporary folder: kWayBackCopyPrefix and a random part.
++inline constexpr char kWayBackCopyPrefix[] = "ThoronWayBack";
 +
-+// The installer's exit codes of a way back (chrome/installer/util/
-+// util_constants.h): OLD_VERSION_DOWNGRADE, and IN_USE_DOWNGRADE when a
-+// thoron.exe started in between (the older one then waits as new_thoron.exe).
-+bool WayBackInstallerInstalled(int installer_code);
++// Whether the older release's installer left `target` installed in
++// `application`. The installer ends a downgrade with 0, as any install
++// (install_util.cc, GetInstallReturnCode), so the folder says it: `target` is
++// the newest version folder and no new_thoron.exe waits, or, when a thoron.exe
++// started in between, new_thoron.exe waits beside the folder of `target`.
++bool WayBackInstalled(const base::FilePath& application, const BuildVersion& target);
++
++// Removes the copies of ThoronSetup that earlier way backs left in `temp_dir`:
++// only its folders named kWayBackCopyPrefix..., never a link, and only a folder
++// that holds plain files alone (what StartWayBack makes). One whose program
++// still runs stays for the next time.
++void RemoveWayBackCopies(const base::FilePath& temp_dir);
 +
 +// Call 5: the way back the About page offers.
 +struct WayBackOffer {
@@ -54669,12 +54855,15 @@ index 0000000000000000000000000000000000000000..472163be641c1c69b2012d22adb189da
 +};
 +
 +// The way back of the copy in the Application folder `application` while it
-+// runs `running`: previous-release names an older release, installed-release
-+// names `running`, the newest version folder is `running`, and no
-+// new_thoron.exe waits (no update waits for a relaunch). Nothing otherwise.
-+// The caller checks that the copy is installed for this user and that its
-+// browser has no update waiting for a relaunch either.
++// runs `running` on `user_data`: `user_data` is the copy's own User Data beside
++// `application` (a browser on another --user-data-dir offers none),
++// previous-release names an older release, installed-release names `running`,
++// the newest version folder is `running`, and no new_thoron.exe waits (no
++// update waits for a relaunch). Nothing otherwise. The caller checks that the
++// copy is installed for this user and that its browser's own update is not
++// under way (UpdateHoldsWayBack, update_client.h).
 +std::optional<WayBackOffer> OfferWayBack(const base::FilePath& application,
++                                         const base::FilePath& user_data,
 +                                         const BuildVersion& running,
 +                                         const std::vector<std::string>& allowed_hosts);
 +
@@ -54706,7 +54895,7 @@ index 0000000000000000000000000000000000000000..472163be641c1c69b2012d22adb189da
 +  // stopped the way back.
 +  base::FunctionRef<bool()> wait_until_closed;
 +  // Runs the installer held, with --allow-downgrade, and gives its exit code,
-+  // or nothing when it did not run.
++  // or nothing when it did not run or did not end in time (then it is ended).
 +  base::FunctionRef<std::optional<int>()> install;
 +  // Deletes DowngradeVersion, which the older release's installer may write
 +  // (design 7.6a, call 1). False when it is still there.
@@ -54732,11 +54921,13 @@ index 0000000000000000000000000000000000000000..472163be641c1c69b2012d22adb189da
 +  // The person stopped it while it waited for Thoron to close: nothing
 +  // changed.
 +  kStopped,
-+  // The installer failed: the copy is still the newer version, and the
-+  // passed-over record is removed.
++  // The installer failed (not 0, or the folder does not hold the older
++  // release): the copy is still the newer version, passed-over is removed, and
++  // a snapshot put back stays (the newer version reads the older files).
 +  kInstallFailed,
-+  // The copy runs the older release, and the profile could not be put back:
-+  // kWayBackProfileFile is left.
++  // The snapshot could not be put back whole: nothing was installed, the copy
++  // is still the newer version, passed-over is removed, and the files that
++  // were put back are older ones, which the newer version reads.
 +  kRestoreFailed,
 +};
 +std::string_view WayBackEndName(WayBackEnd end);
@@ -54753,10 +54944,12 @@ index 0000000000000000000000000000000000000000..472163be641c1c69b2012d22adb189da
 +// and makes the marker, reads the way back again (OfferWayBack), checks the
 +// snapshot when the update crossed a major version and `without_snapshot` is
 +// false (the person accepted the second warning), downloads the installer,
-+// waits until Thoron has closed, writes passed-over (the release left), runs
-+// the installer, deletes DowngradeVersion, records the release gone back to
-+// (installed-release; previous-release goes), puts the snapshot back into
-+// `user_data`, and removes the marker. Each step is a line in update.log.
++// waits until Thoron has closed, writes passed-over (the release left), puts
++// the snapshot back into `user_data` (before the install, so no older version
++// ever opens a profile a newer one changed), runs the installer, checks that it
++// left the older release (WayBackInstalled), deletes DowngradeVersion, records
++// the release gone back to (installed-release; previous-release goes), and
++// removes the marker. Each step is a line in update.log.
 +WayBackResult RunWayBack(const base::FilePath& application,
 +                         const base::FilePath& user_data,
 +                         bool without_snapshot,
@@ -54768,10 +54961,10 @@ index 0000000000000000000000000000000000000000..472163be641c1c69b2012d22adb189da
 +#endif  // COMPONENTS_THORON_UPDATE_WAY_BACK_H_
 diff --git a/components/thoron_update/way_back_unittest.cc b/components/thoron_update/way_back_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee28091ad6376d
+index 0000000000000000000000000000000000000000..aafcc35e2743e35af07e19c09ce9a051f17a9113
 --- /dev/null
 +++ b/components/thoron_update/way_back_unittest.cc
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,544 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -54791,8 +54984,13 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +#include "components/thoron_update/release_record.h"
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/start_guard.h"
++#include "components/thoron_update/update_client.h"
 +#include "components/thoron_update/update_log.h"
 +#include "testing/gtest/include/gtest/gtest.h"
++
++#if BUILDFLAG(IS_WIN)
++#include "base/test/file_path_reparse_point_win.h"
++#endif
 +
 +namespace thoron_update {
 +namespace {
@@ -54850,7 +55048,9 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +    ASSERT_TRUE(RecordInstall(update_, V(before), Release(kNew, "0.1.12", critical), Hosts()));
 +  }
 +
-+  std::optional<WayBackOffer> Offer() { return OfferWayBack(application_, V(kNew), Hosts()); }
++  std::optional<WayBackOffer> Offer() {
++    return OfferWayBack(application_, user_data_, V(kNew), Hosts());
++  }
 +
 +  // A snapshot taken at kNew's first start, before any profile was opened.
 +  void TakeTheSnapshot() {
@@ -54867,12 +55067,12 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +
 +  // The older release's installer, as Chromium's installer ends a downgrade
 +  // while Thoron is closed: the older version folder and thoron.exe, the newer
-+  // folder deleted.
++  // folder deleted, and 0, as for any install (install_util.cc).
 +  std::optional<int> InstallOlder(const char* version) {
 +    EXPECT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kNew)));
 +    EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(version)));
 +    EXPECT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), "old"));
-+    return 59;
++    return 0;
 +  }
 +
 +  // Steps that note their calls in `calls_`; the install installs `older`.
@@ -54899,8 +55099,7 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +    std::function<std::optional<int>()> install_fn = [this]() -> std::optional<int> {
 +      test->calls_.push_back("install");
 +      test->during_install_passed_over_ = test->Read(test->update_.AppendASCII(kPassedOverFile));
-+      test->during_install_profile_record_ =
-+          test->Read(test->update_.AppendASCII(kWayBackProfileFile));
++      test->during_install_bookmarks_ = test->Bookmarks();
 +      return test->InstallOlder(older);
 +    };
 +    std::function<bool()> downgrade_fn = [this] {
@@ -54926,7 +55125,6 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +    EXPECT_TRUE(ReadReleaseRecord(update_, kPreviousReleaseFile, Hosts()));
 +    EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPassedOverFile)));
 +    EXPECT_FALSE(base::PathExists(update_.AppendASCII(kWayBackFile)));
-+    EXPECT_FALSE(base::PathExists(update_.AppendASCII(kWayBackProfileFile)));
 +    UpdateLock taken = UpdateLock::kNoFolder;
 +    TakeUpdateLock(update_, &taken);
 +    EXPECT_EQ(taken, UpdateLock::kHeld);
@@ -54938,7 +55136,7 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +  base::FilePath user_data_;
 +  std::vector<std::string> calls_;
 +  std::string during_install_passed_over_;
-+  std::string during_install_profile_record_;
++  std::string during_install_bookmarks_;
 +};
 +
 +// Call 5: the About page offers the release this copy ran before, from the
@@ -54985,7 +55183,31 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +  EXPECT_FALSE(Offer());
 +  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPreviousReleaseFile), "160.0.8195.4500\n"));
 +  EXPECT_FALSE(Offer());
-+  EXPECT_FALSE(OfferWayBack(base::FilePath(), V(kNew), Hosts()));
++  EXPECT_FALSE(OfferWayBack(base::FilePath(), user_data_, V(kNew), Hosts()));
++}
++
++// A browser of the copy on another --user-data-dir: the snapshot and the
++// profile the way back puts back are not the ones it runs on.
++TEST_F(ThoronUpdateWayBackTest, OnlyTheCopysOwnProfileFolderIsOfferedTheWayBack) {
++  ASSERT_TRUE(Offer());
++  EXPECT_FALSE(OfferWayBack(application_, dir_.GetPath().AppendASCII("Other"), V(kNew), Hosts()));
++  EXPECT_FALSE(OfferWayBack(application_, base::FilePath(), V(kNew), Hosts()));
++  EXPECT_FALSE(OfferWayBack(application_, user_data_.AppendASCII("Default"), V(kNew), Hosts()));
++  EXPECT_TRUE(OfferWayBack(application_, user_data_.AsEndingWithSeparator(), V(kNew), Hosts()));
++}
++
++// The browser's own update under way, or waiting for its relaunch, hides the
++// way back on the page and refuses its click.
++TEST_F(ThoronUpdateWayBackTest, AnUpdateUnderWayHidesTheWayBack) {
++  using State = UpdateClient::State;
++  for (State state : {State::kChecking, State::kDownloading, State::kInstalling,
++                      State::kReadyToRelaunch}) {
++    EXPECT_TRUE(UpdateHoldsWayBack(state)) << static_cast<int>(state);
++  }
++  for (State state : {State::kIdle, State::kAvailable, State::kUpToDate, State::kNoPackage,
++                      State::kNeedsInstaller}) {
++    EXPECT_FALSE(UpdateHoldsWayBack(state)) << static_cast<int>(state);
++  }
 +}
 +
 +TEST_F(ThoronUpdateWayBackTest, AWayBackAcrossAMajorVersionAndFromASecurityReleaseIsSaid) {
@@ -54998,11 +55220,57 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +            SnapshotsFolder(user_data_).AppendASCII("before-160.0.8195.4501"));
 +}
 +
-+TEST_F(ThoronUpdateWayBackTest, OnlyTheInstallersDowngradeCodesAreAWayBack) {
-+  EXPECT_TRUE(WayBackInstallerInstalled(59));
-+  EXPECT_TRUE(WayBackInstallerInstalled(58));
-+  for (int code : {0, 1, 2, 3, 4, 6, 30}) {
-+    EXPECT_FALSE(WayBackInstallerInstalled(code)) << code;
++// The installer ends a downgrade with 0 (install_util.cc, GetInstallReturnCode
++// maps OLD_VERSION_DOWNGRADE and IN_USE_DOWNGRADE to it), so the folder says
++// whether it went back.
++TEST_F(ThoronUpdateWayBackTest, OnlyAnInstallThatLeftTheOlderReleaseIsAWayBack) {
++  EXPECT_FALSE(WayBackInstalled(application_, V(kOld)));
++  // A thoron.exe started in between: the older version waits as
++  // new_thoron.exe beside its folder.
++  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), "old"));
++  EXPECT_FALSE(WayBackInstalled(application_, V(kOld)));
++  ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kOld)));
++  EXPECT_TRUE(WayBackInstalled(application_, V(kOld)));
++  ASSERT_TRUE(base::DeleteFile(application_.AppendASCII("new_thoron.exe")));
++  // Both folders and no new_thoron.exe: the newer one is still what starts.
++  EXPECT_FALSE(WayBackInstalled(application_, V(kOld)));
++  ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kNew)));
++  EXPECT_TRUE(WayBackInstalled(application_, V(kOld)));
++  ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kOld)));
++  ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++
++  // 0 with the older release in the folder is a way back, also in use.
++  {
++    Steps steps(this);
++    steps.install_fn = [&]() -> std::optional<int> {
++      calls_.push_back("install");
++      EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(kOld)));
++      EXPECT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), "old"));
++      return 0;
++    };
++    EXPECT_EQ(Run(steps).end, WayBackEnd::kBack);
++    ASSERT_TRUE(base::DeleteFile(application_.AppendASCII("new_thoron.exe")));
++    ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kOld)));
++  }
++  // 0 with the folder unchanged, and any other code even with the older
++  // release in the folder, are not.
++  for (const int code : {0, 59, 58, 1}) {
++    Ran(kOld, "0.1.11");
++    calls_.clear();
++    Steps steps(this);
++    steps.install_fn = [&]() -> std::optional<int> {
++      calls_.push_back("install");
++      return code == 0 ? 0 : InstallOlder(kOld).value_or(0) + code;
++    };
++    const WayBackResult result = Run(steps);
++    EXPECT_EQ(result.end, WayBackEnd::kInstallFailed) << code;
++    EXPECT_EQ(result.installer_code, code);
++    EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPassedOverFile))) << code;
++    EXPECT_EQ(calls_, (std::vector<std::string>{"download", "wait", "install"})) << code;
++    if (code != 0) {
++      ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kOld)));
++      ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++    }
 +  }
 +}
 +
@@ -55026,14 +55294,13 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +  // The release left was passed over before the installer ran.
 +  EXPECT_EQ(during_install_passed_over_, kNew);
 +  EXPECT_EQ(ReadPassedOver(update_, V(kOld)), V(kNew));
-+  // Same major: the profile is not touched, and no question waits.
-+  EXPECT_EQ(during_install_profile_record_, "");
++  // Same major: the profile is not touched.
 +  EXPECT_EQ(Bookmarks(), "{\"made\":\"before\"}");
++  EXPECT_EQ(Read(update_.AppendASCII(kUpdateLogFile)).find("step=restored"), std::string::npos);
 +  // installed-release is the release gone back to; previous-release went.
 +  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), Release(kOld, "0.1.11"));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kWayBackFile)));
-+  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kWayBackProfileFile)));
 +  const std::string log = Read(update_.AppendASCII(kUpdateLogFile));
 +  for (const char* step : {"step=started", "step=downloaded", "step=closed", "step=passed_over",
 +                           "step=installed", "step=downgrade_version_deleted",
@@ -55041,7 +55308,7 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +    EXPECT_NE(log.find(step), std::string::npos) << step << "\n" << log;
 +  }
 +  // Nothing is offered any more, and the lock was let go.
-+  EXPECT_FALSE(OfferWayBack(application_, V(kOld), Hosts()));
++  EXPECT_FALSE(OfferWayBack(application_, user_data_, V(kOld), Hosts()));
 +  UpdateLock taken = UpdateLock::kNoFolder;
 +  TakeUpdateLock(update_, &taken);
 +  EXPECT_EQ(taken, UpdateLock::kHeld);
@@ -55055,9 +55322,9 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +  Steps steps(this, kOldMajor);
 +  EXPECT_EQ(Run(steps).end, WayBackEnd::kBack);
 +  EXPECT_EQ(Bookmarks(), "{\"made\":\"before\"}");
-+  // Until the profile was back, a start of the older version would have asked.
-+  EXPECT_EQ(during_install_profile_record_, kNew);
-+  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kWayBackProfileFile)));
++  // Put back before the older version was installed: it never meets the
++  // profile the newer one changed.
++  EXPECT_EQ(during_install_bookmarks_, "{\"made\":\"before\"}");
 +  EXPECT_NE(Read(update_.AppendASCII(kUpdateLogFile)).find("step=restored"), std::string::npos);
 +}
 +
@@ -55084,8 +55351,7 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +  EXPECT_EQ(Run(steps, /*without_snapshot=*/true).end, WayBackEnd::kBack);
 +  EXPECT_EQ(calls_.size(), 4u);
 +  EXPECT_EQ(Bookmarks(), "{\"made\":\"before\"}");
-+  EXPECT_EQ(during_install_profile_record_, "");
-+  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kWayBackProfileFile)));
++  EXPECT_EQ(Read(update_.AppendASCII(kUpdateLogFile)).find("step=restored"), std::string::npos);
 +}
 +
 +TEST_F(ThoronUpdateWayBackTest, AFailureBeforeTheInstallChangesNothing) {
@@ -55110,7 +55376,7 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +  Ran(kOldMajor, "0.1.11");
 +  TakeTheSnapshot();
 +  for (const std::optional<int> code : {std::optional<int>(6), std::optional<int>(4),
-+                                        std::optional<int>()}) {
++                                        std::optional<int>(0), std::optional<int>()}) {
 +    calls_.clear();
 +    Steps steps(this, kOldMajor);
 +    steps.install_fn = [&]() -> std::optional<int> {
@@ -55128,24 +55394,26 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +  }
 +}
 +
-+TEST_F(ThoronUpdateWayBackTest, ARestoreThatFailsLeavesTheRecordForTheFirstStart) {
++// A snapshot that cannot be put back whole installs nothing: the older version
++// never opens a profile the newer one changed.
++TEST_F(ThoronUpdateWayBackTest, ARestoreThatFailsInstallsNothing) {
 +  Ran(kOldMajor, "0.1.11");
 +  TakeTheSnapshot();
++  ASSERT_TRUE(base::WriteFile(user_data_.AppendASCII("Default").AppendASCII("Bookmarks"),
++                              "{\"made\":\"after\"}"));
 +  Steps steps(this, kOldMajor);
-+  steps.install_fn = [&]() -> std::optional<int> {
-+    calls_.push_back("install");
++  steps.wait_fn = [&] {
++    calls_.push_back("wait");
 +    // The snapshot changes after its check: it is put back only whole.
 +    EXPECT_TRUE(base::WriteFile(
 +        WayBackSnapshot(user_data_, V(kNew)).AppendASCII("Default").AppendASCII("Bookmarks"),
 +        "{\"made\":\"changed\"}"));
-+    return InstallOlder(kOldMajor);
++    return true;
 +  };
 +  EXPECT_EQ(Run(steps).end, WayBackEnd::kRestoreFailed);
-+  EXPECT_EQ(Read(update_.AppendASCII(kWayBackProfileFile)), kNew);
-+  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()).value_or(ReleaseRecord()).version,
-+            V(kOldMajor));
-+  EXPECT_EQ(ReadPassedOver(update_, V(kOldMajor)), V(kNew));
-+  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kWayBackFile)));
++  EXPECT_EQ(calls_, (std::vector<std::string>{"download", "wait"}));
++  EXPECT_EQ(Bookmarks(), "{\"made\":\"after\"}");
++  ExpectNothingChanged();
 +}
 +
 +TEST_F(ThoronUpdateWayBackTest, AWayBackGoesOnlyUnderTheLockAndOnlyToTheVersionBefore) {
@@ -55166,6 +55434,44 @@ index 0000000000000000000000000000000000000000..fbeb855d9e62c0e3fa4894e5cfee2809
 +  EXPECT_TRUE(calls_.empty());
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kWayBackFile)));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPassedOverFile)));
++}
++
++// The copies of ThoronSetup that earlier way backs left in the temporary
++// folder go; nothing else there is touched, and no link is followed.
++TEST_F(ThoronUpdateWayBackTest, OnlyTheWayBacksOwnCopiesAreRemoved) {
++  const base::FilePath temp = dir_.GetPath().AppendASCII("Temp");
++  const base::FilePath outside = dir_.GetPath().AppendASCII("Outside");
++  ASSERT_TRUE(base::CreateDirectory(outside));
++  ASSERT_TRUE(base::WriteFile(outside.AppendASCII("kept.txt"), "kept"));
++  const auto make = [&](const char* folder, const char* file) {
++    ASSERT_TRUE(base::CreateDirectory(temp.AppendASCII(folder)));
++    if (file) {
++      ASSERT_TRUE(base::WriteFile(temp.AppendASCII(folder).AppendASCII(file), "x"));
++    }
++  };
++  make("ThoronWayBackA1", "ThoronSetup.exe");
++  make("ThoronWayBackB2", nullptr);
++  make("ThoronWayBackC3", nullptr);
++  make("ThoronWayBackC3/inner", "file");
++  make("Other", "ThoronSetup.exe");
++  ASSERT_TRUE(base::WriteFile(temp.AppendASCII("ThoronWayBackFile"), "x"));
++#if BUILDFLAG(IS_WIN)
++  make("ThoronWayBackLink", nullptr);
++  auto link = base::test::FilePathReparsePoint::Create(temp.AppendASCII("ThoronWayBackLink"),
++                                                       outside);
++  ASSERT_TRUE(link);
++#else
++  ASSERT_TRUE(base::CreateSymbolicLink(outside, temp.AppendASCII("ThoronWayBackLink")));
++#endif
++  RemoveWayBackCopies(temp);
++  EXPECT_FALSE(base::PathExists(temp.AppendASCII("ThoronWayBackA1")));
++  EXPECT_FALSE(base::PathExists(temp.AppendASCII("ThoronWayBackB2")));
++  EXPECT_TRUE(base::PathExists(temp.AppendASCII("ThoronWayBackC3/inner/file")));
++  EXPECT_TRUE(base::PathExists(temp.AppendASCII("Other/ThoronSetup.exe")));
++  EXPECT_TRUE(base::PathExists(temp.AppendASCII("ThoronWayBackFile")));
++  EXPECT_TRUE(base::PathExists(outside.AppendASCII("kept.txt")));
++  EXPECT_TRUE(base::PathExists(temp.AppendASCII("ThoronWayBackLink")));
++  RemoveWayBackCopies(base::FilePath());
 +}
 +
 +// The marker at start: a way back that holds it keeps the start away; any

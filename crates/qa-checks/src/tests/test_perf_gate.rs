@@ -128,6 +128,27 @@ fn test_a_release_measured_in_single_runs_against_a_baseline_in_series_is_refuse
 }
 
 #[test]
+fn test_a_benchmark_with_a_setting_under_test_is_refused() {
+    // thoron-qa bench --setting or --browser-arg: not the build as it ships, whatever its numbers
+    let setting = crate::dict! {"name" => "memory-saver", "switches" => Value::List(Vec::new())};
+    let measured = with(&base(), "setting", setting);
+    let found = pg::problems(&base(), &measured, "0.1.12", "").unwrap();
+    assert_eq!(
+        found,
+        vec![
+            "the release's benchmark was measured with the setting under test memory-saver: measure the build as it \
+              ships, without --setting or --browser-arg"
+                .to_string()
+        ]
+    );
+    let found = pg::problems(&measured, &base(), "0.1.12", "").unwrap();
+    assert!(
+        found[0].starts_with("the baseline was measured with the setting under test memory-saver"),
+        "{found:?}"
+    );
+}
+
+#[test]
 fn test_a_baseline_of_zero_still_has_a_limit() {
     // idle CPU rounds to 0.0 on a quiet machine; a busy timer that takes 5 % must not pass
     let base = with(

@@ -205,3 +205,79 @@ fn the_sandbox_check_is_not_run_where_it_cannot_judge() {
     assert!(text(&out.stdout).starts_with("SANDBOX CHECK: NOT RUN"));
     assert!(!work.exists());
 }
+
+#[test]
+fn a_setting_under_test_is_checked_before_anything_starts() {
+    let tmp = Temp::new("setting");
+    let bad = tmp.0.join("bad.json");
+    std::fs::write(&bad, r#"{"name": "bad", "switches": ["--remote-debugging-port=9222"]}"#).unwrap();
+    let good = tmp.0.join("good.json");
+    std::fs::write(&good, r#"{"name": "good", "switches": ["--disable-quic"]}"#).unwrap();
+    let (bad, good) = (bad.to_str().unwrap(), good.to_str().unwrap());
+    let sites = tmp.0.join("sites.txt");
+    std::fs::write(&sites, "https://example.com/\n").unwrap();
+    let sites_file = sites.to_str().unwrap();
+    for command in [
+        &["online-bench", "--browser", "b.exe", "--work", "w", "--setting", bad][..],
+        &[
+            "codec-check",
+            "--browser",
+            "b.exe",
+            "--work",
+            "w",
+            "--media",
+            "m",
+            "--setting",
+            bad,
+        ],
+        &[
+            "page-load",
+            "record",
+            "--browser",
+            "b.exe",
+            "--sites",
+            sites_file,
+            "--archive",
+            "a",
+            "--work",
+            "w",
+            "--setting",
+            bad,
+        ],
+    ] {
+        let out = run(command);
+        assert_eq!(out.status.code(), Some(2), "{command:?}");
+        assert!(
+            text(&out.stderr).contains("the harness gives --remote-debugging-port itself"),
+            "{command:?}: {}",
+            text(&out.stderr)
+        );
+    }
+    let page_load = |setting: String| {
+        run(&[
+            "page-load",
+            "run",
+            "--browser",
+            "Thoron=b.exe",
+            "--sites",
+            sites.to_str().unwrap(),
+            "--online",
+            "--work",
+            "w",
+            "--setting",
+            &setting,
+        ])
+    };
+    for (setting, said) in [
+        (format!("Chrome={good}"), "name a --browser label, once"),
+        (
+            format!("Thoron={bad}"),
+            "the harness gives --remote-debugging-port itself",
+        ),
+        (good.to_string(), "write label=file"),
+    ] {
+        let out = page_load(setting.clone());
+        assert_eq!(out.status.code(), Some(2), "{setting}");
+        assert!(text(&out.stderr).contains(said), "{setting}: {}", text(&out.stderr));
+    }
+}

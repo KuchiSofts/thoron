@@ -1,0 +1,5 @@
+{
+  "name": "quic-off",
+  "about": "ROADMAP Q.12, a control: HTTP/3 (QUIC) off, to show what it is worth; it is on in Chromium 160 with no field trial (net/http/http_network_session.h:141, network_switch_list.h:10)",
+  "switches": ["--disable-quic"]
+}

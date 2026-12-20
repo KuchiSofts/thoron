@@ -1022,6 +1022,7 @@ pub fn run_main(runner: &Runner, a: &RunOptions, out: &mut dyn Write, err: &mut 
             profiles: true,
             profile_windows: false,
             series: a.series,
+            tabs: None,
             label: label.to_string(),
             out: json_out.to_path_buf(),
             md: None,

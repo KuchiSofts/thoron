@@ -64,7 +64,7 @@ fn each_command_has_the_python_tools_help() {
 /// Each command's help as a fixed width prints it: its length in bytes and its FNV-1a hash.
 const HELP: [(&str, usize, u64); 5] = [
     ("cdp", 960, 0x324b351eb0a46f27),
-    ("bench", 4046, 0x9dec406738da22b5),
+    ("bench", 4949, 0x4fd4d66ee1590a86),
     ("sandbox-install-check", 4490, 0x2b3b0f676ba2f625),
     ("wsl-test-vm", 1281, 0xc0b8f0ab7a764c93),
     ("linux-package-check", 3953, 0xa0962dcd211081b8),
@@ -179,4 +179,43 @@ fn wsl_test_vm_sets_an_unknown_option_aside_as_argparse_does() {
         "usage: thoron-qa wsl-test-vm [-h] {list,restore,run} ...\n\
          thoron-qa wsl-test-vm: error: the following arguments are required: action\n"
     );
+}
+
+#[test]
+fn a_setting_under_test_and_a_count_of_tabs_are_checked_before_anything_starts() {
+    let dir = std::env::temp_dir().join(format!("thoron-qa-cli-setting-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("bad.json");
+    std::fs::write(
+        &file,
+        r#"{"name": "bad", "switches": ["--user-data-dir=C:\\elsewhere"]}"#,
+    )
+    .unwrap();
+    let work = dir.join("work");
+    let base = [
+        "bench",
+        "--browser",
+        "b.exe",
+        "--work",
+        work.to_str().unwrap(),
+        "--out",
+        "o.json",
+    ];
+    for (more, said) in [
+        (
+            vec!["--setting", file.to_str().unwrap()],
+            "the harness gives --user-data-dir itself",
+        ),
+        (
+            vec!["--browser-arg=--user-data-dir=x"],
+            "the harness gives --user-data-dir itself",
+        ),
+        (vec!["--tabs", "1"], "--tabs is 2 or more"),
+    ] {
+        let out = run(&[&base[..], &more[..]].concat());
+        assert_eq!(out.status.code(), Some(2), "{more:?}");
+        assert!(text(&out.stderr).contains(said), "{more:?}: {}", text(&out.stderr));
+    }
+    assert!(!work.exists());
+    let _ = std::fs::remove_dir_all(&dir);
 }

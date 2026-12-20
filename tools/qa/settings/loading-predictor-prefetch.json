@@ -1,0 +1,5 @@
+{
+  "name": "loading-predictor-prefetch",
+  "about": "ROADMAP Q.12: the loading predictor fetches the subresources it learned for a page instead of only connecting ahead; on only on Android in Chromium 160 (chrome/browser/predictors/predictors_features.cc:47)",
+  "switches": ["--enable-features=LoadingPredictorPrefetch"]
+}

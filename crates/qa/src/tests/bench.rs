@@ -359,6 +359,7 @@ fn options(work: &Path, out: &Path, runs: i64, startup_runs: i64, warmup: i64) -
         profiles: false,
         profile_windows: false,
         series: 1,
+        tabs: None,
         label: String::new(),
         out: out.to_path_buf(),
         md: None,
@@ -596,4 +597,63 @@ fn test_a_listing_of_another_shape_ends_as_python_ended() {
     assert_eq!(line(picker_ready(&json!([{"url": null}]))), Ok(false));
     // sum() reads every target
     assert_eq!(line(profile_windows_ready(&json!([{"type": "page"}, "x"]))), no_get());
+}
+
+#[test]
+fn test_many_tabs_measure_only_the_memory_with_them() {
+    // ROADMAP Q.13: 50 tabs against Chrome of the same version, read as the 20 tabs are
+    let tmp = Temp::new("bench-tabs");
+    let asked: Rc<RefCell<Vec<i64>>> = Rc::default();
+    let seen = asked.clone();
+    let env = Env {
+        run_startup: Box::new(|_, _, _, _| panic!("only the memory is measured")),
+        run_idle_cpu: Box::new(|_, _, _, _| panic!("only the memory is measured")),
+        run_memory: Box::new(move |_, _, _, runs, tabs| {
+            seen.borrow_mut().push(tabs);
+            Ok(vec![10.0 * tabs as f64; runs as usize])
+        }),
+        ..Env::default()
+    };
+    let out = tmp.path().join("r.json");
+    let mut a = options(tmp.path(), &out, 3, 30, 1);
+    a.tabs = Some(50);
+    a.profiles = true;
+    let (mut printed, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(
+        main(&env, &a, &mut printed, &mut err),
+        0,
+        "{}",
+        String::from_utf8_lossy(&err)
+    );
+    assert_eq!(*asked.borrow(), vec![50]);
+    let written = py::loads(&fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(written["memory_50_tabs_mb"]["median"], json!(500.0));
+    for key in [
+        "startup_ms",
+        "memory_20_tabs_mb",
+        "idle_cpu_pct",
+        "startup_4_profiles_ms",
+        "setting",
+    ] {
+        assert!(written.get(key).is_none(), "{key}");
+    }
+}
+
+#[test]
+fn test_the_report_names_a_setting_under_test() {
+    let results = results(vec![
+        ("browser", json!("Thoron")),
+        ("version", json!("160.0.8195.4500")),
+        ("setting", json!({"name": "memory-saver", "switches": []})),
+        (
+            "memory_50_tabs_mb",
+            Value::Map(summarise(&[500.0, 505.0, 495.0], 0.0).unwrap()),
+        ),
+    ]);
+    let md = to_markdown(&results);
+    assert!(
+        md.starts_with("# Benchmark: Thoron 160.0.8195.4500 with the setting under test memory-saver\n"),
+        "{md}"
+    );
+    assert!(md.contains("| memory_50_tabs_mb | 500.0 | 2.0 % | 3 | yes |"), "{md}");
 }

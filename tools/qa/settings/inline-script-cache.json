@@ -1,0 +1,5 @@
+{
+  "name": "inline-script-cache",
+  "about": "ROADMAP Q.15: the code of inline scripts of 1024 characters or more is cached too (blink features.cc:881, off by default)",
+  "switches": ["--enable-features=InlineScriptCache"]
+}

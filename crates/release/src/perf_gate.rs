@@ -143,9 +143,19 @@ fn len_of(value: &Value) -> Result<usize, String> {
 
 /// Measures the release took another way than the baseline: the baseline in series (`thoron-qa bench --series`)
 /// and the release in single runs. Their spreads cannot be compared: the range of 30 single starts is many times the
-/// spread of series' medians, and would hide a real regression as noise.
+/// spread of series' medians, and would hide a real regression as noise. And a result measured with a setting
+/// under test (`thoron-qa bench --setting` or `--browser-arg`): it is not the build as it ships.
 pub fn unlike(baseline: &Value, results: &Value) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
+    for (what, run) in [("the baseline", baseline), ("the release's benchmark", results)] {
+        if let Some(setting) = get(run, "setting")? {
+            out.push(format!(
+                "{what} was measured with the setting under test {}: measure the build as it ships, without \
+                 --setting or --browser-arg",
+                setting.get("name").map(|n| n.py_str()).unwrap_or_default()
+            ));
+        }
+    }
     for (name, _, _) in LIMITS {
         let (base, now) = (get(baseline, name)?, get(results, name)?);
         let (Some(base), Some(now)) = (base.filter(|v| v.is_map()), now.filter(|v| v.is_map())) else {

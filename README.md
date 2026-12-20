@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 84% complete
 
-`█████████████████░░░` **237 of 281** tasks done · 30 in progress · updated 2026-12-20
+`█████████████████░░░` **237 of 281** tasks done · 34 in progress · updated 2026-12-20
 
 #### Phases
 
@@ -554,10 +554,10 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **Q.9** A speed test of every update: each new release measured against the one before it with the Q.1 suite (Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU) on the same PC, and a short report of what got faster or slower and why, with charts
 - ✅ **Q.10** Python against Rust, before and after the port (the browser itself stays Chromium's C++; the port is the programs around it): every Rust program measured against its Python tool restored from git history, on the same inputs and the same PC (run time, start-up, memory, CPU, files written), and for each one what is faster or slower and why (no interpreter to start, compiled code, work in parallel, and so on); a professional report with clear charts and high-quality animated GIFs that show the same task run side by side, Python and Rust; every GIF looked at by eye before it is pushed (no personal paths or names on screen)
 - 🔄 **Q.11** Page loads, measured on real sites: a fixed set of 25 popular pages recorded once and replayed from this PC (so the network never decides the result), loaded cold and warm in Thoron, Thorium and Chrome; first contentful paint, largest contentful paint and the load event, medians of 10 loads each
-- ⬜ **Q.12** Faster page loads by default, each change measured with Q.11 before it is kept: DNS prefetch and preconnect on, HTTP/3 (QUIC) on, the speculation rules of a page (prefetch and prerender of the next page) honoured, the back-forward cache on for more pages, and Thoron adblock's blocking of trackers counted as time saved
-- ⬜ **Q.13** Less memory with many tabs: Memory Saver on by default after a measured delay, tabs in the background discarded under memory pressure and restored exactly (scroll position and form input kept), and the renderer process limit tuned
-- ⬜ **Q.14** Video and graphics at the least processor and power: hardware decoding and zero-copy video on every graphics card that can (NVIDIA, AMD, Intel), overlays (MPO) for full-screen and windowed video, and background tabs' animations and timers throttled
-- ⬜ **Q.15** JavaScript and CSS work cut where the browser can: compiled code cached between visits (V8's code cache kept for scripts of sites a person returns to), style and layout of hidden content skipped (`content-visibility`) where Chromium allows it by default, and the build's PGO profile made from Thoron's own runs of Speedometer and JetStream instead of Chromium's
+- 🔄 **Q.12** Faster page loads by default, each change measured with Q.11 before it is kept: DNS prefetch and preconnect on, HTTP/3 (QUIC) on, the speculation rules of a page (prefetch and prerender of the next page) honoured, the back-forward cache on for more pages, and Thoron adblock's blocking of trackers counted as time saved
+- 🔄 **Q.13** Less memory with many tabs: Memory Saver on by default after a measured delay, tabs in the background discarded under memory pressure and restored exactly (scroll position and form input kept), and the renderer process limit tuned
+- 🔄 **Q.14** Video and graphics at the least processor and power: hardware decoding and zero-copy video on every graphics card that can (NVIDIA, AMD, Intel), overlays (MPO) for full-screen and windowed video, and background tabs' animations and timers throttled
+- 🔄 **Q.15** JavaScript and CSS work cut where the browser can: compiled code cached between visits (V8's code cache kept for scripts of sites a person returns to), style and layout of hidden content skipped (`content-visibility`) where Chromium allows it by default, and the build's PGO profile made from Thoron's own runs of Speedometer and JetStream instead of Chromium's
 - ✅ **Q.16** Release evidence tied to the binary it ran, not to its time: every report a release is held against (the sandbox evidence, the network report, the two update checks, the soak, the benchmark) carries the SHA-256 of the browser binary it ran, and `thoron-release release prepare` and `follow-up record` refuse a report whose hash is not the build's
 
 </details>

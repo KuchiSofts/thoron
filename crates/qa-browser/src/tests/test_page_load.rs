@@ -367,3 +367,72 @@ fn test_the_gate_compares_the_same_pages_on_both_sides() {
         "{slower:?}"
     );
 }
+
+/// A run of the same build twice, the second browser with a setting under test, as `run --setting` makes it.
+fn run_with_setting(first_has_it: bool) -> Value {
+    let setting = thoron_qa::setting::Setting::of_switches(&["--disable-quic".to_string()]).unwrap();
+    let mut browsers = Map::new();
+    for (label, lcp, with) in [
+        ("Thoron", 400.0, first_has_it),
+        ("Thoron quic-off", 380.0, !first_has_it),
+    ] {
+        let mut entry = pl::browser_entry("160.0.8195.4500", sites_with(&[lcp]), 0);
+        if with {
+            entry.insert("setting".into(), setting.record().unwrap());
+        }
+        browsers.insert(label.into(), Value::Map(entry));
+    }
+    written_and_read(&pl::results_of(true, 10, 1, browsers))
+}
+
+#[test]
+fn test_a_setting_under_test_is_named_and_never_taken_for_the_build() {
+    use thoron_release::page_load_gate as gate;
+    let run = run_with_setting(false);
+    assert_eq!(gate::setting(&run, None), None);
+    assert_eq!(
+        gate::setting(&run, Some("Thoron quic-off")),
+        Some("switches".to_string())
+    );
+    let report = pl::report_of(&run);
+    assert!(
+        report.contains("\nThoron quic-off ran with the setting under test switches: --disable-quic.\n"),
+        "{report}"
+    );
+    // the release reads the first browser, which is the build as it ships: nothing is said
+    assert!(gate::problems(&run, &run, "0.1.12", "").is_empty());
+    // a run whose first browser had a setting is no release's run, nor a baseline
+    let first = run_with_setting(true);
+    let unlike = gate::unlike(&run, &first);
+    assert_eq!(unlike.len(), 1, "{unlike:?}");
+    assert!(
+        unlike[0].starts_with("the release's run's first browser was measured with the setting under test switches")
+    );
+    assert_eq!(gate::unlike(&first, &run).len(), 1);
+    // compare: a setting only with itself
+    let mixed = pl::compare(&run, &run, Some("Thoron quic-off"), 5.0);
+    assert!(mixed.is_empty(), "{mixed:?}");
+    let mixed = pl::compare(&first, &run, None, 5.0);
+    assert_eq!(
+        mixed,
+        vec![
+            "the new run was measured with the setting under test switches and the previous one as the build \
+              ships: compare a setting only with itself"
+                .to_string()
+        ]
+    );
+    // two sets of --switch have the same name: the switches themselves are compared
+    let mut other = first.clone();
+    let entry = other.get_mut("browsers").and_then(|b| b.get_mut("Thoron")).unwrap();
+    let record = thoron_qa::setting::Setting::of_switches(&["--enable-quic".to_string()])
+        .unwrap()
+        .record()
+        .unwrap();
+    entry.set("setting", record);
+    let mixed = pl::compare(&other, &first, None, 5.0);
+    assert_eq!(mixed.len(), 1);
+    assert!(
+        mixed[0].ends_with("switches, another one of that name: compare a setting only with itself"),
+        "{mixed:?}"
+    );
+}

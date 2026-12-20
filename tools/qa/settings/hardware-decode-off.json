@@ -1,0 +1,5 @@
+{
+  "name": "hardware-decode-off",
+  "about": "ROADMAP Q.14, a control: every video decoded in software, to show what hardware decoding saves (content/public/common/content_switches.cc:79)",
+  "switches": ["--disable-accelerated-video-decode"]
+}

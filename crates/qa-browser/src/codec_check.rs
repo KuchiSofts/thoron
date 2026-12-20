@@ -14,6 +14,7 @@ use thoron_qa::adblock_site_switch_check::devtools_port;
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::http::Server;
+use thoron_qa::setting::Setting;
 use thoron_qa::{files, process, py};
 
 use crate::online_bench::KEEP_RENDERING;
@@ -38,8 +39,12 @@ adapter chrome://gpu lists (--use-adapter-luid), so a PC with integrated and dis
 
 The clips are made with ffmpeg from its moving test pattern (--make-media writes them: H.264, HEVC 8 and 10 bit,
 AV1 and VP9, at 1080p and 2160p, 60 frames a second); nothing comes from the network.
+
+--setting <file> plays them with a setting under test of tools/qa/settings (ROADMAP Q.14: another decoder, video
+overlays); each run of the --json file names it under "setting".
     thoron-qa-browser codec-check --browser <out>\thoron.exe --work <scratch dir> --media <clip folder>
         [--make-media [--ffmpeg ffmpeg]] [--adapter all|default] [--seconds 5] [--drops 1] [--json <file>]
+        [--setting tools/qa/settings/<name>.json]
 "#;
 
 pub const FPS: f64 = 60.0;
@@ -474,13 +479,21 @@ pub fn run_adapter(
     seconds: f64,
     drops: f64,
     luid: Option<&str>,
+    setting: &Setting,
     out: &mut dyn Write,
 ) -> Result<Map> {
     let profile = files::mkdtemp("codec-", work)?;
-    let mut proc = util::start(&launch_args(browser, &profile, luid))?;
+    if let Err(e) = setting.write_prefs(&profile, "Default") {
+        let _ = std::fs::remove_dir_all(&profile);
+        return Err(e);
+    }
+    let mut proc = util::start(&setting.args(&launch_args(browser, &profile, luid)))?;
     let mut port = None;
     let mut result = Map::new();
     result.insert("luid".into(), luid.map_or(Value::Null, |l| json!(l)));
+    if let Some(record) = setting.record() {
+        result.insert("setting".into(), record);
+    }
     result.insert("clips".into(), json!({}));
     result.insert("problems".into(), json!([]));
     let ran = (|| -> Result<()> {
@@ -559,6 +572,7 @@ pub struct Options {
     pub seconds: f64,
     pub drops: f64,
     pub json: Option<PathBuf>,
+    pub setting: Setting,
 }
 
 fn clip_names(media: &Path) -> Result<Vec<String>> {
@@ -604,7 +618,9 @@ fn run_main(a: &Options, out: &mut dyn Write) -> Result<u8> {
     let mut site = Site::new(&a.media)?;
     let ran = (|| -> Result<()> {
         writeln!(out, "adapter: the browser's own choice")?;
-        let first = run_adapter(&a.browser, &a.work, &site, &clips, a.seconds, a.drops, None, out)?;
+        let first = run_adapter(
+            &a.browser, &a.work, &site, &clips, a.seconds, a.drops, None, &a.setting, out,
+        )?;
         runs.push(first.clone());
         if a.adapter == "all" {
             let listed = first
@@ -636,6 +652,7 @@ fn run_main(a: &Options, out: &mut dyn Write) -> Result<u8> {
                     a.seconds,
                     a.drops,
                     Some(&luid),
+                    &a.setting,
                     out,
                 )?);
             }

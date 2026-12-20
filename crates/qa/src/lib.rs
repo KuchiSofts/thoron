@@ -9,6 +9,8 @@
 //!   checks use;
 //! - [`binary`]: the SHA-256 of the browser binary a measurement ran, which every release evidence names
 //!   (ROADMAP Q.16);
+//! - [`setting`]: a setting under test, the same build measured with more switches or preferences (ROADMAP Q.12
+//!   to Q.15);
 //! - [`sandbox_install_check`]: the installer check in Windows Sandbox and what every Sandbox check shares;
 //! - [`wsl_test_vm`] and [`linux_package_check`]: the Ubuntu test machines and what the Linux checks share;
 //! - [`adblock_site_switch_check`], [`adblock_syntax_check`], [`adblock_cosmetic_check`]: the parts of three
@@ -75,6 +77,7 @@ pub mod sandbox_install_check;
 pub mod sandbox_portable_drive_check;
 pub mod sandbox_vivaldi_opera_check;
 pub mod session_golden;
+pub mod setting;
 pub mod static_files;
 pub mod texts;
 pub mod uia;

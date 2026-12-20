@@ -45,6 +45,17 @@ fn upstream_only(p: &str) -> bool {
     .is_match(&py::ignorecase(p))
 }
 
+/// The content shell's resources, which only test builds make (ROADMAP P2.33); the Linux package needs
+/// `ui_resources_100_percent.pak`, so they are refused on Windows only.
+fn windows_test_only(p: &str) -> bool {
+    static R: OnceLock<Regex> = OnceLock::new();
+    re(
+        &R,
+        r"(?i)(^|/)(content_resources|ui_resources_100_percent|ui_test)\.pak\n?\z",
+    )
+    .is_match(&py::ignorecase(p))
+}
+
 fn program(platform: &str, p: &str) -> bool {
     static WIN: OnceLock<Regex> = OnceLock::new();
     static LINUX: OnceLock<Regex> = OnceLock::new();
@@ -76,6 +87,8 @@ pub fn audit<S: AsRef<str>>(names: &[S], platform: &str) -> Vec<String> {
             problems.push(format!("Widevine must not be bundled: {p}"));
         } else if upstream_only(p) {
             problems.push(format!("upstream-only file: {p}"));
+        } else if platform == "win" && windows_test_only(p) {
+            problems.push(format!("test-only file: {p}"));
         } else if thorium(p) && !text_ok(p) {
             problems.push(format!("named after Thorium: {p}"));
         }

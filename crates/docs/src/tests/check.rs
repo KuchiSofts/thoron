@@ -692,7 +692,10 @@ fn test_roadmap_tables_must_match_task_statuses() {
 fn test_the_readme_names_the_chromium_and_the_release_of_the_source() {
     let t = Temp::new();
     t.write("source/UPSTREAM.json", "{\n  \"chromium\": \"160.0.8195.45\"\n}\n");
-    t.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [0.1.11] - 2026-12-20\n\n## [0.1.10] - 2026-12-17\n");
+    t.write(
+        "CHANGELOG.md",
+        "# Changelog\n\n## [Unreleased]\n\n## [0.1.11] - 2026-12-20\n\n## [0.1.10] - 2026-12-17\n",
+    );
     let stale = "# Thoron\n\n[![Chromium](https://img.shields.io/badge/Chromium-159.0.8154.34-24292f?style=flat-square)](CHANGELOG.md)\n\n> **Thoron 0.1.10 is out** for Windows.\n\n| Windows | **Available**: 0.1.11 |\n";
     t.write("README.md", stale);
     assert_eq!(
@@ -705,7 +708,12 @@ fn test_the_readme_names_the_chromium_and_the_release_of_the_source() {
     let (code, out) = main(t.root(), false);
     assert_eq!(code, 1);
     assert!(out.contains("the Chromium badge says 159.0.8154.34"), "{out}");
-    t.write("README.md", &stale.replace("159.0.8154.34", "160.0.8195.45").replace("0.1.10 is out", "0.1.11 is out"));
+    t.write(
+        "README.md",
+        &stale
+            .replace("159.0.8154.34", "160.0.8195.45")
+            .replace("0.1.10 is out", "0.1.11 is out"),
+    );
     assert_eq!(check_readme_versions(t.root()).unwrap(), Vec::<String>::new());
     assert_eq!(main(t.root(), false).0, 0);
 }

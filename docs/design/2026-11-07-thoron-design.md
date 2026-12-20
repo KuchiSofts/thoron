@@ -327,6 +327,21 @@ Chromium 160 and Thoron 0.1.11:
 - Only the browser's own install leaves the `pending-snapshot` marker (`update_client.cc`). A major
   update that the daily task installs (`ThoronSetup.exe --scheduled`, which runs whether Thoron is open
   or not) gets no snapshot. That is a defect of its own, fixed before the next major update (P3.39).
+  Fixed in Thoron 0.1.11: ThoronSetup leaves the marker before it runs the installer of a higher major
+  version (none for a minor one, and a marker already there is kept), and Windows Sandbox showed the
+  snapshot taken at the new version's first start after the daily task's install. The older version,
+  started while the installer runs, drops the marker (it is not older than itself), so Setup leaves it
+  again after the install while the new version waits for a relaunch (`new_thoron.exe`). Two cases stay
+  open (P3.40): an older version that has started but not yet read the marker when Setup looks still
+  drops it; and one that starts during the install, drops the marker and closes before the installer
+  checks whether `thoron.exe` is in use leaves no `new_thoron.exe` behind, so Setup does not leave the
+  marker again. A marker Setup left after an older version's first start was stopped during its own
+  snapshot (`pending-snapshot.try`) is taken at the next start, before the profiles are opened, never at
+  a later one that would copy profiles the new version opened. The order of releases matters: the daily
+  task runs the installed version's own ThoronSetup (`<version>\ThoronSetup.exe`, the task its installer
+  registers), so a copy on 0.1.10 or older that goes straight to a Chromium 161 release gets no marker.
+  Thoron 0.1.11 on Chromium 160 is published before any 161 release, so that copies run a Setup that
+  leaves it.
 - The daily task installs every release newer than the installed one: it reads neither `passed-over`
   nor the update lock (P3.36).
 

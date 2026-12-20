@@ -27,7 +27,10 @@ fn passed() -> Value {
     json!({"done": true,
         "first": {"exit": "0", "said": "Thoron 0.1.1 is installed.", "folders": "159.0.8154.3400",
                   "temp_left": "0"},
+        "profile": {"window": true, "closed": true, "profile_made": true, "marker": false},
         "next": {"exit": "0", "said": "Thoron 0.1.2 is installed.", "folders": "159.0.8154.3401", "temp_left": "0"},
+        "start": {"marker": "", "window": true, "closed": true, "snapshots": "", "marker_left": false,
+                  "snapshot_log": ""},
         "changed": {"exit": "5", "said": "The download is not the installer Thoron's signed release names, so it \
                                           was deleted and nothing was installed.", "folders": "159.0.8154.3401",
                     "temp_left": "0"},
@@ -194,6 +197,94 @@ fn test_changed_and_forged_may_not_remove_a_version_either() {
     );
 }
 
+/// A run across a major version (A of 159, B of 160) where everything did what it should: the daily task left the
+/// marker holding A, and B's first start took its snapshot.
+fn major() -> (Value, Versions) {
+    let versions = Versions {
+        first: "159.0.8154.3400".into(),
+        next: "160.0.8195.4500".into(),
+        newer: "160.0.8195.4501".into(),
+    };
+    let mut r = passed();
+    for step in ["next", "changed", "forged"] {
+        r[step]["folders"] = json!("160.0.8195.4500");
+    }
+    r["start"] = json!({"marker": "159.0.8154.3400", "window": true, "closed": true,
+        "snapshots": "before-160.0.8195.4500", "marker_left": false,
+        "snapshot_log": "snapshot_taken profiles=1 files=9"});
+    (r, versions)
+}
+
+#[test]
+fn test_a_major_update_by_the_daily_task_passes_with_the_snapshot_of_its_first_start() {
+    let (r, versions) = major();
+    assert_eq!(problems(&object(r), &versions), Vec::<String>::new());
+}
+
+#[test]
+fn test_a_major_update_without_its_marker_or_its_snapshot_is_named() {
+    let (mut r, versions) = major();
+    r["start"]["marker"] = json!("");
+    r["start"]["snapshots"] = json!("before-159.0.8154.3400");
+    r["start"]["marker_left"] = json!(true);
+    r["start"]["snapshot_log"] = json!("snapshot_failed reason=not_verified");
+    assert_eq!(
+        problems(&object(r), &versions),
+        vec![
+            "start: pending-snapshot is still there after the first start",
+            "next: the daily task left no pending-snapshot holding 159.0.8154.3400 ('')",
+            "start: no Snapshots\\before-160.0.8195.4500 with its snapshot.json (['before-159.0.8154.3400'])",
+            "start: update.log has no snapshot_taken of a profile ('snapshot_failed reason=not_verified')",
+        ]
+    );
+}
+
+#[test]
+fn test_a_marker_there_before_the_daily_task_is_named() {
+    let (mut r, versions) = major();
+    r["profile"]["marker"] = json!(true);
+    assert_eq!(
+        problems(&object(r), &versions),
+        vec!["profile: pending-snapshot was there before the daily task ran, so its marker cannot be told apart"]
+    );
+}
+
+#[test]
+fn test_a_snapshot_of_no_profile_is_named() {
+    let (mut r, versions) = major();
+    r["start"]["snapshot_log"] = json!("snapshot_taken before=159.0.8154.3400 profiles=0 files=0");
+    assert_eq!(
+        problems(&object(r), &versions),
+        vec![
+            "start: update.log has no snapshot_taken of a profile \
+              ('snapshot_taken before=159.0.8154.3400 profiles=0 files=0')"
+        ]
+    );
+}
+
+#[test]
+fn test_a_minor_update_leaves_no_marker_and_takes_no_snapshot() {
+    let mut bad = passed();
+    bad["start"]["marker"] = json!("159.0.8154.3400");
+    bad["start"]["snapshots"] = json!("before-159.0.8154.3401");
+    bad["start"]["window"] = json!(false);
+    assert_eq!(
+        problems(&object(bad), &versions()),
+        vec![
+            "start: the new version's first start opened no window",
+            "next: the daily task left pending-snapshot for a minor update ('159.0.8154.3400')",
+            "start: a minor update took a snapshot (['before-159.0.8154.3401'])",
+        ]
+    );
+    // a run that never got to the first start passes nothing of it
+    let mut cut = passed();
+    cut.as_object_mut().unwrap().remove("start");
+    assert_eq!(
+        problems(&object(cut), &versions()),
+        vec!["start: the new version's first start opened no window"]
+    );
+}
+
 #[test]
 fn test_a_download_left_in_setups_folder_is_named() {
     let mut bad = passed();
@@ -202,8 +293,8 @@ fn test_a_download_left_in_setups_folder_is_named() {
     assert_eq!(
         problems(&object(bad), &versions()),
         vec![
-            "changed: Setup's download folder (%TEMP%\\ThoronSetup) is not empty after it ('1' left)",
-            "forged: Setup's download folder (%TEMP%\\ThoronSetup) is not empty after it (None left)",
+            "changed: Setup left download folders (ThoronSetup*) after it ('1' left)",
+            "forged: Setup left download folders (ThoronSetup*) after it (None left)",
         ]
     );
 }
@@ -246,7 +337,11 @@ fn logged_on(make: &dyn Fn() -> FakeSystem, change: impl FnOnce(&mut FakeSystem)
     ] {
         system.put(&format!(r"C:\ThoronTest\out\message-{step}.txt"), said.as_bytes());
     }
-    system.exit_by_start = vec![(2, 5), (3, 2)];
+    // A's profile, as its start makes it
+    system.put(&format!(r"{HOME}\AppData\Local\Thoron\User Data\Local State"), b"{}");
+    // starts: Setup's first, A's start, Setup's next, B's first start, Setup's changed and forged
+    system.exit_by_start = vec![(4, 5), (5, 2)];
+    system.window_programs = vec![r"Thoron\Application\thoron.exe"];
     change(&mut system);
     let mut out = Vec::new();
     let code = logon(&system, &mut out);
@@ -283,12 +378,28 @@ fn found(exit: &str, said: &str, folders: &str, left: &str) -> Ps {
     ])
 }
 
-/// The steps of a run of Setup that ended before it was first asked.
+fn thoron() -> String {
+    format!(r"{HOME}\AppData\Local\Thoron")
+}
+
+/// The steps of a run of Setup that ended before it was first asked; the daily task's after the take-up share 0.
 fn quick_step(step: &str, process: usize) -> Vec<String> {
-    vec![
+    let mut steps = Vec::new();
+    let mut scheduled = String::new();
+    if step == SCHEDULED {
+        steps.extend([
+            format!(r"mkdir {}\Update", thoron()),
+            format!(r"write {}\Update\take-up", thoron()),
+        ]);
+        scheduled = format!(
+            r" --scheduled --variant=win-x64-avx2 --program-folder={}\Application",
+            thoron()
+        );
+    }
+    steps.extend([
         format!(r"copy C:\ThoronTest\in\thoron_setup_for_tests.exe {}", setup()),
         format!(
-            r"start {} --from-folder=C:\ThoronTest\in\www\{step} --message-file=C:\ThoronTest\out\message-{step}.txt{}",
+            r"start {}{scheduled} --from-folder=C:\ThoronTest\in\www\{step} --message-file=C:\ThoronTest\out\message-{step}.txt{}",
             setup(),
             if step == "first" { " --fail-first-looks=2" } else { "" }
         ),
@@ -297,43 +408,116 @@ fn quick_step(step: &str, process: usize) -> Vec<String> {
         "sleep 8000".into(),
         "kill thoron".into(),
         format!("Set-Content {RESULTS}"),
+    ]);
+    steps
+}
+
+fn browser_start() -> String {
+    format!(
+        r"start {}\Application\thoron.exe --no-first-run --no-default-browser-check about:blank",
+        thoron()
+    )
+}
+
+/// A's start (the second start, its window 101): ten seconds with its window, then closed.
+fn profile_start() -> Vec<String> {
+    vec![
+        browser_start(),
+        "sleep 10000".into(),
+        "close 101".into(),
+        "kill thoron".into(),
+        "sleep 2000".into(),
+        format!("Set-Content {RESULTS}"),
     ]
+}
+
+/// B's first start (the fourth start, its window 103) when update.log gets no snapshot line: a minute for it,
+/// then the browser closed.
+fn first_start_without_a_snapshot() -> Vec<String> {
+    let mut steps = vec![browser_start()];
+    steps.extend(std::iter::repeat_n("sleep 1000".to_string(), 60));
+    steps.extend([
+        "close 103".into(),
+        "kill thoron".into(),
+        "sleep 2000".into(),
+        format!("Set-Content {RESULTS}"),
+    ]);
+    steps
+}
+
+fn start_found(marker: &str, snapshots: &str, marker_left: bool, log: &str) -> Ps {
+    Ps::ordered([
+        ("marker", Ps::from(marker)),
+        ("window", Ps::Bool(true)),
+        ("closed", Ps::Bool(true)),
+        ("snapshots", Ps::from(snapshots)),
+        ("marker_left", Ps::Bool(marker_left)),
+        ("snapshot_log", Ps::from(log)),
+    ])
 }
 
 #[test]
 fn test_the_logon_runs_setup_for_each_step_and_records_what_it_left() {
     let (system, code) = logged_on(&FakeSystem::sandbox, |s| {
-        // one download left behind, hidden: Get-ChildItem -Force counts it
+        // a download folder left behind in %TEMP%, its file hidden, and one in %windir%\SystemTemp, where base
+        // makes it for an administrator without a split token; a folder of another program there is not Setup's
         s.put(&format!(r"{}\ThoronSetup\0123abcd.exe", temp()), b"MZ");
         s.hidden.push(format!(r"{}\ThoronSetup\0123abcd.exe", temp()));
+        s.env.push(("SystemRoot", r"C:\Windows".into()));
+        s.put(r"C:\Windows\SystemTemp\ThoronSetup4321_99\89abcdef.exe", b"MZ");
+        s.put(r"C:\Windows\SystemTemp\Other\x.exe", b"MZ");
     });
     assert_eq!(code, 0);
-    let mut steps: Vec<String> = STEPS
-        .iter()
-        .enumerate()
-        .flat_map(|(n, step)| quick_step(step, n))
-        .collect();
+    // Setup's runs are the starts 0, 2, 4 and 5; A's start is the second, B's first start the fourth
+    let mut steps: Vec<String> = Vec::new();
+    for (step, process) in STEPS.iter().zip([0, 2, 4, 5]) {
+        steps.extend(quick_step(step, process));
+        if *step == "first" {
+            steps.extend(profile_start());
+        }
+        if *step == SCHEDULED {
+            steps.extend(first_start_without_a_snapshot());
+        }
+    }
     steps.extend([format!("Set-Content {RESULTS}"), "Stop-Computer -Force".into()]);
     assert_eq!(*system.done.borrow(), steps);
+    assert_eq!(
+        system.text(&format!(r"{}\Update\take-up", thoron())).unwrap(),
+        "share 0\n"
+    );
     let folders = "159.0.8154.3400,159.0.8154.3401";
     assert_eq!(
         results(&system),
         Ps::ordered([
-            ("first", found("0", "Thoron 0.1.1 is installed.", folders, "1")),
-            ("next", found("0", "Thoron 0.1.2 is installed.", folders, "1")),
+            ("first", found("0", "Thoron 0.1.1 is installed.", folders, "2")),
+            (
+                "profile",
+                Ps::ordered([
+                    ("window", Ps::Bool(true)),
+                    ("closed", Ps::Bool(true)),
+                    ("profile_made", Ps::Bool(true)),
+                    ("marker", Ps::Bool(false)),
+                ])
+            ),
+            ("next", found("0", "Thoron 0.1.2 is installed.", folders, "2")),
+            ("start", start_found("", "", false, "")),
             (
                 "changed",
-                found("5", "The download is not the installer.", folders, "1")
+                found("5", "The download is not the installer.", folders, "2")
             ),
-            ("forged", found("2", "", folders, "1")),
+            ("forged", found("2", "", folders, "2")),
             ("done", Ps::Bool(true)),
         ])
     );
+    let started = format!(r"start {}\Application\thoron.exe", thoron());
     let trace: String = [
-        "step first exit 0; folders 159.0.8154.3400,159.0.8154.3401; left in ThoronSetup 1",
-        "step next exit 0; folders 159.0.8154.3400,159.0.8154.3401; left in ThoronSetup 1",
-        "step changed exit 5; folders 159.0.8154.3400,159.0.8154.3401; left in ThoronSetup 1",
-        "step forged exit 2; folders 159.0.8154.3400,159.0.8154.3401; left in ThoronSetup 1",
+        "step first exit 0; folders 159.0.8154.3400,159.0.8154.3401; left in ThoronSetup 2",
+        started.as_str(),
+        "step next exit 0; folders 159.0.8154.3400,159.0.8154.3401; left in ThoronSetup 2",
+        started.as_str(),
+        "first start: marker ''; snapshots ''; log ''",
+        "step changed exit 5; folders 159.0.8154.3400,159.0.8154.3401; left in ThoronSetup 2",
+        "step forged exit 2; folders 159.0.8154.3400,159.0.8154.3401; left in ThoronSetup 2",
         "done",
     ]
     .iter()
@@ -343,6 +527,50 @@ fn test_the_logon_runs_setup_for_each_step_and_records_what_it_left() {
         system.text(r"C:\ThoronTest\out\trace.txt").unwrap(),
         format!("\u{feff}{trace}")
     );
+}
+
+#[test]
+fn test_the_first_start_after_the_daily_task_records_the_snapshot_it_took() {
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
+        let update = format!(r"{}\Update", thoron());
+        let marker = format!(r"{update}\pending-snapshot");
+        let snapshots = format!(r"{}\Snapshots", thoron());
+        let left = marker.clone();
+        // the daily task's Setup (the third start) leaves the marker; B's first start (the fourth) takes the
+        // snapshot, removes the marker and logs it; a folder without its record is no snapshot
+        s.on_start = vec![
+            (2, Box::new(move |s: &FakeSystem| s.put(&left, b"159.0.8154.3400"))),
+            (
+                3,
+                Box::new(move |s: &FakeSystem| {
+                    s.files.borrow_mut().remove(&marker);
+                    s.put(
+                        &format!(r"{update}\update.log"),
+                        b"20261219T000000Z setup_ended scheduled=yes exit=0\n\
+                          20261219T000001Z snapshot_taken profiles=1 files=9\n",
+                    );
+                    s.put(&format!(r"{snapshots}\before-160.0.8195.4500\snapshot.json"), b"{}");
+                    s.put(&format!(r"{snapshots}\before-1\Local State"), b"{}");
+                }),
+            ),
+        ];
+    });
+    assert_eq!(
+        results(&system).get("start"),
+        Some(&start_found(
+            "159.0.8154.3400",
+            "before-160.0.8195.4500",
+            false,
+            "snapshot_taken profiles=1 files=9"
+        ))
+    );
+    // the snapshot line was there at once: no minute waited for it
+    let done = system.done.borrow();
+    let started = done
+        .iter()
+        .rposition(|s| s.contains(r"Application\thoron.exe"))
+        .unwrap();
+    assert_eq!(done[started + 1], "close 103");
 }
 
 #[test]
@@ -459,7 +687,7 @@ fn test_a_step_that_threw_ends_the_steps_with_its_message() {
     assert!(r.get("first").is_some());
     assert!(r.get("next").is_none());
     assert_eq!(r.get("error"), Some(&Ps::from(NULL_CALL)));
-    assert_eq!(system.processes.borrow().len(), 2);
+    assert_eq!(system.processes.borrow().len(), 3);
 
     // Setup not copied: Copy-Item's error does not end the step, Setup's start then does
     let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
@@ -489,12 +717,14 @@ fn test_a_download_of_setup_is_an_exe_under_a_thoronsetup_folder() {
         r"C:\ThoronSetup\.exe",
         r"C:\Temp\ThoronSetup\sub\x.exe",
         r"\ThoronSetup\a.exe",
+        r"C:\Windows\SystemTemp\ThoronSetup4321_99\0123abcd.exe",
     ] {
         assert!(setup_download(path), "{path}");
     }
     for path in [
         "",
         r"C:\ThoronSetup.exe",
+        r"C:\ThoronSetup4321_99.exe",
         r"C:\ThoronSetup\x.exe.txt",
         r"C:\ThoronSetup\exe",
         r"C:\Setup\x.exe",

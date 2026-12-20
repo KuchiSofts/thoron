@@ -84,12 +84,14 @@ ported now, so the Linux `.deb` and the portable package are made from 160 again
   desktop file no longer names the invalid MIME type `application/xhtml_xml`, and `postinst` takes 160's POSIX
   shell form (no `local`, `grep -F` and `grep -E` for `fgrep` and `egrep`). In `chrome/installer/linux/BUILD.gn`,
   160's import of `gclient_args.gni` (for Snap) is kept beside the patch's, and the package names are the patch's.
-- **Not taken, open (P2.37).** 160 takes `MimeType` and `StartupWMClass` out of the second desktop file (the one
-  named by the app ID), so file associations and window matching use the package's own desktop file only; the
-  patch's `installer.py` still writes that copy from the whole template, and as in 159 the template has no
-  `@@EXTRA_DESKTOP_ENTRIES@@`, so its `NoDisplay=true` never reaches the file. And 160 turns `enable_snap_package`
-  on whenever the Snap runtime is checked out, where 159 had it false; the patch's packaging cannot build a snap.
-  The default checkout leaves the runtime out, so no build is affected today.
+- **Taken later (P2.37).** 160 takes `MimeType` and `StartupWMClass` out of the second desktop file (the one
+  named by the app ID), so file associations and window matching use the package's own desktop file only. The
+  patch now has 160's `remove_desktop_entry_keys` in its `installer.py` and drops those two keys from that copy,
+  and its template carries `@@EXTRA_DESKTOP_ENTRIES@@` after `Actions=` (in 159 it had none, so the copy's
+  `NoDisplay=true` never reached the file). The placeholder takes the place of an empty line, so the package's
+  own desktop file is unchanged byte for byte. 160 also turns `enable_snap_package` on whenever the Snap runtime
+  is checked out, where 159 had it false; the patch's packaging cannot build a snap, so its `BUILD.gn` sets it
+  to `false` and asserts it off, as it does for Flatpak.
 - **Where it goes.** After `ks-native-adblock-hook`, not at its old place: the hook patch changes two of these
   files on 160's code, so the ported patch replaces them with the hook's changes kept, and the hook patch stays as
   it is.
@@ -97,8 +99,11 @@ ported now, so the Linux `.deb` and the portable package are made from 160 again
   applied exactly, the ported patch right after the hook patch. On the Linux tree it applied with `git apply`, and
   `thoron-identity` with the Linux installer passed (8 files changed). The `.deb` built from it holds the same 283
   files as 159's, with the same dependencies, and passed `thoron-qa linux-package-check` on Ubuntu 24.04 and 26.04.
-- **Not taken, open.** Chromium 160 changed its launcher wrapper twice: it turns off a POSIX mode inherited from
-  the environment, and it no longer starts the browser with `exec -a "$0"`, which ran the wrapper again on every
-  restart from inside the browser and chained two more `cat` processes each time (crbug.com/40555961). On Linux the
-  series' wrapper is replaced by Thoron's own (`other/thor_ver_linux/wrapper-*`), which has neither change yet
-  (ROADMAP P2.35).
+- **Taken later, in all seven wrappers (P2.35).** Chromium 160 changed its launcher wrapper twice: it turns off
+  a POSIX mode inherited from the environment, and it no longer starts the browser with `exec -a "$0"`, which ran
+  the wrapper again on every restart from inside the browser and chained two more `cat` processes each time
+  (crbug.com/40555961). On Linux, with a processor profile, the wrapper the package holds comes from that profile
+  (`other/thor_ver_linux/wrapper-*`), so the six profile wrappers are overlay copies with both changes, their
+  header kept. The installer patch's own `common/wrapper`, which a tree keeps with the `default` profile or when
+  it is set up on another system than Linux, has both changes too: it keeps 160's lines as they are and ends with
+  the same `exec` as the profile wrappers.

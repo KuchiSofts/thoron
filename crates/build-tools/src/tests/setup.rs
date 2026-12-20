@@ -382,6 +382,60 @@ fn test_each_profile_copies_its_own_files() {
     assert_eq!(message, "unsupported setup profile: riscv");
 }
 
+/// ROADMAP P2.35: each Linux wrapper setup copies (`other/thor_ver_linux/<wrapper>` of the series tree, which the
+/// overlay of this repository makes) is Thoron's copy, with upstream's header and Chromium 160's two launcher fixes.
+#[test]
+fn test_each_linux_wrapper_setup_copies_is_the_overlay_copy_with_chromium_160s_fixes() {
+    let overlay = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../source/overlay");
+    let profiles = SIMD
+        .iter()
+        .map(|(profile, _, wrapper)| (*profile, *wrapper))
+        .chain([("raspi", "wrapper-raspi")]);
+    let mut seen = 0;
+    for (profile, wrapper) in profiles {
+        let file = overlay.join("other").join("thor_ver_linux").join(wrapper);
+        // with the series tree at the overlay's place, setup's plan copies this very file (a SIMD profile on Linux only)
+        let plan = setup::profile_copy_plan(profile, &overlay, Path::new("src")).unwrap();
+        let copied: Vec<&PathBuf> = plan
+            .copies
+            .files
+            .iter()
+            .filter(|(_, to)| to.ends_with("chrome/installer/linux/common/wrapper"))
+            .map(|(from, _)| from)
+            .collect();
+        let expected = if profile == "raspi" || cfg!(target_os = "linux") {
+            vec![&file]
+        } else {
+            vec![]
+        };
+        assert_eq!(copied, expected, "{profile}");
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(!text.contains('\r'), "{wrapper}");
+        assert!(
+            text.starts_with(
+                "#!/bin/bash\n#\n# Copyright 2026 The Chromium Authors, the AUR, and Alex313031\n# Use of this source \
+                 code is governed by a BSD-style license that can be\n# found in the LICENSE file.\n\n"
+            ),
+            "{wrapper}"
+        );
+        // the POSIX mode the shell may inherit is off before the process substitutions
+        let posix_off = text.find("\nset +o posix\n").unwrap();
+        assert!(posix_off < text.find("exec > >(exec cat)").unwrap(), "{wrapper}");
+        assert!(
+            text.contains("\n  export POSIXLY_CORRECT=\"$chrome_posixly_correct\"\n"),
+            "{wrapper}"
+        );
+        // the browser is started under its own name, so a restart from inside it does not run the wrapper again
+        assert!(
+            text.ends_with("\nexec \"$HERE/@@PROGNAME@@\" $CHROME_USER_FLAGS \"$@\"\n"),
+            "{wrapper}"
+        );
+        assert!(!text.lines().any(|line| line.starts_with("exec -a")), "{wrapper}");
+        seen += 1;
+    }
+    assert_eq!(seen, 6);
+}
+
 #[test]
 fn test_what_the_setup_before_wrote_and_this_one_does_not_is_taken_out() {
     let trees = Trees::new();

@@ -162,7 +162,12 @@ Linux installer patch had been left out of the series, so this build first neede
 (`docs/build/M160_REBASE.md`); then all 158 patches applied and the identity step passed with the Linux installer.
 The updater's and the portable key's unit tests ran first (33 minutes, 6 jobs), then `chrome`, the `.deb` and
 `thoron_update` (197 minutes, 6 jobs, ThinLTO with 4 jobs). The smoke test passed, and the `.deb` holds the same
-283 files as 159's, with the same dependencies.
+283 files as 159's, with the same dependencies. The profile wrappers have Chromium 160's two launcher fixes (no
+`exec -a "$0"`, so a restart from inside the browser leaves no extra process, P2.35; such a restart does not run
+the wrapper, so it keeps the flags of the first start, and `thoron-flags.conf` is read again only at the next
+start from the menu or the command line), and the package's second
+desktop file (`org.kuchisofts.Thoron.desktop`, named by the app ID for the desktop portal) is hidden from the menu
+and names no file types or window class, so Thoron shows once in the menu and in "Open with" (P2.37).
 
 **The package.** After `chrome`, `autoninja -C out/thoron-m158-avx2 chrome/installer/linux:stable_deb` makes
 `thoron-browser_<version>_<variant>.deb` (`AVX2`, `SSE4.2` or `arm64`). Build with `-k 0` so that one failing

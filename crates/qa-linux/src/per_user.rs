@@ -172,7 +172,7 @@ pub fn run_machine(name: &str, root: &Path, work: &Path, archive: &Path, deb: &P
     let folder = work.join(name);
     machine::fresh(&folder)?;
     let script = folder.join("check.sh");
-    fs::write(&script, SCRIPT)?;
+    fs::write(&script, vm::waiting_for_dpkg_lock(SCRIPT))?;
     let args = vec![
         "bash".to_string(),
         wsl_path(&script)?,

@@ -72,9 +72,58 @@ pub fn snapshot(root: &Path, name: &str) -> Result<PathBuf> {
     Ok(root.join("clean").join(format!("{}.tar", checked_name(name)?)))
 }
 
-/// The machine thrown away and imported again from its clean snapshot.
+/// The machine thrown away and imported again from its clean snapshot, and the Start menu folder WSLg made for it on
+/// this PC taken away ([`remove_start_menu_folder_in`]).
 pub fn restore(root: &Path, name: &str) -> Result<()> {
-    restore_with(&wsl, root, name)
+    restore_with(&wsl, root, name)?;
+    #[cfg(windows)]
+    if let Some(programs) = crate::win::shell_folder(crate::win::CSIDL_PROGRAMS) {
+        remove_start_menu_folder_in(&programs, name)?;
+    }
+    Ok(())
+}
+
+/// The folder WSLg makes in the person's Start menu programs (`programs`) for a distribution's desktop apps when it
+/// runs: `<programs>\<name>`, for a test machine only ([`checked_name`]).
+pub fn start_menu_folder(programs: &Path, name: &str) -> Result<PathBuf> {
+    Ok(programs.join(checked_name(name)?))
+}
+
+/// A test machine's Start menu folder taken away, so a check leaves nothing in the Start menu: only the `.lnk` files
+/// in it (never one reached through a link, and nothing in a folder that is a link), then the folder itself once
+/// nothing else is in it. How many shortcuts went.
+pub fn remove_start_menu_folder_in(programs: &Path, name: &str) -> Result<usize> {
+    let folder = start_menu_folder(programs, name)?;
+    let os = |e: std::io::Error, path: &Path| files::os_error(&e, path);
+    match std::fs::symlink_metadata(&folder) {
+        Ok(meta) if meta.is_dir() && !is_link(&meta) => {}
+        _ => return Ok(0),
+    }
+    let mut removed = 0;
+    for entry in std::fs::read_dir(&folder).map_err(|e| os(e, &folder))? {
+        let path = entry.map_err(|e| os(e, &folder))?.path();
+        let meta = std::fs::symlink_metadata(&path).map_err(|e| os(e, &path))?;
+        if meta.is_file() && !is_link(&meta) && path.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")) {
+            std::fs::remove_file(&path).map_err(|e| os(e, &path))?;
+            removed += 1;
+        }
+    }
+    if std::fs::read_dir(&folder).map_err(|e| os(e, &folder))?.next().is_none() {
+        std::fs::remove_dir(&folder).map_err(|e| os(e, &folder))?;
+    }
+    Ok(removed)
+}
+
+/// A symbolic link, or on Windows any reparse point (a junction too).
+fn is_link(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    let reparse = {
+        use std::os::windows::fs::MetadataExt;
+        meta.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
+    };
+    #[cfg(not(windows))]
+    let reparse = false;
+    reparse || meta.file_type().is_symlink()
 }
 
 pub fn restore_with(wsl: Wsl, root: &Path, name: &str) -> Result<()> {
@@ -107,6 +156,35 @@ pub fn restore_with(wsl: Wsl, root: &Path, name: &str) -> Result<()> {
         return Err(Error::Vm(format!("{name} could not be imported: {}", both(&done))));
     }
     Ok(())
+}
+
+/// What a check's script does first (ROADMAP P2.36): Ubuntu's daily apt jobs stopped, the same five units on 24.04
+/// and 26.04 (a running unattended upgrade is asked to stop and finishes the package it is on; the stop waits for
+/// it), so they hold dpkg's lock no longer than that...
+pub const APT_JOBS_STOP: &str = "systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service \
+                                 apt-daily-upgrade.service unattended-upgrades.service 2>/dev/null || true";
+/// ...and the apt setting it then writes, and where: apt waits up to ten minutes for dpkg's lock instead of stopping
+/// at once.
+pub const APT_LOCK_WAIT: &str = "DPkg::Lock::Timeout \"600\";";
+pub const APT_LOCK_WAIT_FILE: &str = "/etc/apt/apt.conf.d/99thoron-check-lock-wait";
+
+/// A script a check runs as root in a test machine, made to wait for dpkg's lock: on a fresh machine Ubuntu's
+/// unattended upgrades may hold it while the check installs, and apt then stops at once ("Could not get lock
+/// /var/lib/dpkg/lock-frontend"). Right after its `#!` line the script runs [`APT_JOBS_STOP`] and writes
+/// [`APT_LOCK_WAIT`] into apt's configuration, so every apt and apt-get it starts waits for whatever still holds the
+/// lock, those of the tools it runs included. dpkg itself has no such wait, so the scripts change packages with
+/// apt-get only (a removal too, never `dpkg -r`); dpkg's queries and `dpkg --add-architecture` take no lock.
+/// shortcut: `apt-get update` takes the package lists' own lock, which this setting does not cover (apt stops at once
+/// when Ubuntu's daily update holds it); no check has met it so far; wait for that lock too if one does.
+pub fn waiting_for_dpkg_lock(script: &str) -> String {
+    let first = format!(
+        "# Ubuntu's daily apt jobs stopped, and apt waits for dpkg's lock (ROADMAP P2.36)\n{APT_JOBS_STOP}\n\
+         echo '{APT_LOCK_WAIT}' > {APT_LOCK_WAIT_FILE}\n"
+    );
+    match script.split_once('\n') {
+        Some((shebang, rest)) if shebang.starts_with("#!") => format!("{shebang}\n{first}{rest}"),
+        _ => first + script,
+    }
 }
 
 /// `command` as the machine's user `tester`; its output is passed on. Its exit code.

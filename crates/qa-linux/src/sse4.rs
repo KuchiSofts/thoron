@@ -80,7 +80,7 @@ pub fn run_machine(name: &str, root: &Path, work: &Path, deb: &Path, control: &P
     let folder = work.join(name);
     machine::fresh(&folder)?;
     let script = folder.join("check.sh");
-    fs::write(&script, SCRIPT.replace("$CPU", CPU))?;
+    fs::write(&script, vm::waiting_for_dpkg_lock(&SCRIPT.replace("$CPU", CPU)))?;
     let out = folder.join("out");
     let args = vec![
         "env".to_string(),

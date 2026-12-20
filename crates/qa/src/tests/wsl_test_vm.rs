@@ -4,6 +4,7 @@
 //! The tests of `thoron-qa wsl-test-vm`: what needs no WSL; only test machines are ever named.
 
 use std::cell::RefCell;
+use std::path::Path;
 
 use super::Temp;
 use crate::error::{Error, Result};
@@ -182,4 +183,75 @@ fn restore_names_the_folders_as_python_writes_them() {
         restore_with(&wsl, &none, "thoron-test-2404").unwrap_err().to_string(),
         format!("no clean snapshot of thoron-test-2404 at {base}\\none\\clean\\thoron-test-2404.tar")
     );
+}
+
+/// ROADMAP P2.36: a check's script tells apt to wait ten minutes for dpkg's lock, first thing after its `#!` line.
+#[test]
+fn test_a_script_waits_for_dpkgs_lock() {
+    assert_eq!(APT_LOCK_WAIT, "DPkg::Lock::Timeout \"600\";");
+    assert_eq!(APT_LOCK_WAIT_FILE, "/etc/apt/apt.conf.d/99thoron-check-lock-wait");
+    let first = "# Ubuntu's daily apt jobs stopped, and apt waits for dpkg's lock (ROADMAP P2.36)\n\
+                 systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service \
+                 unattended-upgrades.service 2>/dev/null || true\n\
+                 echo 'DPkg::Lock::Timeout \"600\";' > /etc/apt/apt.conf.d/99thoron-check-lock-wait\n";
+    assert_eq!(
+        waiting_for_dpkg_lock("#!/bin/bash\nset -u\napt-get update -qq\n"),
+        format!("#!/bin/bash\n{first}set -u\napt-get update -qq\n")
+    );
+    // a script without a `#!` line gets it at its very start
+    assert_eq!(
+        waiting_for_dpkg_lock("apt-get update\n"),
+        format!("{first}apt-get update\n")
+    );
+}
+
+#[test]
+fn test_the_start_menu_folder_is_a_test_machines_only() {
+    let programs = Path::new("Programs");
+    assert_eq!(
+        start_menu_folder(programs, "thoron-test-2404").unwrap(),
+        programs.join("thoron-test-2404")
+    );
+    for name in [
+        "Ubuntu",
+        "Ubuntu-24.04",
+        "docker-desktop",
+        "thoron-test-",
+        "thoron-test-../x",
+        "thoron-test-a\\b",
+        "",
+    ] {
+        assert!(matches!(start_menu_folder(programs, name), Err(Error::Vm(_))), "{name}");
+        assert!(
+            matches!(remove_start_menu_folder_in(programs, name), Err(Error::Vm(_))),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn test_a_test_machines_start_menu_folder_goes_with_its_shortcuts_only() {
+    let tmp = Temp::new("vm-start-menu");
+    let programs = tmp.path();
+    // none there: nothing to do
+    assert_eq!(remove_start_menu_folder_in(programs, "thoron-test-2404").unwrap(), 0);
+    // an empty folder, as WSLg leaves it, and one with shortcuts: gone
+    std::fs::create_dir(programs.join("thoron-test-2404")).unwrap();
+    assert_eq!(remove_start_menu_folder_in(programs, "thoron-test-2404").unwrap(), 0);
+    assert!(!programs.join("thoron-test-2404").exists());
+    std::fs::create_dir(programs.join("thoron-test-2604")).unwrap();
+    std::fs::write(programs.join("thoron-test-2604").join("Files.lnk"), b"x").unwrap();
+    std::fs::write(programs.join("thoron-test-2604").join("Terminal.LNK"), b"x").unwrap();
+    assert_eq!(remove_start_menu_folder_in(programs, "thoron-test-2604").unwrap(), 2);
+    assert!(!programs.join("thoron-test-2604").exists());
+    // anything that is not a shortcut stays, and the folder with it; other distributions' folders are not touched
+    std::fs::create_dir(programs.join("thoron-test-2404")).unwrap();
+    std::fs::write(programs.join("thoron-test-2404").join("a.lnk"), b"x").unwrap();
+    std::fs::write(programs.join("thoron-test-2404").join("notes.txt"), b"x").unwrap();
+    std::fs::create_dir(programs.join("Ubuntu")).unwrap();
+    std::fs::write(programs.join("Ubuntu").join("Ubuntu.lnk"), b"x").unwrap();
+    assert_eq!(remove_start_menu_folder_in(programs, "thoron-test-2404").unwrap(), 1);
+    assert!(programs.join("thoron-test-2404").join("notes.txt").is_file());
+    assert!(!programs.join("thoron-test-2404").join("a.lnk").exists());
+    assert!(programs.join("Ubuntu").join("Ubuntu.lnk").is_file());
 }

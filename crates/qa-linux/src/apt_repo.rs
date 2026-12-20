@@ -617,7 +617,7 @@ pub fn run_machine(
     let folder = work.join(name);
     machine::remove_writable(&folder)?;
     machine::make(&folder)?;
-    fs::write(folder.join("check.sh"), SCRIPT)?;
+    fs::write(folder.join("check.sh"), vm::waiting_for_dpkg_lock(SCRIPT))?;
     let tools = folder.join("tools");
     machine::linux_tools(linux_tools, &tools, &PROGRAMS)?;
     let mut args = vec![

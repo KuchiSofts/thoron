@@ -88,7 +88,7 @@ pub fn run_machine(name: &str, root: &Path, work: &Path, deb: &Path) -> Result<S
     let folder = work.join(name);
     machine::fresh(&folder)?;
     let script = folder.join("check.sh");
-    fs::write(&script, SCRIPT)?;
+    fs::write(&script, vm::waiting_for_dpkg_lock(SCRIPT))?;
     let out = folder.join("out");
     let distro = vm::checked_name(name)?;
     for step in ["install", "run"] {

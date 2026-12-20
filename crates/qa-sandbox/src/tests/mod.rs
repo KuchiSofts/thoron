@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use thoron_common::pyjson::{Map, Value};
 
+mod browser_update_cases;
 mod convert_from_json;
 mod fake_system;
 mod guide_click;

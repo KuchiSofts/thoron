@@ -67,7 +67,7 @@ fn test_each_check_starts_its_own_command_of_the_program_inside() {
             install("settings-import-logon"),
         ),
         (
-            crate::sandbox_thoron_setup_check::wsb(work),
+            crate::sandbox_thoron_setup_check::wsb(work, false),
             install("thoron-setup-logon"),
         ),
         (

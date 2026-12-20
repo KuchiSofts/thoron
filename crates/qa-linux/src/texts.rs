@@ -309,19 +309,25 @@ tells. Thoron starts in a window on a virtual display inside the machine (Xvfb),
 menus) beside DevTools, both on 127.0.0.1. Its About page is opened, which makes the copy look now (otherwise it
 looks 10 minutes after the start): the line says the release is out. Then the page leaves for
 chrome://accessibility, the app menu's button is read (its label must be "Update") and pressed through UI
-DevTools, as a click, and the open menu is read from the browser window's accessibility tree: one of its items is
-"Thoron <version> is available". Nothing is installed: the stand-in was asked for the manifest only, apt's
-version of the package is the same, and dpkg --verify finds every file as apt put it.
+DevTools, as a click, and the open menu is read from the browser window's accessibility tree (read again, not
+pressed again, while it is open without its items): one of its items is "Thoron <version> is available", and
+the button's accessible name is "Update" too. Nothing is installed: the stand-in was asked for nothing but the
+manifest, its signature and the key statements (paths ending in /update.json, /update.json.sig, /update.key),
+apt's version of the package is the same, and dpkg --verify finds every file as apt put it.
 
 With --two-at-once (ROADMAP P3.36), two browsers of one portable copy update it at once: the launcher (the
 copy's profile, DevTools 9335) and the version's own program with a profile of its own (9336), with a share of
 0 in the take-up record, so both install at once. Both About pages are opened at once (the package is sent at
 about 30 MB a second, so the two looks meet). Exactly one installs (update.log: one `apply_package` with
-`code=0`); the other finds the update busy (`busy`, its look ends without a line, so its About page is opened
-again two minutes later) or its install answers that the version is already current (`code=11`, counted as
-done); both lines then ask for a relaunch. Both are closed and the launcher starts the copy again:
-`Application/current` names the next version, then the older one, the next version's folder holds as many files
-as the older one, no staging folder is left, and the browser runs from the next version's folder.
+`code=0`); the other must find the update busy (update.log: `busy`; a run without it fails, since nothing then
+shows the lock was met). That look ends without a line, so its About page is opened again two minutes later; its
+install then answers that the version is already current (`code=11`, counted as done). Both lines then ask for
+a relaunch. Both are closed and the launcher starts the copy again: `Application/current` names the next
+version, then the older one, the next version's folder holds the very same files as the older one (one sha256
+of every file's path and sha256 per folder; the next version is this build renamed), no staging folder is left,
+and the browser runs from the next version's folder. The copy's own view after the relaunch (its About page up
+to date) is not read here, since the renamed build still sees the release as new; it is shown on Windows
+(sandbox-browser-update-check --portable), where two builds are used.
 
     thoron-qa-linux linux-browser-update-check --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
         --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
@@ -562,7 +568,13 @@ drive close @DEVTOOLS@ 30
 closed && echo yes > "$out/both-closed"
 cat "$APP/current" > "$out/current-after.txt"
 ls "$APP" > "$out/folders-after.txt"
-for v in $(ls "$APP"); do [ -d "$APP/$v" ] && echo "$v $(find "$APP/$v" -type f | wc -l)"; done > "$out/files-per-folder.txt"
+# each folder's files, and one sha256 of every file's path and sha256 in it: the next version is this build's
+# folder renamed, so a whole update holds the same files, byte for byte
+for v in $(ls "$APP"); do
+  [ -d "$APP/$v" ] || continue
+  sum=$( (cd "$APP/$v" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) | sha256sum | cut -d' ' -f1)
+  echo "$v $(find "$APP/$v" -type f | wc -l) $sum"
+done > "$out/files-per-folder.txt"
 start_thoron third @DEVTOOLS@ ./thoron && echo yes > "$out/third-started"
 sleep 5
 pid=$(pgrep -u tester -o -f "$APP/.*/thoron ")

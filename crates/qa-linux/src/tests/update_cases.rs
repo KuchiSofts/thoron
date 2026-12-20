@@ -15,32 +15,31 @@ use crate::update_cases::*;
 
 const OLDER: &str = "160.0.8195.4501";
 const NEWER: &str = "160.0.8195.4502";
+/// The sha256 of a version folder's files (`files-per-folder.txt`), and of another folder's.
+const SAME: &str = "5e3c4a0b3d0f3c1e0b5a2f6e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c";
+const OTHER: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
-/// The browser window's accessibility tree with the app menu open and the badge's item in it, as
-/// chrome://accessibility dumps it (cut from a run of the test build, the badge's line added).
-const TREE: &str =
-    "id=132 window class_name=BrowserRootView name=Accessibility Internals - Thoron name_from=attribute \
-url=chrome://accessibility/ (0, 0)-(1050, 780) \n\
-++++++++++id=240 popUpButton FOCUSABLE class_name=BrowserAppMenuButton name=Update name_from=attribute \
-offset_container_id=88 (0, 6)-(80, 34) action=open haspopup=menu \n\
-++id=969 window class_name=MenuHostRootView name_from=attributeExplicitlyEmpty (0, 0)-(364, 671) \n\
-++++id=962 menuBar VERTICAL class_name=MenuScrollViewContainer offset_container_id=969 (0, 0)-(364, 671) \n\
-++++++++id=664 menu VERTICAL class_name=SubmenuView offset_container_id=966 (0, 0)-(364, 663) haspopup=menu \n\
-++++++++++id=660 menuItem FOCUSABLE class_name=MenuItemView name=Thoron 0.1.2 is available name_from=attribute \
-offset_container_id=664 (0, 0)-(364, 29) action=select setsize=23 posinset=1 selected=false \n\
-++++++++++id=662 menuItem FOCUSABLE class_name=MenuItemView name=New tab Ctrl+T name_from=attribute \
-offset_container_id=664 (0, 0)-(364, 29) action=select setsize=23 posinset=2 key_shortcuts=t selected=false \n\
-++++++++++id=673 menuItemSeparator class_name=MenuSeparator offset_container_id=664 (0, 87)-(364, 17) \n\
-++++++++++id=792 menuItem FOCUSABLE class_name=MenuItemView name=Zoom name_from=attribute offset_container_id=664 \n\
-++++++++++++id=795 menuItem FOCUSABLE class_name=InMenuImageButton name=Make text smaller name_from=attribute \n";
+/// The browser window's accessibility tree with the app menu open, as chrome://accessibility dumped it in a run of
+/// `--badge` on Ubuntu 24.04 (`menu-tree.txt`, unedited).
+const TREE: &str = include_str!("../../tests/data/menu-tree.txt");
 
 #[test]
 fn the_menu_and_its_button_are_read_from_the_accessibility_tree() {
+    let items = menu_items(TREE);
+    assert_eq!(items.len(), 21, "{items:?}");
     assert_eq!(
-        menu_items(TREE),
-        ["Thoron 0.1.2 is available", "New tab Ctrl+T", "Zoom"]
+        items[..3],
+        ["Thoron 0.1.2 is available", "New tab Ctrl+T", "New window Ctrl+N"]
     );
+    assert_eq!(items[11], "Delete browsing data\u{2026} Ctrl+Shift+Del");
+    assert_eq!(items[20], "Exit Ctrl+Shift+Q");
+    // the submenus' own items and the zoom buttons are not the menu's items
+    assert!(!items.iter().any(|i| i.starts_with("Make text")), "{items:?}");
     assert_eq!(button_name(TREE), "Update");
+    // the menu is open in the tree; a tree without its host has it closed, and is pressed again
+    assert!(menu_open(TREE));
+    let closed: String = TREE.lines().filter(|l| !l.contains("MenuHostRootView")).collect();
+    assert!(!menu_open(&closed));
     assert_eq!(menu_item(), "Thoron 0.1.2 is available");
     // a name ends where the next attribute begins, a name with spaces and signs included; no name, none
     assert_eq!(
@@ -75,11 +74,13 @@ fn the_button_is_found_and_its_label_read_in_ui_devtools() {
     assert_eq!(property(&json!({}), "Text"), None);
 }
 
+/// The About page's line of the `.deb` copy in the runs of `--badge`.
+const ABOUT_LINE: &str = "Thoron 0.1.2 (160.0.8195.4502) is available: this copy was installed by your system's \
+                          package manager, which also updates it.\nLearn more";
+
 /// The results of a `.deb` copy that showed the badge and installed nothing.
 fn badge_good() -> Vec<(&'static str, String)> {
-    let drive = json!({"texts": ["Checking for updates",
-                                 "Thoron 0.1.2 (160.0.8195.4502) is available: this copy was installed by your system's \
-                                  package manager, which also updates it"],
+    let drive = json!({"texts": ["Checking for updates", ABOUT_LINE],
                        "errors": [], "button": "Update", "button_name": "Update",
                        "menu": ["Thoron 0.1.2 is available", "New tab Ctrl+T"], "tries": 1});
     [
@@ -89,7 +90,8 @@ fn badge_good() -> Vec<(&'static str, String)> {
         (
             "served.txt",
             "200 /KuchiSofts/thoron/releases/latest/download/update.json\n\
-             200 /KuchiSofts/thoron/releases/latest/download/update.json.sig"
+             200 /KuchiSofts/thoron/releases/latest/download/update.json.sig\n\
+             404 /KuchiSofts/thoron/releases/latest/download/update.key"
                 .into(),
         ),
         ("version-before.txt", "160.0.8195.4501-1".into()),
@@ -117,19 +119,35 @@ fn a_deb_copy_with_the_badge_that_installed_nothing_passes() {
 
 #[test]
 fn each_failure_of_the_badge_is_named() {
-    let drive = |button: &str, menu: &[&str]| {
-        thoron_qa::py::compact(
-            &json!({"texts": ["Thoron 0.1.2 (x) is available"], "errors": ["menu, try 1: x"],
-                                       "button": button, "menu": menu}),
-        )
+    let drive = |line: &str, button: &str, name: &str, menu: &[&str]| {
+        thoron_qa::py::compact(&json!({"texts": [line], "errors": ["menu, try 1: x"],
+                                       "button": button, "button_name": name, "menu": menu}))
     };
-    let error_label = drive("Error", &["Thoron 0.1.2 is available"]);
-    let no_item = drive("Update", &["New tab Ctrl+T"]);
-    let cases: [(&'static str, &str, &str); 8] = [
+    let item = ["Thoron 0.1.2 is available"];
+    let error_label = drive(ABOUT_LINE, "Error", "Update", &item);
+    let error_name = drive(ABOUT_LINE, "Update", "Error", &item);
+    let no_item = drive(ABOUT_LINE, "Update", "Update", &["New tab Ctrl+T"]);
+    let other_release = drive(&ABOUT_LINE.replace("0.1.2 (", "0.1.3 ("), "Update", "Update", &item);
+    let not_by_apt = drive("Thoron 0.1.2 (160.0.8195.4502) is available", "Update", "Update", &item);
+    let cases: [(&'static str, &str, &str); 12] = [
         (
             "drive-badge.json",
             &error_label,
             "the app menu button says 'Error', not 'Update'",
+        ),
+        (
+            "drive-badge.json",
+            &error_name,
+            "the app menu button's accessible name is 'Error', not 'Update'",
+        ),
+        ("drive-badge.json", &other_release, "never said the release is out"),
+        ("drive-badge.json", &not_by_apt, "never said the release is out"),
+        (
+            "served.txt",
+            "200 /KuchiSofts/thoron/releases/latest/download/update.json\n\
+             200 /KuchiSofts/thoron/releases/download/v0.1.2/thoron-160.0.8195.4502-linux-x64-avx2-update.delta",
+            "the stand-in was asked for /KuchiSofts/thoron/releases/download/v0.1.2/thoron-160.0.8195.4502-linux-\
+             x64-avx2-update.delta",
         ),
         (
             "drive-badge.json",
@@ -139,7 +157,7 @@ fn each_failure_of_the_badge_is_named() {
         (
             "served.txt",
             "200 /KuchiSofts/thoron/releases/download/v0.1.2/thoron-160.0.8195.4502-linux-x64-avx2-update.zip",
-            "nothing installed: the package was asked for",
+            "nothing installed: the stand-in was asked for /KuchiSofts/thoron/releases/download/v0.1.2/",
         ),
         (
             "version-after.txt",
@@ -162,7 +180,8 @@ fn each_failure_of_the_badge_is_named() {
     }
     // the look that never said the release is out, with what reading the page raised
     let silent = thoron_qa::py::compact(&json!({"texts": ["Checking for updates"], "errors": ["badge: x"],
-                                                "button": "Update", "menu": ["Thoron 0.1.2 is available"]}));
+                                                "button": "Update", "button_name": "Update",
+                                                "menu": ["Thoron 0.1.2 is available"]}));
     let found = badge_problems(&reader(with(badge_good(), &[("drive-badge.json", &silent)])));
     assert_eq!(
         found,
@@ -203,7 +222,10 @@ fn two_good() -> Vec<(&'static str, String)> {
         ("both-closed", "yes".into()),
         ("current-after.txt", format!("{NEWER}\n{OLDER}")),
         ("folders-after.txt", format!("{OLDER}\n{NEWER}\nUpdate\ncurrent")),
-        ("files-per-folder.txt", format!("{OLDER} 283\n{NEWER} 283\nUpdate 2")),
+        (
+            "files-per-folder.txt",
+            format!("{OLDER} 253 {SAME}\n{NEWER} 253 {SAME}\nUpdate 4 {OTHER}"),
+        ),
         ("third-started", "yes".into()),
         (
             "running-exe.txt",
@@ -218,32 +240,46 @@ fn two_good() -> Vec<(&'static str, String)> {
 #[test]
 fn two_browsers_of_one_copy_that_end_with_one_update_pass() {
     assert_eq!(two_problems(&reader(two_good()), OLDER, NEWER), Vec::<String>::new());
-    // the other may also have looked after the install: no busy, its install found the version current
-    let log = format!(
-        "20260101T000011Z apply_package version={NEWER} result=done code=0\n\
-         20260101T000201Z apply_package version={NEWER} result=already_current code=11\n"
-    );
-    let relaunch =
-        thoron_qa::py::compact(&json!({"texts": ["Nearly up to date! Relaunch Thoron to finish updating."]}));
-    let found = two_problems(
-        &reader(with(
-            two_good(),
-            &[
-                ("update.log", &log),
-                ("again-on", ""),
-                ("drive-update-9336.json", &relaunch),
-            ],
-        )),
-        OLDER,
-        NEWER,
-    );
-    assert_eq!(found, Vec::<String>::new());
     let said = two_said(&reader(two_good()));
     assert!(
         said.starts_with("9335: Checking for updates | Updating Thoron (40%) | Nearly"),
         "{said}"
     );
     assert!(said.contains("; 9336 again: Checking for updates"), "{said}");
+}
+
+/// A run whose log has one install and one that found its version current but no look that found the update
+/// busy fails: nothing shows the lock was ever contended (a browser that waits for the lock instead of trying
+/// once would give such a log). The same when the other browser's look hung, was stopped after two minutes and
+/// its About page opened again.
+#[test]
+fn two_at_once_without_busy_fails() {
+    let log = format!(
+        "20260101T000011Z apply_package version={NEWER} result=done code=0\n\
+         20260101T000201Z apply_package version={NEWER} result=already_current code=11\n"
+    );
+    let relaunch =
+        thoron_qa::py::compact(&json!({"texts": ["Nearly up to date! Relaunch Thoron to finish updating."]}));
+    for changes in [
+        // both looked, one after the other
+        vec![
+            ("update.log", log.as_str()),
+            ("again-on", ""),
+            ("drive-update-9336.json", relaunch.as_str()),
+        ],
+        // the second's look hung, was stopped, and its About page was opened again
+        vec![("update.log", log.as_str())],
+    ] {
+        let found = two_problems(&reader(with(two_good(), &changes)), OLDER, NEWER);
+        assert_eq!(
+            found,
+            [
+                "two at once: update.log has no look that found the update busy, so the two did not meet \
+              (['apply_package', 'apply_package'])"
+            ],
+            "{changes:?}"
+        );
+    }
 }
 
 #[test]
@@ -286,8 +322,15 @@ fn each_failure_of_two_at_once_is_named() {
         ),
         (
             "files-per-folder.txt",
-            format!("{OLDER} 283\n{NEWER} 120"),
-            "so the update is not whole",
+            format!("{OLDER} 253 {SAME}\n{NEWER} 120 {OTHER}"),
+            "the 160.0.8195.4502 folder holds 120 files, the 160.0.8195.4501 folder 253, and their contents \
+             differ, so the update is not whole",
+        ),
+        (
+            "files-per-folder.txt",
+            format!("{OLDER} 253 {SAME}\n{NEWER} 253 {OTHER}"),
+            "the 160.0.8195.4502 folder holds 253 files, the 160.0.8195.4501 folder 253, and their contents \
+             differ, so the update is not whole",
         ),
         ("running-exe.txt", older_exe, "not the 160.0.8195.4502 folder"),
         ("second-started", String::new(), "the two browsers did not both start"),
@@ -349,6 +392,7 @@ fn the_scripts_read_the_badge_in_a_window_and_start_two_browsers_of_one_copy() {
         "pkill -u tester -f \"browser-update-check drive update $port \"",
         "drive again \"$waiting\" 900",
         "files-per-folder.txt",
+        "(cd \"$APP/$v\" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) | sha256sum",
     ] {
         assert!(two.contains(words), "{words}");
     }

@@ -29,6 +29,8 @@ pub const MENU_LABEL: &str = "Update";
 pub const APP_MENU_BUTTON: &str = "BrowserAppMenuButton";
 /// How often the app menu is pressed and read before the check says it found none.
 pub const MENU_TRIES: u32 = 4;
+/// What a look that only tells asks the stand-in for: the manifest, its signature and the key statements (P4.7).
+pub const ASKED_BY_A_LOOK: [&str; 3] = ["/update.json", "/update.json.sig", "/update.key"];
 
 /// The app menu's item of the release the manifest names (`UpdateClient::BadgeLabel`).
 pub fn menu_item() -> String {
@@ -76,6 +78,12 @@ pub fn button_name(tree: &str) -> String {
         .to_string()
 }
 
+/// Whether the tree has an open menu (its window, `MenuHostRootView`): a read with no items in an open menu is
+/// read again, while a press would close it.
+pub fn menu_open(tree: &str) -> bool {
+    tree.contains("class_name=MenuHostRootView")
+}
+
 /// The node of the first view of `class` in UI DevTools' tree (`DOM.getDocument`'s root).
 pub fn find_class(node: &Value, class: &str) -> Option<i64> {
     let attributes = node["attributes"].as_array().map(Vec::as_slice).unwrap_or(&[]);
@@ -103,9 +111,8 @@ pub fn property(styles: &Value, name: &str) -> Option<String> {
     })
 }
 
-/// The app menu button's label, read through UI DevTools; then the button pressed as a click and the browser
-/// window's accessibility tree read on the chrome://accessibility tab `page`, with the menu open.
-fn press_and_read(page: &Value) -> Result<(String, String)> {
+/// The app menu button's label, read through UI DevTools; then the button pressed as a click.
+fn press_button() -> Result<String> {
     let mut ui = WebSocket::with_timeout(&format!("ws://127.0.0.1:{UI_DEVTOOLS}/0"), 20.0)?;
     let pressed = (|| -> Result<String> {
         ui.call("DOM.enable", json!({}))?;
@@ -125,8 +132,11 @@ fn press_and_read(page: &Value) -> Result<(String, String)> {
         Ok(label)
     })();
     ui.close();
-    let label = pressed?;
-    py::sleep(1.5);
+    pressed
+}
+
+/// The browser window's accessibility tree, read on the chrome://accessibility tab `page`.
+fn read_tree(page: &Value) -> Result<String> {
     let mut ws = socket(page)?;
     let reply = ws.call(
         "Runtime.evaluate",
@@ -134,12 +144,13 @@ fn press_and_read(page: &Value) -> Result<(String, String)> {
     );
     ws.close();
     let tree = cdp::evaluate_reply(reply?)?;
-    Ok((label, tree.as_str().unwrap_or_default().to_string()))
+    Ok(tree.as_str().unwrap_or_default().to_string())
 }
 
 /// `drive badge`: the About page makes the copy look now and says the release is out; then the app menu is read
-/// on chrome://accessibility, up to [`MENU_TRIES`] times: `button` (its label), `button_name`, `menu` (its items'
-/// names) and `tries` go into `found`, the last tree read into `tree_file`.
+/// on chrome://accessibility, up to [`MENU_TRIES`] times (pressed again only when it reads as closed): `button`
+/// (its label), `button_name`, `menu` (its items' names) and `tries` go into `found`, the last tree read into
+/// `tree_file`.
 pub fn drive_badge(
     port: u16,
     read: &str,
@@ -174,13 +185,21 @@ pub fn drive_badge(
     ws.close();
     native?;
     py::sleep(1.0);
+    let mut press = true;
     for attempt in 1..=MENU_TRIES {
-        match press_and_read(&page) {
+        let read = (|| -> Result<(Option<String>, String)> {
+            let label = if press { Some(press_button()?) } else { None };
+            py::sleep(1.5);
+            Ok((label, read_tree(&page)?))
+        })();
+        match read {
             Ok((label, tree)) => {
                 let items = menu_items(&tree);
                 fs::write(tree_file, &tree)?;
                 if let Value::Map(map) = found {
-                    map.insert("button".into(), json!(label));
+                    if let Some(label) = label {
+                        map.insert("button".into(), json!(label));
+                    }
                     map.insert("button_name".into(), json!(button_name(&tree)));
                     map.insert("menu".into(), json!(items.clone()));
                     map.insert("tries".into(), json!(attempt));
@@ -189,8 +208,13 @@ pub fn drive_badge(
                 if !items.is_empty() {
                     break;
                 }
+                // an open menu read before its items were in the tree is read again: a press would close it
+                press = !menu_open(&tree);
             }
-            Err(e) => push(found, "errors", json!(format!("menu, try {attempt}: {}", named(&e)))),
+            Err(e) => {
+                push(found, "errors", json!(format!("menu, try {attempt}: {}", named(&e))));
+                press = true;
+            }
         }
         py::sleep(2.0);
     }
@@ -225,7 +249,12 @@ pub fn badge_problems(read: ReadFn) -> Vec<String> {
     let drive = drive_results(&read("drive-badge.json"));
     let errors = py::str_of(drive.get("errors"));
     let lines = texts(read, "drive-badge.json");
-    if !lines.iter().any(|t| t.contains("is available")) {
+    // the release the manifest names, told as a copy the package manager updates
+    let release = format!("Thoron {NEWER_THORON} (");
+    if !lines
+        .iter()
+        .any(|t| t.contains(&release) && t.contains("package manager"))
+    {
         out.push(format!(
             "badge: the About page's look never said the release is out ({}; {errors})",
             list_repr(&lines)
@@ -236,6 +265,14 @@ pub fn badge_problems(read: ReadFn) -> Vec<String> {
         out.push(format!(
             "badge: the app menu button says {}, not {} ({errors})",
             repr(label),
+            repr(MENU_LABEL)
+        ));
+    }
+    let name = drive["button_name"].as_str().unwrap_or_default();
+    if name != MENU_LABEL {
+        out.push(format!(
+            "badge: the app menu button's accessible name is {}, not {} ({errors})",
+            repr(name),
             repr(MENU_LABEL)
         ));
     }
@@ -250,11 +287,15 @@ pub fn badge_problems(read: ReadFn) -> Vec<String> {
             list_repr(&menu)
         ));
     }
-    for line in read("served.txt")
-        .lines()
-        .filter(|l| l.contains(".zip") || l.contains(".xz"))
-    {
-        out.push(format!("nothing installed: the package was asked for ({line})"));
+    // `<status> <path>` per request: the manifest, its signature and the key statements, nothing else
+    for line in read("served.txt").lines() {
+        let path = line.split_whitespace().nth(1).unwrap_or(line);
+        if !ASKED_BY_A_LOOK.iter().any(|end| path.ends_with(end)) {
+            out.push(format!(
+                "nothing installed: the stand-in was asked for {path}, not only the manifest, its signature and \
+                 the key statements ({line})"
+            ));
+        }
     }
     let (before, after) = (read("version-before.txt"), read("version-after.txt"));
     if before.is_empty() || before != after {
@@ -339,10 +380,11 @@ pub fn two_problems(read: ReadFn, older: &str, newer: &str) -> Vec<String> {
     for line in log.lines().filter(|l| l.contains("install_failed")) {
         out.push(format!("update.log: {line}"));
     }
-    if !events.contains(&"busy") && !applies.iter().any(|(_, code)| *code == "11") {
+    // the lock must have been met, as in the Windows check (sandbox-browser-update-check --portable): an install
+    // that found its version current comes as well from a browser that waited for the lock instead of trying once
+    if !events.contains(&"busy") {
         out.push(format!(
-            "two at once: neither a look that found the update busy nor an install that found its version current, \
-             so the two did not meet ({})",
+            "two at once: update.log has no look that found the update busy, so the two did not meet ({})",
             list_repr(&events)
         ));
     }
@@ -383,19 +425,24 @@ pub fn two_problems(read: ReadFn, older: &str, newer: &str) -> Vec<String> {
             list_repr(&folders)
         ));
     }
+    // `<folder> <files> <sha256 of every file's path and sha256>`: the next version is this build's folder renamed,
+    // so a whole update holds the very same files
     let files = read("files-per-folder.txt");
-    let count = |version: &str| -> Option<u64> {
-        files.lines().find_map(|l| {
-            let (name, n) = l.rsplit_once(' ')?;
-            (name == version).then(|| n.trim().parse().ok()).flatten()
-        })
+    let folder = |version: &str| -> Option<(String, String)> {
+        files
+            .lines()
+            .find_map(|l| match l.split_whitespace().collect::<Vec<_>>()[..] {
+                [name, count, hash] if name == version => Some((count.to_string(), hash.to_string())),
+                _ => None,
+            })
     };
-    match (count(newer), count(older)) {
-        (Some(n), Some(o)) if n == o && n > 0 => {}
+    match (folder(newer), folder(older)) {
+        (Some((n, a)), Some((o, b))) if n == o && n != "0" && a == b => {}
         (n, o) => out.push(format!(
-            "relaunch: the {newer} folder holds {} files, the {older} folder {}, so the update is not whole",
-            n.map_or("no".into(), |n| n.to_string()),
-            o.map_or("none".into(), |o| o.to_string())
+            "relaunch: the {newer} folder holds {} files, the {older} folder {}, and their contents differ, so the \
+             update is not whole",
+            n.map_or("no".into(), |n| n.0),
+            o.map_or("none".into(), |o| o.0)
         )),
     }
     if read("both-closed") != "yes" || read("third-started") != "yes" {

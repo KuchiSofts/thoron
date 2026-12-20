@@ -156,6 +156,14 @@ and says "Based on Chromium" (`thoron-qa-linux linux-about-updater-check --expec
 release key a portable copy updated itself from its About page, and a per-user install through its daily timer,
 to the next build with one relaunch and the profile 1:1 (`thoron-qa-linux linux-browser-update-check`).
 
+**Chromium 160.0.8195.45** (2026-12-20) is `~/thoron-build/chromium160-45/src`: a test build of main as Thoron
+0.1.12, build 160.0.8195.4501, that trusts the update test key and is not released, made the same way. On 160 the
+Linux installer patch had been left out of the series, so this build first needed it ported
+(`docs/build/M160_REBASE.md`); then all 158 patches applied and the identity step passed with the Linux installer.
+The updater's and the portable key's unit tests ran first (33 minutes, 6 jobs), then `chrome`, the `.deb` and
+`thoron_update` (197 minutes, 6 jobs, ThinLTO with 4 jobs). The smoke test passed, and the `.deb` holds the same
+283 files as 159's, with the same dependencies.
+
 **The package.** After `chrome`, `autoninja -C out/thoron-m158-avx2 chrome/installer/linux:stable_deb` makes
 `thoron-browser_<version>_<variant>.deb` (`AVX2`, `SSE4.2` or `arm64`). Build with `-k 0` so that one failing
 file does not hide the next.

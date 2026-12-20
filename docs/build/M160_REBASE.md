@@ -37,7 +37,7 @@ Versions: Thoron 0.1.9, build 160.0.8195.1900.
 | `ks-native-adblock-crates` | resolved | 160 itself now allows unsafe code in `aho-corasick`; `regex` stays in the `safe` group for the ad blocker. |
 | `ks-native-adblock-hook` | resolved | 160 passes the browser context to `WillInterceptWebSocket`; Thoron's check kept. 160 itself turned on `kSkipListAccountsWithoutGaiaCookies` (S.15), so the patch no longer changes it. The settings menu's ad blocker link has 160's menu classes. The Debian builder's copyright file (P2.9) is on 160's code. |
 | `downloads-page-enhancements` | resolved | 160 removed the URL link's click handler, which only recorded a metric; the full URL is shown without it. 160's stricter page checks: the flag is a plain read-only field, not a reactive property. |
-| `thorium-linux-installer-packaging` | deferred | 160 changed the code the patch replaces: 77 lines of `installer.py`, 71 of `BUILD.gn`, 37 of the rpm builder and 12 of the Debian builder. That is a port, not a rewrite. Linux packages are not released yet, so it follows the Windows release (ROADMAP). |
+| `thorium-linux-installer-packaging` | ported (2026-12-20) | 160 changed the code the patch replaces: 77 lines of `installer.py`, 71 of `BUILD.gn`, 37 of the rpm builder and 12 of the Debian builder. That is a port, not a rewrite. Linux packages are not released yet, so it follows the Windows release (ROADMAP). Ported on 2026-12-20 (the last section of this page). |
 | `android-disable-signin-without-account-manager` | deferred | Android only, and Android is not a Thoron platform. |
 
 Checked again as on 159: upstream's search engine data version stays one above Chromium's (160 is still at
@@ -65,3 +65,40 @@ Checked again as on 159: upstream's search engine data version stays one above C
   - its drag metric is gone with its function (Thoron sends no metrics).
   - `ks-native-adblock-hook`: the new tab page's doodle check (S.15) includes the identity manager
     headers itself, since 160 no longer brings them in.
+
+## The Linux installer patch on 160 (2026-12-20)
+
+The inherited Linux installer patch was deferred above, so a tree of the 160 series built no Linux package, and
+`thoron-identity` without `--without-linux-installer` stopped on Chromium's own `chrome/installer/linux`. It is
+ported now, so the Linux `.deb` and the portable package are made from 160 again.
+
+- **Method.** A three-way merge of each of its 24 files: the file in Chromium 159.0.8154.34 (no other patch
+  of the series touches these files before it), the same file with the 159 patch, and the file in 160 after
+  the whole series. 160 changed 9 of the 24 files; the merge left conflicts in all 9.
+- **What was kept.** The patch replaces Chromium's installer scripts with its own (`installer.py`, the
+  Debian and RPM builders, `rpm.include` and the wrapper), so those are its 159 files as the series had them,
+  with the hook patch's Debian changes (the copyright file and `changelog.Debian.gz`, P2.9) in them. 160's changes
+  to those scripts are for Chromium's own installer, which is not used: the AppStream file renamed to
+  `metainfo.xml` (the patch keeps its `appdata.xml.template`, which `thoron-identity` edits), Google's RPM
+  repository files, Snap's runtime and the branded `libchromecompaneros`. Two of 160's changes are taken: the
+  desktop file no longer names the invalid MIME type `application/xhtml_xml`, and `postinst` takes 160's POSIX
+  shell form (no `local`, `grep -F` and `grep -E` for `fgrep` and `egrep`). In `chrome/installer/linux/BUILD.gn`,
+  160's import of `gclient_args.gni` (for Snap) is kept beside the patch's, and the package names are the patch's.
+- **Not taken, open (P2.37).** 160 takes `MimeType` and `StartupWMClass` out of the second desktop file (the one
+  named by the app ID), so file associations and window matching use the package's own desktop file only; the
+  patch's `installer.py` still writes that copy from the whole template, and as in 159 the template has no
+  `@@EXTRA_DESKTOP_ENTRIES@@`, so its `NoDisplay=true` never reaches the file. And 160 turns `enable_snap_package`
+  on whenever the Snap runtime is checked out, where 159 had it false; the patch's packaging cannot build a snap.
+  The default checkout leaves the runtime out, so no build is affected today.
+- **Where it goes.** After `ks-native-adblock-hook`, not at its old place: the hook patch changes two of these
+  files on 160's code, so the ported patch replaces them with the hook's changes kept, and the hook patch stays as
+  it is.
+- **Checked.** The whole series on a temporary index of the 160 tree (`thoron-build rebase-report`): 158 of 158
+  applied exactly, the ported patch right after the hook patch. On the Linux tree it applied with `git apply`, and
+  `thoron-identity` with the Linux installer passed (8 files changed). The `.deb` built from it holds the same 283
+  files as 159's, with the same dependencies, and passed `thoron-qa linux-package-check` on Ubuntu 24.04 and 26.04.
+- **Not taken, open.** Chromium 160 changed its launcher wrapper twice: it turns off a POSIX mode inherited from
+  the environment, and it no longer starts the browser with `exec -a "$0"`, which ran the wrapper again on every
+  restart from inside the browser and chained two more `cat` processes each time (crbug.com/40555961). On Linux the
+  series' wrapper is replaced by Thoron's own (`other/thor_ver_linux/wrapper-*`), which has neither change yet
+  (ROADMAP P2.35).

@@ -59,7 +59,7 @@ other/linux-disable-custom-titlebar-default.patch
 other/linux-obsolete-system-policy.patch
 other/linux-memory-details-branding.patch
 other/linux-shell-integration-branding.patch
-# deferred on Chromium 160 (Linux installer rewritten): other/thorium-linux-installer-packaging.patch
+# on Chromium 160 the Linux installer patch comes after ks-native-adblock-hook.patch (ported onto 160's installer)
 other/thorium-ui-debug-shell.patch
 other/thorium-webui-image-resources.patch
 other/thorium-browser-resource-branding.patch
@@ -180,6 +180,8 @@ other/ks-about-page.patch
 other/ks-native-adblock-crates.patch
 other/ks-native-adblock-engine.patch
 other/ks-native-adblock-hook.patch
+# the Linux installer patch replaces the installer files the hook patch changes, with the hook's changes kept in them
+other/thorium-linux-installer-packaging.patch
 # 95 - Conditional / platform-specific overlays that are still active.
 [raspi] other/linux-widevine-cdm-locations.patch
 [raspi] other/raspi-netflix-chromeos-ua.patch

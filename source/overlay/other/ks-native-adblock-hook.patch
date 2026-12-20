@@ -46005,10 +46005,10 @@ index 0000000000000000000000000000000000000000..f3d400c9dcb94af082538a327117850a
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/start_guard.cc b/components/thoron_update/start_guard.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6532f95f4405ed426e8ae72986f72a24ec104068
+index 0000000000000000000000000000000000000000..a9d1441ae04322d6f6c89a18af6a7f696e5cb64d
 --- /dev/null
 +++ b/components/thoron_update/start_guard.cc
-@@ -0,0 +1,325 @@
+@@ -0,0 +1,328 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46203,8 +46203,11 @@ index 0000000000000000000000000000000000000000..6532f95f4405ed426e8ae72986f72a24
 +  base::FileEnumerator reports(reports_folder, /*recursive=*/false, base::FileEnumerator::FILES,
 +                               FILE_PATH_LITERAL("*.dmp"));
 +  for (base::FilePath path = reports.Next(); !path.empty(); path = reports.Next()) {
-+    const base::Time changed = reports.GetInfo().GetLastModifiedTime();
-+    newest = std::max(newest, changed.ToDeltaSinceWindowsEpoch().InMicroseconds());
++    // The file's own time, as precise as the file system keeps it (FileEnumerator's is whole seconds on Linux).
++    base::File::Info info;
++    if (base::GetFileInfo(path, &info)) {
++      newest = std::max(newest, info.last_modified.ToDeltaSinceWindowsEpoch().InMicroseconds());
++    }
 +  }
 +  return newest;
 +}

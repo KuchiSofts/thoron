@@ -531,6 +531,12 @@ mod exe_name_tests {
             assert!(!entries.iter().any(|e| e == name), "{name}: {entries:?}");
         }
         assert!(entries.iter().any(|e| e == "resources.pak"), "{entries:?}");
+        // an entry of another shape is not left behind quietly
+        let text = format!(
+            "{}ui_resources_100_percent.pak: %(VersionDir)s\\Other\\\n",
+            fixture(&EXE_FIXTURES, RELEASE)
+        );
+        assert_refused(edit_exe_names(RELEASE, &text), "chrome.release");
     }
 
     #[test]

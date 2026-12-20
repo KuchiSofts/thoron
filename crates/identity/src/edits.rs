@@ -275,7 +275,13 @@ pub static EXE_EDITS: LazyLock<Specs> = LazyLock::new(|| {
                     )),
                 ],
                 // no installed file may be named after Thorium (Thoron's own names, "thoron...", are fine)
-                forbid: vec![Pattern::Find(thorium_named_entry)],
+                // and none of the test shell's resources, whatever folder an entry gives them
+                forbid: vec![
+                    Pattern::Find(thorium_named_entry),
+                    Pattern::Re(re(
+                        r"(?m)^(?:content_resources|content_shell|shell_resources|ui_resources_100_percent)\.pak:",
+                    )),
+                ],
             },
         ),
         (

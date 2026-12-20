@@ -50,7 +50,7 @@ thoron-release portable audit --package <folder>\thoron-<version>-<variant>-port
 updater the build wrote into its out dir, and never changes them. It refuses, and writes nothing, when:
 
 - the browser folder fails `thoron-release package-audit` (a Widevine module, a file named after Thorium,
-  an upstream-only tool, no `thoron.exe`);
+  an upstream-only tool, a test-only file on Windows, no `thoron.exe`);
 - it has `thoron.exe` anywhere but at its top, or not exactly one version folder with `chrome.dll`;
 - it holds anything that looks like a profile or the leftovers of a browser that was installed and used
   (`User Data`, `Local State`, `Preferences`, `Login Data`, `Cookies`, a crash dump, a log, a pending update);

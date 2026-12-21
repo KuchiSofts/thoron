@@ -58933,10 +58933,10 @@ index 0000000000000000000000000000000000000000..efa51aa54b2f5bfcb132213c0491e5d0
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_IMPORT_BRIDGE_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.cc b/components/user_data_importer/chromium_family/chromium_family_reader.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2a50298c2d3ac88958ee64896000ff6eb4794eb0
+index 0000000000000000000000000000000000000000..63d0bf13f70eb49f442a5470a8f9326967512b9e
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.cc
-@@ -0,0 +1,977 @@
+@@ -0,0 +1,979 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -59000,6 +59000,13 @@ index 0000000000000000000000000000000000000000..2a50298c2d3ac88958ee64896000ff6e
 +// A drive's clock may run a little ahead of this one: a date that far ahead
 +// counts as now, one further ahead is a wrong clock, not a write.
 +constexpr base::TimeDelta kClockSlack = base::Seconds(5);
++
++// Whether `path` still has the size and last write time it had in `before`.
++bool Unchanged(const base::FilePath& path, const base::File::Info& before) {
++  base::File::Info now;
++  return base::GetFileInfo(path, &now) && now.size == before.size &&
++         now.last_modified == before.last_modified;
++}
 +
 +// Holds what one Import call hands over until every file it copied is known
 +// to be whole (THREAT_MODEL I2), in the order it came.
@@ -59255,8 +59262,9 @@ index 0000000000000000000000000000000000000000..2a50298c2d3ac88958ee64896000ff6e
 +  return Refusal::kNone;
 +}
 +
-+bool ChromiumFamilyReader::CopyWhole(const base::FilePath& source,
-+                                     const base::FilePath& destination) {
++bool ChromiumFamilyReader::CopyAndRemember(
++    const base::FilePath& source,
++    const base::FilePath& destination) {
 +  base::File::Info before;
 +  if (!base::GetFileInfo(source, &before) ||
 +      !base::CopyFile(source, destination)) {
@@ -59265,21 +59273,13 @@ index 0000000000000000000000000000000000000000..2a50298c2d3ac88958ee64896000ff6e
 +  if (options_.after_copy_for_testing) {
 +    options_.after_copy_for_testing.Run(source);
 +  }
-+  // A browser that starts again writes its files: a copy taken meanwhile may
-+  // be torn (THREAT_MODEL I2).
-+  base::File::Info after;
-+  if (!base::GetFileInfo(source, &after) || after.size != before.size ||
-+      after.last_modified != before.last_modified) {
-+    base::DeleteFile(destination);
-+    stats_.refused = Refusal::kChangedDuringCopy;
-+    return false;
-+  }
++  copied_.emplace_back(source, before);
 +  return true;
 +}
 +
 +base::FilePath ChromiumFamilyReader::CopyForReading(
 +    const base::FilePath& source_file) {
-+  if (stats_.refused != Refusal::kNone || !base::PathExists(source_file)) {
++  if (!base::PathExists(source_file)) {
 +    return {};
 +  }
 +  if (!temp_dir_.IsValid() && !temp_dir_.CreateUniqueTempDir()) {
@@ -59292,18 +59292,16 @@ index 0000000000000000000000000000000000000000..2a50298c2d3ac88958ee64896000ff6e
 +  if (base::PathExists(destination)) {
 +    return destination;
 +  }
-+  if (!CopyWhole(source_file, destination)) {
++  if (!CopyAndRemember(source_file, destination)) {
 +    return {};
 +  }
 +  // A browser that did not close cleanly leaves its last writes in the
 +  // database's -wal file. It comes along, so the copy holds them; the source
 +  // itself is never opened.
 +  const base::FilePath wal(source_file.value() + FILE_PATH_LITERAL("-wal"));
-+  if (base::PathExists(wal) &&
-+      !CopyWhole(wal, base::FilePath(destination.value() +
-+                                     FILE_PATH_LITERAL("-wal"))) &&
-+      stats_.refused != Refusal::kNone) {
-+    return {};
++  if (base::PathExists(wal)) {
++    CopyAndRemember(wal, base::FilePath(destination.value() +
++                                        FILE_PATH_LITERAL("-wal")));
 +  }
 +  return destination;
 +}
@@ -59337,6 +59335,7 @@ index 0000000000000000000000000000000000000000..2a50298c2d3ac88958ee64896000ff6e
 +  }
 +  const Stats before = stats_;
 +  HeldBridge held;
++  copied_.clear();
 +  // History before bookmarks, like Chromium's own importers.
 +  if (items & HISTORY) {
 +    ImportHistory(&held);
@@ -59365,12 +59364,15 @@ index 0000000000000000000000000000000000000000..2a50298c2d3ac88958ee64896000ff6e
 +  if (items & OPEN_TABS) {
 +    ImportOpenTabs(&held);
 +  }
-+  if (stats_.refused != Refusal::kNone) {
-+    // A file changed while this call copied it: nothing it read is handed
-+    // over, and its counts go too.
-+    const Refusal refused = stats_.refused;
++  // A browser that starts again writes its files, and a copy taken meanwhile
++  // may be torn (THREAT_MODEL I2): every file this call copied must still be
++  // as it was before its copy, or nothing the call read is handed over and
++  // its counts go too.
++  if (!std::ranges::all_of(copied_, [](const auto& copy) {
++        return Unchanged(copy.first, copy.second);
++      })) {
 +    stats_ = before;
-+    stats_.refused = refused;
++    stats_.refused = Refusal::kChangedDuringCopy;
 +    return stats_;
 +  }
 +  held.HandTo(bridge);
@@ -59916,10 +59918,10 @@ index 0000000000000000000000000000000000000000..2a50298c2d3ac88958ee64896000ff6e
 +}  // namespace user_data_importer::chromium_family
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.h b/components/user_data_importer/chromium_family/chromium_family_reader.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..dda7ba1a5a1d7dce1223cdf25cb5526d2e274100
+index 0000000000000000000000000000000000000000..8ec7e9ce1db7dff4917c052c4725612ff5bb34bb
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.h
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,167 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -59931,7 +59933,10 @@ index 0000000000000000000000000000000000000000..dda7ba1a5a1d7dce1223cdf25cb5526d
 +#include <memory>
 +#include <set>
 +#include <string>
++#include <utility>
++#include <vector>
 +
++#include "base/files/file.h"
 +#include "base/files/file_path.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/functional/callback.h"
@@ -60047,10 +60052,10 @@ index 0000000000000000000000000000000000000000..dda7ba1a5a1d7dce1223cdf25cb5526d
 +  // Copies `source_file` into the temp folder once and returns the copy's
 +  // path, or empty if the source is missing or the copy fails.
 +  base::FilePath CopyForReading(const base::FilePath& source_file);
-+  // Copies one source file; false if the copy fails, or if the file changed
-+  // while it was copied (then `stats_.refused` says so).
-+  bool CopyWhole(const base::FilePath& source,
-+                 const base::FilePath& destination);
++  // Copies one source file and remembers its size and last write time from
++  // before the copy, for Import to look at again; false if the copy fails.
++  bool CopyAndRemember(const base::FilePath& source,
++                       const base::FilePath& destination);
 +  // Why the source may not be read now: a link or junction, or a file written
 +  // in the last 15 s. Looked at before anything is read or copied.
 +  Refusal CheckSource() const;
@@ -60077,6 +60082,8 @@ index 0000000000000000000000000000000000000000..dda7ba1a5a1d7dce1223cdf25cb5526d
 +  // autofill) is not counted twice.
 +  std::set<base::FilePath> refused_databases_;
 +  Stats stats_;
++  // The files this Import call copied, as they were before each copy.
++  std::vector<std::pair<base::FilePath, base::File::Info>> copied_;
 +};
 +
 +}  // namespace user_data_importer::chromium_family
@@ -60084,10 +60091,10 @@ index 0000000000000000000000000000000000000000..dda7ba1a5a1d7dce1223cdf25cb5526d
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_READER_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc b/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6bbadcc41386404f9b6a755339ba95a5a35cc813
+index 0000000000000000000000000000000000000000..550e9172324f86a7222d1c28378ac92259da15da
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc
-@@ -0,0 +1,1082 @@
+@@ -0,0 +1,1089 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -61126,13 +61133,20 @@ index 0000000000000000000000000000000000000000..6bbadcc41386404f9b6a755339ba95a5
 +  const base::FilePath bookmarks =
 +      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
 +  const base::Time written = WrittenAt(bookmarks);
++  const base::FilePath history = profile_.Append(FILE_PATH_LITERAL("History"));
++  const base::Time history_written = WrittenAt(history);
++  // Each case changes a file while Bookmarks is copied.
 +  struct Case {
 +    const char* what;
++    base::FilePath changed;
 +    bool grow;
 +    base::Time touched;
 +  } cases[] = {
-+      {"longer, written at the same time", true, written},
-+      {"as long, written later", false, written + base::Seconds(1)},
++      {"longer, written at the same time", bookmarks, true, written},
++      {"as long, written later", bookmarks, false, written + base::Seconds(1)},
++      // History was copied whole before; only the last look sees it.
++      {"copied whole, then written while a later file was copied", history,
++       false, history_written + base::Seconds(1)},
 +  };
 +  for (const Case& c : cases) {
 +    SCOPED_TRACE(c.what);
@@ -61143,9 +61157,9 @@ index 0000000000000000000000000000000000000000..6bbadcc41386404f9b6a755339ba95a5
 +        base::BindLambdaForTesting([&](const base::FilePath& source) {
 +          if (source == bookmarks) {
 +            if (c.grow) {
-+              ASSERT_TRUE(base::AppendToFile(bookmarks, " "));
++              ASSERT_TRUE(base::AppendToFile(c.changed, " "));
 +            }
-+            ASSERT_TRUE(base::TouchFile(bookmarks, c.touched, c.touched));
++            ASSERT_TRUE(base::TouchFile(c.changed, c.touched, c.touched));
 +          }
 +        });
 +

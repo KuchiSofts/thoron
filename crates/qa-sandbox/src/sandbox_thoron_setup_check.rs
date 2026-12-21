@@ -45,7 +45,7 @@ tests trusts; it reads a release from a folder (`--from-folder`) and says its ou
               finds is the daily task's, never one of A's own updater
     next      release B, a newer build (--next must be newer than --first), installed over A by Setup with the
               daily task's switches (--scheduled --variant=win-x64-avx2, its installer silent, no dialog; the
-              copy is named with --program-folder, which only the build for tests reads); the copy's take-up
+              copy is named with --program-folder, which only the build for tests reads without --way-back); the copy's take-up
               share is set to 0 first (Update\take-up, ROADMAP P3.29), so it does not wait its turn: exit 0,
               B's folder is there. Setup is run with --pause-before-launch (ROADMAP P3.35): once its
               download has kept the installer's full size for three seconds, so it is checked and held, the

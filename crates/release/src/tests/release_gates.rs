@@ -3774,6 +3774,13 @@ mod parity_tests {
              - Release performance gate (Q.3): no regression.\n",
         )
         .unwrap();
+        let comparison = report.with_extension("").join("comparison.json");
+        fs::create_dir_all(comparison.parent().unwrap()).unwrap();
+        fs::write(
+            &comparison,
+            "{\"online\": [{\"key\": \"speedometer3\"}, {\"key\": \"jetstream2\"}, {\"key\": \"motionmark\"}]}\n",
+        )
+        .unwrap();
         let mut ok_args = f.with_manifest(&[]);
         ok_args.extend(argv!["--perf-report", "docs/perf/2026-12-11-0.1.1-to-0.1.2.md"]);
         let (code, out, err) = f.prepare(&ok_args);

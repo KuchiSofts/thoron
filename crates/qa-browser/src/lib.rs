@@ -15,6 +15,7 @@
 //!   built-in language detector (P2.5, S.16, S.15);
 //! - [`cookie_persistence_check`], [`site_crash_check`], [`password_check`]: sign-ins survive restarts and updates,
 //!   a site does not crash the page, passwords are saved and filled in again (P5.9, P5.6, P5.8);
+//! - [`restored_tab_check`]: a discarded tab comes back with the same scroll position and form input (Q.13);
 //! - [`internal_scheme_check`]: `thoron://` gives no more access to internal pages than `chrome://` (P5.89, P5.91).
 //!
 //! What they share beyond thoron-qa: [`static_files`] (Python's `SimpleHTTPRequestHandler`) and [`util`]; the
@@ -29,6 +30,7 @@ pub mod language_detect_check;
 pub mod online_bench;
 pub mod page_load;
 pub mod password_check;
+pub mod restored_tab_check;
 pub mod rust_readers_check;
 pub mod safe_browsing_check;
 pub mod sandbox_check;

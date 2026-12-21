@@ -56,8 +56,10 @@ tests trusts; it reads a release from a folder (`--from-folder`) and says its ou
     locked    while "next" is paused holding the copy's update lock, a second thoron_setup_for_tests.exe run by
               hand (no --scheduled, no --way-back, --program-folder naming the copy, the signed manifest of "next"
               without its installer): stops before any download with exit 15 ("Another update of this Thoron is
-              running"), adds no download folder, and logs setup_ended scheduled=no exit=15 reason=busy in
-              update.log (ROADMAP P3.46)
+              running") and logs setup_ended scheduled=no exit=15 reason=busy in update.log (ROADMAP P3.46)
+    locked_free  after "next" returns (before "start"), the same hand run once more against the manifest without
+              its installer: the lock is free again, so Setup gets past the lock and stops at the missing
+              installer with exit 4 (setup_ended scheduled=no exit=4 reason=download_failed, no busy line)
     start     B's first start (Application\thoron.exe), up to a minute for update.log's snapshot line, then
               closed (ROADMAP P3.39). When B's major version is above A's, the daily task left
               Update\pending-snapshot holding A's version, and the first start took Snapshots\before-<B> with
@@ -169,11 +171,14 @@ pub const SWAP_STABLE: u32 = 3;
 
 /// P3.46: a run of ThoronSetup by hand (no `--scheduled`, no `--way-back`) while `next` holds the copy's update
 /// lock during `--pause-before-launch`: stops before any download with exit 15, tells the person another update
-/// is running, adds no download folder and logs `busy` in `update.log`.
+/// is running and logs `busy` in `update.log`. After `next` returns, [`LOCKED_FREE`] runs the same command once
+/// more and expects exit 4 (`download_failed`) with no `busy` line, proving the lock let go.
 pub const LOCKED: &str = "locked";
+pub const LOCKED_FREE: &str = "locked_free";
 pub const LOCKED_EXIT: i64 = 15;
+pub const LOCKED_FREE_EXIT: i64 = 4;
 pub const LOCKED_WORDS: &str = "Another update of this Thoron is running";
-/// How long the locked hand run may take before it is killed so `next` still finishes, in milliseconds.
+/// How long a locked hand run may take before it is killed so `next` still finishes, in milliseconds.
 pub const LOCKED_LIMIT: i64 = 30_000;
 
 /// P3.27, `--way-back`: Setup's own way back (the build for tests run as the About page runs the shipped one), and
@@ -366,15 +371,16 @@ fn swap_outcome(done: io::Result<()>) -> String {
     }
 }
 
-/// P3.46: ThoronSetup run by hand (no `--scheduled`, no `--way-back`) on the copy in `thoron` while `next` holds
-/// the update lock during `--pause-before-launch`. Uses `www\locked` (the same signed manifest without its
-/// installer), so a run that misses the lock fails to download at once instead of starting a second installer.
-fn run_hand_locked(system: &dyn System, setup: &str, thoron: &str) -> Ps {
+/// P3.46: ThoronSetup run by hand (no `--scheduled`, no `--way-back`) on the copy in `thoron` against
+/// `www\locked` (the signed manifest of `next` without its installer). Called as [`LOCKED`] while `next` holds
+/// the update lock during `--pause-before-launch` (expecting exit 15 `busy`) and again as [`LOCKED_FREE`] after
+/// `next` returns (expecting exit 4 `download_failed` with no `busy` line, so nothing installs).
+fn run_hand_locked(system: &dyn System, setup: &str, thoron: &str, step_name: &str) -> Ps {
     let input = logon::inside_path(&["in"]);
     let out = logon::inside_path(&["out"]);
     let app = logon::join(thoron, "Application");
     let www = logon::join(&input, &format!(r"www\{LOCKED}"));
-    let message = logon::join(&out, &format!("message-{LOCKED}.txt"));
+    let message = logon::join(&out, &format!("message-{step_name}.txt"));
     let log_path = logon::join(thoron, r"Update\update.log");
     let log_before = logon::lines_of(&logon::read_text(system, &log_path).unwrap_or_default()).len();
     let temp_before = downloads_left(system);
@@ -418,7 +424,7 @@ fn run_hand_locked(system: &dyn System, setup: &str, thoron: &str) -> Ps {
     logon::trace(
         system,
         &out,
-        &format!("step {LOCKED} exit {code}; added in ThoronSetup {temp_added}; log '{log}'"),
+        &format!("step {step_name} exit {code}; added in ThoronSetup {temp_added}; log '{log}'"),
     );
     Ps::ordered([
         ("exit", Ps::Str(code)),
@@ -488,7 +494,7 @@ impl Swap {
             ("delete", Ps::from(delete)),
             ("folder", Ps::Str(moved)),
         ]));
-        self.locked = Some(run_hand_locked(system, &self.setup, &self.thoron));
+        self.locked = Some(run_hand_locked(system, &self.setup, &self.thoron, LOCKED));
         if let Err(e) = system.write_bytes(&self.ready, b"ready") {
             eprintln!("{READY} : {}", logon::system_message(&e));
         }
@@ -673,10 +679,17 @@ fn run_setup(
         ("temp_left", Ps::Str(left.to_string())),
     ]);
     let mut locked = None;
+    let mut locked_free = None;
     if let Some(swap) = swap {
+        let ran_locked = swap.locked.is_some();
         let (swap_found, locked_found) = swap.found();
         found.set("swap", swap_found);
         locked = Some(locked_found);
+        locked_free = Some(if ran_locked {
+            run_hand_locked(system, &copy, thoron, LOCKED_FREE)
+        } else {
+            Ps::ordered([("tried", Ps::Bool(false))])
+        });
     }
     if let Some((window, closed)) = started {
         found.set("started", Ps::Bool(window));
@@ -685,6 +698,9 @@ fn run_setup(
     r.set(step, found);
     if let Some(locked) = locked {
         r.set(LOCKED, locked);
+    }
+    if let Some(locked_free) = locked_free {
+        r.set(LOCKED_FREE, locked_free);
     }
     logon::save(system, &logon::join(&out, "results.json"), r, 5);
     trace(&format!(
@@ -1213,10 +1229,21 @@ pub fn problems(r: &Results, versions: &Versions) -> Vec<String> {
 }
 
 /// P3.46: a run of ThoronSetup by hand while another update (`next`) holds the update lock stops before any
-/// download with exit 15, tells the person another update is running, adds no download folder and writes `busy`
-/// into `update.log`.
+/// download with exit 15, tells the person another update is running and writes `busy` into `update.log`; once
+/// `next` returns, the same hand run against `www\locked` (no installer) gets past the lock and ends with exit 4
+/// (`download_failed`) and no `busy` line, proving the lock let go.
 pub fn locked_problems(r: &Results, versions: &Versions) -> Vec<String> {
     let mut out = Vec::new();
+    let version_field = format!("version={}", versions.next);
+    let setup_ended_line = |line: &str, exit_field: &str, reason_field: &str| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        words.first().copied() == Some("setup_ended")
+            && words.contains(&"scheduled=no")
+            && words.contains(&exit_field)
+            && words.contains(&reason_field)
+            && words.contains(&version_field.as_str())
+            && !words.iter().any(|w| w.starts_with("installer="))
+    };
     let exit = step_field(r, LOCKED, "exit");
     if exit.is_none() {
         out.push(format!(
@@ -1250,20 +1277,54 @@ pub fn locked_problems(r: &Results, versions: &Versions) -> Vec<String> {
         ));
     }
     let log = uc::text(r, LOCKED, "log");
-    let version_field = format!("version={}", versions.next);
-    let busy_line = |line: &str| {
-        let words: Vec<&str> = line.split_whitespace().collect();
-        words.first().copied() == Some("setup_ended")
-            && words.contains(&"scheduled=no")
-            && words.contains(&"exit=15")
-            && words.contains(&"reason=busy")
-            && words.contains(&version_field.as_str())
-            && !words.iter().any(|w| w.starts_with("installer="))
-    };
-    if !log.split("; ").any(busy_line) {
+    if !log
+        .split("; ")
+        .any(|line| setup_ended_line(line, "exit=15", "reason=busy"))
+    {
         out.push(format!(
             "{LOCKED}: update.log has no busy hand run (setup_ended scheduled=no exit=15 reason=busy {version_field}): {}",
             thoron_common::python::repr(&log)
+        ));
+    }
+
+    // After `next` returns, the lock must be free again: the same hand run against www\locked (no installer) must
+    // get past the lock and end with exit 4 (download_failed) and no busy line.
+    let free_exit = step_field(r, LOCKED_FREE, "exit");
+    if free_exit.is_none() {
+        out.push(format!("{LOCKED_FREE}: hand run after next finished was not tried"));
+        return out;
+    }
+    let free_said = step_field(r, LOCKED_FREE, "said");
+    if py::str_of(free_exit) != LOCKED_FREE_EXIT.to_string() {
+        let message = free_said
+            .filter(|s| py::truthy(s))
+            .map(py::str)
+            .unwrap_or_else(|| "no message".into());
+        out.push(format!(
+            "{LOCKED_FREE}: Setup ended with {}, not {LOCKED_FREE_EXIT} ({message})",
+            py::repr_of(free_exit)
+        ));
+    }
+    let free_added = step_field(r, LOCKED_FREE, "temp_added");
+    if py::str_of(free_added) != "0" {
+        out.push(format!(
+            "{LOCKED_FREE}: Setup left download folders (ThoronSetup*) after it ({} added)",
+            py::repr_of(free_added)
+        ));
+    }
+    let free_log = uc::text(r, LOCKED_FREE, "log");
+    let has_busy = free_log
+        .split("; ")
+        .any(|line| line.split_whitespace().any(|w| w == "reason=busy"));
+    if has_busy
+        || !free_log
+            .split("; ")
+            .any(|line| setup_ended_line(line, "exit=4", "reason=download_failed"))
+    {
+        out.push(format!(
+            "{LOCKED_FREE}: update.log has no download_failed hand run without busy (setup_ended scheduled=no exit=4 \
+             reason=download_failed {version_field}): {}",
+            thoron_common::python::repr(&free_log)
         ));
     }
     out

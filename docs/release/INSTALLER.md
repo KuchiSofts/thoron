@@ -186,8 +186,10 @@ manifest names: deleted and never run (exit 5). A manifest changed after it was 
 (exit 2). Pass. Since 2026-12-21 the check also runs `thoron_setup_for_tests.exe` by hand (no `--scheduled`,
 no `--way-back`, naming the copy with `--program-folder`, against the signed manifest of `next` without its
 installer) while `next` is paused before launching its installer and holds the update lock: it must stop with
-exit 15 ("Another update of this Thoron is running"), add no download folder and write `setup_ended
-scheduled=no exit=15 reason=busy` into `update.log` (ROADMAP P3.46; unit-tested, waiting for its Sandbox run).
+exit 15 ("Another update of this Thoron is running") and write `setup_ended scheduled=no exit=15 reason=busy`
+into `update.log`; once `next` returns, the same hand run runs once more and must end with exit 4
+(`download_failed`) and no `busy` line, proving the lock let go (ROADMAP P3.46; unit-tested, waiting for its
+Sandbox run).
 
 The shipped `ThoronSetup.exe` holds Thoron's key, not the test key, and has none of the switches only the build for tests takes, so it
 only ever asks github.com. In the Sandbox it could not be pointed at a stand-in: Windows resolved no name

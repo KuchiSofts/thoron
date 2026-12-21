@@ -6,7 +6,7 @@
 
 use super::Temp;
 use crate::page_load as pl;
-use thoron_common::pyjson::{self, Map, Value};
+use thoron_common::pyjson::{self, json, Map, Value};
 
 fn headers(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect()
@@ -135,7 +135,7 @@ fn run_with(label: &str, cold_lcps: &[f64]) -> Value {
     let mut browsers = Map::new();
     let entry = pl::browser_entry("160.0.8195.1901", sites_with(cold_lcps), 0);
     browsers.insert(label.into(), Value::Map(entry));
-    pl::results_of(true, 1, cold_lcps.len(), browsers)
+    pl::results_of(true, 1, cold_lcps.len(), browsers, None)
 }
 
 /// What a file written by `run --json` gives when it is read again.
@@ -162,7 +162,7 @@ fn test_a_run_names_the_build_it_measured_and_a_release_reads_it() {
         "Thoron".into(),
         Value::Map(pl::browser_entry("160.0.8195.1901", sites_with(&[400.0]), 0)),
     );
-    let online = written_and_read(&pl::results_of(false, 1, 1, browsers));
+    let online = written_and_read(&pl::results_of(false, 1, 1, browsers, None));
     assert_eq!(online.get("mode").and_then(Value::as_str), Some("online"));
     assert_eq!(gate::unlike(&online, &online).len(), 2);
     // a browser whose build could not be read names none
@@ -171,7 +171,7 @@ fn test_a_run_names_the_build_it_measured_and_a_release_reads_it() {
         "Thoron".into(),
         Value::Map(pl::browser_entry("", sites_with(&[400.0]), 0)),
     );
-    assert_eq!(gate::build(&pl::results_of(true, 1, 1, browsers)), None);
+    assert_eq!(gate::build(&pl::results_of(true, 1, 1, browsers, None)), None);
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn test_the_first_browser_of_a_run_is_the_one_a_release_reads() {
             Value::Map(pl::browser_entry(build, sites_with(&[lcp]), 0)),
         );
     }
-    let run = written_and_read(&pl::results_of(true, 10, 1, browsers));
+    let run = written_and_read(&pl::results_of(true, 10, 1, browsers, None));
     assert_eq!(gate::build(&run), Some("160.0.8195.4500"));
     assert_eq!(gate::cold_lcp(&run, None), Some(400.0));
     assert_eq!(gate::cold_lcp(&run, Some("Chrome")), Some(300.0));
@@ -395,7 +395,7 @@ fn run_with_setting(first_has_it: bool) -> Value {
         }
         browsers.insert(label.into(), Value::Map(entry));
     }
-    written_and_read(&pl::results_of(true, 10, 1, browsers))
+    written_and_read(&pl::results_of(true, 10, 1, browsers, None))
 }
 
 #[test]
@@ -448,4 +448,324 @@ fn test_a_setting_under_test_is_named_and_never_taken_for_the_build() {
         mixed[0].ends_with("switches, another one of that name: compare a setting only with itself"),
         "{mixed:?}"
     );
+}
+
+#[test]
+fn test_a_follow_link_list_has_a_page_and_its_next_page_on_each_line() {
+    let links = pl::read_links(
+        "# pages\nhttps://a.example/ https://a.example/next\n\n  https://b.example/  https://b.example/2  \n\
+         # https://c.example/ https://c.example/2\n",
+    )
+    .unwrap();
+    assert_eq!(
+        links,
+        vec![
+            ("https://a.example/".to_string(), "https://a.example/next".to_string()),
+            ("https://b.example/".to_string(), "https://b.example/2".to_string()),
+        ]
+    );
+    let one = pl::read_links(concat!(
+        "https://a.example/ https://a.example/next\n",
+        "https://b.example/ https://b.example/next\n",
+        "https://only.example/\n",
+    ))
+    .unwrap_err();
+    assert_eq!(one, "line 3: write a page and the page it links to");
+    let three = pl::read_links("https://a.example/ https://a.example/next extra\n").unwrap_err();
+    assert_eq!(three, "line 1: write a page and the page it links to");
+}
+
+#[test]
+fn test_a_follow_link_recording_loads_each_address_once_in_order() {
+    let pairs = [
+        ("A".to_string(), "B".to_string()),
+        ("C".to_string(), "B".to_string()),
+        ("B".to_string(), "D".to_string()),
+    ];
+    assert_eq!(pl::link_pages(&pairs), vec!["A", "B", "C", "D"]);
+}
+
+#[test]
+fn test_a_follow_link_replay_makes_every_name_unreachable() {
+    let rule = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
+    let args = pl::browser_args(
+        std::path::Path::new("thoron.exe"),
+        std::path::Path::new("profile"),
+        true,
+    );
+    assert_eq!(args.iter().filter(|a| a.as_str() == rule).count(), 1, "{args:?}");
+    let at = args.iter().position(|a| a.as_str() == rule).unwrap();
+    let blank = args.iter().position(|a| a.as_str() == "about:blank").unwrap();
+    assert_eq!(args.last().map(String::as_str), Some("about:blank"));
+    assert!(at < blank, "{args:?}");
+    let args = pl::browser_args(
+        std::path::Path::new("thoron.exe"),
+        std::path::Path::new("profile"),
+        false,
+    );
+    assert!(args.iter().all(|a| !a.starts_with("--host-resolver-rules")), "{args:?}");
+    let setting = thoron_qa::setting::Setting {
+        name: "hosts".into(),
+        switches: vec!["--host-resolver-rules=MAP * 1.2.3.4".into()],
+        ..thoron_qa::setting::Setting::default()
+    };
+    let t = Temp::new("page-load-network");
+    let browser = t.0.join("thoron.exe");
+    assert!(pl::check_browser(&browser, &setting, true).is_err());
+    assert!(pl::check_browser(&browser, &setting, false).is_ok());
+}
+
+#[test]
+fn test_the_link_target_script_holds_the_address_and_scrolls_it_into_view() {
+    let address = "https://example.com/a?x=1#top";
+    let script = pl::link_target(address);
+    assert!(script.contains(&thoron_qa::py::dumps(&json!(address))), "{script}");
+    assert!(script.contains("scrollIntoView({block: 'center'})"), "{script}");
+}
+
+#[test]
+fn test_the_next_page_is_measured_from_the_click() {
+    let normal = r#"{"origin": 5000, "activation": 0, "fcp": 100, "lcp": 200, "load": 300,
+                     "delivery": "", "hidden": 0}"#;
+    assert_eq!(
+        pl::next_of(1000.0, normal),
+        Some(pl::Next {
+            fcp: 4100.0,
+            lcp: 4200.0,
+            load: 4300.0,
+            prerendered: false,
+            prefetched: false,
+        })
+    );
+    let prerendered =
+        r#"{"origin": 5000, "activation": 250, "fcp": 100, "lcp": 200, "load": 300, "delivery": "", "hidden": 0}"#;
+    assert_eq!(
+        pl::next_of(5100.0, prerendered),
+        Some(pl::Next {
+            fcp: 150.0,
+            lcp: 150.0,
+            load: 200.0,
+            prerendered: true,
+            prefetched: false,
+        })
+    );
+    let prefetched = r#"{"origin": 5000, "activation": 0, "fcp": 100, "lcp": 200, "load": 300,
+                        "delivery": "navigational-prefetch", "hidden": 0}"#;
+    assert!(pl::next_of(1000.0, prefetched).unwrap().prefetched);
+    let no_load = r#"{"origin": 5000, "activation": 0, "fcp": 100, "lcp": 200, "load": 0,
+                      "delivery": "", "hidden": 0}"#;
+    assert_eq!(pl::next_of(1000.0, no_load), None);
+    let hidden = r#"{"origin": 5000, "activation": 0, "fcp": 100, "lcp": 200, "load": 300,
+                     "delivery": "", "hidden": 1}"#;
+    assert_eq!(pl::next_of(1000.0, hidden), None);
+    assert_eq!(pl::next_of(1000.0, "not json"), None);
+    let no_fcp = r#"{"origin": 5000, "activation": 0, "fcp": 0, "lcp": 200, "load": 300,
+                     "delivery": "", "hidden": 0}"#;
+    let got = pl::next_of(1000.0, no_fcp).unwrap();
+    assert_eq!(got.fcp, 0.0);
+    assert_eq!(got.lcp, 4200.0);
+}
+
+#[test]
+fn test_going_back_is_measured_from_the_back() {
+    let restored = r#"{"origin": 5000, "restored": 1200, "fcp": 100, "load": 300, "type": "navigate", "hidden": 0}"#;
+    assert_eq!(
+        pl::back_of(1000.0, restored),
+        Some(pl::Back {
+            shown: 200.0,
+            restored: true,
+        })
+    );
+    let again = r#"{"origin": 5000, "restored": 0, "fcp": 100, "load": 300, "type": "back_forward", "hidden": 0}"#;
+    assert_eq!(
+        pl::back_of(1000.0, again),
+        Some(pl::Back {
+            shown: 4100.0,
+            restored: false,
+        })
+    );
+    let not_back = r#"{"origin": 5000, "restored": 0, "fcp": 100, "load": 300, "type": "navigate", "hidden": 0}"#;
+    assert_eq!(pl::back_of(1000.0, not_back), None);
+    let old = r#"{"origin": 5000, "restored": 900, "fcp": 100, "load": 300, "type": "navigate", "hidden": 0}"#;
+    assert_eq!(pl::back_of(1000.0, old), None);
+    assert_eq!(pl::back_of(1000.0, "not json"), None);
+    let hidden = r#"{"origin": 5000, "restored": 1200, "fcp": 100, "load": 300, "type": "navigate", "hidden": 1}"#;
+    assert_eq!(pl::back_of(1000.0, hidden), None);
+}
+
+#[test]
+fn test_the_reasons_the_cache_was_not_used_are_kept_once_in_order() {
+    let events = vec![
+        json!({"method": "Page.backForwardCacheNotUsed", "params": {"notRestoredExplanations": [
+            {"type": "a", "reason": "blocked by script"},
+            {"type": "b", "reason": "open connection"}
+        ]}}),
+        json!({"method": "Another.event", "params": {"notRestoredExplanations": [
+            {"reason": "ignored"}
+        ]}}),
+        json!({"method": "Page.backForwardCacheNotUsed", "params": {"notRestoredExplanations": [
+            {"reason": "blocked by script"},
+            {"reason": "no store"}
+        ]}}),
+    ];
+    assert_eq!(
+        pl::not_restored(&events),
+        vec!["blocked by script", "open connection", "no store"]
+    );
+}
+
+#[test]
+fn test_the_page_target_is_the_one_without_a_subtype_or_fragment() {
+    let targets = json!({"targetInfos": [
+        {"targetId": "P", "type": "page", "url": "https://a.example/next", "subtype": "prerender"},
+        {"targetId": "B", "type": "page", "url": "https://b.example/"},
+        {"targetId": "A", "type": "page", "url": "https://a.example/next#top"}
+    ]});
+    assert_eq!(
+        pl::page_target(&targets, "https://a.example/next#other"),
+        Some("A".into())
+    );
+    assert_eq!(pl::page_target(&targets, "https://missing.example/"), None);
+}
+
+#[test]
+fn test_shown_page_without_an_address_takes_the_first_page_target() {
+    let targets = json!({"targetInfos": [
+        {"targetId": "P", "type": "page", "url": "https://p.example/", "subtype": "prerender"},
+        {"targetId": "A", "type": "page", "url": "https://a.example/"},
+        {"targetId": "B", "type": "page", "url": "https://b.example/", "subtype": ""}
+    ]});
+    assert_eq!(pl::shown_page(&targets, None), Some("A".into()));
+}
+
+#[test]
+fn test_the_attached_sessions_leave_out_the_detached_one() {
+    let events = vec![
+        json!({"method": "Target.attachedToTarget", "params": {
+            "sessionId": "S1", "targetInfo": {"targetId": "T1", "type": "page"}}}),
+        json!({"method": "Target.attachedToTarget", "params": {
+            "sessionId": "S2", "targetInfo": {"targetId": "T2", "type": "page"}}}),
+        json!({"method": "Target.attachedToTarget", "params": {
+            "sessionId": "S3", "targetInfo": {"targetId": "T3", "type": "page"}}}),
+        json!({"method": "Target.detachedFromTarget", "params": {"sessionId": "S2"}}),
+    ];
+    assert_eq!(
+        pl::attached(&events),
+        vec![
+            ("T1".to_string(), "S1".to_string()),
+            ("T3".to_string(), "S3".to_string())
+        ]
+    );
+}
+
+#[test]
+fn test_the_result_names_the_follow_link_mode() {
+    let plain = pl::results_of(true, 1, 1, Map::new(), None);
+    assert!(plain.get("navigation").is_none());
+    let follow = pl::results_of(true, 1, 1, Map::new(), Some(pl::FOLLOW_LINK));
+    assert_eq!(follow.get("navigation").and_then(Value::as_str), Some("follow-link"));
+}
+
+/// The page of a follow-link run, as `run` writes it.
+fn follow_site(prerendered: i64, prefetched: i64, restored: i64) -> Map {
+    let cold = [pl::Load {
+        fcp: 50.0,
+        lcp: 100.0,
+        load: 150.0,
+        hidden: false,
+    }];
+    let next = [pl::Load {
+        fcp: 100.0,
+        lcp: 200.0,
+        load: 300.0,
+        hidden: false,
+    }];
+    let mut site = Map::new();
+    site.insert("next_page".into(), json!("https://0.example/next"));
+    site.insert("cold".into(), Value::Map(pl::medians(&cold)));
+    site.insert("next".into(), Value::Map(pl::medians(&next)));
+    let mut back = Map::new();
+    back.insert("shown".into(), json!(40.0));
+    site.insert("back".into(), Value::Map(back));
+    site.insert("prerendered".into(), json!(prerendered));
+    site.insert("prefetched".into(), json!(prefetched));
+    site.insert("restored".into(), json!(restored));
+    site.insert("not_restored".into(), Value::List(Vec::new()));
+    site.insert("failed".into(), json!(0));
+    site
+}
+
+#[test]
+fn test_the_summary_and_report_of_a_follow_link_run_carry_the_next_and_back_measures() {
+    let mut sites = Map::new();
+    sites.insert("https://0.example/".into(), Value::Map(follow_site(1, 0, 1)));
+    let summary = pl::summary(&sites);
+    assert_eq!(
+        summary.get("next").and_then(|n| n.get("fcp")).and_then(pl::number),
+        Some(100.0)
+    );
+    assert_eq!(
+        summary.get("next").and_then(|n| n.get("lcp")).and_then(pl::number),
+        Some(200.0)
+    );
+    assert_eq!(
+        summary.get("next").and_then(|n| n.get("load")).and_then(pl::number),
+        Some(300.0)
+    );
+    assert_eq!(
+        summary.get("back").and_then(|b| b.get("shown")).and_then(pl::number),
+        Some(40.0)
+    );
+    let mut plain_sites = Map::new();
+    let mut plain_site = Map::new();
+    plain_site.insert(
+        "cold".into(),
+        Value::Map(pl::medians(&[pl::Load {
+            fcp: 50.0,
+            lcp: 100.0,
+            load: 150.0,
+            hidden: false,
+        }])),
+    );
+    plain_sites.insert("https://0.example/".into(), Value::Map(plain_site));
+    let plain_summary = pl::summary(&plain_sites);
+    assert!(plain_summary.get("next").is_none());
+    assert!(plain_summary.get("back").is_none());
+
+    let mut browsers = Map::new();
+    browsers.insert(
+        "Thoron".into(),
+        Value::Map(pl::browser_entry("160.0.8195.1901", sites, 0)),
+    );
+    let follow = written_and_read(&pl::results_of(true, 1, 1, browsers, Some(pl::FOLLOW_LINK)));
+    let report = pl::report_of(&follow);
+    assert!(report.contains("follow-link"), "{report}");
+    assert!(
+        report.contains("followed a link to the next page and went back"),
+        "{report}"
+    );
+    assert!(
+        report.contains(
+            "| Browser | Next FCP | Next LCP | Next load | Back shown | Prerendered | Prefetched | Restored |"
+        ),
+        "{report}"
+    );
+    assert!(
+        report.contains("| Thoron | 100 | 200 | 300 | 40 | 1 of 1 | 0 of 1 | 1 of 1 |"),
+        "{report}"
+    );
+    let plain = run_with("Thoron", &[100.0]);
+    let plain_report = pl::report_of(&plain);
+    assert!(!plain_report.contains("follow-link"), "{plain_report}");
+    assert!(!plain_report.contains("Next FCP"), "{plain_report}");
+}
+
+#[test]
+fn test_the_scripts_keep_the_restore_and_read_the_next_page() {
+    assert!(pl::OBSERVER.contains("window.addEventListener('pageshow'"));
+    assert!(pl::OBSERVER.contains("pageshow"));
+    assert!(pl::OBSERVER.contains("persisted"));
+    assert!(pl::NEXT_READ.contains("activationStart"));
+    assert!(pl::NEXT_READ.contains("deliveryType"));
+    assert!(pl::NEXT_READ.contains("takeRecords"));
 }

@@ -995,6 +995,51 @@ mod page_load_tests {
     }
 
     #[test]
+    fn test_a_follow_link_run_is_never_taken_by_the_release_gate() {
+        use crate::page_load_gate as gate;
+        let plain = thoron_common::pyjson::loads(RUN).unwrap();
+        let follow = thoron_common::pyjson::loads(&RUN.replace(
+            "\"mode\": \"replay\", ",
+            "\"mode\": \"replay\", \"navigation\": \"follow-link\", ",
+        ))
+        .unwrap();
+        assert_eq!(
+            gate::unlike(&follow, &plain),
+            vec![
+                "the baseline followed a link to the next page and went back (--follow-link): measure the plain \
+                 page loads"
+                    .to_string(),
+            ]
+        );
+        assert_eq!(
+            gate::unlike(&plain, &follow),
+            vec![
+                "the release's run followed a link to the next page and went back (--follow-link): measure the \
+                 plain page loads"
+                    .to_string(),
+            ]
+        );
+        assert_eq!(gate::unlike(&follow, &follow).len(), 2);
+        assert_eq!(
+            gate::compare(&follow, &plain, None, 5.0),
+            vec![
+                "the new run was measured following a link and going back and the previous one with plain page \
+                 loads: compare a mode only with itself"
+                    .to_string(),
+            ]
+        );
+        assert_eq!(
+            gate::compare(&plain, &follow, None, 5.0),
+            vec![
+                "the new run was measured with plain page loads and the previous one following a link and going \
+                 back: compare a mode only with itself"
+                    .to_string(),
+            ]
+        );
+        assert!(gate::compare(&follow, &follow, None, 5.0).is_empty());
+    }
+
+    #[test]
     fn test_the_release_after_waits_for_the_page_loads() {
         let f = owing_page_loads();
         let tags: Vec<String> = ["v0.1.5", "v0.1.9", "v0.1.10", "v0.1.11"]

@@ -3,6 +3,8 @@
 
 //! `thoron-audit chrome-watch`: compares Chrome's current Stable Desktop version against `source/UPSTREAM.json`
 //! and classifies any update using the triage table of `docs/security/SECURITY_RELEASES.md` (ROADMAP S.9).
+//! It also lists the Stable security updates of an older major posted after the pinned build's post, whose
+//! fixes the pinned build may lack (ROADMAP P2.39, issue #217).
 //! Read-only and offline: reads local files fetched by the caller or CI workflow.
 
 use std::collections::BTreeSet;
@@ -21,7 +23,9 @@ Compare Chrome's latest Stable Desktop version against source/UPSTREAM.json (ROA
 Reads local files fetched by the caller or scheduled workflow (never touches the network itself):
   --upstream   path to source/UPSTREAM.json (default: source/UPSTREAM.json)
   --feed-json  JSON from versionhistory.googleapis.com (.../win64/channels/stable/versions)
-  --blog-xml   optional Atom/RSS feed from chromereleases.googleblog.com for CVE and Class A detection
+  --blog-xml   optional Atom/RSS feed from chromereleases.googleblog.com for CVE and Class A detection, and for
+               the Stable security updates of an older major posted after the pinned build (each with an issue
+               title and body in the JSON, to check its fixes against the pinned build)
   --json       print structured JSON output
   --issue-body write a Markdown triage issue body to this path when an update is available
   --fail-on-update  exit with status 1 when a newer Chrome Stable version is available
@@ -61,6 +65,25 @@ pub struct BlogMatch {
     pub exploited_in_wild: bool,
 }
 
+/// One row of a post's security fixes, without the reporter's credit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecurityFix {
+    pub severity: String,
+    pub cve: String,
+    pub bug: String,
+    pub what: String,
+}
+
+/// A "Stable Channel Update for Desktop" post of a major older than the pinned one, with security fixes,
+/// posted after the pinned build's post (or with no post of the pinned build in the feed).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OlderStableUpdate {
+    pub version: ChromeVersion,
+    pub post: BlogMatch,
+    pub fixes: Vec<SecurityFix>,
+    pub issue_title: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WatchReport {
     pub current: ChromeVersion,
@@ -71,6 +94,9 @@ pub struct WatchReport {
     pub target_days: Option<u32>,
     pub issue_title: Option<String>,
     pub blog: Option<BlogMatch>,
+    /// The date of the oldest post in the feed that names the pinned version.
+    pub pin_published: Option<String>,
+    pub older_stable: Vec<OlderStableUpdate>,
 }
 
 fn regex(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
@@ -154,48 +180,52 @@ fn extract_alternate_link(block: &str) -> String {
     String::new()
 }
 
-/// Searches Atom `<entry>` or RSS `<item>` blocks for the Desktop post announcing `version`.
-pub fn parse_blog_match(xml_text: &str, version: ChromeVersion) -> Option<BlogMatch> {
+/// The Atom `<entry>` or RSS `<item>` blocks of a feed.
+fn entries(xml_text: &str) -> impl Iterator<Item = &str> {
     static ENTRY_RE: OnceLock<Regex> = OnceLock::new();
+    regex(&ENTRY_RE, r"(?s)<(entry|item)\b[^>]*>.*?</(?:entry|item)>")
+        .find_iter(xml_text)
+        .map(|m| m.as_str())
+}
+
+fn read_entry(block: &str) -> BlogMatch {
     static CVE_RE: OnceLock<Regex> = OnceLock::new();
     static WILD_RE: OnceLock<Regex> = OnceLock::new();
 
-    let needle = version.format();
-    let entry_re = regex(&ENTRY_RE, r"(?s)<(entry|item)\b[^>]*>.*?</(?:entry|item)>");
     let cve_re = regex(&CVE_RE, r"CVE-\d{4}-\d{4,7}");
     let wild_re = regex(&WILD_RE, r"(?i)exploit[^.<]{0,80}in\s+the\s+wild");
-
-    let mut fallback = None;
-    for m in entry_re.find_iter(xml_text) {
-        let block = m.as_str();
-        if !block.contains(&needle) {
-            continue;
+    let published = {
+        let p = xml_tag_text(block, "published");
+        if p.is_empty() {
+            xml_tag_text(block, "pubDate")
+        } else {
+            p
         }
-        let title = xml_tag_text(block, "title");
-        let published = {
-            let p = xml_tag_text(block, "published");
-            if p.is_empty() {
-                xml_tag_text(block, "pubDate")
-            } else {
-                p
-            }
-        };
-        let link = extract_alternate_link(block);
-        let cves: Vec<String> = cve_re
+    };
+    BlogMatch {
+        title: xml_tag_text(block, "title"),
+        published,
+        link: extract_alternate_link(block),
+        cves: cve_re
             .find_iter(block)
             .map(|c| c.as_str().to_string())
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .collect();
-        let exploited_in_wild = wild_re.is_match(block);
-        let found = BlogMatch {
-            title: title.clone(),
-            published,
-            link,
-            cves,
-            exploited_in_wild,
-        };
-        if title.to_ascii_lowercase().contains("desktop") {
+            .collect(),
+        exploited_in_wild: wild_re.is_match(block),
+    }
+}
+
+/// Searches Atom `<entry>` or RSS `<item>` blocks for the Desktop post announcing `version`.
+pub fn parse_blog_match(xml_text: &str, version: ChromeVersion) -> Option<BlogMatch> {
+    let needle = version.format();
+    let mut fallback = None;
+    for block in entries(xml_text) {
+        if !block.contains(&needle) {
+            continue;
+        }
+        let found = read_entry(block);
+        if found.title.to_ascii_lowercase().contains("desktop") {
             return Some(found);
         }
         if fallback.is_none() {
@@ -203,6 +233,155 @@ pub fn parse_blog_match(xml_text: &str, version: ChromeVersion) -> Option<BlogMa
         }
     }
     fallback
+}
+
+/// The words of a post's content: the escaped HTML read once, its tags dropped (and with them the log link's
+/// versions), white space collapsed.
+fn post_text(block: &str) -> String {
+    static TAG_RE: OnceLock<Regex> = OnceLock::new();
+    let mut body = xml_tag_text(block, "content");
+    if body.is_empty() {
+        body = xml_tag_text(block, "description");
+    }
+    let html = body.replace("&lt;", "<").replace("&gt;", ">");
+    regex(&TAG_RE, r"<[^>]*>")
+        .replace_all(&html, " ")
+        .replace("&amp;", "&")
+        .replace("&nbsp;", " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The versions a post names, in order; Chrome's `160.0.8195.44/.45` names two.
+fn named_versions(text: &str) -> Vec<ChromeVersion> {
+    static VERSION_RE: OnceLock<Regex> = OnceLock::new();
+    let mut versions = Vec::new();
+    for c in regex(&VERSION_RE, r"\b(\d+)\.(\d+)\.(\d+)\.(\d+)((?:/\.?\d+)*)").captures_iter(text) {
+        let Some(first) = ChromeVersion::parse(&format!("{}.{}.{}.{}", &c[1], &c[2], &c[3], &c[4])) else {
+            continue;
+        };
+        versions.push(first);
+        for last in c[5].split('/').skip(1) {
+            if let Ok(last) = last.trim_start_matches('.').parse() {
+                versions.push(ChromeVersion(first.0, first.1, first.2, last));
+            }
+        }
+    }
+    versions
+}
+
+/// Seconds since 1970 (UTC) of an Atom `published` (2026-12-17T11:38:19.438-08:00) or an RSS `pubDate`
+/// (Thu, 17 Dec 2026 19:38:19 +0000).
+pub fn published_seconds(text: &str) -> Option<i64> {
+    static ATOM_RE: OnceLock<Regex> = OnceLock::new();
+    static RSS_RE: OnceLock<Regex> = OnceLock::new();
+    let atom = regex(
+        &ATOM_RE,
+        r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|([+-])(\d{2}):(\d{2}))$",
+    );
+    let rss = regex(
+        &RSS_RE,
+        r"^(?:[A-Z][a-z]{2}, )?(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}) (?:GMT|UT|Z|([+-])(\d{2})(\d{2}))$",
+    );
+    let text = text.trim();
+    let num = |m: Option<regex::Match>| m.map_or(0, |m| m.as_str().parse::<i64>().unwrap_or(0));
+    // [year, month, day, hour, minute, second, offset hours, offset minutes] and the offset's sign.
+    let (f, minus) = if let Some(c) = atom.captures(text) {
+        let f = [1, 2, 3, 4, 5, 6, 8, 9].map(|i| num(c.get(i)));
+        (f, c.get(7).is_some_and(|s| s.as_str() == "-"))
+    } else {
+        let c = rss.captures(text)?;
+        let month = "JanFebMarAprMayJunJulAugSepOctNovDec".find(&c[2])? as i64 / 3 + 1;
+        let f = [
+            num(c.get(3)),
+            month,
+            num(c.get(1)),
+            num(c.get(4)),
+            num(c.get(5)),
+            num(c.get(6)),
+            num(c.get(8)),
+            num(c.get(9)),
+        ];
+        (f, c.get(7).is_some_and(|s| s.as_str() == "-"))
+    };
+    let [y, m, d, hh, mm, ss, oh, om] = f;
+    // Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's days_from_civil).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    let offset = (oh * 60 + om) * 60;
+    Some(days * 86_400 + hh * 3600 + mm * 60 + ss + if minus { offset } else { -offset })
+}
+
+/// The rows "[bug] Severity CVE-ID: what." of a post's security fixes. The credit after the row is left out,
+/// and only plain characters of the description are kept, since it goes into a public issue.
+fn security_fixes(text: &str) -> Vec<SecurityFix> {
+    static ROW_RE: OnceLock<Regex> = OnceLock::new();
+    regex(
+        &ROW_RE,
+        r"(?:\[\s*(\d+)\s*\]\s*)?\b(Critical|High|Medium|Low)\s+(CVE-\d{4}-\d{4,7})\s*:\s*([^.\[]{1,160})",
+    )
+    .captures_iter(text)
+    .map(|c| SecurityFix {
+        severity: c[2].to_string(),
+        cve: c[3].to_string(),
+        bug: c.get(1).map_or(String::new(), |m| m.as_str().to_string()),
+        what: c[4]
+            .split(" Reported by")
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .filter(|ch| ch.is_ascii_alphanumeric() || " -,()/'+".contains(*ch))
+            .collect::<String>()
+            .trim()
+            .to_string(),
+    })
+    .collect()
+}
+
+/// The pinned build's post date and the Stable security updates of an older major posted after it. When no
+/// post in the feed names the pinned version, every such update in the feed counts: the feed cannot tell
+/// whether it came before the pinned build (ROADMAP P2.39).
+pub fn find_older_stable_updates(xml_text: &str, current: ChromeVersion) -> (Option<String>, Vec<OlderStableUpdate>) {
+    let posts: Vec<(BlogMatch, String)> = entries(xml_text).map(|b| (read_entry(b), post_text(b))).collect();
+    let pin_published = posts
+        .iter()
+        .filter(|(_, text)| named_versions(text).contains(&current))
+        .map(|(post, _)| post.published.clone())
+        .min_by_key(|p| published_seconds(p).unwrap_or(i64::MAX));
+    let pin_seconds = pin_published.as_deref().and_then(published_seconds);
+    let mut found: Vec<OlderStableUpdate> = Vec::new();
+    for (post, text) in posts {
+        let Some(&version) = named_versions(&text).first() else {
+            continue;
+        };
+        let after_pin = match (pin_seconds, published_seconds(&post.published)) {
+            (Some(pin), Some(at)) => at > pin,
+            _ => true,
+        };
+        if !post.title.eq_ignore_ascii_case("Stable Channel Update for Desktop")
+            || version.0 >= current.0
+            || post.cves.is_empty()
+            || !after_pin
+            || found.iter().any(|f| f.version == version)
+        {
+            continue;
+        }
+        found.push(OlderStableUpdate {
+            version,
+            issue_title: format!(
+                "Security check: Chrome {} fixes against Chromium {}",
+                version.format(),
+                current.format()
+            ),
+            fixes: security_fixes(&text),
+            post,
+        });
+    }
+    (pin_published, found)
 }
 
 pub fn evaluate(current: ChromeVersion, versions: &[ChromeVersion], blog_xml: Option<&str>) -> WatchReport {
@@ -230,6 +409,8 @@ pub fn evaluate(current: ChromeVersion, versions: &[ChromeVersion], blog_xml: Op
     };
 
     let issue_title = update_available.then(|| format!("Security release: Chromium {}", latest.format()));
+    let (pin_published, older_stable) =
+        blog_xml.map_or((None, Vec::new()), |xml| find_older_stable_updates(xml, current));
 
     WatchReport {
         current,
@@ -240,7 +421,80 @@ pub fn evaluate(current: ChromeVersion, versions: &[ChromeVersion], blog_xml: Op
         target_days,
         issue_title,
         blog,
+        pin_published,
+        older_stable,
     }
+}
+
+/// The body of the issue that asks for the check of issue #217 on one older major's Stable update.
+/// Only text of a known shape from the feed reaches this public issue: the feed comes over the network.
+pub fn render_older_issue_body(report: &WatchReport, older: &OlderStableUpdate) -> String {
+    let date = |d: &str| {
+        if published_seconds(d).is_some() {
+            d.to_string()
+        } else {
+            "unknown".into()
+        }
+    };
+    let pin = report.current.format();
+    let pin_post = match &report.pin_published {
+        Some(d) => format!("posted {}", date(d)),
+        None => "no post in the feed names it, so every such update in the feed is listed".into(),
+    };
+    let link = ["https://", "http://"]
+        .iter()
+        .find_map(|scheme| older.post.link.strip_prefix(scheme))
+        .and_then(|rest| rest.strip_prefix("chromereleases.googleblog.com/"))
+        .filter(|path| path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)));
+    let mut lines = vec![
+        format!(
+            "Chrome Stable published a security update of an older major, Chrome {}, after the Chromium build pinned in `source/UPSTREAM.json`. A newer major does not always hold every fix of the older one yet. Please check each fix against the pinned build, as in issue #217.",
+            older.version.0
+        ),
+        String::new(),
+        format!("- **Pinned in `source/UPSTREAM.json`:** `{pin}` ({pin_post})"),
+        format!("- **Older major's update:** `{}`", older.version.format()),
+        "- **Chrome Releases post:** Stable Channel Update for Desktop".into(),
+        format!("- **Post date (day 0 if a fix is missing):** {}", date(&older.post.published)),
+    ];
+    if let Some(path) = link {
+        lines.push(format!(
+            "- **Announcement link:** https://chromereleases.googleblog.com/{path}"
+        ));
+    }
+    if older.post.exploited_in_wild {
+        lines.push("- **In-the-wild exploit noted:** YES (Class A fast track - 7-day target)".into());
+    }
+    lines.push(format!(
+        "- **CVEs listed ({}):** {}",
+        older.post.cves.len(),
+        older.post.cves.join(", ")
+    ));
+    if !older.fixes.is_empty() {
+        lines.extend([
+            String::new(),
+            "| Severity | CVE | Bug | Fix |".into(),
+            "|---|---|---|---|".into(),
+        ]);
+        for fix in &older.fixes {
+            lines.push(format!(
+                "| {} | {} | {} | {} |",
+                fix.severity, fix.cve, fix.bug, fix.what
+            ));
+        }
+    }
+    lines.extend([
+        String::new(),
+        "## The check".into(),
+        format!(
+            "- For each bug, is its fix in the log of `{pin}` on Chromium's branch {}? If not, which tag of the branch is the first to hold it? The method is in `docs/security/SECURITY_RELEASES.md` section 2.",
+            report.current.2
+        ),
+        "- A fix for a platform or part Thoron does not ship does not apply.".into(),
+        "- Write the result here. A fix the pinned build lacks makes a security release (section 2 gives its class); when all are in, close this issue.".into(),
+        String::new(),
+    ]);
+    lines.join("\n")
 }
 
 pub fn render_issue_body(report: &WatchReport) -> String {
@@ -343,6 +597,23 @@ pub fn to_json(report: &WatchReport) -> Value {
     } else {
         map.insert("blog".into(), Value::Null);
     }
+    map.insert(
+        "pin_published".into(),
+        report.pin_published.clone().map_or(Value::Null, Value::from),
+    );
+    let older = report.older_stable.iter().map(|o| {
+        let mut om = Map::new();
+        om.insert("version".into(), Value::from(o.version.format()));
+        om.insert("published".into(), Value::from(o.post.published.clone()));
+        om.insert(
+            "cves".into(),
+            Value::List(o.post.cves.iter().cloned().map(Value::from).collect()),
+        );
+        om.insert("issue_title".into(), Value::from(o.issue_title.clone()));
+        om.insert("issue_body".into(), Value::from(render_older_issue_body(report, o)));
+        Value::Map(om)
+    });
+    map.insert("older_stable_updates".into(), Value::List(older.collect()));
     Value::Map(map)
 }
 
@@ -435,6 +706,17 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
                 "chrome-watch: {} CVE(s), exploited_in_wild={}",
                 blog.cves.len(),
                 blog.exploited_in_wild
+            );
+        }
+    }
+    if !a.flag("--json") {
+        for older in &report.older_stable {
+            let _ = writeln!(
+                out,
+                "chrome-watch: CHECK - Stable security update of an older major after the pinned build: Chrome {} ({} CVE(s)); check its fixes against {} (issue #217)",
+                older.version.format(),
+                older.post.cves.len(),
+                report.current.format()
             );
         }
     }

@@ -128,6 +128,175 @@ fn test_blog_xml_detects_class_a_in_the_wild_exploit_and_cves() {
     assert!(md.contains("In-the-wild exploit noted"), "{md}");
 }
 
+/// Chrome Releases' Atom feed (as the watch downloads it) cut down to two real posts: the early stable build
+/// Thoron 0.1.11 pinned (2026-12-16) and the older major's Stable update of the next day (2026-12-17), which
+/// fixed bugs the pinned build lacked (issue #217). The credits of the reporters are removed.
+const FEED_2026_12_16_17: &str = r#"<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">
+<entry><id>tag:blogger.com,1999:blog-8982037438137564684.post-1799192272816335091</id><published>2026-12-17T11:38:19.438-08:00</published><updated>2026-12-17T11:56:24.067-08:00</updated><category scheme="http://www.blogger.com/atom/ns#" term="Desktop Update"/><category scheme="http://www.blogger.com/atom/ns#" term="Stable updates"/><title type="text">Stable Channel Update for Desktop</title><content type="html">&lt;p&gt;&amp;nbsp;&lt;span&gt;&lt;span&gt;The Stable channel has been updated to 159.0.8154.112/.113 for Windows and&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;Mac and &lt;/span&gt;&lt;/span&gt;&lt;span&gt;159.0.8154.112 to &lt;/span&gt;&lt;span&gt;&lt;span&gt;Linux which will roll out over the coming days/weeks. A full list of changes in this build is available in the &lt;a href="https://chromium.googlesource.com/chromium/src/+log/159.0.8154.108..159.0.8154.113?pretty=fuller&amp;amp;n=10000"&gt;Log&lt;/a&gt;&lt;/span&gt;&lt;/span&gt;&lt;/p&gt;&lt;h1&gt;&lt;span&gt;&lt;span&gt;Security Fixes and Rewards&lt;/span&gt;&lt;/span&gt;&lt;/h1&gt;&lt;p&gt;&lt;span&gt;&lt;span&gt;This update includes &lt;/span&gt;&lt;a href="https://chromereleases.googleblog.com/search/label/Stable%20updates"&gt;&lt;span&gt;16&lt;/span&gt;&lt;/a&gt;&lt;span&gt; security fixes. Please see the &lt;/span&gt;&lt;span&gt;Chrome Security Page&lt;/span&gt;&lt;span&gt; for more information.&lt;/span&gt;&lt;/span&gt;&lt;/p&gt;&lt;p&gt;&lt;span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/589815779"&gt;&lt;span&gt;589815779&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;Critical&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155242&lt;/span&gt;&lt;span&gt;: Use after free in FileAPI. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-23&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/573566109"&gt;&lt;span&gt;573566109&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155243&lt;/span&gt;&lt;span&gt;: Use after free in XML. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-10-14&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/576203568"&gt;&lt;span&gt;576203568&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155244&lt;/span&gt;&lt;span&gt;: Incorrect authorization in Downloads. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-10-21&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/581362637"&gt;&lt;span&gt;581362637&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155245&lt;/span&gt;&lt;span&gt;: Use after free in Paint. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-03&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[TBD][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/583365959"&gt;&lt;span&gt;583365959&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155246&lt;/span&gt;&lt;span&gt;: Missing authorization in WebUI. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-08&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/588924711"&gt;&lt;span&gt;588924711&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155247&lt;/span&gt;&lt;span&gt;: Use after free in Prerender. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-22&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[TBD][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/589455408"&gt;&lt;span&gt;589455408&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155248&lt;/span&gt;&lt;span&gt;: Use after free in FileSystem. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-23&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/589800522"&gt;&lt;span&gt;589800522&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155249&lt;/span&gt;&lt;span&gt;: Buffer overflow in Media. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-24&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/590196187"&gt;&lt;span&gt;590196187&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155250&lt;/span&gt;&lt;span&gt;: Improper state validation in Storage. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-24&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/590196556"&gt;&lt;span&gt;590196556&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155251&lt;/span&gt;&lt;span&gt;: Concurrent execution using shared resource with improper synchronization in Interstitials. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-24&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/590435429"&gt;&lt;span&gt;590435429&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155252&lt;/span&gt;&lt;span&gt;: Integer overflow in Scroll. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-25&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[TBD][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/591440936"&gt;&lt;span&gt;591440936&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155253&lt;/span&gt;&lt;span&gt;: Use after free in Browser. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-29&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/591885428"&gt;&lt;span&gt;591885428&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155254&lt;/span&gt;&lt;span&gt;: Use after free in Layout. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-11-30&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/595879738"&gt;&lt;span&gt;595879738&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;High&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155255&lt;/span&gt;&lt;span&gt;: Non-equivalent data transformation in TrustedWebActivities. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-12-11&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[N/A][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/593904839"&gt;&lt;span&gt;593904839&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;Medium&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155256&lt;/span&gt;&lt;span&gt;: UI misrepresentation in Animation. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-12-06&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;span&gt;[TBD][&lt;/span&gt;&lt;a href="https://issues.chromium.org/issues/553349383"&gt;&lt;span&gt;553349383&lt;/span&gt;&lt;/a&gt;&lt;span&gt;] &lt;/span&gt;&lt;span&gt;Low&lt;/span&gt;&lt;span&gt; &lt;/span&gt;&lt;span&gt;CVE-2026-155257&lt;/span&gt;&lt;span&gt;: Incorrect authorization in Scroll. &lt;/span&gt;&lt;span&gt;Reported by [credit removed] on 2026-08-27&lt;/span&gt;&lt;span&gt;&lt;br /&gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/p&gt;</content><link href="http://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html" rel="alternate" title="Stable Channel Update for Desktop" type="text/html"/></entry>
+<entry><id>tag:blogger.com,1999:blog-8982037438137564684.post-4185942069378111590</id><published>2026-12-16T10:51:41.946-08:00</published><updated>2026-12-16T10:51:41.946-08:00</updated><category scheme="http://www.blogger.com/atom/ns#" term="Desktop Update"/><category scheme="http://www.blogger.com/atom/ns#" term="Early Stable Updates"/><title type="text">Early Stable Update for Desktop</title><content type="html">&lt;p&gt;&lt;span&gt;The Stable channel has been updated to &lt;/span&gt;&lt;span&gt;160.0.8195.44/.45&lt;/span&gt;&lt;span&gt; for Windows , Mac as &lt;/span&gt;&lt;span&gt;part of our early stable release to a &lt;span&gt;small percentage of users. &lt;/span&gt;A full list of changes in this build is available in the &lt;/span&gt;&lt;a href="https://chromium.googlesource.com/chromium/src/+log/159.0.8154.108..160.0.8195.44?pretty=fuller&amp;amp;n=10000"&gt;&lt;span&gt;log&lt;/span&gt;&lt;/a&gt;&lt;span&gt;.&lt;/span&gt;&lt;/p&gt;</content><link href="http://chromereleases.googleblog.com/2026/12/early-stable-update-for-desktop_0238121502.html" rel="alternate" title="Early Stable Update for Desktop" type="text/html"/></entry>
+</feed>"#;
+
+/// Chrome Stable's newest Windows version on 2026-12-17 to 2026-12-20 was the pinned one.
+const VERSIONS_2026_12_17: &str =
+    r#"{"versions": [{"version": "160.0.8195.45"}, {"version": "159.0.8154.112"}, {"version": "159.0.8154.108"}]}"#;
+
+#[test]
+fn test_older_major_stable_update_after_the_pinned_build_opens_a_check_issue() {
+    let tmp = Temp::new("older-major");
+    let upstream = tmp.0.join("UPSTREAM.json");
+    let feed = tmp.0.join("feed.json");
+    let blog = tmp.0.join("blog.xml");
+    fs::write(&upstream, r#"{"chromium": "160.0.8195.45"}"#).unwrap();
+    fs::write(&feed, VERSIONS_2026_12_17).unwrap();
+    fs::write(&blog, FEED_2026_12_16_17).unwrap();
+    let (code, out, err) = run(&[
+        "--upstream",
+        &upstream.display().to_string(),
+        "--feed-json",
+        &feed.display().to_string(),
+        "--blog-xml",
+        &blog.display().to_string(),
+        "--json",
+        "--fail-on-update",
+    ]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("\"update_available\": false"), "{out}");
+    assert!(
+        out.contains("\"issue_title\": \"Security check: Chrome 159.0.8154.112 fixes against Chromium 160.0.8195.45\""),
+        "{out}"
+    );
+    assert!(out.contains("issue #217"), "{out}");
+}
+
+fn older_of(xml: &str, pin: &str) -> chrome_watch::WatchReport {
+    let versions = vec![ChromeVersion::parse("160.0.8195.45").unwrap()];
+    chrome_watch::evaluate(ChromeVersion::parse(pin).unwrap(), &versions, Some(xml))
+}
+
+#[test]
+fn test_check_issue_names_the_post_its_fixes_and_the_check_without_credits() {
+    let report = older_of(FEED_2026_12_16_17, "160.0.8195.45");
+    assert_eq!(report.pin_published.as_deref(), Some("2026-12-16T10:51:41.946-08:00"));
+    assert_eq!(report.older_stable.len(), 1);
+    let older = &report.older_stable[0];
+    assert_eq!(older.version, ChromeVersion::parse("159.0.8154.112").unwrap());
+    assert_eq!(older.post.cves.len(), 16);
+    assert_eq!(older.fixes.len(), 16);
+    let severities: Vec<&str> = older.fixes.iter().map(|f| f.severity.as_str()).collect();
+    assert_eq!(severities.iter().filter(|s| **s == "High").count(), 13);
+    assert_eq!(
+        (severities[0], severities[14], severities[15]),
+        ("Critical", "Medium", "Low")
+    );
+    let md = chrome_watch::render_older_issue_body(&report, older);
+    for want in [
+        "Chrome 159, after the Chromium build pinned",
+        "issue #217",
+        "`160.0.8195.45` (posted 2026-12-16T10:51:41.946-08:00)",
+        "`159.0.8154.112`",
+        "2026-12-17T11:38:19.438-08:00",
+        "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html",
+        "| High | CVE-2026-155244 | 576203568 | Incorrect authorization in Downloads |",
+        "| High | CVE-2026-155251 | 590196556 | Concurrent execution using shared resource with improper synchronization in Interstitials |",
+        "| Low | CVE-2026-155257 | 553349383 | Incorrect authorization in Scroll |",
+        "Chromium's branch 8195",
+        "`docs/security/SECURITY_RELEASES.md` section 2",
+    ] {
+        assert!(md.contains(want), "{want}\n{md}");
+    }
+    assert!(!md.contains("Reported") && !md.contains("credit"), "{md}");
+}
+
+#[test]
+fn test_newer_or_same_major_or_other_stable_posts_open_no_check_issue() {
+    // The 2026-12-17 post is of the same major as a 159 pin, and of a newer major than a 158 pin.
+    assert!(older_of(FEED_2026_12_16_17, "159.0.8154.59").older_stable.is_empty());
+    assert!(older_of(FEED_2026_12_16_17, "158.0.8127.138").older_stable.is_empty());
+    // Extended Stable is not the post of Chrome Stable.
+    let extended = FEED_2026_12_16_17.replace(
+        "<title type=\"text\">Stable Channel Update for Desktop",
+        "<title type=\"text\">Extended Stable Update for Desktop",
+    );
+    assert!(older_of(&extended, "160.0.8195.45").older_stable.is_empty());
+}
+
+#[test]
+fn test_older_major_post_before_the_pinned_builds_post_opens_no_check_issue() {
+    // As text this time sorts after the pin's post, which is at -08:00; in UTC it is before it.
+    let before = FEED_2026_12_16_17.replace("2026-12-17T11:38:19.438-08:00", "2026-12-16T18:00:00Z");
+    assert!(older_of(&before, "160.0.8195.45").older_stable.is_empty());
+    let after = FEED_2026_12_16_17.replace("2026-12-17T11:38:19.438-08:00", "2026-12-16T19:00:00Z");
+    assert_eq!(older_of(&after, "160.0.8195.45").older_stable.len(), 1);
+}
+
+#[test]
+fn test_pin_no_post_names_counts_every_older_major_update_in_the_feed() {
+    let report = older_of(FEED_2026_12_16_17, "160.0.8195.80");
+    assert_eq!(report.pin_published, None);
+    assert_eq!(report.older_stable.len(), 1);
+    assert_eq!(
+        report.older_stable[0].issue_title,
+        "Security check: Chrome 159.0.8154.112 fixes against Chromium 160.0.8195.80"
+    );
+    let md = chrome_watch::render_older_issue_body(&report, &report.older_stable[0]);
+    assert!(md.contains("no post in the feed names it"), "{md}");
+}
+
+#[test]
+fn test_rss_feed_gives_the_same_check() {
+    let rss = FEED_2026_12_16_17
+        .replace("<entry>", "<item>")
+        .replace("</entry>", "</item>")
+        .replace("<content type=\"html\">", "<description>")
+        .replace("</content>", "</description>")
+        .replace(
+            "<published>2026-12-17T11:38:19.438-08:00</published>",
+            "<pubDate>Thu, 17 Dec 2026 19:38:19 +0000</pubDate>",
+        )
+        .replace(
+            "<published>2026-12-16T10:51:41.946-08:00</published>",
+            "<pubDate>Wed, 16 Dec 2026 18:51:41 +0000</pubDate>",
+        );
+    let report = older_of(&rss, "160.0.8195.45");
+    assert_eq!(report.pin_published.as_deref(), Some("Wed, 16 Dec 2026 18:51:41 +0000"));
+    assert_eq!(report.older_stable.len(), 1);
+    assert_eq!(report.older_stable[0].fixes.len(), 16);
+}
+
+#[test]
+fn test_published_seconds_reads_atom_and_rss_dates_in_utc() {
+    let atom = chrome_watch::published_seconds("2026-12-17T11:38:19.438-08:00");
+    assert_eq!(atom, chrome_watch::published_seconds("Thu, 17 Dec 2026 19:38:19 +0000"));
+    assert_eq!(atom, chrome_watch::published_seconds("2026-12-17T19:38:19Z"));
+    assert_eq!(chrome_watch::published_seconds("1970-01-01T00:00:00Z"), Some(0));
+    assert_eq!(
+        chrome_watch::published_seconds("2000-03-01T00:00:00Z"),
+        Some(951_868_800)
+    );
+    assert_eq!(
+        chrome_watch::published_seconds("Thu, 17 Dec 2026 19:38:19 +0000 evil"),
+        None
+    );
+    assert_eq!(chrome_watch::published_seconds("yesterday"), None);
+}
+
 #[test]
 fn test_point_update_without_exploit_is_class_c_or_d() {
     let current = ChromeVersion::parse("159.0.8154.34").unwrap();

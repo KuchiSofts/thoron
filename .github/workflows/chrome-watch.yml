@@ -46,6 +46,7 @@ jobs:
           echo "update_available=$update_available" >> "$GITHUB_OUTPUT"
           echo "issue_title=$issue_title" >> "$GITHUB_OUTPUT"
           echo "triage_class=$triage_class" >> "$GITHUB_OUTPUT"
+          echo "older_count=$(jq '.older_stable_updates | length' /tmp/watch.json)" >> "$GITHUB_OUTPUT"
 
       - name: Open deduplicated triage issue when a newer Chrome Stable exists
         if: steps.watch.outputs.update_available == 'true' && steps.watch.outputs.issue_title != ''
@@ -60,3 +61,22 @@ jobs:
             exit 0
           fi
           gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label updates --body-file /tmp/issue-body.md
+
+      # A Stable security update of an older major after the pinned build: its fixes may not be in the pinned
+      # build yet (ROADMAP P2.39, issue #217). One deduplicated issue per older version asks for the check.
+      - name: Open deduplicated check issues for Stable security updates of an older major
+        if: steps.watch.outputs.older_count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json title)
+          for i in $(jq -r '.older_stable_updates | keys[]' /tmp/watch.json); do
+            title=$(jq -r ".older_stable_updates[$i].issue_title" /tmp/watch.json)
+            if [ "$(jq --arg t "$title" '[.[] | select(.title == $t)] | length' <<<"$existing")" -gt 0 ]; then
+              echo "Check issue already exists for: $title"
+              continue
+            fi
+            jq -r ".older_stable_updates[$i].issue_body" /tmp/watch.json > /tmp/older-issue-body.md
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label updates --body-file /tmp/older-issue-body.md
+          done

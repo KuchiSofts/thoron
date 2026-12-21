@@ -451,12 +451,13 @@ fn cost_of(cost: Option<u32>) -> Ps {
 }
 
 /// What Windows shows of the Sandbox's network, kept as text when its cost does not read metered: the adapters, the
-/// connection profiles and the cost the Windows Runtime gives the internet profile.
+/// connection profiles and the cost the Windows Runtime gives the internet profile (no double quotes in it: they
+/// do not reach powershell.exe through its command line as written).
 pub const NETWORK_SHOWN: &str = "Get-NetAdapter | Format-Table -AutoSize Name,InterfaceGuid,Status | Out-String -Width 200; \
 Get-NetConnectionProfile | Format-Table -AutoSize InterfaceAlias,NetworkCategory,IPv4Connectivity | Out-String -Width 200; \
 $null = [Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]; \
 $p = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile(); \
-if ($p) { \"runtime cost $($p.GetConnectionCost().NetworkCostType), profile $($p.ProfileName)\" } else { 'runtime: no internet profile' }";
+if ($p) { 'runtime cost ' + $p.GetConnectionCost().NetworkCostType + ', profile ' + $p.ProfileName } else { 'runtime: no internet profile' }";
 
 /// Each adapter that is up switched off and on again, so that Windows reads its cost as the network comes up.
 pub const ADAPTERS_AGAIN: &str = "Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object { \

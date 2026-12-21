@@ -184,7 +184,7 @@ index a6086876f801e1444f86b24a32ec2fa3c38f6a45..88ded9041df7ed9584b5f93e1efed1bc
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..074ba2f9a32152fcc66a1d4d8b041f065c070976 100644
+index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..bdc5c88a49f30469208a3a13a42e4e6a0a7c0769 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
 @@ -3624,6 +3624,22 @@
@@ -231,8 +231,8 @@ index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..074ba2f9a32152fcc66a1d4d8b041f06
 +        the pages that were open when it was last closed
 +      </message>
 +      <!-- Thoron (ROADMAP S.25, S.26): an import from another browser that stopped because that browser's profile was refused. -->
-+      <message name="IDS_SETTINGS_IMPORT_REFUSED" desc="Shown in the import dialog when an import from another browser stopped because that browser's profile was still being written, changed while it was read, or is a link to another folder. What was imported before it stopped stays.">
-+        Thoron stopped the import: the other browser's profile was being written, changed while it was read, or is a link to another folder. Anything imported before that stays. Close the other browser, wait a few seconds and try again.
++      <message name="IDS_SETTINGS_IMPORT_REFUSED" desc="Shown in the import dialog when an import from another browser stopped because that browser's profile was still being written, changed while it was read, or contains a link or a special file such as a pipe. What was imported before it stopped stays.">
++        Thoron stopped the import because the other browser's profile was being written, changed while it was read, or contains a link or a special file. Anything imported before that stays. Close the other browser and try again; a profile that contains a link or a special file cannot be imported.
 +      </message>
        <message name="IDS_SETTINGS_IMPORT_NO_PROFILE_FOUND" desc="Message displayed when we do not find any supported browser to import from.">
          No supported browser found
@@ -2507,35 +2507,33 @@ index 35085c9fdf56643df7aa027baf06519b52cb95d7..4c0f89d7cd5e7a76118d7ff9d15b9d07
 +  overflow-wrap: anywhere;
 +}
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
-index a368f7d22dab9635a5a9eba5b65f0b18ea381227..53c8f2205e57272ac19b97a7c8c3d71e7251a908 100644
+index a368f7d22dab9635a5a9eba5b65f0b18ea381227..d8439b94960eb7920d89dd7d253007793ddcc872 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
-@@ -20,9 +20,24 @@ export function getHtml(this: SettingsImportDataDialogElement) {
-             pref-key="bookmark_bar.show_on_all_tabs">
-         </settings-toggle-button>
+@@ -22,6 +22,22 @@ export function getHtml(this: SettingsImportDataDialogElement) {
        </div>
-+      <!-- Thoron (I5 of the threat model): the settings the import changed,
-+           each named; an address is text of its own, never a translation's
-+           argument. -->
-+      <div id="changedSettings" ?hidden="${!this.changedSettings_().length}">
-+        <div class="description">$i18n{importChangedSettings}</div>
-+        ${this.changedSettings_().map(item => html`
-+          <div class="changed-setting">
-+            ${item.label} <span class="changed-value">${item.value}</span>
-+          </div>`)}
-+      </div>
      </div>
  
++    <!-- Thoron (ROADMAP S.25, S.26): why the last import stopped. -->
++    <div id="refused" class="description" role="alert"
++        ?hidden="${!this.hasImportStatus_(ImportDataStatus.REFUSED)}">
++      $i18n{importRefused}
++    </div>
++    <!-- Thoron (I5 of the threat model): the settings the import changed,
++         each named, also when it stopped part way; an address is text of its
++         own, never a translation's argument. -->
++    <div id="changedSettings" ?hidden="${!this.changedSettings_().length}">
++      <div class="description">$i18n{importChangedSettings}</div>
++      ${this.changedSettings_().map(item => html`
++        <div class="changed-setting">
++          ${item.label} <span class="changed-value">${item.value}</span>
++        </div>`)}
++    </div>
++
      <div ?hidden="${this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}">
-+      <!-- Thoron (ROADMAP S.25, S.26): why the last import stopped. -->
-+      <div id="refused" class="description" role="alert"
-+          ?hidden="${!this.hasImportStatus_(ImportDataStatus.REFUSED)}">
-+        $i18n{importRefused}
-+      </div>
        <select id="browserSelect" class="md-select"
            aria-label="$i18n{importFromLabel}"
-           @change="${this.onBrowserProfileSelectionChange_}">
-@@ -67,6 +82,30 @@ export function getHtml(this: SettingsImportDataDialogElement) {
+@@ -67,6 +83,30 @@ export function getHtml(this: SettingsImportDataDialogElement) {
              pref-key="import_dialog_autofill_form_data"
              label="$i18n{importAutofillFormData}" no-set-pref>
          </settings-checkbox>
@@ -2567,7 +2565,7 @@ index a368f7d22dab9635a5a9eba5b65f0b18ea381227..53c8f2205e57272ac19b97a7c8c3d71e
      </div>
    </div>
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-index 515cea435e5c09065f4be554b1627d7be243f58f..4c3a57fcac6ba0f3cfce90ab1527d6d48fc21423 100644
+index 515cea435e5c09065f4be554b1627d7be243f58f..bb9d08cb1b7ecf481a4d1c0683a527b92cd55ba5 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 @@ -63,9 +63,27 @@ export class SettingsImportDataDialogElement extends
@@ -2624,7 +2622,7 @@ index 515cea435e5c09065f4be554b1627d7be243f58f..4c3a57fcac6ba0f3cfce90ab1527d6d4
  
      PrefService.getInstance().whenInitialized().then(async () => {
        if (!this.isConnected) {
-@@ -175,7 +205,48 @@ export class SettingsImportDataDialogElement extends
+@@ -175,7 +205,51 @@ export class SettingsImportDataDialogElement extends
      this.selected_ = this.browserProfiles_[this.$.browserSelect.selectedIndex];
    }
  
@@ -2658,7 +2656,10 @@ index 515cea435e5c09065f4be554b1627d7be243f58f..4c3a57fcac6ba0f3cfce90ab1527d6d4
 +  }
 +
 +  protected changedSettings_(): Array<{label: string, value: string}> {
-+    if (!this.hasImportStatus_(ImportDataStatus.SUCCEEDED) ||
++    // Also when the import stopped part way: a setting handed over before the
++    // refusal stays changed (ROADMAP S.26).
++    if (!(this.hasImportStatus_(ImportDataStatus.SUCCEEDED) ||
++          this.hasImportStatus_(ImportDataStatus.REFUSED)) ||
 +        this.startSettingsBefore_ === null) {
 +      return [];
 +    }
@@ -59040,10 +59041,10 @@ index 0000000000000000000000000000000000000000..efa51aa54b2f5bfcb132213c0491e5d0
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_IMPORT_BRIDGE_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.cc b/components/user_data_importer/chromium_family/chromium_family_reader.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7b892576a
+index 0000000000000000000000000000000000000000..b9244ef4cbb9ebb1508efdcbd8a948db7e0cd27f
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.cc
-@@ -0,0 +1,1013 @@
+@@ -0,0 +1,1080 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -59067,6 +59068,7 @@ index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7
 +#include "base/time/clock.h"
 +#include "base/time/time.h"
 +#include "base/values.h"
++#include "build/build_config.h"
 +#include <optional>
 +#include "components/sessions/core/session_command.h"
 +#include "components/sessions/core/session_types.h"
@@ -59075,6 +59077,10 @@ index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7
 +#include "sql/database.h"
 +#include "sql/statement.h"
 +#include "url/gurl.h"
++
++#if BUILDFLAG(IS_POSIX)
++#include <sys/stat.h>
++#endif
 +
 +#if BUILDFLAG(IS_WIN)
 +#include "components/user_data_importer/chromium_family/password_decryptor_win.h"
@@ -59109,6 +59115,35 @@ index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7
 +// A drive's clock may run a little ahead of this one: a date that far ahead
 +// counts as now, one further ahead is a wrong clock, not a write.
 +constexpr base::TimeDelta kClockSlack = base::Seconds(5);
++// The second look comes a second after the 15 s: the wait runs on the task
++// clock, and files are dated by the wall clock.
++constexpr base::TimeDelta kWaitMargin = base::Seconds(1);
++
++// A plain file: not a link, a folder, a pipe or a device (THREAT_MODEL I4).
++bool IsPlainFile(const base::FilePath& path) {
++#if BUILDFLAG(IS_POSIX)
++  stat_wrapper_t info;
++  return base::File::Lstat(path, &info) == 0 && S_ISREG(info.st_mode);
++#else
++  // base::IsLink is the attribute check for links and junctions; a OneDrive
++  // placeholder is a plain file.
++  return base::PathExists(path) && !base::DirectoryExists(path) &&
++         !base::IsLink(path);
++#endif
++}
++
++// A Linux browser marks its user data folder with three links of its own
++// (its process singleton, left behind after a crash): they name the computer
++// and the process, hold no profile data and are never read. As in the CLI
++// tools, they are left alone there, and only there.
++bool IsSingletonLink(const base::FilePath& file) {
++  constexpr base::FilePath::StringViewType kSingletons[] = {
++      FILE_PATH_LITERAL("SingletonLock"), FILE_PATH_LITERAL("SingletonCookie"),
++      FILE_PATH_LITERAL("SingletonSocket")};
++  const base::FilePath name = file.BaseName();
++  return std::ranges::contains(kSingletons, name.value()) &&
++         base::IsLink(file);
++}
 +
 +// Whether `path` still has the size and last write time it had in `before`.
 +bool Unchanged(const base::FilePath& path, const base::File::Info& before) {
@@ -59325,10 +59360,13 @@ index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7
 +
 +ChromiumFamilyReader::~ChromiumFamilyReader() = default;
 +
-+ChromiumFamilyReader::Refusal ChromiumFamilyReader::CheckSource(
-+    base::TimeDelta* wait) const {
++ChromiumFamilyReader::Refusal ChromiumFamilyReader::LookAtFiles(
++    base::Time now,
++    base::Time* newest) const {
 +  const base::FilePath profile =
 +      options_.profile_path.StripTrailingSeparators();
++  const base::FilePath user_data =
++      options_.user_data_path.StripTrailingSeparators();
 +  const base::FilePath folders[] = {profile, profile.Append(kNetworkDir),
 +                                    profile.Append(kSessionsDir)};
 +  // A folder that is a link or junction is refused before anything in it is
@@ -59338,17 +59376,16 @@ index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7
 +      return Refusal::kLink;
 +    }
 +  }
-+  const base::Time now =
-+      options_.clock ? options_.clock->Now() : base::Time::Now();
-+  // The newest write among the files (null if none).
-+  base::Time newest;
-+  auto look_at = [now, &newest](const base::FilePath& file,
-+                                base::Time written) {
++  auto look_at = [now, newest](const base::FilePath& file,
++                               base::Time written) {
 +    if (base::IsLink(file)) {
 +      return Refusal::kLink;
 +    }
-+    if (written <= now + kClockSlack) {
-+      newest = std::max(newest, std::min(written, now));
++    if (!IsPlainFile(file)) {
++      return Refusal::kNotAFile;
++    }
++    if (newest && written <= now + kClockSlack) {
++      *newest = std::max(*newest, std::min(written, now));
 +    }
 +    return Refusal::kNone;
 +  };
@@ -59358,24 +59395,40 @@ index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7
 +                               base::FileEnumerator::FILES);
 +    for (base::FilePath file = files.Next(); !file.empty();
 +         file = files.Next()) {
-+      if (look_at(file, files.GetInfo().GetLastModifiedTime()) ==
-+          Refusal::kLink) {
-+        return Refusal::kLink;
++      if (folder == user_data && IsSingletonLink(file)) {
++        continue;
++      }
++      const Refusal refusal =
++          look_at(file, files.GetInfo().GetLastModifiedTime());
++      if (refusal != Refusal::kNone) {
++        return refusal;
 +      }
 +    }
 +  }
 +  const base::FilePath local_state =
 +      options_.user_data_path.Append(kLocalStateFile);
 +  base::File::Info info;
-+  if (base::GetFileInfo(local_state, &info) &&
-+      look_at(local_state, info.last_modified) == Refusal::kLink) {
-+    return Refusal::kLink;
++  if (base::GetFileInfo(local_state, &info)) {
++    return look_at(local_state, info.last_modified);
++  }
++  return Refusal::kNone;
++}
++
++ChromiumFamilyReader::Refusal ChromiumFamilyReader::CheckSource(
++    base::TimeDelta* wait) const {
++  const base::Time now =
++      options_.clock ? options_.clock->Now() : base::Time::Now();
++  // The newest write among the files (null if none).
++  base::Time newest;
++  const Refusal refusal = LookAtFiles(now, &newest);
++  if (refusal != Refusal::kNone) {
++    return refusal;
 +  }
 +  if (newest.is_null() || now - newest >= kQuietTime) {
 +    return Refusal::kNone;
 +  }
 +  if (wait) {
-+    *wait = kQuietTime - (now - newest);
++    *wait = kQuietTime - (now - newest) + kWaitMargin;
 +  }
 +  return Refusal::kWrittenRecently;
 +}
@@ -59406,6 +59459,12 @@ index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7
 +bool ChromiumFamilyReader::CopyAndRemember(
 +    const base::FilePath& source,
 +    const base::FilePath& destination) {
++  // A pipe, a device or a folder where a file belongs is never opened: a pipe
++  // would block the copy, and Cancel with it (THREAT_MODEL I4).
++  if (!IsPlainFile(source)) {
++    stats_.refused = Refusal::kNotAFile;
++    return false;
++  }
 +  base::File::Info before;
 +  if (!base::GetFileInfo(source, &before) ||
 +      !base::CopyFile(source, destination)) {
@@ -59507,13 +59566,22 @@ index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7
 +  }
 +  // A browser that starts again writes its files, and a copy taken meanwhile
 +  // may be torn (THREAT_MODEL I2): every file this call copied must still be
-+  // as it was before its copy, or nothing the call read is handed over and
-+  // its counts go too.
-+  if (!std::ranges::all_of(copied_, [](const auto& copy) {
++  // as it was before its copy, and a link or special file put in place during
++  // the call is refused as at the start (I4). Otherwise nothing the call read
++  // is handed over, and its counts go too.
++  Refusal refusal = stats_.refused;  // a special file met while copying
++  if (refusal == Refusal::kNone) {
++    refusal = LookAtFiles(base::Time(), /*newest=*/nullptr);
++  }
++  if (refusal == Refusal::kNone &&
++      !std::ranges::all_of(copied_, [](const auto& copy) {
 +        return Unchanged(copy.first, copy.second);
 +      })) {
++    refusal = Refusal::kChangedDuringCopy;
++  }
++  if (refusal != Refusal::kNone) {
 +    stats_ = before;
-+    stats_.refused = Refusal::kChangedDuringCopy;
++    stats_.refused = refusal;
 +    return stats_;
 +  }
 +  held.HandTo(bridge);
@@ -60059,10 +60127,10 @@ index 0000000000000000000000000000000000000000..f08617cf717fc08fb1e0cecba12bd1b7
 +}  // namespace user_data_importer::chromium_family
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.h b/components/user_data_importer/chromium_family/chromium_family_reader.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b6984615933345e276308d9895f91cda099101ab
+index 0000000000000000000000000000000000000000..0743db5432a40873b824967ace72281a9602d7bb
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.h
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,191 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -60137,6 +60205,9 @@ index 0000000000000000000000000000000000000000..b6984615933345e276308d9895f91cda
 +    kWrittenRecently = 2,
 +    // A file changed while it was copied: its browser is running again.
 +    kChangedDuringCopy = 3,
++    // A pipe, a device or a folder where a file belongs (THREAT_MODEL I4):
++    // a pipe would block the copy.
++    kNotAFile = 4,
 +  };
 +
 +  // Counts for the import report. No secrets.
@@ -60208,11 +60279,16 @@ index 0000000000000000000000000000000000000000..b6984615933345e276308d9895f91cda
 +  // before the copy, for Import to look at again; false if the copy fails.
 +  bool CopyAndRemember(const base::FilePath& source,
 +                       const base::FilePath& destination);
-+  // Why the source may not be read now: a link or junction, or a file written
-+  // in the last 15 s. Looked at before anything is read or copied. For a file
-+  // written in the last 15 s, `wait` (if given) gets the rest of the 15 s
-+  // since the newest write.
++  // Why the source may not be read now: a link or junction, a special file,
++  // or a file written in the last 15 s. Looked at before anything is read or
++  // copied. For a file written in the last 15 s, `wait` (if given) gets the
++  // rest of the 15 s since the newest write, and a second more.
 +  Refusal CheckSource(base::TimeDelta* wait) const;
++  // The profile folder, its Network and Sessions folders, each file in them
++  // and Local State: kLink or kNotAFile for the first that is refused, or
++  // kNone. `newest`, if given, gets the newest write among the files that is
++  // not far ahead of `now`.
++  Refusal LookAtFiles(base::Time now, base::Time* newest) const;
 +  // The look after WaitUntilQuiet's wait.
 +  void LookAgain(base::OnceCallback<void(Refusal)> done);
 +
@@ -60248,10 +60324,10 @@ index 0000000000000000000000000000000000000000..b6984615933345e276308d9895f91cda
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_READER_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc b/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b6f597f0bfe4a2ac7500e60f920e57e5ab4dbcd
+index 0000000000000000000000000000000000000000..a91ea3174112d250c861a2ebb9e86ca2fe62c469
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc
-@@ -0,0 +1,1187 @@
+@@ -0,0 +1,1315 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -60263,6 +60339,10 @@ index 0000000000000000000000000000000000000000..1b6f597f0bfe4a2ac7500e60f920e57e
 +#include <windows.h>
 +
 +#include <wincrypt.h>
++#endif
++
++#if BUILDFLAG(IS_POSIX)
++#include <sys/stat.h>
 +#endif
 +
 +#include <array>
@@ -61230,6 +61310,130 @@ index 0000000000000000000000000000000000000000..1b6f597f0bfe4a2ac7500e60f920e57e
 +  EXPECT_TRUE(reader.copies_folder_for_testing().empty());
 +}
 +
++// A link put in place while the import runs, after the first look, and left
++// there voids the call: what it read is not handed over.
++TEST_F(ChromiumFamilyReaderTest, ALinkMadeDuringTheImportVoidsIt) {
++  MakeHistory(base::Time::Now());
++  MakeBookmarks();
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  const base::FilePath elsewhere =
++      dir_.GetPath().Append(FILE_PATH_LITERAL("Elsewhere"));
++  ASSERT_TRUE(base::CreateDirectory(elsewhere));
++  const base::FilePath elsewhere_file =
++      elsewhere.Append(FILE_PATH_LITERAL("Top Sites"));
++  Write(elsewhere_file, "data");
++  struct Case {
++    const char* what;
++    base::FilePath link;
++    base::FilePath target;
++    bool folder;
++  } cases[] = {
++      {"the Network folder", profile_.Append(FILE_PATH_LITERAL("Network")),
++       elsewhere, true},
++      {"a file", profile_.Append(FILE_PATH_LITERAL("Top Sites")),
++       elsewhere_file, false},
++  };
++  for (const Case& c : cases) {
++    SCOPED_TRACE(c.what);
++    Link link;
++    bool made = false;
++    ChromiumFamilyReader::Options options = Options();
++    options.after_copy_for_testing =
++        base::BindLambdaForTesting([&](const base::FilePath& source) {
++          if (source == bookmarks && !made) {
++            made = link.Make(c.link, c.target, c.folder);
++          }
++        });
++
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(options);
++    ChromiumFamilyReader::Stats stats =
++        reader.Import(HISTORY | FAVORITES, &bridge);
++    if (!made) {
++      // Only a symbolic link to a file may be out of this user's reach
++      // (Windows without Developer Mode or administrator rights).
++      EXPECT_FALSE(c.folder);
++      continue;
++    }
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++    EXPECT_TRUE(bridge.history.empty());
++    EXPECT_TRUE(bridge.bookmarks.empty());
++    EXPECT_EQ(0, stats.bookmarks);
++  }
++}
++
++// A Linux browser leaves three links of its own in its user data folder (its
++// process singleton), and Opera's profile folder is that folder: they are left
++// alone there, as in the CLI tools, and refused anywhere else.
++TEST_F(ChromiumFamilyReaderTest, TheSingletonLinksOfALinuxBrowserAreLeftAlone) {
++  const base::FilePath target =
++      dir_.GetPath().Append(FILE_PATH_LITERAL("Singleton target"));
++  Write(target, "");
++  user_data_ = profile_;
++  MakeBookmarks();
++  const std::array<const base::FilePath::CharType*, 3> names = {
++      FILE_PATH_LITERAL("SingletonLock"), FILE_PATH_LITERAL("SingletonCookie"),
++      FILE_PATH_LITERAL("SingletonSocket")};
++  std::array<Link, 3> links;
++  for (size_t i = 0; i < links.size(); ++i) {
++    if (!links[i].Make(profile_.Append(names[i]), target, /*folder=*/false)) {
++      GTEST_SKIP() << "this user may not make a symbolic link to a file "
++                      "(Windows without Developer Mode or administrator "
++                      "rights)";
++    }
++  }
++  {
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(Options());
++    ChromiumFamilyReader::Stats stats = reader.Import(FAVORITES, &bridge);
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kNone, stats.refused);
++    EXPECT_FALSE(bridge.bookmarks.empty());
++  }
++  // The same links in a profile folder inside the user data folder.
++  user_data_ = profile_.DirName();
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats = reader.Import(FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++  EXPECT_TRUE(bridge.bookmarks.empty());
++}
++
++// A folder where a file belongs is never opened as one: the call that meets it
++// is refused, and what it read before is not handed over.
++TEST_F(ChromiumFamilyReaderTest, AFolderWhereAFileBelongsIsRefused) {
++  MakeHistory(base::Time::Now());
++  ASSERT_TRUE(
++      base::CreateDirectory(profile_.Append(FILE_PATH_LITERAL("Bookmarks"))));
++
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats =
++      reader.Import(HISTORY | FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kNotAFile, stats.refused);
++  EXPECT_TRUE(bridge.history.empty());
++  EXPECT_EQ(0, stats.history);
++}
++
++#if BUILDFLAG(IS_POSIX)
++// A pipe named Bookmarks would block the copy for ever, and Cancel with it: it
++// is refused before anything is read or copied.
++TEST_F(ChromiumFamilyReaderTest, APipeWhereAFileBelongsIsRefusedUnread) {
++  MakeHistory(base::Time::Now());
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  ASSERT_EQ(0, mkfifo(bookmarks.value().c_str(), 0600));
++
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats =
++      reader.Import(HISTORY | FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kNotAFile, stats.refused);
++  EXPECT_TRUE(bridge.history.empty());
++  EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++}
++#endif  // BUILDFLAG(IS_POSIX)
++
 +// THREAT_MODEL I2 (ROADMAP S.26): a source written less than 15 s ago may
 +// belong to a browser that is still closing, and is refused unread. A date far
 +// ahead of this clock is a wrong clock, not a write.
@@ -61342,8 +61546,8 @@ index 0000000000000000000000000000000000000000..1b6f597f0bfe4a2ac7500e60f920e57e
 +}
 +
 +// THREAT_MODEL I2 (ROADMAP S.26): a browser closed a moment ago has just
-+// written its files. The reader waits once, for the rest of the 15 s, on a
-+// clock only the test moves, then looks again.
++// written its files. The reader waits once, for the rest of the 15 s and a
++// second more, on a clock only the test moves, then looks again.
 +class ChromiumFamilyReaderWaitTest : public ChromiumFamilyReaderTest {
 + protected:
 +  ChromiumFamilyReader::Options WaitOptions() {
@@ -61390,11 +61594,11 @@ index 0000000000000000000000000000000000000000..1b6f597f0bfe4a2ac7500e60f920e57e
 +  std::optional<ChromiumFamilyReader::Refusal> result;
 +  reader.WaitUntilQuiet(base::BindLambdaForTesting(
 +      [&](ChromiumFamilyReader::Refusal refusal) { result = refusal; }));
-+  // One delayed task, for the rest of the 15 s.
++  // One delayed task, for the rest of the 15 s and a second more.
 +  EXPECT_EQ(1u, task_environment_.GetPendingMainThreadTaskCount());
-+  EXPECT_EQ(base::Seconds(10),
++  EXPECT_EQ(base::Seconds(11),
 +            task_environment_.NextMainThreadPendingTaskDelay());
-+  task_environment_.FastForwardBy(base::Seconds(10) - base::Milliseconds(1));
++  task_environment_.FastForwardBy(base::Seconds(11) - base::Milliseconds(1));
 +  EXPECT_FALSE(result.has_value());
 +  task_environment_.FastForwardBy(base::Milliseconds(1));
 +  ASSERT_TRUE(result.has_value());
@@ -61424,7 +61628,7 @@ index 0000000000000000000000000000000000000000..1b6f597f0bfe4a2ac7500e60f920e57e
 +  // The browser starts again and writes its bookmarks.
 +  const base::Time again = task_environment_.GetMockClock()->Now();
 +  ASSERT_TRUE(base::TouchFile(bookmarks, again, again));
-+  task_environment_.FastForwardBy(base::Seconds(5));
++  task_environment_.FastForwardBy(base::Seconds(6));
 +  ASSERT_TRUE(result.has_value());
 +  EXPECT_EQ(ChromiumFamilyReader::Refusal::kWrittenRecently, *result);
 +  // Refused after one wait, with no second one.

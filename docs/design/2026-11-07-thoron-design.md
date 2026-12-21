@@ -589,7 +589,8 @@ The installer, and later Settings, shows **"Import from…"** with:
 - The source browser must be closed, because open tabs are only consistent then. The installer
   asks the user to close it and **never** force-closes it. Settings' import then waits once, until
   15 s have passed since the profile's last write, and stops with a message when the profile is still
-  written, changes while it is read, or is a link or junction (THREAT_MODEL I2, I4).
+  written, changes while it is read, or contains a link, a junction or a special file (THREAT_MODEL
+  I2, I4).
 - Read-only: the source is never modified. Everything is copied, and verified (hash plus SQLite
   integrity) before use.
 

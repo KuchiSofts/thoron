@@ -43,9 +43,11 @@ waits until 15 seconds have passed since the last of them was written, then star
 Thoron stops the import, and the dialog says so, when the other browser's profile is still being written
 after that wait, when a file changes while Thoron reads it (the browser was started again), or when the
 profile folder, its `Network` or `Sessions` folder or a file in them is a link or junction to somewhere
-else. It stops between kinds of data: what came over before (bookmarks before passwords, for example)
-stays, and nothing of the kind it was reading is kept. Close the other browser, wait a few seconds and
-try again.
+else, or a special file such as a pipe. It stops between kinds of data: what came over before
+(bookmarks before passwords, for example) stays, and nothing of the kind it was reading is kept. The
+dialog also lists a setting, such as the home page, that came over before the stop. Close the other
+browser and try again, and untick what came over already: a second import adds the bookmarks again, in
+a folder of their own. A profile that holds a link, a junction or a special file is not imported.
 
 What it does: it copies the files it needs (`Bookmarks`, `History`, `Login Data`, `Web Data` and the
 browser's `Local State`, and a database's `-wal` file when the browser did not close cleanly) into a temporary

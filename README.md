@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-85%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 85% complete
+### 84% complete
 
-`█████████████████░░░` **242 of 286** tasks done · 34 in progress · updated 2026-12-21
+`█████████████████░░░` **242 of 288** tasks done · 34 in progress · updated 2026-12-21
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 92% | 37 / 40 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████░░░░░` 73% | 32 / 44 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 70% | 32 / 46 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 91% | 83 / 91 |
 
@@ -356,7 +356,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 32 / 44</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 32 / 46</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -402,6 +402,8 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **P3.42** What P3.36 left: a second browser of a copy that another browser already updated downloads the whole package again before its install answers that the version is current (`download_done` twice in the Windows and Linux runs: the client does not know what the copy holds before it downloads); on an installed copy, a second browser whose installer only repairs the version in place counts as installed and may write the `pending-snapshot` marker again (found in review, not checked); and on Linux the updater a browser hands its install to can outlive that browser (on Windows a job object ends it with its caller), so the lock the browser held is gone while the updater still works
 - 🔄 **P3.43** Setup takes a version folder that holds no program for the installed version: a way back that could not remove the newer version's folder (a file held open in it) leaves that folder, and Setup reads the newest version folder as the version installed, so the daily task ends "The installed Thoron is the newest." (up_to_date) instead of "was passed over", `update.log` names the newer version as installed, and a delta for the next release would start from a version whose files are gone (found in the Sandbox run of `sandbox-thoron-setup-check --way-back --hold-newer`; the way back itself was right)
 - ⬜ **P3.44** What P3.32 left: the overdue notice is shown on the About page only, and the app menu's update badge says nothing of it (it needs a label of its own); a copy installed for every user never counts as overdue, so a look that fails there stays silent however long it lasts; the daily task's `update-serial` can be below the browser's, so a manifest replayed to the daily task renews `last-verified` and holds the notice back for up to 90 days; and the take-up wait of P3.29 is suspected of never ending in some case
+- ⬜ **P3.45** The installer's exit code 1 counts as installed: the browser's `kInstalledCodes` (0, 1, 2, 30) and ThoronSetup's `SetupInstallerInstalled` take 1 for Chromium's INSTALL_REPAIRED, but Chromium's `setup.exe` ends a repair with 0 (`GetInstallReturnCode`), and 1 is the mini installer's GENERIC_ERROR, so an install that failed that way counts as done: the browser asks for a relaunch, and both record the release as installed
+- ⬜ **P3.46** A run of ThoronSetup by hand takes no update lock: the daily task and the browser hold the update folder's lock through their install, but a person's run of a downloaded ThoronSetup installs and records the release without it, so it can run while the browser or the daily task installs
 
 </details>
 <details>

@@ -341,7 +341,10 @@ with the changes noted under them); call 7 comes next. What it starts from, read
   that takes the snapshot, and the cleanup works under that version's label, so the half copy goes and a
   whole snapshot it set aside gets its name back; a `.try` stopped before that, or left by 0.1.11, names
   no such version and no folder is touched. No whole snapshot is removed for a stopped attempt: the
-  `.try` goes once the new snapshot is kept, before the oldest are removed. Setup does not write the marker once `thoron.exe` may be the new version: that
+  `.try` goes once the new snapshot is kept, before the oldest are removed, and before a snapshot set
+  aside takes its name back (after a stopped attempt or a copy that failed its check) the `.try` is
+  rewritten to its one line, so a kill or a `.try` that cannot be removed leaves a later start nothing
+  to remove; when it cannot be rewritten, the snapshot set aside keeps its `-older` name, not lost. Setup does not write the marker once `thoron.exe` may be the new version: that
   one may have started without it, and a marker written then would take a snapshot of profiles it
   opened; it leaves it again only while `new_thoron.exe` waits, for an older version of 0.1.11 or
   before, and replaces a marker the release would not take. The fix acts once the version replaced is
@@ -386,8 +389,10 @@ The calls:
    repair, the other build of one release) or the version `previous-release` names (another
    browser of the copy recorded it first); over any other version it clears it, and a first install
    clears it too. ThoronSetup counts the version installed (from 0.1.12 the one the program names when its folder
-   is there, else the newest whole version folder, one with `chrome.dll` in it, so a folder that a way
-   back or an uninstall could not remove, for a file held open in it, is no version, P3.43) as the
+   is there, `new_thoron.exe` only when `installed-release` names it too, else the newest whole version
+   folder, one with `chrome.dll` in it, so a folder that a way back or an uninstall could not remove, for
+   a file held open in it, is no version, and neither is a release whose install stopped before its end,
+   P3.43) as the
    version replaced only when the
    start guard's record (P3.30) names it as a version that started well here (good, or closed by
    hand before its first idle moment with no crash counted): a version that waits for a relaunch
@@ -395,7 +400,8 @@ The calls:
    start never ran well here, so it is no version to go back to. A record is
    written only when the install happened: the browser's own install of an installed copy (from
    0.1.12 not when the copy starts that release already, which another browser of the copy or Setup
-   installed and recorded: the browser then runs no installer, whose repair in place the exit code
+   installed and recorded, `installed-release` naming it, so an install stopped before its end does not
+   count: the browser then runs no installer, whose repair in place the exit code
    would not tell from an update, and writes neither record nor `pending-snapshot` marker, P3.42), and ThoronSetup's when the installer's exit code says so (installed, repaired,
    updated, or updated while in use); ThoronSetup clears both instead when the release is older than its own build, so a
    release named after a halted one never becomes a target. Keeping the file was weighed and set aside:
@@ -429,7 +435,7 @@ The calls:
    metered connection, as Check again does.
    Built 2026-12-20: the line and its button are on the About page of a copy installed for this user
    (`WayBackForPage`, `OfferWayBack` in `way_back.h`), only when `installed-release` names the version
-   that runs, `previous-release` an older one, and neither a newer whole version folder nor `new_thoron.exe`
+   that runs, `previous-release` an older one, the program names the version that runs (read as Chromium's installer reads it), and neither a newer whole version folder nor `new_thoron.exe`
    nor the browser's own update waits (it checks, downloads, installs or waits for its relaunch; the
    page asks again when a look ends); the
    browser must run on the copy's own `User Data`, since another `--user-data-dir` has no snapshot of

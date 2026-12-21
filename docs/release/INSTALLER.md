@@ -185,7 +185,7 @@ only the 3401 folder was left. A newer release whose installer differed by one b
 manifest names: deleted and never run (exit 5). A manifest changed after it was signed: nothing installed
 (exit 2). Pass.
 
-The shipped `ThoronSetup.exe` holds Thoron's key, not the test key, and has none of the test switches, so it
+The shipped `ThoronSetup.exe` holds Thoron's key, not the test key, and has none of the switches only the build for tests takes, so it
 only ever asks github.com. In the Sandbox it could not be pointed at a stand-in: Windows resolved no name
 at all without a network adapter, the hosts file was not used with one, and Windows' HTTP client read no
 per-user proxy even five minutes after it was set (Windows' own traffic did go through it). Its own run,

@@ -883,6 +883,8 @@ fn test_the_metered_steps_set_the_cost_of_every_ethernet_network() {
     assert!(found["cost"]["media_cost"].is_string(), "{:?}", found["cost"]);
     assert_eq!(found["cost"]["after_media_cost"], json!(2));
     assert_eq!(found["cost"]["metered_by"], json!("media cost"));
+    // the browser's look records the cost too, so a cost that changed back shows as the Sandbox's
+    assert_eq!(found["look"]["cost"], json!(2));
     let dusm = step(&s, "net.exe start DusmSvc");
     let starts: Vec<usize> = done(&s)
         .iter()
@@ -897,6 +899,39 @@ fn test_the_metered_steps_set_the_cost_of_every_ethernet_network() {
     );
     assert!(dusm < starts[0] && starts[0] < script_step && script_step < starts[1]);
     assert!(!done(&s).iter().any(|l| l.contains("Disable-NetAdapter")));
+}
+
+#[test]
+fn test_a_media_cost_script_that_cannot_be_written_is_recorded_and_the_steps_go_on() {
+    let local = FakeSystem::sandbox().env("LOCALAPPDATA");
+    let app = format!(r"{local}\Thoron\Application");
+    let s = sandbox(&app, Vec::new());
+    let script = crate::logon::join(&s.env("TEMP"), MEDIA_COST_FILE);
+    s.held.borrow_mut().push(script.clone());
+    assert_eq!(logon(&s, Some("metered"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(
+        found["error"],
+        json!("the Sandbox's network does not read as metered (cost 1)")
+    );
+    let cost = &found["cost"];
+    assert_eq!(
+        cost["media_cost"],
+        json!(crate::logon::system_message(&std::io::Error::from_raw_os_error(32)))
+    );
+    assert_eq!(
+        (&cost["after_service"], &cost["after_media_cost"]),
+        (&json!(1), &json!(1))
+    );
+    assert!(cost["adapters_again"].is_string(), "{cost:?}");
+    assert!(!done(&s).iter().any(|line| line.contains(" -File ")), "{:?}", done(&s));
+    let found = problems(&found, Case::Metered, OLDER, NEWER);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.ends_with("tried user cost, connection manager, media cost, adapters")),
+        "{found:?}"
+    );
 }
 
 #[test]

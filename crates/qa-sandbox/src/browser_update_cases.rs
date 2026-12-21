@@ -119,7 +119,8 @@ pub const INTERFACES: &str = r"HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Par
 /// metered (net/base/network_cost_change_notifier_win.cc).
 pub const COST_UNRESTRICTED: u32 = 1;
 /// The ways `--metered` tries in turn, by the key each leaves in the results and the name `metered_by` and the
-/// problems give that way.
+/// problems give that way. `metered_by` names the step after which the cost first read metered, with the earlier
+/// steps still in place: they are not undone.
 const METERED_WAYS: [(&str, &str); 4] = [
     ("after_service", "user cost"),
     ("after_wcm", "connection manager"),
@@ -620,17 +621,17 @@ fn metered_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
         }
     }
     if metered_by.is_none() {
-        // the older way: the cost of every Ethernet network, in a key only the Sandbox may give away
-        in_sandbox(system)?;
+        // the older way: the cost of every Ethernet network, in a key only the Sandbox may give away (set_metered
+        // made sure this is the Sandbox); a script that cannot be written is recorded, and the steps go on
         let script = logon::join(&system.env("TEMP"), MEDIA_COST_FILE);
-        system
-            .set_content(&script, MEDIA_COST_SCRIPT)
-            .map_err(|e| logon::system_message(&e))?;
-        let media_cost = output_of(
-            system,
-            "powershell.exe",
-            &["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &script],
-        );
+        let media_cost = match system.set_content(&script, MEDIA_COST_SCRIPT) {
+            Ok(()) => output_of(
+                system,
+                "powershell.exe",
+                &["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &script],
+            ),
+            Err(e) => Ps::Str(logon::system_message(&e)),
+        };
         found.push(("media_cost", media_cost));
         let media_cost_wcm = restart_wcmsvc(system);
         cost = cost_within_a_minute(system);
@@ -676,6 +677,8 @@ fn metered_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
             ("asked", asked_since(system, from)),
             ("new_exe", Ps::Bool(system.exists(&copy.new_exe))),
             ("folders", bu::folders_in(system, &copy.app)),
+            // a cost that changed back is the Sandbox's doing, not the browser's
+            ("cost", cost_of(system.network_cost())),
         ]),
     );
     r.set("closed", Ps::Bool(bu::stop_thoron(system)?));

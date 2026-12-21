@@ -141,8 +141,9 @@ the newer build as Thoron 0.1.2):
                  Chromium reads it, before Thoron starts. When the cost still does not read metered, the steps
                  go on, in turn, to a new start of the Windows Connection Manager (Wcmsvc), the cost of every
                  Ethernet network in DefaultMediaCost (the key taken over inside the Sandbox only), and the
-                 adapters off and on; the cost is recorded after each, and the result names the way that worked
-                 (metered_by). A cost that does not read metered at the end ends the steps. About says it
+                 adapters off and on; the cost is recorded after each, and the result names the step after
+                 which the cost first read metered, the earlier ones still in place (metered_by). A cost that
+                 does not read metered at the end ends the steps. About says it
                  downloads once on a network that isn't metered, the app menu's button says "Update" with the
                  item "Thoron 0.1.2 is available", and nothing is downloaded (P3.33)
     --every-user installed with --system-level into Program Files, offered a critical release: About says it

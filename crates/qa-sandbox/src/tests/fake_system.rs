@@ -425,6 +425,7 @@ impl System for FakeSystem {
 
     fn set_content(&self, path: &str, text: &str) -> io::Result<()> {
         self.log(format!("Set-Content {path}"));
+        self.refused(path)?;
         self.put(path, format!("\u{feff}{text}\r\n").as_bytes());
         Ok(())
     }

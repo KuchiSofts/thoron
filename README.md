@@ -255,15 +255,15 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - 🔄 **P1.9** Thoron build docs written from scratch and followed end-to-end
 - 🔄 **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
+- 🔄 **P2.41** `thoron-build buildinfo` reads the toolchain and Chromium revision from the build
 - 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
 - 🔄 **P3.12** Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start
-- 🔄 **P3.23** Updates from inside the browser, Linux
 
 #### Up next
 
 - ⬜ **P2.38** Chromium 160.0.8195.80 for the security release 0.1.12 (issue #217, class C, 14 days from 2026-12-17)
-- ⬜ **P2.41** The build record names the toolchain the build used
 - ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names
+- ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
 
 #### Every task
 
@@ -343,8 +343,8 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ⬜ **P2.38** Chromium 160.0.8195.80 for the security release 0.1.12 (issue #217, class C, 14 days from 2026-12-17): Chrome's stable update of 2026-12-17 (159.0.8154.112) fixed 16 bugs, and four High ones that apply to Windows and Linux (CVE-2026-155244 Downloads, CVE-2026-155246 WebUI, CVE-2026-155250 Storage, CVE-2026-155251 Interstitials) reached Chromium's 160 branch only after 160.0.8195.45, the build of 0.1.11; tag 160.0.8195.80 holds all four. A newer 160 build is taken instead if Chrome Stable ships one before the 0.1.12 build starts
 - ✅ **P2.39** The Chrome watch sees fixes the pinned build lacks when it is ahead of Chrome Stable: `thoron-audit chrome-watch` compares the pinned version with the newest Stable version only, so while the pin is an early stable build of a newer major (160.0.8195.45) it stayed quiet on 2026-12-17 to 2026-12-20, when Stable's update of the older major (159.0.8154.112) fixed bugs the pinned build did not have yet (issue #217)
 - ✅ **P2.40** The Chrome watch reads the post of a version Chrome writes in short form, and fetches the feed over HTTPS only: `parse_blog_match` looks for the newest Stable version as written, but Chrome's posts name two builds as `160.0.8195.44/.45`, so a post that names the newest Windows build only that way is not found, and the "Security release" issue lists no CVEs and cannot see an exploit in the wild (class A): the post of 2026-12-16 names 160.0.8195.45 only as `.44/.45` (its log link ends at `.44`), and issue #160, opened for 160.0.8195.45, names no post and no CVE. The feed address the workflow fetches answers with a redirect to `http://feeds.feedburner.com/GoogleChromeReleases`, so the feed comes over plain HTTP; with `&redirect=false` the same 25 posts come over HTTPS with no redirect
-- ⬜ **P2.41** The build record names the toolchain the build used: `thoron-build buildinfo` reads Visual Studio, MSVC, the Windows SDK, Clang, Rust and LASTCHANGE from the out folder and the tree (`environment.x64`, `clang-cl --version`, Chromium's `rustc --version`, `build/util/LASTCHANGE`) instead of a `toolchain.json` written by hand
-- ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names: the release scripts set `vs2026_install` (or use the environment `thoron-build env` sets up)
+- 🔄 **P2.41** `thoron-build buildinfo` reads the toolchain and Chromium revision from the build
+- ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names: the release scripts set `vs2026_install` (or use the environment `thoron-build win-env` sets up)
 
 </details>
 <details>

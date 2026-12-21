@@ -232,7 +232,10 @@ Commands are run from the repository root in the build window of
     autoninja -j 12 -C <out dir> chrome mini_installer thoron_launcher thoron_update_cli
     ```
 
-11. Write the build record: `thoron-build pipeline buildinfo ...` (`WINDOWS.md`, section 9).
+11. Write each variant's build record with `thoron-build pipeline buildinfo` ([Windows guide, section 9](../build/WINDOWS.md#9-check-the-build)).
+    Use that variant's `args.gn` and the trusted tree that built it. The command runs the tree's compilers
+    with `--version`. On Windows, compare `visual_studio`, `msvc` and `windows_sdk` in the record with
+    the include and library paths in the out folder's `environment.x64` or `environment.arm64`.
     It names the source of the build: the source tag (`v<Thoron version>`), the commit under it and the
     Chromium tag. Build from a tree with nothing uncommitted, or step 13 refuses the record.
 

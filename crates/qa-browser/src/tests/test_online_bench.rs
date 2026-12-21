@@ -98,32 +98,64 @@ fn test_q15_conflicting_v8_cache_switch_and_flags_file_are_refused() {
     let dir = settings_dir();
     let scratch = Temp::new("q15-refuse");
     let browser = scratch.0.join("thoron.exe");
+    let work = scratch.0.join("work");
 
-    // Passing a second --v8-cache-options with a different value on top of code-cache-off must fail before start.
+    // Passing a second --v8-cache-options with a different value on top of code-cache-off stops online-bench before
+    // creating --work on every platform.
     let conflict = Setting::read(&dir.join("code-cache-off.json"))
         .unwrap()
         .with_switches(&["--v8-cache-options=code".to_string()])
         .unwrap();
     let err = ob::check_setting(&browser, &conflict).unwrap_err();
     assert!(err.to_string().contains("--v8-cache-options"), "{err}");
-
-    // A thoron-flags.conf beside the browser stops online-bench before creating --work.
-    fs::write(scratch.0.join(FLAGS_FILE), "--v8-cache-options=code\n").unwrap();
-    let clean = Setting::read(&dir.join("local-compile-hints-off.json")).unwrap();
-    let work = scratch.0.join("work");
-    let opts = ob::Options {
+    let conflict_opts = ob::Options {
         browser: browser.clone(),
         label: "Thoron".into(),
         work: work.clone(),
         runs: 1,
         suites: vec!["speedometer3".into()],
         json: None,
-        setting: clean,
+        setting: conflict,
     };
     let (mut out, mut err_buf) = (Vec::new(), Vec::new());
-    let code = ob::main(&opts, &mut out, &mut err_buf);
+    let code = ob::main(&conflict_opts, &mut out, &mut err_buf);
     assert_ne!(code, 0);
     assert!(!work.exists());
     let err_text = String::from_utf8_lossy(&err_buf);
-    assert!(err_text.contains(FLAGS_FILE), "{err_text}");
+    assert!(err_text.contains("--v8-cache-options"), "{err_text}");
+
+    // On Windows, a thoron-flags.conf beside the browser stops online-bench before creating --work.
+    #[cfg(windows)]
+    {
+        fs::write(scratch.0.join(FLAGS_FILE), "--v8-cache-options=code\n").unwrap();
+        let clean = Setting::read(&dir.join("local-compile-hints-off.json")).unwrap();
+        let opts = ob::Options {
+            browser: browser.clone(),
+            label: "Thoron".into(),
+            work: work.clone(),
+            runs: 1,
+            suites: vec!["speedometer3".into()],
+            json: None,
+            setting: clean,
+        };
+        let (mut out, mut err_buf) = (Vec::new(), Vec::new());
+        let code = ob::main(&opts, &mut out, &mut err_buf);
+        assert_ne!(code, 0);
+        assert!(!work.exists());
+        let err_text = String::from_utf8_lossy(&err_buf);
+        assert!(err_text.contains(FLAGS_FILE), "{err_text}");
+    }
+
+    // On Linux, thoron-flags.conf is read from $XDG_CONFIG_HOME/thoron rather than beside the browser.
+    #[cfg(not(windows))]
+    {
+        let xdg = scratch.0.join("xdg");
+        let flags = xdg.join("thoron").join(FLAGS_FILE);
+        fs::create_dir_all(flags.parent().unwrap()).unwrap();
+        fs::write(&flags, "--v8-cache-options=code\n").unwrap();
+        let found = thoron_qa::setting::flags_files_with(&browser, |name| {
+            (name == "XDG_CONFIG_HOME").then(|| xdg.as_os_str().to_os_string())
+        });
+        assert_eq!(found, vec![flags]);
+    }
 }

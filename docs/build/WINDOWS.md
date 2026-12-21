@@ -400,7 +400,7 @@ thoron-browser-checks smoke --browser <out dir>\thoron.exe --work $env:THORON_BU
 
 Expected: `SMOKE: PASSED`. On a machine without a GPU for WebGL, see the note in [LINUX.md](LINUX.md) section 5.
 
-**The SSE4 build (P2.7)**, for processors without AVX, is upstream's `other\SSE4.2\args_SSE4.2.gn` composed the
+**The SSE4 build (P2.7)**, for processors without AVX, is upstream's `other\SSE4.2\win64_SSE4.2_args.gn` composed the
 same way into its own out folder. `thoron-sandbox-sse4-sde-check` (`cargo build --release -p thoron-qa-checks`
 builds it into `target\release`) runs it in Windows Sandbox with no network under Intel SDE emulating a Westmere
 (SSE4.2, no AVX). SDE follows every child process and logs each
@@ -468,5 +468,5 @@ and upstream commit from [`source/UPSTREAM.json`](../../source/UPSTREAM.json) (t
 
    Use `thoron-release version thoron --src <chromium src> --to <0.MINOR.PATCH> --rebuild 0 --repo .` to give the tree its Thoron version (`docs/security/SECURITY_RELEASES.md`, step 8); it reads the release tags of `--repo`, takes only the version right after the newest release, and raises a tree once for each release.
 
-5. Compose and check `args.gn` from the materialized tree (`other\AVX2\win_AVX2_args.gn` for AVX2, `other\SSE4.2\args_SSE4.2.gn` for SSE4, or `arm\win_ARM_args.gn` for ARM64), run `gn gen`, and build `chrome mini_installer` as in section 8.
+5. Compose and check `args.gn` from the materialized tree (`other\AVX2\win_AVX2_args.gn` for AVX2, `other\SSE4.2\win64_SSE4.2_args.gn` for SSE4 (`args_SSE4.2.gn` beside it is the Linux file), or `arm\win_ARM_args.gn` for ARM64), run `gn gen`, and build `chrome mini_installer` as in section 8.
 6. Run the smoke test from section 9 (`thoron-browser-checks smoke`). Release packaging, signing and evidence checks are documented in [`docs/security/SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md) and [`docs/release/TOOLS.md`](../release/TOOLS.md).

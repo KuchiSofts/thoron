@@ -907,9 +907,9 @@ fn test_the_first_page_is_found_as_python_found_it() {
 // --- ROADMAP Q.17: paired soak against the previous release ----------------------------------------------------
 
 #[test]
-fn test_paired_soak_passes_when_both_grow_together() {
-    // 1 h run (31 samples every 2 min): both builds grow +18 MB/h on the same PC, which fails a solo run but
-    // passes when judged on the difference.
+fn test_paired_soak_passes_when_both_leak_alike_or_baseline_leaks_more() {
+    // 1 h run (31 samples every 2 min): both builds leak +25 MB/h alike on the same PC (both fail solo, diff 0)
+    // -> passes by the difference rule.
     let one_hour = |per_hour: f64, noise: f64, seed: i64| {
         series(S {
             count: 31,
@@ -920,25 +920,102 @@ fn test_paired_soak_passes_when_both_grow_together() {
             ..S::default()
         })
     };
-    let cand = soak::analyse(&one_hour(18.0, 2.0, 1), soak::THRESHOLD_MB_PER_HOUR);
-    let base = soak::analyse(&one_hour(18.0, 2.0, 2), soak::THRESHOLD_MB_PER_HOUR);
-    assert!(cand.judged && base.judged);
+    let cand = soak::analyse(&one_hour(25.0, 0.5, 1), soak::THRESHOLD_MB_PER_HOUR);
+    let base = soak::analyse(&one_hour(25.0, 0.5, 2), soak::THRESHOLD_MB_PER_HOUR);
+    assert!(cand.judged && base.judged && cand.leak && base.leak);
     let paired = soak::analyse_paired(&cand, &base);
     assert!(paired.judged);
     assert!(!paired.leak);
-    assert_near(paired.slope_diff, 0.0, 6.0);
+    assert!(!paired.diff_leak && !paired.solo_only_leak);
+    assert_near(paired.slope_diff, 0.0, 2.0);
     assert_almost(paired.noise, cand.noise.hypot(base.noise), 7);
     assert_almost(
         paired.floor,
         (soak::NOISE_TIMES * paired.noise).max(soak::NOISE_FLOOR_MB),
         7,
     );
+    assert_almost(paired.detectable_diff, paired.floor / paired.hours, 7);
+
+    // Baseline leaks more (+35 MB/h) than new (+20 MB/h, both fail solo): passes.
+    let slower_cand = soak::analyse(&one_hour(20.0, 0.5, 1), soak::THRESHOLD_MB_PER_HOUR);
+    let faster_base = soak::analyse(&one_hour(35.0, 0.5, 2), soak::THRESHOLD_MB_PER_HOUR);
+    assert!(slower_cand.leak && faster_base.leak);
+    let better = soak::analyse_paired(&slower_cand, &faster_base);
+    assert!(better.judged && !better.leak && better.slope_diff < 0.0);
+}
+
+#[test]
+fn test_paired_soak_fails_when_new_leaks_solo_and_baseline_is_clean() {
+    // New build leaks +25 MB/h (solo leak: +12.5 MB > 5 MB floor), while baseline climbs +18 MB/h with higher
+    // scatter so baseline is solo-clean (growth +9 MB < 10.5 MB floor). Even though slope_diff (+7 MB/h) is below
+    // the 10 MB/h difference limit, the paired verdict must FAIL so a paired run never passes what solo fails
+    // unless the baseline fails solo too in the same run.
+    let cand = soak::analyse(
+        &series(S {
+            count: 31,
+            every: 120.0,
+            per_hour: 25.0,
+            ..S::default()
+        }),
+        soak::THRESHOLD_MB_PER_HOUR,
+    );
+    let mut base = soak::analyse(
+        &series(S {
+            count: 31,
+            every: 120.0,
+            per_hour: 18.0,
+            ..S::default()
+        }),
+        soak::THRESHOLD_MB_PER_HOUR,
+    );
+    base.noise = 3.5;
+    base.floor = soak::NOISE_TIMES * base.noise;
+    base.leak = false;
+    assert!(cand.leak && !base.leak);
+    let paired = soak::analyse_paired(&cand, &base);
+    assert!(paired.judged);
+    assert!(!paired.diff_leak);
+    assert!(paired.solo_only_leak);
+    assert!(paired.leak);
+
+    let res = soak::PairedSoakResult {
+        candidate: SoakResult {
+            verdict: cand,
+            ..result(&series(S {
+                count: 31,
+                every: 120.0,
+                per_hour: 25.0,
+                ..S::default()
+            }))
+        },
+        baseline: SoakResult {
+            verdict: base,
+            ..result(&series(S {
+                count: 31,
+                every: 120.0,
+                per_hour: 18.0,
+                ..S::default()
+            }))
+        },
+        verdict: paired,
+    };
+    let found = soak::paired_problems(&res);
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].contains("fails the solo leak rule while baseline passes"),
+        "{}",
+        found[0]
+    );
+    let text = soak::paired_report(&res);
+    assert!(text.contains("  solo verdict: leak"));
+    assert!(text.contains("  solo verdict: pass"));
+    assert!(text.ends_with("SOAK: FAILED (1 problem(s))"));
 }
 
 #[test]
 fn test_paired_soak_fails_when_new_grows_faster_beyond_combined_noise() {
-    // New build leaks +40 MB/h while baseline climbs +12 MB/h (diff +28 MB/h > 10, growth_diff +14 MB > 5 MB
-    // floor, tail_diff +28 > 5).
+    // Both leak solo, and new build leaks +40 MB/h while baseline climbs +12 MB/h (diff +28 MB/h > 10,
+    // growth_diff +14 MB > 5 MB floor, tail_diff +28 > 5).
     let cand = soak::analyse(
         &series(S {
             count: 31,
@@ -957,15 +1034,16 @@ fn test_paired_soak_fails_when_new_grows_faster_beyond_combined_noise() {
         }),
         soak::THRESHOLD_MB_PER_HOUR,
     );
+    assert!(cand.leak && base.leak);
     let paired = soak::analyse_paired(&cand, &base);
     assert!(paired.judged);
-    assert!(paired.leak);
+    assert!(paired.diff_leak && !paired.solo_only_leak && paired.leak);
     assert_almost(paired.slope_diff, 28.0, 5);
     assert_almost(paired.growth_diff, 14.0, 5);
     assert_almost(paired.tail_diff, 28.0, 5);
 
-    // Same slope difference over 1 h, but both noisy enough that growth_diff (+14 MB) stays inside the combined
-    // noise floor (3 * hypot(6, 6) = 25.5 MB): must not be judged a leak.
+    // Same slope difference over 1 h, both leaking solo, but both noisy enough that growth_diff (+14 MB) stays
+    // inside the combined noise floor (3 * hypot(6, 6) = 25.5 MB): difference rule must not judge a leak.
     let noisy_cand = Verdict {
         noise: 6.0,
         ..cand.clone()
@@ -976,14 +1054,86 @@ fn test_paired_soak_fails_when_new_grows_faster_beyond_combined_noise() {
     };
     let noisy = soak::analyse_paired(&noisy_cand, &noisy_base);
     assert!(noisy.floor > 25.0);
-    assert!(!noisy.leak);
+    assert!(!noisy.diff_leak && !noisy.leak);
 
-    // New build stopped climbing faster in the final quarter (tail_diff <= threshold / 2): must not fail.
+    // New build stopped climbing faster in the final quarter (tail_diff <= threshold / 2) while both leak solo:
+    // difference rule must not fail.
     let flat_tail = Verdict {
         tail_slope: base.tail_slope + 2.0,
         ..cand
     };
-    assert!(!soak::analyse_paired(&flat_tail, &base).leak);
+    let flat = soak::analyse_paired(&flat_tail, &base);
+    assert!(!flat.diff_leak && !flat.leak);
+}
+
+#[test]
+fn test_paired_soak_side_not_judged_and_shrinking_baseline() {
+    let short = series(S {
+        count: 10,
+        every: 120.0,
+        per_hour: 0.0,
+        ..S::default()
+    });
+    let full = series(S {
+        count: 31,
+        every: 120.0,
+        per_hour: 0.0,
+        ..S::default()
+    });
+    // Baseline has too few settled samples (< 20): paired verdict is not judged and paired_problems fails.
+    let cand_full = result(&full);
+    let base_short = result(&short);
+    assert!(cand_full.verdict.judged && !base_short.verdict.judged);
+    let unjudged = soak::PairedSoakResult {
+        verdict: soak::analyse_paired(&cand_full.verdict, &base_short.verdict),
+        candidate: cand_full,
+        baseline: base_short,
+    };
+    assert!(!unjudged.verdict.judged);
+    let found = soak::paired_problems(&unjudged);
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].starts_with("baseline: only 10 settled sample(s)"),
+        "{}",
+        found[0]
+    );
+    assert!(soak::paired_report(&unjudged).ends_with("SOAK: FAILED (1 problem(s))"));
+
+    // New under the 10 MB/h limit (+5 MB/h, solo pass) with baseline shrinking modestly (-2 MB/h): diff +7 <= 10
+    // -> passes. With baseline shrinking sharply (-15 MB/h): diff +20 > 10, growth_diff +10 > 5 MB floor -> fails
+    // by the difference rule.
+    let new_under = soak::analyse(
+        &series(S {
+            count: 31,
+            every: 120.0,
+            per_hour: 5.0,
+            ..S::default()
+        }),
+        soak::THRESHOLD_MB_PER_HOUR,
+    );
+    let mild_shrink = soak::analyse(
+        &series(S {
+            count: 31,
+            every: 120.0,
+            per_hour: -2.0,
+            ..S::default()
+        }),
+        soak::THRESHOLD_MB_PER_HOUR,
+    );
+    let sharp_shrink = soak::analyse(
+        &series(S {
+            count: 31,
+            every: 120.0,
+            per_hour: -15.0,
+            ..S::default()
+        }),
+        soak::THRESHOLD_MB_PER_HOUR,
+    );
+    assert!(!new_under.leak && !mild_shrink.leak && !sharp_shrink.leak);
+    assert!(!soak::analyse_paired(&new_under, &mild_shrink).leak);
+    let regressed = soak::analyse_paired(&new_under, &sharp_shrink);
+    assert!(regressed.diff_leak && !regressed.solo_only_leak && regressed.leak);
+    assert_almost(regressed.slope_diff, 20.0, 5);
 }
 
 #[test]
@@ -1026,8 +1176,10 @@ fn test_paired_report_names_both_binaries_both_trends_and_difference() {
         "\nBaseline build: 160.0.8195.4500\nbaseline_binary_sha256: {}\n",
         "bb".repeat(32)
     )));
+    assert!(text.contains("  solo verdict: leak"));
     assert!(text.contains("Difference (new minus baseline):"));
     assert!(text.contains("trend over the second half (0.50 h): -2.50 MB per hour"));
+    assert!(text.contains("smallest detectable difference: 10.0 MB per hour"));
     assert!(text.contains("trend by process type, MB per hour: browser -0.50, gpu +0.00, renderer -2.00"));
     assert!(text.ends_with("SOAK: PASSED"));
     // Q.16: evidence_binary still sees exactly one binary_sha256 line (the new build's).
@@ -1058,18 +1210,18 @@ fn test_paired_problems_fail_when_baseline_crashes_or_new_leaks_faster() {
     assert_eq!(found, ["baseline: crash dump(s) written: base.dmp"]);
     assert!(soak::paired_report(&paired).ends_with("SOAK: FAILED (1 problem(s))"));
 
-    // New build leaks +40 MB/h vs baseline +10 MB/h: fails with the difference.
+    // New build leaks +40 MB/h vs baseline +12 MB/h (both leak solo): fails with the +28 MB/h difference.
     let leaky_cand = result(&one_hour(40.0));
-    let steady_base = result(&one_hour(10.0));
+    let leaking_base = result(&one_hour(12.0));
     let leaky = soak::PairedSoakResult {
-        verdict: soak::analyse_paired(&leaky_cand.verdict, &steady_base.verdict),
+        verdict: soak::analyse_paired(&leaky_cand.verdict, &leaking_base.verdict),
         candidate: leaky_cand,
-        baseline: steady_base,
+        baseline: leaking_base,
     };
     let found = soak::paired_problems(&leaky);
     assert_eq!(found.len(), 1);
     assert!(
-        found[0].contains("new build grows faster than baseline: +30.0 MB per hour"),
+        found[0].contains("new build grows faster than baseline: +28.0 MB per hour"),
         "{}",
         found[0]
     );

@@ -3162,35 +3162,171 @@ mod soak_gate_tests {
     #[test]
     fn test_short_soak_accepts_paired_report_and_refuses_bad_ones() {
         let new_hash = "aa".repeat(32);
-        let old_hash = "bb".repeat(32);
-        let paired = format!(
-            "Soak: 1.00 h, 40 rounds of 6 tabs, 240 pages opened, 240 finished their work, 31 settled samples (paired)\n\
-             Build: {BUILD}\n\
-             binary_sha256: {new_hash}\n\
-             Baseline soak: 1.00 h, 40 rounds of 6 tabs, 240 pages opened, 240 finished their work, 31 settled samples\n\
-             Baseline build: 158.0.8127.2900\n\
-             baseline_binary_sha256: {old_hash}\n\
-             SOAK: PASSED\n"
+        let unsigned_hash = "cc".repeat(32);
+        let prev_avx2_hash = "bb".repeat(32);
+        let prev_sse4_hash = "dd".repeat(32);
+        let older_avx2_hash = "ee".repeat(32);
+        let prev_build = "160.0.8195.4500";
+        let older_build = "160.0.8195.2000";
+        let repo = Temp::new("short-soak-paired");
+        let tags = vec!["v0.1.10".to_string(), "v0.1.11".to_string()];
+        let write_record = |thoron: &str, build: &str, binaries: &[(&str, &str)]| {
+            let mut rec = rel::follow_up::Record::new(thoron, build);
+            for (variant, hash) in binaries {
+                rec.binaries.insert((*variant).into(), (*hash).into());
+                for kind in rel::follow_up::kinds_for(thoron) {
+                    if kind.per_variant {
+                        rec.set(kind, Some(variant), rel::follow_up::State::Owed);
+                    }
+                }
+            }
+            for kind in rel::follow_up::kinds_for(thoron) {
+                if !kind.per_variant {
+                    rec.set(kind, None, rel::follow_up::State::Owed);
+                }
+            }
+            rec.sort();
+            rel::follow_up::write(repo.path(), &rec).unwrap();
+        };
+        write_record("0.1.10", older_build, &[("win-x64-avx2", &older_avx2_hash)]);
+        write_record(
+            "0.1.11",
+            prev_build,
+            &[("win-x64-avx2", &prev_avx2_hash), ("win-x64-sse4", &prev_sse4_hash)],
         );
+        let make_paired = |cand_build: &str, cand_hash: &str, base_build: &str, base_hash: &str| {
+            format!(
+                "Soak: 1.00 h, 40 rounds of 6 tabs, 240 pages opened, 240 finished their work, 31 settled samples (paired)\n\
+                 Build: {cand_build}\n\
+                 binary_sha256: {cand_hash}\n\
+                 Baseline soak: 1.00 h, 40 rounds of 6 tabs, 240 pages opened, 240 finished their work, 31 settled samples\n\
+                 Baseline build: {base_build}\n\
+                 baseline_binary_sha256: {base_hash}\n\
+                 SOAK: PASSED\n"
+            )
+        };
+        let paired = make_paired(BUILD, &new_hash, prev_build, &prev_avx2_hash);
         let short = |text: &str| {
             with_report("soak.txt", text, |report| {
-                rel::short_soak_problems(Some(report), BUILD).unwrap()
+                rel::short_soak_problems(Some(report), BUILD, repo.path(), &tags, Some("0.1.12"), "win-x64-avx2")
+                    .unwrap()
             })
         };
         assert_eq!(short(&paired), Vec::<String>::new());
         assert_eq!(rel::evidence_binary(&paired), Some(new_hash.clone()));
 
-        // Baseline too short, missing baseline build, invalid or identical baseline binary hash are refused.
+        // Same build's unsigned out-dir copy given as baseline (different hash, Baseline build == version): refused.
+        let unsigned_base = make_paired(BUILD, &new_hash, BUILD, &unsigned_hash);
+        let found = short(&unsigned_base);
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains(&format!("names this build ({BUILD}) as its baseline"))),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("baseline_binary_sha256 is not Thoron 0.1.11's win-x64-avx2")),
+            "{found:?}"
+        );
+
+        // Other variant of the previous release given as baseline (win-x64-sse4 instead of win-x64-avx2): refused.
+        let wrong_variant = make_paired(BUILD, &new_hash, prev_build, &prev_sse4_hash);
+        assert!(
+            short(&wrong_variant)[0].contains("baseline_binary_sha256 is not Thoron 0.1.11's win-x64-avx2"),
+            "{:?}",
+            short(&wrong_variant)
+        );
+
+        // Older release (0.1.10) given as baseline instead of the newest earlier release (0.1.11): refused.
+        let older_base = make_paired(BUILD, &new_hash, older_build, &older_avx2_hash);
+        let found = short(&older_base);
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains(&format!("baseline build is {older_build}, not {prev_build}"))),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("baseline_binary_sha256 is not Thoron 0.1.11's win-x64-avx2")),
+            "{found:?}"
+        );
+
+        // Roles swapped (new build given as --baseline, previous release as --browser): refused by both gates.
+        let swapped = make_paired(prev_build, &prev_avx2_hash, BUILD, &new_hash);
+        let found = short(&swapped);
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains(&format!("of build {prev_build}, not {BUILD}"))),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains(&format!("names this build ({BUILD}) as its baseline"))),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|p| p.contains("baseline_binary_sha256 is not Thoron 0.1.11's win-x64-avx2")),
+            "{found:?}"
+        );
+        with_report("swapped.txt", &swapped, |report| {
+            let bin = rel::evidence_binary_problems(&new_hash, None, &[("--soak", Some(report))]);
+            assert!(bin[0].contains("taken on another build"), "{bin:?}");
+        });
+
+        // Baseline too short, missing baseline build, invalid or duplicate or identical baseline hash: refused.
         assert!(
             short(&paired.replace("Baseline soak: 1.00 h", "Baseline soak: 0.50 h"))[0]
                 .contains("baseline soak ran 0.50 h, not 1")
         );
         assert!(
-            short(&paired.replace("Baseline build: 158.0.8127.2900", "Baseline build: unknown"))[0]
+            short(&paired.replace(&format!("Baseline build: {prev_build}"), "Baseline build: unknown"))[0]
                 .contains("no baseline build")
         );
-        assert!(short(&paired.replace(&old_hash, "unknown"))[0].contains("no valid baseline_binary_sha256"));
-        assert!(short(&paired.replace(&old_hash, &new_hash))[0].contains("same binary as both"));
+        assert!(short(&paired.replace(&prev_avx2_hash, "unknown"))[0].contains("no valid baseline_binary_sha256"));
+        assert!(short(&paired.replace(&prev_avx2_hash, &new_hash))[0].contains("same binary as both"));
+
+        // No earlier follow-up record: paired report refused, solo report still accepted.
+        let empty_repo = Temp::new("short-soak-no-prev");
+        with_report("paired.txt", &paired, |report| {
+            let found = rel::short_soak_problems(
+                Some(report),
+                BUILD,
+                empty_repo.path(),
+                &[],
+                Some("0.1.12"),
+                "win-x64-avx2",
+            )
+            .unwrap();
+            assert!(found[0].contains("previous release's follow-up record"), "{found:?}");
+        });
+        let solo = format!(
+            "Soak: 1.00 h, 40 rounds of 6 tabs, 240 pages opened, 240 finished their work, 31 settled samples\n\
+             Build: {BUILD}\n\
+             binary_sha256: {new_hash}\n\
+             SOAK: PASSED\n"
+        );
+        with_report("solo.txt", &solo, |report| {
+            assert_eq!(
+                rel::short_soak_problems(
+                    Some(report),
+                    BUILD,
+                    empty_repo.path(),
+                    &[],
+                    Some("0.1.12"),
+                    "win-x64-avx2",
+                )
+                .unwrap(),
+                Vec::<String>::new()
+            );
+        });
 
         // The 8 h follow-up soak gate keeps requiring a solo run without --baseline.
         let paired_8h = paired

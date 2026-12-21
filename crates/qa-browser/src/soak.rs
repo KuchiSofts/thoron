@@ -67,11 +67,12 @@ unsigned chrome.dll, which is not the release's.
 
 --baseline <browser> runs the previous release's browser beside --browser at the same time on the same PC, each
 on its own throwaway profile and local server (ROADMAP Q.17, for the 1 h gate soak). Both binaries' hashes, both
-trends and the difference (new minus baseline) go into one report; the baseline's CSV is written beside --csv
-with "-baseline" before its extension. The paired run fails when either browser crashes, exits early, misses its
-pages or takes fewer than 20 settled samples, or when the new build grows faster than the baseline by more than
---threshold, beyond three times the combined scatter of both (and at least 5 MB), and still climbs faster by more
-than half the threshold in the final quarter.
+trends, both solo verdicts and the difference (new minus baseline) go into one report; the baseline's CSV is
+written beside --csv with "-baseline" before its extension. The paired run fails when either browser crashes,
+exits early, misses its pages or takes fewer than 20 settled samples, or when either holds: (a) the new build
+grows faster than the baseline by more than --threshold, beyond three times the combined scatter of both (and at
+least 5 MB), and still climbs faster by more than half the threshold in the final quarter; or (b) the new build's
+own solo verdict is a leak while the baseline's own solo verdict in the same run is not.
 
 --setting <file> soaks the build with a setting under test of tools/qa/settings (ROADMAP Q.13): its switches and
 its preferences, written into the new profile first. The report names it on the line "Setting under test:", and
@@ -260,6 +261,11 @@ pub fn analyse(samples: &[(f64, f64)], threshold: f64) -> Verdict {
 pub struct PairedVerdict {
     pub judged: bool,
     pub leak: bool,
+    /// New build grew faster than baseline by more than `threshold`, beyond the combined noise floor, and still
+    /// climbed faster in the final quarter.
+    pub diff_leak: bool,
+    /// New build's own solo verdict is a leak while the baseline's own solo verdict in the same run is not.
+    pub solo_only_leak: bool,
     /// Shared judged duration in hours (the shorter of the two halves).
     pub hours: f64,
     /// New build slope minus baseline slope, in MB per hour.
@@ -270,13 +276,17 @@ pub struct PairedVerdict {
     pub noise: f64,
     /// Noise floor: max(NOISE_TIMES * noise, NOISE_FLOOR_MB), in MB.
     pub floor: f64,
+    /// Smallest slope difference the run can detect above the combined noise floor (`floor / hours`), in MB per hour.
+    pub detectable_diff: f64,
     /// New build final-quarter slope minus baseline final-quarter slope, in MB per hour.
     pub tail_diff: f64,
     pub threshold: f64,
 }
 
-/// Judge a paired soak run (ROADMAP Q.17): fails only when the new build grows faster than the baseline by more
-/// than `candidate.threshold`, beyond the combined noise of both, and still climbs faster in the final quarter.
+/// Judge a paired soak run (ROADMAP Q.17): fails when either holds: (a) the new build grows faster than the
+/// baseline by more than `candidate.threshold`, beyond the combined noise of both, and still climbs faster in the
+/// final quarter; or (b) the new build's own solo verdict is a leak while the baseline's own solo verdict in the
+/// same run is not.
 pub fn analyse_paired(candidate: &Verdict, baseline: &Verdict) -> PairedVerdict {
     if !candidate.judged || !baseline.judged {
         return PairedVerdict {
@@ -289,16 +299,22 @@ pub fn analyse_paired(candidate: &Verdict, baseline: &Verdict) -> PairedVerdict 
     let growth_diff = slope_diff * hours;
     let noise = candidate.noise.hypot(baseline.noise);
     let floor = max(NOISE_TIMES * noise, NOISE_FLOOR_MB);
+    let detectable_diff = if hours > 0.0 { floor / hours } else { 0.0 };
     let tail_diff = candidate.tail_slope - baseline.tail_slope;
     let threshold = candidate.threshold;
+    let diff_leak = slope_diff > threshold && growth_diff > floor && tail_diff > threshold / 2.0;
+    let solo_only_leak = candidate.leak && !baseline.leak;
     PairedVerdict {
         judged: true,
-        leak: slope_diff > threshold && growth_diff > floor && tail_diff > threshold / 2.0,
+        leak: diff_leak || solo_only_leak,
+        diff_leak,
+        solo_only_leak,
         hours,
         slope_diff,
         growth_diff,
         noise,
         floor,
+        detectable_diff,
         tail_diff,
         threshold,
     }
@@ -533,7 +549,8 @@ pub struct PairedSoakResult {
 }
 
 /// Why a paired soak run fails (empty: it passes). Either browser failing operationally fails the run; memory
-/// growth is judged on the difference (new minus baseline) beyond the combined noise of both.
+/// growth fails when either (a) the new build grows faster than the baseline by more than the limit beyond the
+/// combined noise of both, or (b) the new build fails the solo leak rule while the baseline passes in the same run.
 pub fn paired_problems(result: &PairedSoakResult) -> Vec<String> {
     let mut out = Vec::new();
     for problem in operational_problems(&result.candidate) {
@@ -543,20 +560,31 @@ pub fn paired_problems(result: &PairedSoakResult) -> Vec<String> {
         out.push(format!("baseline: {problem}"));
     }
     let v = &result.verdict;
-    if v.judged && v.leak {
-        out.push(format!(
-            "new build grows faster than baseline: {:+.1} MB per hour over the second half ({:+.1} MB in {:.2} h, \
-             combined noise floor {:.1} MB; new {:+.1}, baseline {:+.1}), and still {:+.1} MB per hour faster in the \
-             final quarter; the limit is {} MB per hour",
-            v.slope_diff,
-            v.growth_diff,
-            v.hours,
-            v.floor,
-            result.candidate.verdict.slope,
-            result.baseline.verdict.slope,
-            v.tail_diff,
-            py::format_g(v.threshold)
-        ));
+    if v.judged {
+        if v.diff_leak {
+            out.push(format!(
+                "new build grows faster than baseline: {:+.1} MB per hour over the second half ({:+.1} MB in {:.2} h, \
+                 combined noise floor {:.1} MB; new {:+.1}, baseline {:+.1}), and still {:+.1} MB per hour faster in the \
+                 final quarter; the limit is {} MB per hour",
+                v.slope_diff,
+                v.growth_diff,
+                v.hours,
+                v.floor,
+                result.candidate.verdict.slope,
+                result.baseline.verdict.slope,
+                v.tail_diff,
+                py::format_g(v.threshold)
+            ));
+        }
+        if v.solo_only_leak {
+            let cv = &result.candidate.verdict;
+            let bv = &result.baseline.verdict;
+            out.push(format!(
+                "new build fails the solo leak rule while baseline passes in the same run (new {:+.1} MB per hour, \
+                 {:+.1} MB in {:.2} h, floor {:.1} MB; baseline {:+.1} MB per hour, {:+.1} MB, floor {:.1} MB)",
+                cv.slope, cv.growth, cv.hours, cv.floor, bv.slope, bv.growth, bv.floor
+            ));
+        }
     }
     out
 }
@@ -643,10 +671,21 @@ pub fn paired_report(result: &PairedSoakResult) -> String {
             b.unforced.len()
         ));
     }
+    fn solo_verdict_word(v: &Verdict) -> &'static str {
+        if !v.judged {
+            "not judged"
+        } else if v.leak {
+            "leak"
+        } else {
+            "pass"
+        }
+    }
     lines.push("Private memory of the new build's process tree, in MB:".to_string());
     lines.extend(memory_lines(c));
+    lines.push(format!("  solo verdict: {}", solo_verdict_word(&c.verdict)));
     lines.push("Private memory of the baseline build's process tree, in MB:".to_string());
     lines.extend(memory_lines(b));
+    lines.push(format!("  solo verdict: {}", solo_verdict_word(&b.verdict)));
     if v.judged {
         let diff_slopes: Vec<String> = TYPES
             .iter()
@@ -659,12 +698,15 @@ pub fn paired_report(result: &PairedSoakResult) -> String {
                 "  trend over the second half ({:.2} h): {:+.2} MB per hour, {:+.1} MB in all",
                 v.hours, v.slope_diff, v.growth_diff
             ),
-            format!("  combined scatter {:.2}, noise floor {:.1}", v.noise, v.floor),
+            format!(
+                "  combined scatter {:.2}, noise floor {:.1} (smallest detectable difference: {:.1} MB per hour)",
+                v.noise, v.floor, v.detectable_diff
+            ),
             format!("  trend over the final quarter: {:+.2} MB per hour", v.tail_diff),
             format!("  trend by process type, MB per hour: {}", diff_slopes.join(", ")),
             format!(
-                "Limit: +{} MB per hour above baseline, above the combined noise floor, still climbing faster in the \
-                 final quarter",
+                "Limit: +{} MB per hour above baseline (above the combined noise floor and still climbing faster in \
+                 the final quarter), or new build failing solo while baseline passes",
                 py::format_g(v.threshold)
             ),
         ]);

@@ -233,6 +233,11 @@ const THORON_PID: u32 = 4000;
 /// DevTools' pages on both ports going where they are sent, the dialog's answers (the import done on the ninth
 /// question of its state), and what settings-data prints.
 fn sandbox() -> FakeSystem {
+    sandbox_ending("succeeded")
+}
+
+/// The sandbox, with the import ending as `status` once Try again has been pressed twice.
+fn sandbox_ending(status: &'static str) -> FakeSystem {
     let mut s = FakeSystem::sandbox();
     let local = s.env("LOCALAPPDATA");
     s.put(r"C:\ThoronTest\in\install\thoron_AVX2_mini_installer.exe", b"MZ");
@@ -318,11 +323,7 @@ fn sandbox() -> FakeSystem {
             answer(json!("pressed"))
         } else if expression == import_status() {
             status_asked.set(status_asked.get() + 1);
-            answer(json!(if status_asked.get() < 9 {
-                "inProgress"
-            } else {
-                "succeeded"
-            }))
+            answer(json!(if status_asked.get() < 13 { "inProgress" } else { status }))
         } else if expression == named_settings() {
             named_asked.set(named_asked.get() + 1);
             answer(json!(if named_asked.get() < 2 { "no list" } else { GOOD_NAMED }))
@@ -398,7 +399,7 @@ fn test_the_import_waits_for_thorium_to_close_and_try_again() {
         (found["windows_before"].clone(), found["windows_with_request"].clone()),
         (json!(1), json!(2))
     );
-    // the first press was not taken: it was made once more, 20 s on
+    // the first press was not taken: it was made once more, 30 s on
     assert_eq!(found["presses"], json!(2));
     assert_eq!(found["named"], json!(GOOD_NAMED));
     let steps = problems(&found).unwrap();
@@ -413,6 +414,19 @@ fn test_the_import_waits_for_thorium_to_close_and_try_again() {
     );
     let done = s.done.borrow();
     assert_eq!(done.iter().filter(|l| *l == "SendWait {ENTER}").count(), 2);
+    // the second press came 30 s after the first: twelve status reads before it (one while the other browser ran)
+    let second = done
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| *l == "SendWait {ENTER}")
+        .nth(1)
+        .unwrap()
+        .0;
+    let reads = done[..second]
+        .iter()
+        .filter(|l| l.starts_with("send ") && l.contains("importStatus_"))
+        .count();
+    assert_eq!(reads, 12);
     // Thorium was closed by its window, twice, and Thoron ended only at the end
     assert_eq!(done.iter().filter(|l| *l == &format!("close {THORIUM_PID}")).count(), 2);
     let killed = done.iter().position(|l| l == "kill thoron").unwrap();
@@ -430,6 +444,19 @@ fn test_the_import_waits_for_thorium_to_close_and_try_again() {
         assert!(done.contains(&line), "{line}\n{done:#?}");
     }
     assert_eq!(done.last().unwrap(), "Stop-Computer -Force");
+}
+
+#[test]
+fn test_a_refused_import_ends_the_wait_with_no_press_more() {
+    let s = sandbox_ending("refused");
+    assert_eq!(logon(&s, &desktop(), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(found["status"], json!("refused"));
+    // the second press came 30 s on; none after the import stopped
+    assert_eq!(found["presses"], json!(2));
+    assert_eq!(s.done.borrow().iter().filter(|l| *l == "SendWait {ENTER}").count(), 2);
+    let steps = problems(&found).unwrap();
+    assert!(count(&steps) > 0, "{steps:?}");
 }
 
 #[test]

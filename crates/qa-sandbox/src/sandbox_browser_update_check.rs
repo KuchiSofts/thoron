@@ -122,7 +122,7 @@ In place of the update, one case of the installed copy (each needs --installer a
 the newer build as Thoron 0.1.2):
 
     --modes      off written in Application\update-mode before the first start. Off: opening About says it
-                 did not look and asks the stand-in nothing; the daily task (schtasks /Run) logs
+                 did not look and asks the stand-in nothing; the daily task (schtasks /Run /I) logs
                  `setup_ended ... exit=9 reason=mode_off`; Check again asks for the manifest only and says off
                  does not install. Tell me, chosen on the page (the file says notify): the browser started
                  again and About opened only tell, asking for the manifest only; the daily task logs

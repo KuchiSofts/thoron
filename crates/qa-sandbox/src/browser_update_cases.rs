@@ -207,8 +207,9 @@ fn mode_file(system: &dyn System, app: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The daily task run as Task Scheduler runs it (`schtasks /Run`), then up to two minutes for the line its
-/// ThoronSetup adds to update.log: schtasks' exit code and that line ("" when none came).
+/// The daily task run by Task Scheduler at once (`schtasks /Run /I`: without /I its run waits for a network, and
+/// the Sandbox has none), then up to two minutes for the line its ThoronSetup adds to update.log: schtasks' exit
+/// code and that line ("" when none came).
 fn daily_task(system: &dyn System, update: &str) -> Step<Ps> {
     let log = logon::join(update, "update.log");
     let lines = || {
@@ -219,7 +220,7 @@ fn daily_task(system: &dyn System, update: &str) -> Step<Ps> {
     let from = lines().len();
     let name = format!("{TASK}{}", system.user_sid());
     let run = system
-        .run_quiet("schtasks.exe", &["/Run", "/TN", &name])
+        .run_quiet("schtasks.exe", &["/Run", "/I", "/TN", &name])
         .map_err(|e| logon::start_failed(&e))?;
     let end = system.now_ms() + 120_000;
     let ended = loop {

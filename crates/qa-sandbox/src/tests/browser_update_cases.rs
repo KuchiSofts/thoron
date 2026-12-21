@@ -456,7 +456,7 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
         ),
         (
             // the daily task's Setup reads the mode and ends at once; a failed look is logged on the moved clock
-            "schtasks.exe /Run",
+            "schtasks.exe /Run /I",
             Box::new(move |s: &FakeSystem| {
                 let mode = s.text(&mode_file).unwrap_or_default();
                 let mut text = s.text(&log_a).unwrap_or_default();
@@ -495,7 +495,7 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
     assert!(step(&s, &format!(r"write {app}\update-mode")) < first);
     assert_eq!(s.text(&format!(r"{update}\take-up")).unwrap(), "share 0\n");
     // the daily task run twice, as Task Scheduler runs it
-    let task = format!("schtasks.exe /Run /TN ThoronUpdateTaskUser{SID}");
+    let task = format!("schtasks.exe /Run /I /TN ThoronUpdateTaskUser{SID}");
     assert_eq!(done(&s).iter().filter(|l| **l == task).count(), 2);
     // the drives, each with its words or its mode
     let drives: Vec<String> = starts_of(&s, " drive ")

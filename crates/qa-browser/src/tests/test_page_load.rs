@@ -507,7 +507,7 @@ fn test_a_follow_link_recording_loads_each_address_once_in_order() {
 }
 
 #[test]
-fn test_a_follow_link_replay_makes_every_name_unreachable() {
+fn test_a_replay_makes_every_name_unreachable() {
     let rule = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
     let args = pl::browser_args(
         std::path::Path::new("thoron.exe"),
@@ -534,6 +534,116 @@ fn test_a_follow_link_replay_makes_every_name_unreachable() {
     let browser = t.0.join("thoron.exe");
     assert!(pl::check_browser(&browser, &setting, true).is_err());
     assert!(pl::check_browser(&browser, &setting, false).is_ok());
+}
+
+#[test]
+fn test_a_replay_run_and_online_and_record_choose_the_network_setting_before_the_browser_starts() {
+    let t = Temp::new("page-load-offline-run");
+    let browser = t.0.join("missing-thoron.exe");
+    let hosts = thoron_qa::setting::Setting {
+        name: "hosts".into(),
+        switches: vec!["--host-resolver-rules=MAP * 1.2.3.4".into()],
+        ..thoron_qa::setting::Setting::default()
+    };
+    let run = |archive: Option<std::path::PathBuf>| {
+        let options = pl::RunOptions {
+            browsers: vec![("Thoron".into(), browser.clone())],
+            sites: Vec::new(),
+            archive,
+            work: t.0.join("work"),
+            runs: 1,
+            json: None,
+            report: None,
+            settings: vec![("Thoron".into(), hosts.clone())],
+            next_pages: None,
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = pl::run(&options, &mut out, &mut err);
+        (code, String::from_utf8_lossy(&err).into_owned())
+    };
+    // a replay checks the setting with the network blocked, so one that sets --host-resolver-rules is refused
+    // before anything starts; --online does not block it and goes on to start the browser
+    let (code, err) = run(Some(t.0.join("archive")));
+    assert_ne!(code, 0);
+    assert!(err.contains("would be given --host-resolver-rules twice"), "{err}");
+    let (code, err) = run(None);
+    assert_ne!(code, 0);
+    assert!(!err.contains("would be given --host-resolver-rules twice"), "{err}");
+    // record never blocks the network
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let options = pl::RecordOptions {
+        browser: browser.clone(),
+        sites: Vec::new(),
+        archive: t.0.join("recorded"),
+        work: t.0.join("work"),
+        setting: hosts.clone(),
+    };
+    let code = pl::record(&options, &mut out, &mut err);
+    let err = String::from_utf8_lossy(&err).into_owned();
+    assert_ne!(code, 0);
+    assert!(!err.contains("would be given --host-resolver-rules twice"), "{err}");
+}
+
+#[test]
+fn test_a_run_records_whether_the_network_was_blocked_and_compare_and_the_gate_refuse_a_mismatch() {
+    use thoron_release::page_load_gate as gate;
+    let blocked = written_and_read(&run_with("Thoron", &[100.0]));
+    assert_eq!(blocked.get("network").and_then(Value::as_str), Some("blocked"));
+    assert!(gate::network_blocked(&blocked));
+    let online = written_and_read(&pl::results_of(false, 1, 1, Map::new(), None));
+    assert_eq!(online.get("network").and_then(Value::as_str), Some("online"));
+    assert!(!gate::network_blocked(&online));
+    // a run made before the field existed counts as not blocked, as does --online
+    let mut old = blocked.clone();
+    if let Value::Map(map) = &mut old {
+        map.remove("network");
+    }
+    assert!(!gate::network_blocked(&old));
+    assert!(!gate::network_blocked(&pyjson::loads("{}").unwrap()));
+    let mut online_run = blocked.clone();
+    if let Value::Map(map) = &mut online_run {
+        map.insert("network".into(), json!("online"));
+    }
+
+    // compare accepts two runs made with the same network setting
+    assert!(pl::compare(&blocked, &blocked, None, 5.0).is_empty());
+    assert!(pl::compare(&old, &old, None, 5.0).is_empty());
+    assert!(pl::compare(&old, &online_run, None, 5.0).is_empty());
+    // and refuses blocked against not blocked, naming both and telling the operator what to do
+    let said = pl::compare(&blocked, &old, None, 5.0);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("the new run was measured with the network blocked")
+            && said[0].contains("the previous one with the network not blocked")
+            && said[0].contains("run the previous release again with the same tools"),
+        "{said:?}"
+    );
+    let said = pl::compare(&old, &blocked, None, 5.0);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("the new run was measured with the network not blocked")
+            && said[0].contains("the previous one with the network blocked"),
+        "{said:?}"
+    );
+    let said = pl::compare(&blocked, &online_run, None, 5.0);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("the previous one with the network online"), "{said:?}");
+
+    // the release gate refuses the same mismatch, naming the baseline and the release's run
+    let unlike = gate::unlike(&old, &blocked);
+    assert_eq!(unlike.len(), 1, "{unlike:?}");
+    assert!(
+        unlike[0].contains("the baseline was measured with the network not blocked")
+            && unlike[0].contains("the release's run with the network blocked")
+            && unlike[0].contains("run the previous release again with the same tools"),
+        "{unlike:?}"
+    );
+    assert!(gate::unlike(&blocked, &blocked).is_empty());
+    assert!(gate::unlike(&old, &old).is_empty());
+    assert_eq!(
+        gate::unlike(&old, &blocked),
+        gate::problems(&old, &blocked, "0.1.12", "")
+    );
 }
 
 #[test]

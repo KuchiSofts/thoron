@@ -485,7 +485,7 @@ held every release back. Nothing is left out, it is only moved, and the release 
 | `soak`: the full soak, for each variant (ROADMAP **Q.4**) | `thoron-qa-browser soak` on the release's build, 8 hours | `SOAK: PASSED`, of the release's build, at least 8 hours, without a setting under test (`--setting`) |
 | `bench`: the benchmark, for each variant (ROADMAP **Q.3**) | `thoron-qa bench --series 3` on the release's build | The result names the release's build (`version`) and was made without a setting under test (`--setting`, `--browser-arg`); no measure regressed against `docs/perf/baseline.json`, or `docs/perf/EXPLAINED.md` explains it for the version |
 | `perf-report`: the before-and-after speed report, once for the release (ROADMAP **Q.9**) | `thoron-qa-browser update-perf run --after-label "Thoron <version>"` (it takes no setting or extra switch, refuses a result file measured with a setting, and refuses to start while either browser would read a `thoron-flags.conf`) | A `.md` report in `docs/perf/` whose title names the release, committed with its charts |
-| `page-load`: the page loads, once for the release, from 0.1.11 on (ROADMAP **Q.11**) | `thoron-qa-browser page-load run --archive <recording> --json` on the release's build, the release's own browser first | The run names the release's build, its first browser ran without a setting under test (`--setting`), it is replayed from the recording, loaded each page at least as often as the kept run (`docs/perf/page-load-baseline.json`) and measured every page of it; the kept run is of the newest release before whose page loads stand; the median largest contentful paint of cold loads is not more than 5 % slower, or `docs/perf/EXPLAINED.md` explains `page_load_cold_lcp` for the version |
+| `page-load`: the page loads, once for the release, from 0.1.11 on (ROADMAP **Q.11**) | `thoron-qa-browser page-load run --archive <recording> --json` on the release's build, the release's own browser first | The run names the release's build, its first browser ran without a setting under test (`--setting`), it is replayed from the recording with every other host name unreachable (`"network": "blocked"`), loaded each page at least as often as the kept run (`docs/perf/page-load-baseline.json`) and measured every page of it; the kept run is of the newest release before whose page loads stand and was measured with the same network setting (a run without the `network` field counts as not blocked; if it differs, run the previous release again with the same tools); the median largest contentful paint of cold loads is not more than 5 % slower, or `docs/perf/EXPLAINED.md` explains `page_load_cold_lcp` for the version |
 
 - `prepare` writes the release's record, `docs/perf/follow-up/<Thoron version>.json`, with one entry for each
   item: `owed`, `passed` (with a short summary of the evidence and the SHA-256 of the evidence file) or
@@ -519,6 +519,11 @@ held every release back. Nothing is left out, it is only moved, and the release 
   before it, or of no build. A run that is refused, or an item set failed, leaves the kept run as it was, so
   the release after a failed one is still held to the last run that passed. The first kept run is the one of
   0.1.10, which did not owe the item: it is measured with the same tool and committed by hand.
+- The kept run and the release's run must be measured with the same network setting: a replay blocks every
+  other host name (`"network": "blocked"`), and a run made with older tools or with `--online` has no such
+  block (a run without the field counts as not blocked). The follow-up runs the previous release again in the
+  same session with the same tools, so both runs match; when they do not, the gate refuses the run and says to
+  run the previous release again with the same tools.
 
 - A measurement that fails is recorded as failed, with one line that says what is done about it, and the
   fix goes into the next update:

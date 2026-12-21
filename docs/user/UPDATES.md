@@ -67,7 +67,10 @@ failed, as a short code such as `network_error_105`) and version numbers. The lo
 schedule write theirs as the About page's do (`look_started asked=no`), and so does the daily task of a
 Thoron installed for one user (`setup_ended scheduled=yes` with its exit code). From Thoron 0.1.12 an install
 that failed names the installer's own exit code: `installer_failed exit=<code>` from the browser,
-`installer=<code>` in ThoronSetup's line. Only 0 means the installer installed. It holds no address, path,
+`installer=<code>` in ThoronSetup's line. Only 0 means the installer installed. Three codes are no failure
+(from Thoron 0.1.12): 3 (Thoron is installed for every user, and the installer started that copy), 4 (a
+newer version is installed) and 125 (you pressed Cancel); ThoronSetup writes them as `every_user_copy`,
+`newer_installed` and `cancelled`. It holds no address, path,
 user or computer name. It keeps its newest 64 KiB. The time of the last look that verified a signed manifest
 is kept beside it in `last-verified`. The About page says it under the update line ("Update information last
 verified on December 19, 2026"), also in the mode `off`; after 14 days without one it says instead that
@@ -127,7 +130,9 @@ from Thoron 0.1.11): in `auto` it installs what it finds, except on a metered co
 only says what is out; in `off` it does not look at all until you press **Check again**. The **Check
 again** button is you asking: in `auto` it installs, on a metered connection too. Every line below is
 covered by a unit test, and each was also seen in a running browser with a build that holds the key
-(ROADMAP P3.9, P3.20, P3.26).
+(ROADMAP P3.9, P3.20, P3.26), except the two rows of a release its installer refused (from Thoron 0.1.12):
+those rest on unit tests and on a stand-in installer until the next check in a running browser (ROADMAP
+P3.47).
 
 | The page shows | What it means |
 |---|---|
@@ -144,6 +149,8 @@ covered by a unit test, and each was also seen in a running browser with a build
 | A line that begins "Important security update." | The newer release is marked critical. Install it soon |
 | "Thoron `<version>` is available, but not yet for this type of computer." | The newer release has no package for your processor variant yet |
 | "Thoron `<version>` is available and needs its own installer. Download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release. Install it with the release's installer |
+| "Thoron `<version>` is available: its installer starts the copy of Thoron installed for every user of this computer instead of updating this one." | Thoron is installed for every user of this PC too, and the installer started that copy instead of updating this one (its code 3). This copy's own looks and its daily task do not download that release again; a newer release is tried as usual. In `auto`, **Check again** tries it once more, for example after the copy for every user was uninstalled. The menu's update badge stays, so a security release is not missed |
+| "Thoron `<version>` is available: a newer version of Thoron is already installed for you, so this copy doesn't install it." | The installer found a newer version already installed (its code 4). This copy's own looks and its daily task do not download that release again; a newer release is installed as usual. In `auto`, **Check again** tries it once more |
 | "Thoron couldn't verify the update information, so nothing was installed: `<why>` (`<code>`)." | Something about the release files did not check out. Nothing was installed |
 | A red line with a **Check again** button | The look or the download failed. Nothing was installed. The button looks once more |
 
@@ -202,10 +209,16 @@ What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11)
   until it has run, so that nothing can change it in between; the folder is deleted afterwards;
 - when you run it by hand on a PC where Thoron is installed for every user, the installer starts that copy
   instead of installing one for you (the installer's code 3), and when a newer version is installed it
-  installs nothing (code 4). Both times the installer's own window shows an error with the code, and Setup
-  adds no message. The same version is installed again as a repair and counts as installed. If you press
-  Cancel in the installer's window, Setup says that the installer stopped with code 125. A running Thoron
-  keeps running, and the new version
+  installs nothing (code 4). Both times the installer's own window shows an error with the code, and then
+  Setup says what happened in a message of its own and ends with 16 or 17. If you press Cancel in the
+  installer's window, Setup says the install was cancelled and ends with 18. After 3 or 4 the copy keeps
+  the release as refused in the file `refused-release` of its update folder: the daily task does not
+  download it again, says so and why, and ends with 16 or 17 (`refused_before` in `update.log`), and
+  neither do the browser's own looks, until a newer release comes; a run of ThoronSetup by hand, or
+  **Check again** in `auto`, tries it once more, and an install that works, or going back to the version
+  before, removes the file. If the copy for every user is uninstalled later, the release stays refused
+  until one of those, and the app menu's badge shows meanwhile. The same version is installed
+  again as a repair and counts as installed. A running Thoron keeps running, and the new version
 starts with its next start. On a metered connection it downloads nothing and tries again the next day.
 Each update registers the task again for the new version; if you switched the task off in Task
 Scheduler, it stays off. Uninstalling Thoron removes the task. A Thoron installed for every user of the PC

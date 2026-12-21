@@ -70,6 +70,8 @@ copy.
 ## What the About page says
 
 Open it with `chrome://settings/help`. Opening it counts as asking for an update, in every update mode.
+The two rows of a release its installer refused (from Thoron 0.1.12) rest on unit tests and on a stand-in
+installer until the next check in a running browser.
 
 | The page shows | What it means |
 |---|---|
@@ -81,6 +83,8 @@ Open it with `chrome://settings/help`. Opening it counts as asking for an update
 | "Thoron `<version>` is available. This copy is updated by hand: close Thoron, then replace everything in its folder except User Data with the new package." | A portable copy found a newer release ([update it by hand](#a-portable-copy)) |
 | "Thoron `<version>` is available, but not yet for this type of computer." | The newer release has no package for your processor variant yet |
 | "Thoron `<version>` is available and needs its own installer. Download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release. Install it with the release's installer |
+| "Thoron `<version>` is available: its installer starts the copy of Thoron installed for every user of this computer instead of updating this one." | Thoron is installed for every user of this PC too, and the installer started that copy. This copy's own looks and its daily task do not download that release again; in `auto`, **Check again** tries it once more |
+| "Thoron `<version>` is available: a newer version of Thoron is already installed for you, so this copy doesn't install it." | The installer found a newer version already installed. This copy's own looks and its daily task do not download that release again; in `auto`, **Check again** tries it once more |
 | "Thoron couldn't verify the update information, so nothing was installed: `<why>` (`<code>`)." | Something about the release files did not check out. Nothing was installed |
 | A red line with a **Check again** button | The look or the download failed. Nothing was installed. The button looks once more |
 

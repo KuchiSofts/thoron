@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 84% complete
 
-`█████████████████░░░` **243 of 289** tasks done · 35 in progress · updated 2026-12-21
+`█████████████████░░░` **244 of 290** tasks done · 35 in progress · updated 2026-12-21
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 92% | 37 / 40 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 70% | 33 / 47 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 72% | 34 / 47 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 91% | 83 / 91 |
 
@@ -248,7 +248,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
 | 🔄 | **B** [Branding](ROADMAP.md#branding-b) | `██████████████████░░` 88% | 7 / 8 |
-| ✅ | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `████████████████████` 100% | 6 / 6 |
+| 🔄 | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `█████████████████░░░` 86% | 6 / 7 |
 
 #### Now
 
@@ -356,7 +356,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 33 / 47</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 34 / 47</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -404,7 +404,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ⬜ **P3.44** What P3.32 left: the overdue notice is shown on the About page only, and the app menu's update badge says nothing of it (it needs a label of its own); a copy installed for every user never counts as overdue, so a look that fails there stays silent however long it lasts; the daily task's `update-serial` can be below the browser's, so a manifest replayed to the daily task renews `last-verified` and holds the notice back for up to 90 days; and the take-up wait of P3.29 is suspected of never ending in some case
 - ✅ **P3.45** The installer's exit code 1 counts as installed: the browser's `kInstalledCodes` (0, 1, 2, 30) and ThoronSetup's `SetupInstallerInstalled` take 1 for Chromium's INSTALL_REPAIRED, but Chromium's `setup.exe` ends a repair with 0 (`GetInstallReturnCode`), and 1 is the mini installer's GENERIC_ERROR, so an install that failed that way counts as done: the browser asks for a relaunch, and both record the release as installed
 - 🔄 **P3.46** A run of ThoronSetup by hand takes no update lock: the daily task and the browser hold the update folder's lock through their install, but a person's run of a downloaded ThoronSetup installs and records the release without it, so it can run while the browser or the daily task installs
-- ⬜ **P3.47** ThoronSetup and the browser take the installer's codes 3 and 4 for something else: 3 is Chromium's EXISTING_VERSION_LAUNCHED (a copy installed for every user is there, and the installer started it instead of installing one for this user) and 4 HIGHER_VERSION_EXISTS (a newer version is installed). Setup ends both with 0 and `reason=installed` in `update.log` and keeps the manifest's serial, and its own words for them (for 3 "Thoron <version> is already installed", as if that version were there) are never shown: Setup shows a message only for an exit other than 0, so the person sees only the installer's own window, which shows both as an error with the code, and for 3 starts the copy installed for every user. Cancel in the installer's window ends it with 125 (INSTALL_CANCELLED), which Setup shows as a warning, "The installer of Thoron stopped with code 125.", and ends with 6 (`installer_failed`). The browser counts 3 and 4 as a failed install, says only that the update couldn't be installed, and may download the same release again at its next look
+- ✅ **P3.47** ThoronSetup and the browser take the installer's codes 3 and 4 for something else: 3 is Chromium's EXISTING_VERSION_LAUNCHED (a copy installed for every user is there, and the installer started it instead of installing one for this user) and 4 HIGHER_VERSION_EXISTS (a newer version is installed). Setup ends both with 0 and `reason=installed` in `update.log` and keeps the manifest's serial, and its own words for them (for 3 "Thoron <version> is already installed", as if that version were there) are never shown: Setup shows a message only for an exit other than 0, so the person sees only the installer's own window, which shows both as an error with the code, and for 3 starts the copy installed for every user. Cancel in the installer's window ends it with 125 (INSTALL_CANCELLED), which Setup shows as a warning, "The installer of Thoron stopped with code 125.", and ends with 6 (`installer_failed`). The browser counts 3 and 4 as a failed install, says only that the update couldn't be installed, and may download the same release again at its next look
 
 </details>
 <details>
@@ -613,7 +613,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>✅ <b>R · Rust tools</b> · 6 / 6</summary>
+<summary>🔄 <b>R · Rust tools</b> · 6 / 7</summary>
 
 - ✅ **R.1** Rust workspace: `Cargo.toml` and `crates/`, one crate per program, a few libraries pinned with their checksums in `Cargo.lock` (built offline here with Chromium's own Rust toolchain; the runners' stable Rust and crates.io in CI), the C runtime inside every Windows program; CI formats, lints with warnings as errors and tests on Windows and Linux
 - ✅ **R.2** The tools a person runs beside Thoron, in Rust: the Chrome passwords guide, browser detection, the profile import, the portable takeover, the program rename, the session readers and their fuzzers; releases carry the programs
@@ -621,6 +621,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **R.4** The build tools in Rust (the patch series tools, the source export and its check)
 - ✅ **R.5** The docs, audit, legal, branding and credits tools in Rust
 - ✅ **R.6** The QA checks in Rust (`tools/qa`, the largest part: the browser driven through DevTools and UI Automation, Windows Sandbox, the benchmarks)
+- ⬜ **R.7** The updater component's two Python scripts: `make_client_test_data.py` makes `update_client_test_data.h` (the release the browser's update tests serve) from the Python reference tool `tools/update/manifest.py`, which R.3 replaced with `thoron-update-manifest`, so it no longer runs and the header cannot be made again; `make_test_vectors.py` no longer runs either, and `thoron-update-manifest vectors` makes its header
 
 </details>
 <!-- roadmap:end -->

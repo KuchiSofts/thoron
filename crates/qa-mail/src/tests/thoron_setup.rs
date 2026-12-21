@@ -60,19 +60,37 @@ fn test_every_case_of_the_python_check() {
             "scheduled keeps its build",
             "scheduled metered",
             "scheduled waits its turn",
+            "scheduled refused before",
+            "by hand every user",
+            "by hand newer installed",
+            "by hand cancelled",
             "by hand installs"
         ]
     );
     let wants: Vec<i64> = cases.iter().map(|c| c.want).collect();
-    assert_eq!(wants, [6, 5, 2, 2, 3, 3, 7, 6, 8, 8, 9, 9, 3, 10, 11, 0]);
-    // P3.45: only the last case's installer ends with 0, and it is a run by hand
-    assert!(cases[15].how.installs && cases[15].how.program.is_some() && cases[15].extra.is_empty());
-    assert_eq!(cases.iter().filter(|c| c.how.installs).count(), 1);
+    assert_eq!(
+        wants,
+        [6, 5, 2, 2, 3, 3, 7, 6, 8, 8, 9, 9, 3, 10, 11, 16, 16, 17, 18, 0]
+    );
+    // P3.45, P3.47: the runs by hand tell the stand-in how to end, and only the last one installs
+    let ends: Vec<Option<u8>> = cases.iter().map(|c| c.how.ends_with).collect();
+    assert_eq!(&ends[..16], &[None; 16]);
+    assert_eq!(&ends[16..], &[Some(3), Some(4), Some(125), Some(0)]);
+    assert!(cases[16..]
+        .iter()
+        .all(|c| c.how.program.is_some() && c.extra.is_empty()));
     assert_eq!(cases[14].how.share, Some(1.0));
     assert!(cases[14].how.no_installer);
+    // P3.47: the daily look of a release refused before has nothing to download
+    assert_eq!(cases[15].how.refused_before, Some("every_user_copy"));
+    assert!(cases[15].how.no_installer && cases[15].extra[0] == "--scheduled");
+    assert!(cases.iter().filter(|c| c.how.refused_before.is_some()).count() == 1);
+    // and the run by hand whose installer ends with 4 writes the record over the seed's every_user_copy
+    assert_eq!(cases[17].how.kept_after, Some("newer_installed"));
+    assert!(cases.iter().filter(|c| c.how.kept_after.is_some()).count() == 1);
     assert!(cases
         .iter()
-        .filter(|c| c.name != "scheduled waits its turn")
+        .filter(|c| c.name != "scheduled waits its turn" && c.name != "scheduled refused before")
         .all(|c| !c.how.no_installer));
     assert!(cases
         .iter()
@@ -119,12 +137,22 @@ fn the_daily_looks_lines_are_read_from_update_log() {
         (9, "mode_off"),
         (10, "metered"),
         (11, "take_up"),
+        (16, "refused_before"),
     ] {
         log += &format!(
             "20261219T101500Z setup_ended scheduled=yes exit={exit} reason={reason} installed=158.0.8127.3010\n"
         );
     }
-    log += "20261219T101500Z setup_ended scheduled=no exit=0 reason=installed installer=0 installed=158.0.8127.3010\n";
+    for (exit, reason) in [
+        (16, "every_user_copy installer=3"),
+        (17, "newer_installed installer=4"),
+        (18, "cancelled installer=125"),
+        (0, "installed installer=0"),
+    ] {
+        log += &format!(
+            "20261219T101500Z setup_ended scheduled=no exit={exit} reason={reason} installed=158.0.8127.3010\n"
+        );
+    }
     std::fs::write(update.join("update.log"), &log).unwrap();
     std::fs::write(update.join("last-verified"), "verified 1796130000\n").unwrap();
     assert!(log_problems(&update).is_empty(), "{:?}", log_problems(&update));
@@ -139,7 +167,7 @@ fn the_daily_looks_lines_are_read_from_update_log() {
         "{found:?}"
     );
     // ROADMAP P3.45: the installer's own exit code is named
-    std::fs::write(update.join("update.log"), log.replace(" installer=1", "")).unwrap();
+    std::fs::write(update.join("update.log"), log.replace(" installer=1 ", " ")).unwrap();
     assert_eq!(
         log_problems(&update),
         ["update.log: no daily look ended with installer_failed"]
@@ -148,7 +176,18 @@ fn the_daily_looks_lines_are_read_from_update_log() {
     std::fs::write(update.join("update.log"), log.replace("scheduled=no", "scheduled=yes")).unwrap();
     assert_eq!(
         log_problems(&update),
-        ["update.log: no run by hand ended with installed"]
+        [
+            "update.log: no run by hand ended with every_user_copy",
+            "update.log: no run by hand ended with newer_installed",
+            "update.log: no run by hand ended with cancelled",
+            "update.log: no run by hand ended with installed"
+        ]
+    );
+    // P3.47: each names the installer's code
+    std::fs::write(update.join("update.log"), log.replace(" installer=125", "")).unwrap();
+    assert_eq!(
+        log_problems(&update),
+        ["update.log: no run by hand ended with cancelled"]
     );
     assert!(
         found.contains(&"update.log: the log holds an address".to_string()),

@@ -87,6 +87,8 @@ installer until the next check in a running browser.
 | "Thoron `<version>` is available: a newer version of Thoron is already installed for you, so this copy doesn't install it." | The installer found a newer version already installed. This copy's own looks and its daily task do not download that release again; in `auto`, **Check again** tries it once more |
 | "Thoron couldn't verify the update information, so nothing was installed: `<why>` (`<code>`)." | Something about the release files did not check out. Nothing was installed |
 | A red line with a **Check again** button | The look or the download failed. Nothing was installed. The button looks once more |
+| "Update information last verified on `<date>`." under the update line | The day of the last look that verified the signed update information |
+| "Thoron hasn't been able to verify its update information since `<date>`, so it may be missing security fixes." under the update line | No look has verified the update information for 14 days. The app menu says it too ("Updates not verified"), unless it shows a newer release. Check the internet connection and the PC's date and time, or get the newest version from the releases page |
 
 `<version>` is the Thoron version followed by the build version in brackets ([Versions](Versions)). The
 reasons and the failures in the last two lines are listed on

@@ -3827,7 +3827,7 @@ index a0e233868b57bdc9f20ddfbecf2a88f02a0b5758..c73e91e3dc29eb43647805358130e2bd
                         ? vector_icons::kArrowForwardIcon
                         : kForwardArrowTouchOldIcon);
 diff --git a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
-index e0a1557cae79c1a97bb1fa1681dc7ed0cf45e375..635b5a411fbb9df1eb3a3fb119f50e4b80a55521 100644
+index e0a1557cae79c1a97bb1fa1681dc7ed0cf45e375..2dc3e702e3b8b8bca2cbf92709498926f7c24068 100644
 --- a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
 +++ b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
 @@ -1,4 +1,4 @@
@@ -3868,41 +3868,55 @@ index e0a1557cae79c1a97bb1fa1681dc7ed0cf45e375..635b5a411fbb9df1eb3a3fb119f50e4b
  #include "ui/base/resource/resource_bundle.h"
  #include "ui/base/ui_base_features.h"
  #include "ui/compositor/layer.h"
-@@ -52,6 +60,21 @@
+@@ -52,6 +60,29 @@
  
  namespace {
  constexpr int kHideTextForFlexPadding = 4;
 +
 +// Thoron: a release that is out but not installed by itself (ROADMAP P3.33) is shown as a global error so that
-+// nothing offers a relaunch. When it is the error the button shows, the button says update, not error.
-+bool ShowsThoronUpdateBadge(BrowserWindowInterface* browser,
-+                            AppMenuIconController::IconType type) {
++// nothing offers a relaunch. When it is the error the button shows, the button says update, not error; the notice
++// of a copy that has not verified its update information (P3.44) says that instead. Null for any other error.
++GlobalError* ThoronUpdateBadge(BrowserWindowInterface* browser,
++                               AppMenuIconController::IconType type) {
 +  if (type != AppMenuIconController::IconType::kGlobalError || !browser) {
-+    return false;
++    return nullptr;
 +  }
 +  GlobalErrorService* service =
 +      GlobalErrorServiceFactory::GetForProfile(browser->GetProfile());
 +  GlobalError* error =
 +      service ? service->GetHighestSeverityGlobalErrorWithAppMenuItem()
 +              : nullptr;
-+  return error && error->MenuItemCommandID() == IDC_THORON_UPDATE_AVAILABLE;
++  return error && (error->MenuItemCommandID() == IDC_THORON_UPDATE_AVAILABLE ||
++                   error->MenuItemCommandID() == IDC_THORON_UPDATE_OVERDUE)
++             ? error
++             : nullptr;
++}
++
++bool IsThoronOverdue(GlobalError* badge) {
++  return badge && badge->MenuItemCommandID() == IDC_THORON_UPDATE_OVERDUE;
 +}
  }  // namespace
  
  // static
-@@ -76,7 +99,10 @@ void BrowserAppMenuButton::SetTypeAndSeverity(
+@@ -75,8 +106,15 @@ BrowserAppMenuButton::~BrowserAppMenuButton() = default;
+ void BrowserAppMenuButton::SetTypeAndSeverity(
      AppMenuIconController::TypeAndSeverity type_and_severity) {
    type_and_severity_ = type_and_severity;
-   GetViewAccessibility().SetName(
+-  GetViewAccessibility().SetName(
 -      AppMenuIconController::GetIconAccessibleName(type_and_severity_.type));
-+      ShowsThoronUpdateBadge(toolbar_view_->browser(), type_and_severity_.type)
-+          ? AppMenuIconController::GetIconAccessibleName(
-+                AppMenuIconController::IconType::kUpgradeNotification)
-+          : AppMenuIconController::GetIconAccessibleName(type_and_severity_.type));
++  GlobalError* thoron = ThoronUpdateBadge(toolbar_view_->browser(), type_and_severity_.type);
++  std::u16string name = AppMenuIconController::GetIconAccessibleName(type_and_severity_.type);
++  if (IsThoronOverdue(thoron)) {
++    name += u" (" + thoron->MenuItemLabel() + u")";
++  } else if (thoron) {
++    name = AppMenuIconController::GetIconAccessibleName(
++        AppMenuIconController::IconType::kUpgradeNotification);
++  }
++  GetViewAccessibility().SetName(name);
    UpdateThemeBasedState();
  }
  
-@@ -151,13 +177,22 @@ void BrowserAppMenuButton::UpdateThemeBasedState() {
+@@ -151,13 +189,22 @@ void BrowserAppMenuButton::UpdateThemeBasedState() {
  }
  
  void BrowserAppMenuButton::UpdateIcon() {
@@ -3929,12 +3943,19 @@ index e0a1557cae79c1a97bb1fa1681dc7ed0cf45e375..635b5a411fbb9df1eb3a3fb119f50e4b
  
    for (auto state : kButtonStates) {
      SkColor icon_color = GetForegroundColor(state);
-@@ -210,6 +245,16 @@ SkColor BrowserAppMenuButton::GetForegroundColor(ButtonState state) const {
+@@ -210,6 +257,23 @@ SkColor BrowserAppMenuButton::GetForegroundColor(ButtonState state) const {
  }
  
  void BrowserAppMenuButton::UpdateTextAndHighlightColor() {
-+  if (type_and_severity_.severity != AppMenuIconController::Severity::kNone &&
-+      ShowsThoronUpdateBadge(toolbar_view_->browser(), type_and_severity_.type)) {
++  GlobalError* thoron = type_and_severity_.severity != AppMenuIconController::Severity::kNone
++                            ? ThoronUpdateBadge(toolbar_view_->browser(), type_and_severity_.type)
++                            : nullptr;
++  if (IsThoronOverdue(thoron)) {
++    SetTooltipText(thoron->MenuItemLabel());
++    SetHighlight(u"Updates not verified", GetHighlightColor());
++    return;
++  }
++  if (thoron) {
 +    // Thoron: the update badge (ROADMAP P3.33) is labelled like an update.
 +    SetTooltipText(AppMenuIconController::GetIconTooltip(
 +        AppMenuIconController::IconType::kUpgradeNotification,

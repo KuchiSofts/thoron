@@ -482,7 +482,10 @@ thoron-update-manifest example --out example.json
   (ThoronSetup `--scheduled`, exit 11 while it waits) read and write, so as a rule they wait one wait. No
   lock holds it between them: a browser writes it on its own sequence, ThoronSetup in its own process, and
   each replaces the whole file, so when two of them see a new release at the same moment each may draw a
-  share and the last write is the one kept; the wait still never passes the limit. A record that cannot
+  share and the last write is the one kept; the wait still never passes the limit. The record moves only to
+  a newer release (ROADMAP P3.44): the sight of an older one (a halt, or a manifest one part of the copy took
+  and another refused as replayed) keeps the record and waits as long, so two parts that see two releases in
+  turn never start the wait again. A record that cannot
   be written waits nothing (in the browser and in ThoronSetup alike), rather than a wait drawn again at
   every look. A line the build does not know is let be, so a copy that went back to an older version
   (P3.30) keeps a newer build's share, release and first sight; such lines are not written back when the

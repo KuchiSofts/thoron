@@ -57,7 +57,27 @@ pub const STARTUP_RUNS: i64 = 30;
 /// detection, not the browser, so the harness's browsers use no proxy.
 pub const NO_PROXY: &str = "--no-proxy-server";
 
+/// How the browser is told that every `.test` name is this PC, for the pages of `--different-sites`: each tab is
+/// on `site-<i>.test`, a site of its own that never leaves the PC. Those names are plain http test sites, so
+/// HTTPS upgrades are turned off in such a run too, as in the other checks with test sites.
+pub const SITES_RULE: &str = "--host-resolver-rules=MAP *.test 127.0.0.1";
+
 pub const PROFILES: [&str; 4] = ["Default", "Profile 1", "Profile 2", "Profile 3"];
+
+/// The address `url` of the local server with its host `127.0.0.1` replaced by `site-<i>.test`, everything else
+/// kept, so tab `i` is a page of a site of its own.
+pub fn site_url(url: &str, i: i64) -> String {
+    url.replacen("://127.0.0.1", &format!("://site-{i}.test"), 1)
+}
+
+/// Whether the host of `url` (between `://` and the next `:` or `/`) ends with `.test`.
+fn is_test_site(url: &str) -> bool {
+    let Some((_, rest)) = url.split_once("://") else {
+        return false;
+    };
+    let host = rest.split([':', '/']).next().unwrap_or(rest);
+    host.ends_with(".test")
+}
 
 /// A process as [`processes`] lists it.
 #[derive(Clone, Debug, PartialEq)]
@@ -469,6 +489,14 @@ pub fn launch_command(browser: &Path, profile: &Path, urls: &[String], devtools:
         NO_PROXY.into(),
     ];
     args.extend(extra);
+    if urls.iter().any(|url| is_test_site(url)) {
+        args.push(SITES_RULE.into());
+        // plain http test sites: no HTTPS-First (Thoron turns it on by default, S.21)
+        args.push(format!(
+            "--disable-features={}",
+            crate::adblock_cosmetic_check::NO_HTTPS_FIRST
+        ));
+    }
     args.extend(urls.iter().cloned());
     with_browser_args(args)
 }
@@ -539,6 +567,7 @@ pub struct Env {
     pub startup_template: Box<dyn Fn(&Env, &Path, &Path, f64) -> Result<PathBuf>>,
     pub run_startup: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
     pub run_memory: Box<dyn Fn(&Env, &Path, &Path, i64, i64) -> Result<Vec<f64>>>,
+    pub run_memory_sites: Box<dyn Fn(&Env, &Path, &Path, i64, i64) -> Result<Vec<f64>>>,
     pub run_idle_cpu: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
     pub run_startup_profiles: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
     pub run_startup_profile_windows: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
@@ -556,7 +585,10 @@ impl Default for Env {
             startup_template: Box::new(startup_template_with),
             run_startup: Box::new(|env, browser, work, runs| run_startup_with(env, browser, work, runs, 60.0)),
             run_memory: Box::new(|env, browser, work, runs, tabs| {
-                run_memory_with(env, browser, work, runs, tabs, 20.0)
+                run_memory_with(env, browser, work, runs, tabs, 20.0, false)
+            }),
+            run_memory_sites: Box::new(|env, browser, work, runs, tabs| {
+                run_memory_with(env, browser, work, runs, tabs, 20.0, true)
             }),
             run_idle_cpu: Box::new(|env, browser, work, runs| run_idle_cpu_with(env, browser, work, runs, 30.0, 15.0)),
             run_startup_profiles: Box::new(|env, browser, work, runs| {
@@ -1025,20 +1057,37 @@ pub fn open_tabs(profile: &Path, urls: &[String], timeout: f64) -> Result<()> {
     Ok(())
 }
 
-/// Private memory of the browser's whole tree (MB) after `settle` seconds with `tabs` tabs, one value a run.
-pub fn run_memory(browser: &Path, work: &Path, runs: i64, tabs: i64, settle: f64) -> Result<Vec<f64>> {
-    run_memory_with(&Env::default(), browser, work, runs, tabs, settle)
+/// Private memory of the browser's whole tree (MB) after `settle` seconds with `tabs` tabs, one value a run; when
+/// `sites` is true tab `i` is a page of `site-<i>.test`, a site of its own.
+pub fn run_memory(browser: &Path, work: &Path, runs: i64, tabs: i64, settle: f64, sites: bool) -> Result<Vec<f64>> {
+    run_memory_with(&Env::default(), browser, work, runs, tabs, settle, sites)
 }
 
-pub fn run_memory_with(env: &Env, browser: &Path, work: &Path, runs: i64, tabs: i64, settle: f64) -> Result<Vec<f64>> {
+pub fn run_memory_with(
+    env: &Env,
+    browser: &Path,
+    work: &Path,
+    runs: i64,
+    tabs: i64,
+    settle: f64,
+    sites: bool,
+) -> Result<Vec<f64>> {
     let mut values = Vec::new();
     for _ in 0..runs.max(0) {
         let profile = new_profile("bench-", work, &["Default"])?;
         let server = (env.ping_server)()?;
-        let mut proc = (env.launch)(browser, &profile, &[server.url("page?0")], tabs > 1)?;
+        let page = |i: i64| {
+            let url = server.url(&format!("page?{i}"));
+            if sites {
+                site_url(&url, i)
+            } else {
+                url
+            }
+        };
+        let mut proc = (env.launch)(browser, &profile, &[page(0)], tabs > 1)?;
         let measured = (|| -> Result<f64> {
             if tabs > 1 {
-                let urls: Vec<String> = (1..tabs).map(|i| server.url(&format!("page?{i}"))).collect();
+                let urls: Vec<String> = (1..tabs).map(page).collect();
                 open_tabs(&profile, &urls, 30.0)?;
             }
             (env.sleep)(settle);
@@ -1173,6 +1222,8 @@ pub struct Options {
     pub series: i64,
     /// Only the memory with this many tabs (`--tabs`): memory_<n>_tabs_mb.
     pub tabs: Option<i64>,
+    /// With `--tabs`, each tab a page of its own site (`--different-sites`): memory_<n>_tabs_<n>_sites_mb.
+    pub different_sites: bool,
     pub label: String,
     pub out: PathBuf,
     pub md: Option<PathBuf>,
@@ -1231,7 +1282,13 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
         let _ = writeln!(out, "{}", py::dumps(&Value::Map(summary)));
         return 0;
     }
-    let many = a.tabs.map(|n| format!("memory_{n}_tabs_mb"));
+    let many = a.tabs.map(|n| {
+        if a.different_sites {
+            format!("memory_{n}_tabs_{n}_sites_mb")
+        } else {
+            format!("memory_{n}_tabs_mb")
+        }
+    });
     let mut keys = match &many {
         Some(key) => vec![key.as_str()],
         None => vec!["startup_ms", "memory_1_tab_mb", "memory_20_tabs_mb", "idle_cpu_pct"],
@@ -1245,7 +1302,11 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
             "memory_1_tab_mb" => (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, 1),
             "memory_20_tabs_mb" => (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, 20),
             key if many.as_deref() == Some(key) => {
-                (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, a.tabs.unwrap_or(20))
+                if a.different_sites {
+                    (env.run_memory_sites)(env, &a.browser, &a.work, a.runs + a.warmup, a.tabs.unwrap_or(20))
+                } else {
+                    (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, a.tabs.unwrap_or(20))
+                }
             }
             "idle_cpu_pct" => (env.run_idle_cpu)(env, &a.browser, &a.work, a.runs + a.warmup),
             _ => (env.run_startup_profiles)(env, &a.browser, &a.work, a.runs + a.warmup),

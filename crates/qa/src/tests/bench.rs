@@ -349,6 +349,82 @@ fn test_a_template_that_fails_is_stopped_and_removed() {
     }
 }
 
+/// A page server that names its pages after the path asked for, for the memory run's addresses.
+/// A page server that names each page as it is asked, for the address a memory run starts on.
+struct Named;
+
+impl Pages for Named {
+    fn url(&self, name: &str) -> String {
+        format!("http://127.0.0.1:1/{name}")
+    }
+
+    fn wait(&self, _: f64) -> bool {
+        true
+    }
+
+    fn first_ping(&self) -> Option<f64> {
+        None
+    }
+}
+
+#[test]
+fn test_the_memory_run_starts_on_a_site_of_its_own() {
+    let tmp = Temp::new("bench-memory-sites");
+    for (sites, want) in [
+        (true, "http://site-0.test:1/page?0"),
+        (false, "http://127.0.0.1:1/page?0"),
+    ] {
+        let seen: Rc<RefCell<Vec<Vec<String>>>> = Rc::default();
+        let recorded = seen.clone();
+        let env = Env {
+            ping_server: Box::new(|| Ok(Box::new(Named) as Box<dyn Pages>)),
+            launch: Box::new(move |_, _, urls, _| {
+                recorded.borrow_mut().push(urls.to_vec());
+                Err(Error::Os("stop here".into()))
+            }),
+            ..Env::default()
+        };
+        // the harness's own measures, as main calls them: only the launch is replaced
+        let measure = if sites { &env.run_memory_sites } else { &env.run_memory };
+        let err = measure(&env, Path::new("thoron.exe"), tmp.path(), 1, 1).unwrap_err();
+        assert_eq!(err.to_string(), "stop here");
+        assert_eq!(seen.borrow()[0], vec![want.to_string()]);
+    }
+}
+
+#[test]
+fn test_a_site_address_names_a_site_of_its_own() {
+    assert_eq!(
+        site_url("http://127.0.0.1:8123/page?7", 7),
+        "http://site-7.test:8123/page?7"
+    );
+    assert_eq!(
+        site_url("http://127.0.0.1:9000/page?12", 12),
+        "http://site-12.test:9000/page?12"
+    );
+}
+
+#[test]
+fn test_the_launch_maps_test_names_to_this_pc() {
+    let args = launch_command(
+        Path::new("thoron.exe"),
+        Path::new("p"),
+        &["http://site-0.test:1/page?0".into()],
+        false,
+    );
+    assert_eq!(args.iter().filter(|a| a.as_str() == SITES_RULE).count(), 1);
+    let no_https_first = format!("--disable-features={}", crate::adblock_cosmetic_check::NO_HTTPS_FIRST);
+    assert_eq!(args.iter().filter(|a| a.as_str() == no_https_first.as_str()).count(), 1);
+    let args = launch_command(
+        Path::new("thoron.exe"),
+        Path::new("p"),
+        &["http://127.0.0.1:1/page".into()],
+        false,
+    );
+    assert!(!args.iter().any(|a| a.contains("--host-resolver-rules")));
+    assert!(!args.iter().any(|a| a.contains("--disable-features")));
+}
+
 #[test]
 fn test_the_browsers_look_for_no_proxy() {
     // Windows' proxy detection (WPAD) held some starts 400 ms; the harness's pages are all on 127.0.0.1
@@ -395,6 +471,7 @@ fn options(work: &Path, out: &Path, runs: i64, startup_runs: i64, warmup: i64) -
         profile_windows: false,
         series: 1,
         tabs: None,
+        different_sites: false,
         label: String::new(),
         out: out.to_path_buf(),
         md: None,
@@ -647,6 +724,7 @@ fn test_many_tabs_measure_only_the_memory_with_them() {
             seen.borrow_mut().push(tabs);
             Ok(vec![10.0 * tabs as f64; runs as usize])
         }),
+        run_memory_sites: Box::new(|_, _, _, _, _| panic!("only the one-site memory is measured")),
         ..Env::default()
     };
     let out = tmp.path().join("r.json");
@@ -670,6 +748,40 @@ fn test_many_tabs_measure_only_the_memory_with_them() {
         "startup_4_profiles_ms",
         "setting",
     ] {
+        assert!(written.get(key).is_none(), "{key}");
+    }
+}
+
+#[test]
+fn test_different_sites_measure_the_tabs_on_sites_of_their_own() {
+    let tmp = Temp::new("bench-tabs-sites");
+    let asked: Rc<RefCell<Vec<i64>>> = Rc::default();
+    let seen = asked.clone();
+    let env = Env {
+        run_startup: Box::new(|_, _, _, _| panic!("only the memory is measured")),
+        run_idle_cpu: Box::new(|_, _, _, _| panic!("only the memory is measured")),
+        run_memory: Box::new(|_, _, _, _, _| panic!("only the different-sites memory is measured")),
+        run_memory_sites: Box::new(move |_, _, _, runs, tabs| {
+            seen.borrow_mut().push(tabs);
+            Ok(vec![10.0 * tabs as f64; runs as usize])
+        }),
+        ..Env::default()
+    };
+    let out = tmp.path().join("r.json");
+    let mut a = options(tmp.path(), &out, 3, 30, 1);
+    a.tabs = Some(50);
+    a.different_sites = true;
+    let (mut printed, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(
+        main(&env, &a, &mut printed, &mut err),
+        0,
+        "{}",
+        String::from_utf8_lossy(&err)
+    );
+    assert_eq!(*asked.borrow(), vec![50]);
+    let written = py::loads(&fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(written["memory_50_tabs_50_sites_mb"]["median"], json!(500.0));
+    for key in ["memory_50_tabs_mb", "memory_20_tabs_mb", "startup_ms"] {
         assert!(written.get(key).is_none(), "{key}");
     }
 }

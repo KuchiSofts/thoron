@@ -128,11 +128,13 @@ the newer build as Thoron 0.1.2):
                  again and About opened only tell, asking for the manifest only; the daily task logs
                  reason=mode_notify. Off, chosen on the page: the file says off, and the next start's look asks
                  nothing. Automatic, chosen on the page: the look installs and asks for a relaunch.
-                 Relaunched, the newer build says it is up to date with the date of its verified look. Then
-                 the Sandbox's time services are stopped and its clock moved 20 days ahead (only there), and
-                 a start with every name refused shows a look that couldn't check and the notice since that
-                 date; update.log names network_error_105, and a read of it finds only codes and numbers, no
-                 path, address, or the Sandbox's user or computer name (ROADMAP P3.26, P3.32)
+                 Relaunched, the newer build says it is up to date with the date of its verified look. A start
+                 with every name refused then shows a look that couldn't check and still the date of the
+                 verified look, no notice. Then the Sandbox's time services are stopped and its clock moved
+                 20 days ahead (only there), and the same start shows the notice since that date; the lines
+                 update.log gained after the clock moved name network_error_105, and a read of it finds only
+                 codes and numbers, no path, address, or the Sandbox's user or computer name (ROADMAP P3.26,
+                 P3.32)
     --metered    the Sandbox's network is on for this case, and the daily task is switched off. Every network
                  interface is marked metered as Settings does it (UserCost 2 under DusmSvc\Profiles), the
                  Data Usage service started again, and the cost read back with Windows' network list as
@@ -141,8 +143,10 @@ the newer build as Thoron 0.1.2):
                  "Update" with the item "Thoron 0.1.2 is available", and nothing is downloaded (P3.33)
     --every-user installed with --system-level into Program Files, offered a critical release: About says it
                  is an important security update that an administrator installs, shows no mode switch, the
-                 menu item says "Important security update: Thoron 0.1.2", nothing is installed, and with the
-                 clock moved 20 days a blocked look brings no notice and no update folder (P3.33, P3.32)
+                 menu item says "Important security update: Thoron 0.1.2", nothing is installed, and a blocked
+                 look, before and after the clock is moved 20 days, brings no notice and no update folder
+                 (neither in %LOCALAPPDATA%\Thoron nor in Program Files); a page read with errors fails
+                 (P3.33, P3.32)
 
 The build must trust the key the manifest is signed with: a release build holds Thoron's key, so give its private
 half with `--manifest-key` (the file the key ceremony unlocked; never printed); a build that trusts the published

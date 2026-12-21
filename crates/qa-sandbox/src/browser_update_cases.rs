@@ -365,23 +365,46 @@ fn move_clock(system: &dyn System) -> Step<(i64, Ps, String, i64)> {
     Ok((before, stopped, moved, system.now_ms()))
 }
 
-/// P3.32: the clock moved, then a look with every name refused: its line and note, whether the clock stayed
-/// moved, and the copy's update.log: whether it names the failure and what a read of it finds that it must not
-/// hold (a path, a name, an address). Err: what threw.
+/// P3.32: a look with every name refused, first on the Sandbox's own clock (no notice yet), then with the clock
+/// moved: each look's line and note, whether the clock stayed moved, and the copy's update.log: whether the lines
+/// it gained after the clock moved name the failure, and what a read of it finds that it must not hold (a path, a
+/// name, an address). Err: what threw.
 fn overdue(system: &dyn System, r: &mut Ps, copy: &Copy, flags: &[String]) -> Step<()> {
-    bu::mark(system, r, "overdue");
-    let (before, stopped, moved, after) = move_clock(system)?;
     let mut blocked: Vec<String> = flags
         .iter()
         .filter(|flag| !flag.contains("--host-resolver-rules="))
         .cloned()
         .collect();
     blocked.push(BLOCKED_RULES.into());
+    let log_path = logon::join(&copy.update, "update.log");
+    let read_log = || logon::read_text(system, &log_path).unwrap_or_default();
+
+    bu::mark(system, r, "not_overdue");
+    let started = bu::start_thoron(system, &copy.exe, &blocked)?;
+    let look = bu::drive_as(system, "look", Some("blocked"), "not-yet-overdue", 120)?;
+    let closed = bu::stop_thoron(system)?;
+    r.set(
+        "not_overdue",
+        Ps::ordered([
+            ("started", Ps::Bool(started)),
+            ("look", seen(look.as_ref())),
+            ("closed", Ps::Bool(closed)),
+        ]),
+    );
+
+    bu::mark(system, r, "overdue");
+    // what the look on the moved clock logs comes after these lines
+    let log_from = logon::lines_of(&read_log()).len();
+    let (before, stopped, moved, after) = move_clock(system)?;
     let started = bu::start_thoron(system, &copy.exe, &blocked)?;
     let look = bu::drive_as(system, "look", Some("blocked"), "overdue", 120)?;
     let after_look = system.now_ms();
     let closed = bu::stop_thoron(system)?;
-    let log = logon::read_text(system, &logon::join(&copy.update, "update.log")).unwrap_or_default();
+    let log = read_log();
+    let failed = logon::lines_of(&log)
+        .iter()
+        .skip(log_from)
+        .any(|line| line.contains(LOGGED_FAILURE));
     let root = logon::join(&system.env("LOCALAPPDATA"), "Thoron");
     let found = st::log_problems_of(&log, &root, &system.env("USERNAME"), &system.env("COMPUTERNAME"));
     r.set(
@@ -401,11 +424,9 @@ fn overdue(system: &dyn System, r: &mut Ps, copy: &Copy, flags: &[String]) -> St
             ("look", seen(look.as_ref())),
             ("closed", Ps::Bool(closed)),
             ("update_folder", Ps::Bool(system.exists(&copy.update))),
+            ("log_from", Ps::Int(log_from as i64)),
             ("log_lines", Ps::Int(logon::lines_of(&log).len() as i64)),
-            (
-                "log_failed",
-                Ps::Bool(log.lines().any(|line| line.contains(LOGGED_FAILURE))),
-            ),
+            ("log_failed", Ps::Bool(failed)),
             ("log_problems", texts(found)),
         ]),
     );
@@ -587,7 +608,11 @@ fn every_user(system: &dyn System, r: &mut Ps) -> Step<()> {
         ]),
     );
     r.set("closed", Ps::Bool(bu::stop_thoron(system)?));
-    overdue(system, r, &copy, &flags)
+    overdue(system, r, &copy, &flags)?;
+    // its own update folder would be next to its program, where it is not to be made either
+    let beside = logon::join(&system.env("ProgramFiles"), r"Thoron\Update");
+    r.set("program_update_folder", Ps::Bool(system.exists(&beside)));
+    Ok(())
 }
 
 // --- the findings -----------------------------------------------------------------------------------------------
@@ -713,6 +738,17 @@ fn overdue_problems(r: &Results, out: &mut Vec<String>) {
     }
 }
 
+/// P3.32: the blocked look before the clock moved failed as blocked.
+fn not_overdue_problems(r: &Results, out: &mut Vec<String>) {
+    let line = text_at(r, &["not_overdue", "look", "line"]);
+    if !says(&line, st::BLOCKED) {
+        out.push(format!(
+            "not_overdue: the look before the clock moved did not fail as blocked ({})",
+            shown(&line)
+        ));
+    }
+}
+
 /// What `--modes` found wrong.
 fn modes_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
     // off: opening the page asks nothing, the daily task ends at once, Check again looks and only tells
@@ -771,7 +807,7 @@ fn modes_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
     }
     let line = text_at(r, &["notify", "opened", "line"]);
     let switch = text_at(r, &["notify", "opened", "switch"]);
-    if !says(&line, st::TELL_ONLY) || switch != "notify" {
+    if !yes_at(r, &["notify", "restarted"]) || !says(&line, st::TELL_ONLY) || switch != "notify" {
         out.push(format!(
             "notify: the next look did not only tell ({}; the switch {})",
             shown(&line),
@@ -810,7 +846,16 @@ fn modes_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
             shown(&note)
         ));
     }
-    // P3.32: the notice, the failure in the log, and nothing in the log that it must not hold
+    // P3.32: no notice from a failed look alone, then the notice once the days have passed, the failure in the
+    // log, and nothing in the log that it must not hold
+    not_overdue_problems(r, out);
+    let note = text_at(r, &["not_overdue", "look", "note"]);
+    if !says(&note, st::NOTE_VERIFIED) || says(&note, st::NOTE_OVERDUE) {
+        out.push(format!(
+            "not_overdue: a failed look gave the notice before the days had passed ({})",
+            shown(&note)
+        ));
+    }
     overdue_problems(r, out);
     let note = text_at(r, &["overdue", "look", "note"]);
     if !says(&note, st::NOTE_OVERDUE) {
@@ -851,6 +896,13 @@ fn metered_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
 
 /// What `--every-user` found wrong.
 fn every_user_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
+    // "no notice" and "no switch" count only on a page that was read
+    for step in ["look", "not_overdue", "overdue"] {
+        let errors = texts_at(r, &[step, "look", "errors"]);
+        if !errors.is_empty() {
+            out.push(format!("{step}: the About page was not read ({})", errors.join("; ")));
+        }
+    }
     let line = text_at(r, &["look", "look", "line"]);
     if !says(&line, st::EVERY_USER) || !says(&line, st::CRITICAL) {
         out.push(format!(
@@ -867,16 +919,25 @@ fn every_user_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
     }
     menu_problems(r, st::CRITICAL_MENU_ITEM, out);
     installs_nothing(r, "look", newer, out);
+    not_overdue_problems(r, out);
     overdue_problems(r, out);
-    let note = text_at(r, &["overdue", "look", "note"]);
-    if says(&note, NOT_VERIFIED) {
-        out.push(format!(
-            "overdue: a copy for every user says its information is overdue ({})",
-            shown(&note)
-        ));
+    for step in ["not_overdue", "overdue"] {
+        let note = text_at(r, &[step, "look", "note"]);
+        if says(&note, NOT_VERIFIED) {
+            out.push(format!(
+                "{step}: a copy for every user says its information is overdue ({})",
+                shown(&note)
+            ));
+        }
     }
     if yes_at(r, &["overdue", "update_folder"]) {
         out.push("overdue: a copy for every user made an update folder".into());
+    }
+    if !matches!(at(r, &["program_update_folder"]), Some(Value::Bool(false))) {
+        out.push(format!(
+            "overdue: a copy for every user made an update folder in Program Files ({})",
+            py::str_of(r.get("program_update_folder"))
+        ));
     }
 }
 

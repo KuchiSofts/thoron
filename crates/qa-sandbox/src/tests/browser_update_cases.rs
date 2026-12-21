@@ -64,6 +64,7 @@ fn modes_found() -> Results {
                  "new_exe": true, "folders": [OLDER, NEWER]},
         "relaunch": {"restarted": true, "running": NEWER, "after": {"line": "Thoron is up to date", "note": VERIFIED},
                      "closed": true},
+        "not_overdue": {"started": true, "look": {"line": BLOCKED, "note": VERIFIED, "errors": []}, "closed": true},
         "overdue": {"clock": clock(1_000), "started": true, "look": {"line": BLOCKED, "note": OVERDUE},
                     "update_folder": true, "log_failed": true, "log_problems": []},
     }))
@@ -82,11 +83,13 @@ fn metered_found() -> Results {
 fn every_user_found() -> Results {
     object(json!({
         "installed_version": OLDER, "server_running": true,
-        "look": {"started": true, "look": {"line": EVERY_USER_LINE, "switch": ""},
+        "look": {"started": true, "look": {"line": EVERY_USER_LINE, "switch": "", "errors": []},
                  "menu": {"buttons": ["Update"], "items": ["Important security update: Thoron 0.1.2"], "notes": []},
                  "asked": [MANIFEST], "new_exe": false, "folders": [OLDER]},
-        "overdue": {"clock": clock(1_000), "started": true, "look": {"line": BLOCKED, "note": ""},
+        "not_overdue": {"started": true, "look": {"line": BLOCKED, "note": "", "errors": []}, "closed": true},
+        "overdue": {"clock": clock(1_000), "started": true, "look": {"line": BLOCKED, "note": "", "errors": []},
                     "update_folder": false, "log_failed": false, "log_problems": ["the log is empty"]},
+        "program_update_folder": false,
     }))
 }
 
@@ -178,6 +181,11 @@ fn test_what_each_mode_did_wrong_is_named() {
             json!([OLDER, NEWER]),
             "notify: it installed or downloaded",
         ),
+        (
+            &["notify", "restarted"],
+            json!(false),
+            "notify: the next look did not only tell",
+        ),
         (&["auto", "folders"], json!([OLDER]), "auto: the look did not install"),
         (&["relaunch", "running"], json!(OLDER), "relaunch: thoron.exe is"),
         (
@@ -215,6 +223,22 @@ fn test_what_each_mode_did_wrong_is_named() {
             json!(VERIFIED),
             "overdue: the look did not fail as blocked",
         ),
+        // P3.32: a failed look before the days have passed gives no notice
+        (
+            &["not_overdue", "look", "note"],
+            json!(OVERDUE),
+            "not_overdue: a failed look gave the notice before the days had passed",
+        ),
+        (
+            &["not_overdue", "look", "note"],
+            json!(""),
+            "not_overdue: a failed look gave the notice before the days had passed",
+        ),
+        (
+            &["not_overdue", "look", "line"],
+            json!(VERIFIED),
+            "not_overdue: the look before the clock moved did not fail as blocked",
+        ),
     ];
     for (path, value, words) in cases {
         let mut r = modes_found();
@@ -250,6 +274,41 @@ fn test_what_a_metered_or_every_user_copy_did_wrong_is_named() {
     assert!(found[2].starts_with("menu: no button 'Update' with the item 'Important security update: Thoron 0.1.2'"));
     assert!(found[3].starts_with("overdue: a copy for every user says its information is overdue"));
     assert_eq!(found[4], "overdue: a copy for every user made an update folder");
+}
+
+#[test]
+fn test_an_every_user_page_that_was_not_read_or_an_update_folder_in_program_files_fails() {
+    // "no notice" and "no switch" count only on a page that was read
+    for step in ["look", "not_overdue", "overdue"] {
+        let mut r = every_user_found();
+        set(&mut r, &[step, "look", "errors"], json!(["Runtime.evaluate: no page"]));
+        let found = problems(&r, Case::EveryUser, OLDER, NEWER);
+        assert_eq!(
+            found,
+            [format!(
+                "{step}: the About page was not read (Runtime.evaluate: no page)"
+            )],
+            "{step}"
+        );
+    }
+    // the copy's own update folder would be next to its program, in Program Files
+    let mut r = every_user_found();
+    r.insert("program_update_folder".into(), json!(true));
+    assert_eq!(
+        problems(&r, Case::EveryUser, OLDER, NEWER),
+        [r"overdue: a copy for every user made an update folder in Program Files (True)"]
+    );
+    // a run that did not look there does not pass
+    let mut r = every_user_found();
+    r.remove("program_update_folder");
+    assert_eq!(
+        problems(&r, Case::EveryUser, OLDER, NEWER),
+        [r"overdue: a copy for every user made an update folder in Program Files (None)"]
+    );
+    // the look before the clock moved gave the notice
+    let mut r = every_user_found();
+    set(&mut r, &["not_overdue", "look", "note"], json!(OVERDUE));
+    assert_eq!(problems(&r, Case::EveryUser, OLDER, NEWER).len(), 1);
 }
 
 #[test]
@@ -390,8 +449,9 @@ fn starts_of(s: &FakeSystem, part: &str) -> Vec<String> {
         .collect()
 }
 
-#[test]
-fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock() {
+/// A Sandbox where `--modes` does what it should: its copy's folder, its update folder, and the Sandbox. Each
+/// blocked look logs its failure, as the browser does.
+fn modes_sandbox() -> (FakeSystem, String, String) {
     let local = FakeSystem::sandbox().env("LOCALAPPDATA");
     let app = format!(r"{local}\Thoron\Application");
     let update = format!(r"{local}\Thoron\Update");
@@ -419,6 +479,10 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
                 "after",
                 json!({"last": "Thoron is up to date", "note": VERIFIED, "switch": "auto"}),
             ),
+            (
+                "not-yet-overdue",
+                json!({"last": BLOCKED, "note": VERIFIED, "switch": "auto"}),
+            ),
             ("overdue", json!({"last": BLOCKED, "note": OVERDUE, "switch": "auto"})),
         ],
     );
@@ -428,7 +492,7 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
         format!(r"{app}\thoron.exe"),
     );
     let (mode_a, mode_b, mode_c) = (mode_file.clone(), mode_file.clone(), mode_file.clone());
-    let (log_a, app_b, exe_b) = (log.clone(), app.clone(), exe);
+    let (log_a, app_b, exe_b, log_b) = (log.clone(), app.clone(), exe, log.clone());
     s.on_args.extend([
         (
             "drive-set-notify",
@@ -468,6 +532,16 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
             }),
         ),
         (
+            "drive-not-yet-overdue",
+            Box::new(move |s: &FakeSystem| {
+                let mut text = s.text(&log_b).unwrap_or_default();
+                text.push_str(&format!(
+                    "20261220T120200Z failed reason=network_error_105 installed={NEWER}\n"
+                ));
+                s.put(&log_b, text.as_bytes());
+            }),
+        ),
+        (
             "drive-overdue",
             Box::new(move |s: &FakeSystem| {
                 let mut text = s.text(&log).unwrap_or_default();
@@ -478,6 +552,12 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
             }),
         ),
     ]);
+    (s, app, update)
+}
+
+#[test]
+fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock() {
+    let (s, app, update) = modes_sandbox();
     let before = s.now_ms();
     assert_eq!(logon(&s, Some("modes"), &mut Vec::new()), 0);
     let found = results(&s);
@@ -527,6 +607,8 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
             format!(r#"close 9335 "{}""#, drive_file("close")),
             drive("look", "after", "up_to_date"),
             format!(r#"close 9335 "{}""#, drive_file("close")),
+            drive("look", "not-yet-overdue", "blocked"),
+            format!(r#"close 9335 "{}""#, drive_file("close")),
             drive("look", "overdue", "blocked"),
             format!(r#"close 9335 "{}""#, drive_file("close")),
         ]
@@ -536,13 +618,48 @@ fn test_the_modes_steps_choose_each_mode_run_the_daily_task_and_move_the_clock()
     let moved = step(&s, "Set-Date -Adjust 1728000s");
     assert!(step(&s, "sc.exe stop vmictimesync") < moved && step(&s, "sc.exe stop w32time") < moved);
     let thoron = starts_of(&s, r"Application\thoron.exe");
-    assert_eq!(thoron.len(), 5);
+    assert_eq!(thoron.len(), 6);
     assert!(thoron[..4].iter().all(|l| l.contains("MAP github.com 127.0.0.1:4443")));
-    assert!(thoron[4].contains(r#""--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1""#));
-    assert!(!thoron[4].contains("MAP github.com"));
+    for blocked in &thoron[4..] {
+        assert!(blocked.contains(r#""--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1""#));
+        assert!(!blocked.contains("MAP github.com"));
+    }
+    // the same blocked look before the clock moved, which gives no notice yet
+    let not_yet = done(&s)
+        .iter()
+        .position(|l| l.contains("drive-not-yet-overdue"))
+        .unwrap();
+    assert!(not_yet < moved);
+    assert_eq!(found["not_overdue"]["look"]["note"], json!(VERIFIED));
+    // update.log is read for the failure only after the lines it had before the clock moved
+    assert_eq!(found["overdue"]["log_from"], json!(3));
     assert!(found["overdue"]["clock"]["after"].as_i64().unwrap() - before >= 20 * DAY);
     assert_eq!(found["overdue"]["log_problems"], json!([]));
     assert_eq!(found["reached"], json!("overdue"));
+}
+
+#[test]
+fn test_a_failure_logged_before_the_clock_moved_does_not_count_for_the_overdue_look() {
+    let (mut s, _, update) = modes_sandbox();
+    // the look on the moved clock logs nothing; a look before the clock moved did
+    s.on_args.retain(|(part, _)| *part != "drive-overdue");
+    let log = format!(r"{update}\update.log");
+    s.on_args.push((
+        "drive-after",
+        Box::new(move |s: &FakeSystem| {
+            let mut text = s.text(&log).unwrap_or_default();
+            text.push_str(&format!(
+                "20261220T120100Z failed reason=network_error_105 installed={NEWER}\n"
+            ));
+            s.put(&log, text.as_bytes());
+        }),
+    ));
+    assert_eq!(logon(&s, Some("modes"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(
+        problems(&found, Case::Modes, OLDER, NEWER),
+        ["overdue: update.log does not name the failure (failed reason=network_error_105)"]
+    );
 }
 
 #[test]
@@ -669,13 +786,13 @@ fn test_the_metered_steps_mark_the_network_and_stop_when_it_does_not_read_metere
     );
 }
 
-#[test]
-fn test_the_every_user_steps_install_for_every_user_and_make_no_update_folder() {
+fn every_user_sandbox() -> FakeSystem {
     let app = r"C:\Program Files\Thoron\Application";
     let mut s = sandbox(
         app,
         vec![
             ("every-user", json!({"last": EVERY_USER_LINE, "note": "", "switch": ""})),
+            ("not-yet-overdue", json!({"last": BLOCKED, "note": "", "switch": ""})),
             ("overdue", json!({"last": BLOCKED, "note": "", "switch": ""})),
         ],
     );
@@ -686,6 +803,12 @@ fn test_the_every_user_steps_install_for_every_user_and_make_no_update_folder() 
     );
     s.on_args
         .push(("drive-every-user", Box::new(|s: &FakeSystem| serve(s, MANIFEST))));
+    s
+}
+
+#[test]
+fn test_the_every_user_steps_install_for_every_user_and_make_no_update_folder() {
+    let s = every_user_sandbox();
     assert_eq!(logon(&s, Some("every-user"), &mut Vec::new()), 0);
     let found = results(&s);
     assert_eq!(
@@ -700,9 +823,16 @@ fn test_the_every_user_steps_install_for_every_user_and_make_no_update_folder() 
             r"start {temp}\installer.exe --silent --do-not-launch-chrome --system-level"
         )]
     );
-    assert_eq!(starts_of(&s, r"Program Files\Thoron\Application\thoron.exe").len(), 2);
+    assert_eq!(starts_of(&s, r"Program Files\Thoron\Application\thoron.exe").len(), 3);
     assert!(!done(&s).iter().any(|l| l.contains("take-up") || l.contains("schtasks")));
     assert_eq!(found["overdue"]["update_folder"], json!(false));
+    assert_eq!(found["program_update_folder"], json!(false));
+
+    // an update folder next to the program, where a copy for every user keeps none
+    let s = every_user_sandbox();
+    s.dirs.borrow_mut().push(r"C:\Program Files\Thoron\Update".into());
+    assert_eq!(logon(&s, Some("every-user"), &mut Vec::new()), 0);
+    assert_eq!(results(&s)["program_update_folder"], json!(true));
 }
 
 #[test]

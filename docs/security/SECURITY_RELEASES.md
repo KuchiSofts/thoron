@@ -32,17 +32,21 @@ Chrome Releases feed over HTTPS only
 in the wild is noted, Class B for a new major version, Class C/D for a same-major point release) and
 extract listed CVEs, and opens a single deduplicated `"Security release: Chromium <new version>"` issue
 when Chrome Stable moves ahead of the pinned version. The post of the new version is found also when it
-names the version only in Chrome's short form (`160.0.8195.44/.45`). The run warns when the feed could not
-be fetched or holds no post it can read. It also reads the feed for a "Stable Channel Update for Desktop"
+names the version only in Chrome's short form (`160.0.8195.44/.45`); when that post lists no CVE (an Early
+Stable post never does), the issue says to look for them. The run fails when the feed could not be fetched
+or holds no post with a date the watch can read. It also reads the feed for a "Stable Channel Update for Desktop"
 post of an older major than the pinned one that lists CVEs and was posted after the pinned build's date
 (ROADMAP **P2.39**): while the pin is an early stable build of a new major, such an update can fix bugs the
 pinned build does not have yet, though Chrome Stable's newest version is not ahead of the pin (issue #217).
 The feed does not give the date a build was cut, so the pinned build's date is taken as 14 days before the
 oldest post that names the pinned version: 159.0.8154.107 was posted on 2026-12-15, the day before
-160.0.8195.45's first post. For each such update it opens one deduplicated
+160.0.8195.45's first post. For each such update it opens one
 `"Security check: Chrome <older version> fixes against Chromium <pinned version>"` issue that lists the
-post's fixes (severity, CVE, bug number and component, without the reporters' credits) and asks for the
-check of section 2; one run opens at most 5, the newest posts first. When no post in the feed names the
+post's fixes (severity, CVE, bug number and component, without the reporters' credits; at most 100 rows) and
+asks for the check of section 2; one run opens at most 5, the newest posts first, and the rest come with the
+next run. Both kinds of issue are deduplicated by title among the issues with the `updates` label, which
+only the repository's own writers can set, so an issue someone else opens with the same title does not
+hold one back. When no post in the feed names the
 pinned version (a tag Chrome never posted, or a post older than the feed's 25 entries), or its date cannot
 be read, every such update in the feed is listed, since the feed cannot tell whether it came before the
 pinned build. You can also run `thoron-audit chrome-watch` locally offline on saved feed files.

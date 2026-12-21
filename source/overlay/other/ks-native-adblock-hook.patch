@@ -32204,10 +32204,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..02dbb5b4a694846303de77db5def63f175d2ebf4
+index 0000000000000000000000000000000000000000..ee4692b0ad5b7d9a27fa044d43d0eb7c6fd3ca55
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,523 @@
+@@ -0,0 +1,524 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32479,8 +32479,9 @@ index 0000000000000000000000000000000000000000..02dbb5b4a694846303de77db5def63f1
 +  the build for tests with `--program-folder`; a run by hand while another update holds the lock is not in
 +  that check yet (P3.46). The same file serves every release. Its build for
 +  tests (`thoron_setup_for_tests`, never shipped) trusts only the published test key and takes the release
-+  from a folder; `tools/qa/thoron_setup_check.py` runs it, and `release.py` ships `ThoronSetup.exe` only when
-+  it holds none of the test build's switches. With `--way-back --program-folder <Application>
++  from a folder; `thoron-qa-mail thoron-setup-check` runs it, and `thoron-release` ships `ThoronSetup.exe`
++  only when it holds neither a switch that only the build for tests takes nor the test key (the shipped
++  Setup takes `--program-folder` too, with `--way-back`, since P3.27). With `--way-back --program-folder <Application>
 +  [--without-snapshot]` (the About page starts it from a copy in a new temporary folder) it takes that
 +  copy back to the release before with `RunWayBack`, for a copy installed for this user only; it reads no
 +  manifest, downloads in every update mode, says each step in its window (closing it while it downloads

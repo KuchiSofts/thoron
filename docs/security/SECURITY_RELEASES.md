@@ -69,16 +69,18 @@ advisory until the release is published.
 The check of a Stable update of an older major (issue #217): the pinned build can be of a newer major
 than Chrome Stable's update and still lack some of its fixes, when they reached the newer major's branch
 after the pinned build. The watch opens a "Security check" issue for such an update (section 1). For each
-fix of the post, search the pinned version's history for the bug number the post gives, in a Chromium
-checkout with the pinned tag: `git log --oneline --grep=<bug> <pinned version>`. A fix found there is in
-the pinned build. A fix not found is searched on the branch after it
-(`git log --oneline --grep=<bug> <pinned version>..branch-heads/<branch>`, the branch being the third
-number of the version), and the first release tag that contains its commit is the version that holds it
-(`git tag --contains <commit>`). A fix only for a platform or a part Thoron does not ship does not apply
-(question 1). Write the result in the issue: all in the pinned build closes it; a fix it lacks makes a
-security release of the class above, with the date of the older major's post as day 0 (issue #217 is the
-example: four High fixes reached Chromium's 160 branch only after 160.0.8195.45, and 160.0.8195.80 holds
-them).
+fix of the post, search the pinned version's history for the bug number the post gives:
+`git log --oneline --grep=<bug> <pinned version>`, in a Chromium checkout that has the pinned tag with
+enough of its history (a shallow checkout sees only its last commits; Chromium's commits name their bugs on
+a `Bug:` line). A fix found there is in the pinned build. A fix not found is searched on the branch after
+it: fetch the branch (`git fetch origin refs/branch-heads/<branch>`, the branch being the third number of
+the version) and search `<pinned version>..FETCH_HEAD` the same way; the first release tag that contains
+the commit (`git tag --contains <commit>`, with the branch's tags fetched) is the version that holds the
+fix. A fix only for a platform or a part Thoron does not ship does not apply (question 1). Write the result
+in the issue: all in the pinned build closes it; a fix it lacks makes a security release of the class
+above, with the date of the older major's post as day 0. Issue #217 is the example: four High fixes reached
+Chromium's 160 branch only after 160.0.8195.45, and 160.0.8195.80 holds them; in its history,
+`git log --oneline --grep=576203568 160.0.8195.80` finds `e79c9ed7995e`, the fix of CVE-2026-155244.
 
 ## 3. Fast track
 

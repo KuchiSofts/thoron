@@ -257,6 +257,11 @@ fn test_pin_no_post_names_counts_every_older_major_update_in_the_feed() {
     );
     let md = chrome_watch::render_older_issue_body(&report, &report.older_stable[0]);
     assert!(md.contains("no post in the feed names it"), "{md}");
+    assert!(
+        md.contains("cannot tell whether this update came before or after it"),
+        "{md}"
+    );
+    assert!(!md.contains("after the Chromium build pinned"), "{md}");
 }
 
 #[test]

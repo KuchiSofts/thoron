@@ -437,9 +437,15 @@ pub fn render_older_issue_body(report: &WatchReport, older: &OlderStableUpdate) 
         }
     };
     let pin = report.current.format();
-    let pin_post = match &report.pin_published {
-        Some(d) => format!("posted {}", date(d)),
-        None => "no post in the feed names it, so every such update in the feed is listed".into(),
+    let (when, pin_post) = match &report.pin_published {
+        Some(d) => (
+            ", after the Chromium build pinned in `source/UPSTREAM.json`".to_string(),
+            format!("posted {}", date(d)),
+        ),
+        None => (
+            ". No post in the feed names the Chromium build pinned in `source/UPSTREAM.json`, so the watch cannot tell whether this update came before or after it".into(),
+            "no post in the feed names it, so every such update in the feed is listed".into(),
+        ),
     };
     let link = ["https://", "http://"]
         .iter()
@@ -448,7 +454,7 @@ pub fn render_older_issue_body(report: &WatchReport, older: &OlderStableUpdate) 
         .filter(|path| path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)));
     let mut lines = vec![
         format!(
-            "Chrome Stable published a security update of an older major, Chrome {}, after the Chromium build pinned in `source/UPSTREAM.json`. A newer major does not always hold every fix of the older one yet. Please check each fix against the pinned build, as in issue #217.",
+            "Chrome Stable published a security update of an older major, Chrome {}{when}. A newer major does not always hold every fix of the older one yet. Please check each fix against the pinned build, as in issue #217.",
             older.version.0
         ),
         String::new(),
@@ -713,7 +719,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         for older in &report.older_stable {
             let _ = writeln!(
                 out,
-                "chrome-watch: CHECK - Stable security update of an older major after the pinned build: Chrome {} ({} CVE(s)); check its fixes against {} (issue #217)",
+                "chrome-watch: CHECK - Stable security update of an older major: Chrome {} ({} CVE(s)); check its fixes against {} (issue #217)",
                 older.version.format(),
                 older.post.cves.len(),
                 report.current.format()

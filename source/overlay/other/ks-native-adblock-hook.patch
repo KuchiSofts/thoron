@@ -58933,10 +58933,10 @@ index 0000000000000000000000000000000000000000..efa51aa54b2f5bfcb132213c0491e5d0
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_IMPORT_BRIDGE_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.cc b/components/user_data_importer/chromium_family/chromium_family_reader.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2e9b9cd68
+index 0000000000000000000000000000000000000000..2a50298c2d3ac88958ee64896000ff6eb4794eb0
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.cc
-@@ -0,0 +1,790 @@
+@@ -0,0 +1,977 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -58947,12 +58947,15 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +#include <string_view>
 +#include <utility>
 +
++#include "base/files/file.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
++#include "base/functional/bind.h"
 +#include "base/json/json_reader.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
 +#include "base/strings/utf_string_conversions.h"
++#include "base/time/clock.h"
 +#include "base/time/time.h"
 +#include "base/values.h"
 +#include <optional>
@@ -58989,6 +58992,101 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +constexpr base::FilePath::CharType kLocalStateFile[] = FILE_PATH_LITERAL("Local State");
 +constexpr base::FilePath::CharType kNetworkDir[] = FILE_PATH_LITERAL("Network");
 +constexpr base::FilePath::CharType kCookiesFile[] = FILE_PATH_LITERAL("Cookies");
++constexpr base::FilePath::CharType kSessionsDir[] = FILE_PATH_LITERAL("Sessions");
++
++// THREAT_MODEL I2, as the CLI import tools: a source written less than this
++// ago may belong to a browser that is still closing.
++constexpr base::TimeDelta kQuietTime = base::Seconds(15);
++// A drive's clock may run a little ahead of this one: a date that far ahead
++// counts as now, one further ahead is a wrong clock, not a write.
++constexpr base::TimeDelta kClockSlack = base::Seconds(5);
++
++// Holds what one Import call hands over until every file it copied is known
++// to be whole (THREAT_MODEL I2), in the order it came.
++class HeldBridge : public ChromiumFamilyImportBridge {
++ public:
++  void AddBookmarks(const std::vector<ImportedBookmarkEntry>& bookmarks,
++                    const std::u16string& top_level_folder_name) override {
++    Hold(base::BindOnce(
++        [](const std::vector<ImportedBookmarkEntry>& bookmarks,
++           const std::u16string& folder, ChromiumFamilyImportBridge* to) {
++          to->AddBookmarks(bookmarks, folder);
++        },
++        bookmarks, top_level_folder_name));
++  }
++  void SetHistory(const std::vector<ImporterURLRow>& rows) override {
++    Hold(base::BindOnce(
++        [](const std::vector<ImporterURLRow>& rows,
++           ChromiumFamilyImportBridge* to) { to->SetHistory(rows); },
++        rows));
++  }
++  void SetKeywords(
++      const std::vector<SearchEngineInfo>& search_engines) override {
++    Hold(base::BindOnce(
++        [](const std::vector<SearchEngineInfo>& engines,
++           ChromiumFamilyImportBridge* to) { to->SetKeywords(engines); },
++        search_engines));
++  }
++  void AddPasswordForm(const ImportedPasswordForm& form) override {
++    Hold(base::BindOnce(
++        [](const ImportedPasswordForm& form, ChromiumFamilyImportBridge* to) {
++          to->AddPasswordForm(form);
++        },
++        form));
++  }
++  void SetAutofillEntries(
++      const std::vector<ImportedAutofillEntry>& entries) override {
++    Hold(base::BindOnce(
++        [](const std::vector<ImportedAutofillEntry>& entries,
++           ChromiumFamilyImportBridge* to) {
++          to->SetAutofillEntries(entries);
++        },
++        entries));
++  }
++  void SetCookies(const std::vector<ImportedCookie>& cookies) override {
++    Hold(base::BindOnce(
++        [](const std::vector<ImportedCookie>& cookies,
++           ChromiumFamilyImportBridge* to) { to->SetCookies(cookies); },
++        cookies));
++  }
++  void SetStartupSettings(const ImportedStartupSettings& settings) override {
++    Hold(base::BindOnce(
++        [](const ImportedStartupSettings& settings,
++           ChromiumFamilyImportBridge* to) {
++          to->SetStartupSettings(settings);
++        },
++        settings));
++  }
++  void SetWebStoreExtensions(const std::vector<std::string>& ids) override {
++    Hold(base::BindOnce(
++        [](const std::vector<std::string>& ids,
++           ChromiumFamilyImportBridge* to) {
++          to->SetWebStoreExtensions(ids);
++        },
++        ids));
++  }
++  void SetOpenTabsSession(const std::vector<uint8_t>& session_file) override {
++    Hold(base::BindOnce(
++        [](const std::vector<uint8_t>& session_file,
++           ChromiumFamilyImportBridge* to) {
++          to->SetOpenTabsSession(session_file);
++        },
++        session_file));
++  }
++
++  void HandTo(ChromiumFamilyImportBridge* bridge) {
++    for (Call& call : calls_) {
++      std::move(call).Run(bridge);
++    }
++    calls_.clear();
++  }
++
++ private:
++  using Call = base::OnceCallback<void(ChromiumFamilyImportBridge*)>;
++  void Hold(Call call) { calls_.push_back(std::move(call)); }
++
++  std::vector<Call> calls_;
++};
 +
 +// The home page and startup pages: web pages only (http, https, file); a
 +// script or an internal page is never set as one.
@@ -59111,9 +59209,77 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +
 +ChromiumFamilyReader::~ChromiumFamilyReader() = default;
 +
++ChromiumFamilyReader::Refusal ChromiumFamilyReader::CheckSource() const {
++  const base::FilePath profile =
++      options_.profile_path.StripTrailingSeparators();
++  const base::FilePath folders[] = {profile, profile.Append(kNetworkDir),
++                                    profile.Append(kSessionsDir)};
++  // A folder that is a link or junction is refused before anything in it is
++  // listed (THREAT_MODEL I4).
++  for (const base::FilePath& folder : folders) {
++    if (base::IsLink(folder)) {
++      return Refusal::kLink;
++    }
++  }
++  const base::Time now =
++      options_.clock ? options_.clock->Now() : base::Time::Now();
++  auto refusal = [now](const base::FilePath& file, base::Time written) {
++    if (base::IsLink(file)) {
++      return Refusal::kLink;
++    }
++    if (written <= now + kClockSlack &&
++        now - std::min(written, now) < kQuietTime) {
++      return Refusal::kWrittenRecently;
++    }
++    return Refusal::kNone;
++  };
++  // Every file a type may copy is in one of these folders, or is Local State.
++  for (const base::FilePath& folder : folders) {
++    base::FileEnumerator files(folder, /*recursive=*/false,
++                               base::FileEnumerator::FILES);
++    for (base::FilePath file = files.Next(); !file.empty();
++         file = files.Next()) {
++      const Refusal found =
++          refusal(file, files.GetInfo().GetLastModifiedTime());
++      if (found != Refusal::kNone) {
++        return found;
++      }
++    }
++  }
++  const base::FilePath local_state =
++      options_.user_data_path.Append(kLocalStateFile);
++  base::File::Info info;
++  if (base::GetFileInfo(local_state, &info)) {
++    return refusal(local_state, info.last_modified);
++  }
++  return Refusal::kNone;
++}
++
++bool ChromiumFamilyReader::CopyWhole(const base::FilePath& source,
++                                     const base::FilePath& destination) {
++  base::File::Info before;
++  if (!base::GetFileInfo(source, &before) ||
++      !base::CopyFile(source, destination)) {
++    return false;
++  }
++  if (options_.after_copy_for_testing) {
++    options_.after_copy_for_testing.Run(source);
++  }
++  // A browser that starts again writes its files: a copy taken meanwhile may
++  // be torn (THREAT_MODEL I2).
++  base::File::Info after;
++  if (!base::GetFileInfo(source, &after) || after.size != before.size ||
++      after.last_modified != before.last_modified) {
++    base::DeleteFile(destination);
++    stats_.refused = Refusal::kChangedDuringCopy;
++    return false;
++  }
++  return true;
++}
++
 +base::FilePath ChromiumFamilyReader::CopyForReading(
 +    const base::FilePath& source_file) {
-+  if (!base::PathExists(source_file)) {
++  if (stats_.refused != Refusal::kNone || !base::PathExists(source_file)) {
 +    return {};
 +  }
 +  if (!temp_dir_.IsValid() && !temp_dir_.CreateUniqueTempDir()) {
@@ -59126,16 +59292,18 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +  if (base::PathExists(destination)) {
 +    return destination;
 +  }
-+  if (!base::CopyFile(source_file, destination)) {
++  if (!CopyWhole(source_file, destination)) {
 +    return {};
 +  }
 +  // A browser that did not close cleanly leaves its last writes in the
 +  // database's -wal file. It comes along, so the copy holds them; the source
 +  // itself is never opened.
 +  const base::FilePath wal(source_file.value() + FILE_PATH_LITERAL("-wal"));
-+  if (base::PathExists(wal)) {
-+    base::CopyFile(wal,
-+                   base::FilePath(destination.value() + FILE_PATH_LITERAL("-wal")));
++  if (base::PathExists(wal) &&
++      !CopyWhole(wal, base::FilePath(destination.value() +
++                                     FILE_PATH_LITERAL("-wal"))) &&
++      stats_.refused != Refusal::kNone) {
++    return {};
 +  }
 +  return destination;
 +}
@@ -59159,34 +59327,53 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +ChromiumFamilyReader::Stats ChromiumFamilyReader::Import(
 +    uint16_t items,
 +    ChromiumFamilyImportBridge* bridge) {
++  // Each call looks again: a browser started since the last item has written
++  // its files. A refused source stays refused.
++  if (stats_.refused == Refusal::kNone) {
++    stats_.refused = CheckSource();
++  }
++  if (stats_.refused != Refusal::kNone) {
++    return stats_;
++  }
++  const Stats before = stats_;
++  HeldBridge held;
 +  // History before bookmarks, like Chromium's own importers.
 +  if (items & HISTORY) {
-+    ImportHistory(bridge);
++    ImportHistory(&held);
 +  }
 +  if (items & FAVORITES) {
-+    ImportBookmarks(bridge);
++    ImportBookmarks(&held);
 +  }
 +  if (items & SEARCH_ENGINES) {
-+    ImportSearchEngines(bridge);
++    ImportSearchEngines(&held);
 +  }
 +  if (items & AUTOFILL_FORM_DATA) {
-+    ImportAutofill(bridge);
++    ImportAutofill(&held);
 +  }
 +  if (items & PASSWORDS) {
-+    ImportPasswords(bridge);
++    ImportPasswords(&held);
 +  }
 +  if (items & COOKIES) {
-+    ImportCookies(bridge);
++    ImportCookies(&held);
 +  }
 +  if (items & HOME_PAGE) {
-+    ImportStartup(bridge);
++    ImportStartup(&held);
 +  }
 +  if (items & EXTENSIONS) {
-+    ImportExtensions(bridge);
++    ImportExtensions(&held);
 +  }
 +  if (items & OPEN_TABS) {
-+    ImportOpenTabs(bridge);
++    ImportOpenTabs(&held);
 +  }
++  if (stats_.refused != Refusal::kNone) {
++    // A file changed while this call copied it: nothing it read is handed
++    // over, and its counts go too.
++    const Refusal refused = stats_.refused;
++    stats_ = before;
++    stats_.refused = refused;
++    return stats_;
++  }
++  held.HandTo(bridge);
 +  return stats_;
 +}
 +
@@ -59729,10 +59916,10 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +}  // namespace user_data_importer::chromium_family
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.h b/components/user_data_importer/chromium_family/chromium_family_reader.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9e8a0679b
+index 0000000000000000000000000000000000000000..dda7ba1a5a1d7dce1223cdf25cb5526d2e274100
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.h
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,162 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -59747,7 +59934,13 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +
 +#include "base/files/file_path.h"
 +#include "base/files/scoped_temp_dir.h"
++#include "base/functional/callback.h"
++#include "base/memory/raw_ptr.h"
 +#include "components/user_data_importer/chromium_family/chromium_family_import_bridge.h"
++
++namespace base {
++class Clock;
++}  // namespace base
 +
 +namespace sql {
 +class Database;
@@ -59760,7 +59953,9 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +// P3.14). The source is never written: each file a type needs is copied to a
 +// temporary folder, the copies are opened read only, and each SQLite copy is
 +// refused unless `PRAGMA quick_check` passes. The copies are deleted when the
-+// reader is destroyed.
++// reader is destroyed. A source that holds a link or junction (THREAT_MODEL
++// I4), was written in the last 15 s, or changes while it is copied (I2) is
++// refused, and nothing of it is handed over.
 +class ChromiumFamilyReader {
 + public:
 +  struct Options {
@@ -59774,6 +59969,25 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +    // The folder imported bookmarks go under, already localized, e.g.
 +    // "Imported from Brave". The glue builds it from a string resource.
 +    std::u16string bookmark_folder_name;
++    // The clock the 15 s rule reads; null is the real one.
++    raw_ptr<const base::Clock> clock = nullptr;
++    // Tests only: runs with each source file after it is copied and before it
++    // is looked at again, so a test can change it as a running browser would.
++    base::RepeatingCallback<void(const base::FilePath&)> after_copy_for_testing;
++  };
++
++  // Why the source was refused. Once refused, the reader hands over nothing
++  // more.
++  enum class Refusal {
++    kNone,
++    // The profile folder, its Network or Sessions folder, or a file in them
++    // or Local State is a link or junction (THREAT_MODEL I4).
++    kLink,
++    // A file there was written less than 15 s ago: its browser may still be
++    // closing (THREAT_MODEL I2).
++    kWrittenRecently,
++    // A file changed while it was copied: its browser is running again.
++    kChangedDuringCopy,
 +  };
 +
 +  // Counts for the import report. No secrets.
@@ -59807,6 +60021,9 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +    // A SQLite file whose copy failed PRAGMA quick_check, so its type was
 +    // skipped.
 +    int databases_refused = 0;
++    // Set when the source was refused; the counts are then of what was handed
++    // over before (none for a refusal at the first Import).
++    Refusal refused = Refusal::kNone;
 +  };
 +
 +  explicit ChromiumFamilyReader(const Options& options);
@@ -59817,6 +60034,8 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +  // Reads the chosen `items` (a bitmask of ImportItem) and reports them to
 +  // `bridge`. Returns the counts so far. May be called once per item; the
 +  // copies are kept between calls and deleted when the reader is destroyed.
++  // What one call reads is handed to `bridge` only once every file it copied
++  // is known to be whole; a refused call hands over nothing.
 +  Stats Import(uint16_t items, ChromiumFamilyImportBridge* bridge);
 +
 +  // The folder holding the copies (empty until the first copy is made).
@@ -59828,6 +60047,13 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +  // Copies `source_file` into the temp folder once and returns the copy's
 +  // path, or empty if the source is missing or the copy fails.
 +  base::FilePath CopyForReading(const base::FilePath& source_file);
++  // Copies one source file; false if the copy fails, or if the file changed
++  // while it was copied (then `stats_.refused` says so).
++  bool CopyWhole(const base::FilePath& source,
++                 const base::FilePath& destination);
++  // Why the source may not be read now: a link or junction, or a file written
++  // in the last 15 s. Looked at before anything is read or copied.
++  Refusal CheckSource() const;
 +
 +  // Copies a SQLite file and opens the copy read only, returning it only if
 +  // PRAGMA quick_check passes. On a quick_check failure the type is skipped and
@@ -59858,10 +60084,10 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_READER_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc b/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3061a17fa
+index 0000000000000000000000000000000000000000..6bbadcc41386404f9b6a755339ba95a5a35cc813
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc
-@@ -0,0 +1,845 @@
+@@ -0,0 +1,1082 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -59876,6 +60102,7 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +#endif
 +
 +#include <array>
++#include <optional>
 +#include <string>
 +#include <vector>
 +
@@ -59888,8 +60115,11 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/strings/strcat.h"
 +#include "base/strings/utf_string_conversions.h"
++#include "base/test/bind.h"
++#include "base/test/simple_test_clock.h"
 +#include "base/time/time.h"
 +#if BUILDFLAG(IS_WIN)
++#include "base/test/file_path_reparse_point_win.h"
 +#include "base/win/scoped_localalloc.h"
 +#else
 +#include "crypto/aes_cbc.h"
@@ -60017,10 +60247,59 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +
 +#endif  // BUILDFLAG(IS_WIN)
 +
++// A link at `link` to `target`, as a person or a program could leave in a
++// profile: a junction for a folder on Windows (any user may make one), a
++// symbolic link otherwise. The link goes when this does.
++class Link {
++ public:
++  Link() = default;
++  Link(const Link&) = delete;
++  Link& operator=(const Link&) = delete;
++  ~Link() {
++#if BUILDFLAG(IS_WIN)
++    junction_.reset();
++#endif
++    if (!link_.empty()) {
++      base::DeleteFile(link_);
++    }
++  }
++
++  // False when this user may not make it: a symbolic link to a file on
++  // Windows needs Developer Mode or an administrator.
++  bool Make(const base::FilePath& link,
++            const base::FilePath& target,
++            bool folder) {
++    link_ = link;
++#if BUILDFLAG(IS_WIN)
++    if (folder) {
++      if (!base::CreateDirectory(link)) {
++        return false;
++      }
++      junction_ = base::test::FilePathReparsePoint::Create(link, target);
++      return junction_.has_value();
++    }
++    return ::CreateSymbolicLinkW(
++               link.value().c_str(), target.value().c_str(),
++               SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != 0;
++#else
++    return base::CreateSymbolicLink(target, link);
++#endif
++  }
++
++ private:
++  base::FilePath link_;
++#if BUILDFLAG(IS_WIN)
++  std::optional<base::test::FilePathReparsePoint> junction_;
++#endif
++};
++
 +class ChromiumFamilyReaderTest : public ::testing::Test {
 + protected:
 +  void SetUp() override {
 +    ASSERT_TRUE(dir_.CreateUniqueTempDir());
++    // The files a test writes are older than the 15 s rule, unless a test
++    // sets this clock back.
++    clock_.SetNow(base::Time::Now() + base::Hours(1));
 +    user_data_ = dir_.GetPath().Append(FILE_PATH_LITERAL("User Data"));
 +    profile_ = user_data_.Append(FILE_PATH_LITERAL("Default"));
 +    ASSERT_TRUE(base::CreateDirectory(profile_));
@@ -60221,9 +60500,18 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +    options.profile_path = profile_;
 +    options.user_data_path = user_data_;
 +    options.bookmark_folder_name = u"Imported from Brave";
++    options.clock = &clock_;
 +    return options;
 +  }
 +
++  // The time a source file was last written.
++  base::Time WrittenAt(const base::FilePath& path) {
++    base::File::Info info;
++    EXPECT_TRUE(base::GetFileInfo(path, &info)) << path;
++    return info.last_modified;
++  }
++
++  base::SimpleTestClock clock_;
 +  base::ScopedTempDir dir_;
 +  base::FilePath user_data_;
 +  base::FilePath profile_;
@@ -60703,6 +60991,181 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +  EXPECT_TRUE(bridge.bookmarks.empty());
 +  EXPECT_TRUE(bridge.history.empty());
 +  EXPECT_EQ(0, stats.passwords);
++}
++
++// THREAT_MODEL I4 (ROADMAP S.25): a profile folder that is a link or junction
++// is refused before anything in it is read or copied.
++TEST_F(ChromiumFamilyReaderTest, ALinkedProfileFolderIsRefusedUnread) {
++  const base::FilePath elsewhere =
++      dir_.GetPath().Append(FILE_PATH_LITERAL("Elsewhere"));
++  ASSERT_TRUE(base::CreateDirectory(elsewhere));
++  profile_ = elsewhere;
++  MakeBookmarks();
++  MakeHistory(base::Time::Now());
++  const base::FilePath linked = user_data_.Append(FILE_PATH_LITERAL("Linked"));
++  Link link;
++  ASSERT_TRUE(link.Make(linked, elsewhere, /*folder=*/true));
++  profile_ = linked;
++
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats = reader.Import(ALL, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++  EXPECT_TRUE(bridge.bookmarks.empty());
++  EXPECT_TRUE(bridge.history.empty());
++  EXPECT_EQ(0, stats.bookmarks);
++  // Nothing was copied.
++  EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++}
++
++// The same for the Network and Sessions folders: the whole import is refused,
++// the other types too.
++TEST_F(ChromiumFamilyReaderTest, ALinkedSubfolderIsRefusedUnread) {
++  MakeBookmarks();
++  for (const base::FilePath::CharType* name :
++       {FILE_PATH_LITERAL("Network"), FILE_PATH_LITERAL("Sessions")}) {
++    SCOPED_TRACE(base::FilePath(name).MaybeAsASCII());
++    const base::FilePath elsewhere = dir_.GetPath().Append(name);
++    ASSERT_TRUE(base::CreateDirectory(elsewhere));
++    Write(elsewhere.Append(FILE_PATH_LITERAL("Session_13400000000000000")),
++          "data");
++    Link link;
++    ASSERT_TRUE(link.Make(profile_.Append(name), elsewhere, /*folder=*/true));
++
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(Options());
++    ChromiumFamilyReader::Stats stats = reader.Import(ALL, &bridge);
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++    EXPECT_TRUE(bridge.bookmarks.empty());
++    EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++  }
++}
++
++// A source file that is a link is refused before any file is copied.
++TEST_F(ChromiumFamilyReaderTest, ALinkedSourceFileIsRefusedUnread) {
++  MakeHistory(base::Time::Now());
++  const base::FilePath elsewhere =
++      dir_.GetPath().Append(FILE_PATH_LITERAL("Elsewhere Bookmarks"));
++  Write(elsewhere, R"({"roots": {}})");
++  Link link;
++  if (!link.Make(profile_.Append(FILE_PATH_LITERAL("Bookmarks")), elsewhere,
++                 /*folder=*/false)) {
++    GTEST_SKIP() << "this user may not make a symbolic link to a file "
++                    "(Windows without Developer Mode or administrator rights)";
++  }
++
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats =
++      reader.Import(HISTORY | FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++  EXPECT_TRUE(bridge.history.empty());
++  EXPECT_TRUE(bridge.bookmarks.empty());
++  EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++}
++
++// THREAT_MODEL I2 (ROADMAP S.26): a source written less than 15 s ago may
++// belong to a browser that is still closing, and is refused unread. A date far
++// ahead of this clock is a wrong clock, not a write.
++TEST_F(ChromiumFamilyReaderTest, AProfileWrittenAMomentAgoIsRefused) {
++  MakeBookmarks();
++  const base::FilePath local_state =
++      user_data_.Append(FILE_PATH_LITERAL("Local State"));
++  Write(local_state, "{}");
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  // The file a case is about is written at `at`; the other one hours before,
++  // so it is old for every clock below.
++  const base::Time at = base::Time::Now() - base::Hours(1);
++  const base::Time old = at - base::Hours(3);
++  struct Case {
++    const char* what;
++    base::FilePath file;
++    base::TimeDelta age;
++    ChromiumFamilyReader::Refusal refused;
++  } cases[] = {
++      {"a profile file 5 s ago", bookmarks, base::Seconds(5),
++       ChromiumFamilyReader::Refusal::kWrittenRecently},
++      {"Local State 14 s ago", local_state, base::Seconds(14),
++       ChromiumFamilyReader::Refusal::kWrittenRecently},
++      {"a file 3 s ahead of the clock", bookmarks, base::Seconds(-3),
++       ChromiumFamilyReader::Refusal::kWrittenRecently},
++      {"a file an hour ahead of the clock", bookmarks, base::Hours(-1),
++       ChromiumFamilyReader::Refusal::kNone},
++      {"a profile file 16 s ago", bookmarks, base::Seconds(16),
++       ChromiumFamilyReader::Refusal::kNone},
++  };
++  for (const Case& c : cases) {
++    SCOPED_TRACE(c.what);
++    ASSERT_TRUE(base::TouchFile(bookmarks, old, old));
++    ASSERT_TRUE(base::TouchFile(local_state, old, old));
++    ASSERT_TRUE(base::TouchFile(c.file, at, at));
++    clock_.SetNow(WrittenAt(c.file) + c.age);
++
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(Options());
++    ChromiumFamilyReader::Stats stats = reader.Import(FAVORITES, &bridge);
++    EXPECT_EQ(c.refused, stats.refused);
++    if (c.refused == ChromiumFamilyReader::Refusal::kNone) {
++      EXPECT_FALSE(bridge.bookmarks.empty());
++    } else {
++      EXPECT_TRUE(bridge.bookmarks.empty());
++      EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++    }
++  }
++}
++
++// A source file that changes while it is copied (its browser started again)
++// voids the whole call: what was read before it is not handed over either, and
++// later calls hand over nothing. A change of size and a change of the time it
++// was written are each enough.
++TEST_F(ChromiumFamilyReaderTest, AFileThatChangesWhileCopiedVoidsTheImport) {
++  MakeHistory(base::Time::Now());
++  MakeBookmarks();
++  MakeWebData();
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  const base::Time written = WrittenAt(bookmarks);
++  struct Case {
++    const char* what;
++    bool grow;
++    base::Time touched;
++  } cases[] = {
++      {"longer, written at the same time", true, written},
++      {"as long, written later", false, written + base::Seconds(1)},
++  };
++  for (const Case& c : cases) {
++    SCOPED_TRACE(c.what);
++    MakeBookmarks();
++    ASSERT_TRUE(base::TouchFile(bookmarks, written, written));
++    ChromiumFamilyReader::Options options = Options();
++    options.after_copy_for_testing =
++        base::BindLambdaForTesting([&](const base::FilePath& source) {
++          if (source == bookmarks) {
++            if (c.grow) {
++              ASSERT_TRUE(base::AppendToFile(bookmarks, " "));
++            }
++            ASSERT_TRUE(base::TouchFile(bookmarks, c.touched, c.touched));
++          }
++        });
++
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(options);
++    // History is read before bookmarks, and is still not handed over.
++    ChromiumFamilyReader::Stats stats =
++        reader.Import(HISTORY | FAVORITES, &bridge);
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kChangedDuringCopy,
++              stats.refused);
++    EXPECT_TRUE(bridge.history.empty());
++    EXPECT_TRUE(bridge.bookmarks.empty());
++    EXPECT_EQ(0, stats.history);
++    EXPECT_EQ(0, stats.bookmarks);
++    // The next item, from a file that did not change, is refused too.
++    stats = reader.Import(SEARCH_ENGINES, &bridge);
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kChangedDuringCopy,
++              stats.refused);
++    EXPECT_TRUE(bridge.keywords.empty());
++  }
 +}
 +
 +}  // namespace

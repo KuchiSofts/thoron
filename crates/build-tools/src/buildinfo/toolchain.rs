@@ -19,14 +19,14 @@ fn error(message: impl Into<String>) -> Failure {
 fn windows_versions(block: &str, file: &str) -> Result<(String, String, String)> {
     let invalid = || {
         error(format!(
-            "{file}: expected one Visual Studio, MSVC and Windows SDK in INCLUDE and LIB"
+            "{file}: expected one Visual Studio (2022, 2026, 17 or 18), MSVC and Windows SDK in INCLUDE and LIB"
         ))
     };
     // Chromium saves a UTF-8 environment block. PATH may also contain tools inherited from the shell.
     let entries = block.strip_suffix("\0\0").ok_or_else(invalid)?;
     let tools = Regex::new(concat!(
         r"(?i-u)(?:^|/)(?:(?:visual ?studio|vs)[ _-]?)?(2022|2026|17|18)",
-        r"(?:/(Community|Professional|Enterprise|BuildTools|Preview))?",
+        r"(?:/(Community|Professional|Enterprise|BuildTools|Preview|Insiders))?",
         r"/VC/Tools/MSVC/([0-9]+\.[0-9]+\.[0-9]+)(?:/|$)"
     ))
     .expect("Visual Studio tools");
@@ -77,7 +77,7 @@ fn windows_versions(block: &str, file: &str) -> Result<(String, String, String)>
 }
 
 fn lastchange(text: &str) -> Result<&str> {
-    let valid = Regex::new(r"^[0-9a-f]{40}(?:-refs/(?:branch-heads/[0-9]+|heads/main)@\{#[0-9]+\})?$")
+    let valid = Regex::new(r"^[0-9a-f]{40}(?:-refs/(?:branch-heads/[0-9]+(?:_[0-9]+)?|heads/main)@\{#[0-9]+\})?$")
         .expect("Chromium revision");
     let mut revisions = text.lines().filter_map(|line| line.strip_prefix("LASTCHANGE="));
     match (revisions.next(), revisions.next()) {
@@ -121,6 +121,10 @@ pub(super) fn read(i: &Inputs, args: &str, run: impl Fn(&Path) -> Result<String>
         let target = match key.as_str() {
             "target_cpu" => cpu,
             "target_os" => os,
+            // The record names the tree's compilers, so a build that used others is refused.
+            "clang_base_path" | "rust_sysroot_absolute" => {
+                return Err(error(format!("args.gn uses a compiler outside the tree ({key})")))
+            }
             _ => continue,
         };
         if val != format!("\"{target}\"") {

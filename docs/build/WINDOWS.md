@@ -392,7 +392,10 @@ thoron-build pipeline buildinfo --root $env:THORON_BUILD_ROOT --src $env:THORON_
 The command reads Visual Studio, MSVC and the Windows SDK from the include and library paths in
 `environment.x64` beside `args.gn` (`environment.arm64` for ARM64). A custom Visual Studio install
 folder must identify the version, for example `2022\Community` or `18\Community`. The command
-stops if it cannot identify one toolchain. It never takes the compiler from the saved `PATH`.
+stops if it cannot identify one toolchain. It never takes the compiler from the saved `PATH`. It reads
+`args.gn` strictly, so give it the file `thoron-build release-args compose` wrote, and it refuses an
+`args.gn` that sets `clang_base_path` or `rust_sysroot_absolute`, because the record names the tree's
+own compilers.
 
 It runs `clang-cl --version` and `rustc --version` from the tree's `third_party\llvm-build\Release+Asserts\bin`
 and `third_party\rust-toolchain\bin` and reads `build\util\LASTCHANGE`. Check the record before

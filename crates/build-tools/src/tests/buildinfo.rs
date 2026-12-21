@@ -334,6 +334,72 @@ fn bad_or_ambiguous_evidence_stops_before_running_a_compiler() {
 }
 
 #[test]
+fn insiders_edition_branch_point_revisions_and_outside_compilers() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/release/args.gn");
+    let input = inputs(&src, tmp.path(), &args);
+    write(
+        &args.with_file_name("environment.x64"),
+        "INCLUDE=18/Insiders/VC/Tools/MSVC/14.51.36231/include;Windows Kits/10/Include/10.0.28000.0/um\0\0",
+    );
+    let info = bi::collect_with(&input, probe).unwrap();
+    let tools = info.get("toolchain").unwrap();
+    assert_eq!(text_of(tools, "visual_studio"), Value::str("2026 Insiders"));
+    write(&args.with_file_name("environment.x64"), X64);
+
+    let branch_point = "0123456789abcdef0123456789abcdef01234567-refs/branch-heads/8195_1@{#3}";
+    write(
+        &src.join("build/util/LASTCHANGE"),
+        format!("LASTCHANGE={branch_point}\n"),
+    );
+    let info = bi::collect_with(&input, probe).unwrap();
+    assert_eq!(
+        text_of(info.get("toolchain").unwrap(), "chromium_lastchange"),
+        Value::str(branch_point)
+    );
+
+    for key in ["clang_base_path", "rust_sysroot_absolute"] {
+        write(&args, format!("is_official_build = true\n{key} = \"private-folder\"\n"));
+        let message = bi::collect_with(&input, |_| panic!("unexpected compiler"))
+            .unwrap_err()
+            .message;
+        assert!(message.contains("a compiler outside the tree"), "{message}");
+        assert!(message.contains(key));
+        assert!(!message.contains("private-folder"));
+    }
+}
+
+#[test]
+fn a_compiler_that_cannot_run_gives_the_generic_error() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/release/args.gn");
+    let input = inputs(&src, tmp.path(), &args);
+    // The tree's clang-cl is an empty file here, so the real probe cannot run it.
+    let message = bi::collect(&input).unwrap_err().message;
+    assert!(message.contains("clang-cl --version failed"), "{message}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_compiler_linked_from_outside_the_tree_is_not_run() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/linux/args.gn");
+    let mut input = inputs(&src, tmp.path(), &args);
+    input.variant = "linux-x64-avx2";
+    let outside = tmp.path().join("elsewhere-clang");
+    write(&outside, "");
+    let clang = src.join("third_party/llvm-build/Release+Asserts/bin/clang");
+    std::os::unix::fs::symlink(&outside, &clang).unwrap();
+    let message = bi::collect_with(&input, |_| panic!("unexpected compiler"))
+        .unwrap_err()
+        .message;
+    assert!(message.contains("cannot find clang in the Chromium tree"), "{message}");
+}
+
+#[test]
 fn failed_or_unrecognised_compiler_output_stays_private() {
     let tmp = Temp::new("thoron-test-");
     let src = make_src(tmp.path());

@@ -50,8 +50,8 @@ reason for each are in docs/update/MANIFEST.md; this file is the reference the C
                                              (update_client_test_data.h); --check compares it with the
                                              header the overlay patch adds
 
-Every command but example takes --host (repeatable): the hosts packages may be downloaded from (default
-github.com). The private key is the release key (ROADMAP P2.11): 32 bytes in base64, in a file that never
+validate, sign, renew, halt and verify take --host (repeatable): the hosts packages may be downloaded
+from (default github.com). The private key is the release key (ROADMAP P2.11): 32 bytes in base64, in a file that never
 enters the repository, the build tree or a log. This tool makes no keys and never overwrites a file.
 
     thoron-update-manifest sign update.json --key <private key file> --public-key <base64>

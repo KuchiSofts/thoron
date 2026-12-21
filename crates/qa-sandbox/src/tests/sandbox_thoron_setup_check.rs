@@ -1192,7 +1192,23 @@ fn went_back(arg: &str, change: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
     system.exit_by_start = vec![(5, 5), (6, 2), (8, 8)];
     system.window_programs = vec![r"Thoron\Application\thoron.exe"];
     system.printed_by_start = vec![(11, b"same\r\n".to_vec(), Vec::new())];
-    let (records, back) = (update.clone(), (update, exe, app));
+    // the installer's key, with the version it writes there
+    system
+        .registry
+        .borrow_mut()
+        .insert(DOWNGRADE_KEY.into(), vec![("pv".into(), 0)]);
+    // reg.exe puts DowngradeVersion there, as an older installer does
+    system.run_codes.push(("reg.exe", 0));
+    system.on_args.push((
+        "reg.exe add",
+        Box::new(|s: &FakeSystem| {
+            if let Some(values) = s.registry.borrow_mut().get_mut(DOWNGRADE_KEY) {
+                values.push((DOWNGRADE_VALUE.into(), 0));
+            }
+        }),
+    ));
+    let (records, back) = (update.clone(), (update, exe.clone(), app));
+    let b_runs = exe;
     system.on_start = vec![
         (
             3,
@@ -1206,6 +1222,7 @@ fn went_back(arg: &str, change: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
                     format!("{A} 0.1.1 1 cd normal https://x/a.exe\n").as_bytes(),
                 );
                 s.put(&format!(r"{records}\start-guard"), format!("{A} 0 ended\n").as_bytes());
+                s.versions.borrow_mut().push((b_runs.clone(), B.into()));
             }),
         ),
         (
@@ -1219,6 +1236,10 @@ fn went_back(arg: &str, change: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
                 );
                 s.put(&format!(r"{update}\passed-over"), format!("{B}\n").as_bytes());
                 s.versions.borrow_mut().push((exe.clone(), A.into()));
+                // A's installer and the way back delete DowngradeVersion
+                if let Some(values) = s.registry.borrow_mut().get_mut(DOWNGRADE_KEY) {
+                    values.retain(|(name, _)| name != DOWNGRADE_VALUE);
+                }
                 // the way back ends by starting A
                 s.windows.borrow_mut().push(700);
                 s.browsers.set(2);
@@ -1305,12 +1326,71 @@ fn test_the_way_back_runs_setup_then_the_daily_task_then_a_with_its_profile() {
 }
 
 #[test]
+fn test_the_way_back_puts_a_downgrade_value_there_first_and_finds_it_gone() {
+    let system = went_back(WAY_BACK, |_| {});
+    let r = way_back_results(&system);
+    // as an older release's installer writes it: the version gone back from
+    let plant = format!(r"reg.exe add HKCU\Software\Thoron /v {DOWNGRADE_VALUE} /t REG_SZ /d {B} /f");
+    let done = system.done.borrow();
+    let at = |line: &str| done.iter().position(|l| l.contains(line)).unwrap();
+    assert!(at(&plant) < at("--way-back --program-folder"));
+    drop(done);
+    assert_eq!(r[WENT_BACK]["downgrade_planted"], json!(0));
+    assert_eq!(r[WENT_BACK]["key_read"], json!("read"));
+    assert_eq!(r[WENT_BACK]["key_values"], json!(["pv"]));
+    assert_eq!(r[WENT_BACK]["downgrade_version"], json!(false));
+}
+
+#[test]
+fn test_a_downgrade_read_that_shows_nothing_fails() {
+    let versions = Versions {
+        first: A.into(),
+        next: B.into(),
+        newer: "159.0.8154.3402".into(),
+    };
+    let found = |change: Box<dyn FnOnce(&mut FakeSystem)>| {
+        way_back_problems(&way_back_results(&went_back(WAY_BACK, change)), &versions)
+    };
+    // the key cannot be read
+    let unread = found(Box::new(|s| {
+        s.registry.borrow_mut().clear();
+    }));
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert!(
+        unread[0].starts_with(r"went_back: HKCU:\Software\Thoron could not be read ("),
+        "{unread:?}"
+    );
+    // the key is not the installer's: no pv in it
+    let other = found(Box::new(|s| {
+        s.registry.borrow_mut().insert(DOWNGRADE_KEY.into(), Vec::new());
+    }));
+    assert_eq!(
+        other,
+        [r"went_back: HKCU:\Software\Thoron holds no pv, the version its installer writes ([])"]
+    );
+    // reg.exe could not put the value there
+    let refused = found(Box::new(|s| {
+        s.run_codes.retain(|(program, _)| *program != "reg.exe");
+        s.run_codes.push(("reg.exe", 1));
+    }));
+    assert_eq!(
+        refused,
+        ["went_back: DowngradeVersion could not be put there before the way back (reg.exe 1)"]
+    );
+}
+
+#[test]
 fn test_what_the_way_back_did_wrong_is_named() {
     let system = went_back(WAY_BACK, |s| {
         // the installer's downgrade value left, the marker lost after B, a way back folder left in %TEMP%
-        s.registry
-            .borrow_mut()
-            .insert(DOWNGRADE_KEY.into(), vec![(DOWNGRADE_VALUE.into(), 1)]);
+        s.on_start.push((
+            7,
+            Box::new(|s: &FakeSystem| {
+                if let Some(values) = s.registry.borrow_mut().get_mut(DOWNGRADE_KEY) {
+                    values.push((DOWNGRADE_VALUE.into(), 0));
+                }
+            }),
+        ));
         s.on_start.push((
             4,
             Box::new(|s: &FakeSystem| {

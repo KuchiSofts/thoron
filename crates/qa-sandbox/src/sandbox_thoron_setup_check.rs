@@ -70,7 +70,9 @@ put into its profile and the profile's snapshot taken (thoron-profile-check, fro
 
     way-back  Setup's own way back (--way-back --program-folder, the build for tests, A's installer in
               www\first under the name in the release's address): exit 0, "is installed again", the Thoron it
-              starts opens a window and closes when asked, A's folder there, thoron.exe A, passed-over naming B, no DowngradeVersion under HKCU\Software\Thoron
+              starts opens a window and closes when asked, A's folder there, thoron.exe A, passed-over naming B,
+              and the DowngradeVersion put under HKCU\Software\Thoron before it (B's version, as an older
+              installer writes it) gone, that key read and holding the installer's pv
     passed    the daily task's run with B on offer again: exit 8, "was passed over", the folders unchanged
     A         started as a person starts it: the marker is there and the profile compares equal with its
               snapshot from before B
@@ -173,9 +175,12 @@ pub const WAY_BACK_WANT: [(&str, i64, &str); 2] = [(WAY_BACK, 0, "is installed a
 /// What the copy's update folder keeps for the way back (release_record.h, start_guard.h).
 pub const RECORDS: [&str; 4] = ["installed-release", "previous-release", "start-guard", "passed-over"];
 /// The value Chromium's installer leaves for a downgrade, which would move the profile aside at the next start;
-/// the way back removes it.
+/// Thoron's installer and the way back delete it, so the check puts one there before the way back.
 pub const DOWNGRADE_KEY: &str = r"HKCU:\Software\Thoron";
 pub const DOWNGRADE_VALUE: &str = "DowngradeVersion";
+/// A value the installer writes into [`DOWNGRADE_KEY`] (the installed version): a read that finds it read the
+/// installer's own key.
+pub const INSTALLER_VALUE: &str = "pv";
 /// A file put into A's profile before B: it is there again after the way back.
 pub const MARKER: &str = r"User Data\Default\way-back-marker.txt";
 /// The findings of the way back and of A's start after it.
@@ -721,19 +726,32 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, hold: bool) -> std::re
             .write_bytes(&held_file, b"held")
             .and_then(|()| system.hold(&held_file))
             .is_ok();
+    // DowngradeVersion as an older release's installer writes it (the version gone back from): gone after the way back
+    let key = DOWNGRADE_KEY.replacen(':', "", 1);
+    let planted = system.run_quiet(
+        "reg.exe",
+        &["add", &key, "/v", DOWNGRADE_VALUE, "/t", "REG_SZ", "/d", &newer, "/f"],
+    );
     let went = run_setup(system, WAY_BACK, thoron, r, true);
     system.let_go();
     went?;
-    let downgrade = system
-        .value_names(DOWNGRADE_KEY)
-        .map(|names| names.iter().any(|name| name.eq_ignore_ascii_case(DOWNGRADE_VALUE)))
-        .unwrap_or(false);
+    let values = system.value_names(DOWNGRADE_KEY);
+    let names = values.as_ref().map(Vec::clone).unwrap_or_default();
     r.set(
         WENT_BACK,
         Ps::ordered([
             ("route", Ps::from(ROUTE)),
             ("running", system.file_version(&exe).map_or(Ps::Null, Ps::Str)),
-            ("downgrade_version", Ps::Bool(downgrade)),
+            ("downgrade_planted", planted.map_or(Ps::Null, Ps::Int)),
+            (
+                "key_read",
+                Ps::Str(values.as_ref().map_or_else(logon::system_message, |_| "read".into())),
+            ),
+            (
+                "downgrade_version",
+                Ps::Bool(names.iter().any(|name| name.eq_ignore_ascii_case(DOWNGRADE_VALUE))),
+            ),
+            ("key_values", Ps::List(names.into_iter().map(Ps::Str).collect())),
             ("records", records(system, thoron)),
         ]),
     );
@@ -1220,6 +1238,26 @@ pub fn way_back_problems(r: &Results, versions: &Versions) -> Vec<String> {
                 py::str_of(held.get("folder_left"))
             ));
         }
+    }
+    // the value was there before the way back, and its key was read after it
+    let planted = field(WENT_BACK, "downgrade_planted");
+    if planted != "0" {
+        out.push(format!(
+            "{WENT_BACK}: {DOWNGRADE_VALUE} could not be put there before the way back (reg.exe {planted})"
+        ));
+    }
+    let read = field(WENT_BACK, "key_read");
+    let values: Vec<String> = uc::field(r, WENT_BACK, "key_values")
+        .and_then(Value::as_array)
+        .map(|names| names.iter().map(py::str).collect())
+        .unwrap_or_default();
+    if read != "read" {
+        out.push(format!("{WENT_BACK}: {DOWNGRADE_KEY} could not be read ({read})"));
+    } else if !values.iter().any(|name| name.eq_ignore_ascii_case(INSTALLER_VALUE)) {
+        out.push(format!(
+            "{WENT_BACK}: {DOWNGRADE_KEY} holds no {INSTALLER_VALUE}, the version its installer writes ({})",
+            list(&values)
+        ));
     }
     if uc::yes(r, WENT_BACK, "downgrade_version") {
         out.push(format!("{WENT_BACK}: {DOWNGRADE_VALUE} is still in the registry"));

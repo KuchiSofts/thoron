@@ -140,6 +140,17 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 ExitCode::from(1)
             })
     };
+    let link_pairs = |a: &Namespace| -> Result<Vec<(String, String)>, ExitCode> {
+        let file = path(a, "--sites");
+        let text = std::fs::read_to_string(&file).map_err(|e| {
+            eprintln!("{}: {e}", file.display());
+            ExitCode::from(2)
+        })?;
+        page_load::read_links(&text).map_err(|e| {
+            eprintln!("{}: {e}", file.display());
+            ExitCode::from(2)
+        })
+    };
     match action {
         "record" => {
             let opts = [
@@ -148,11 +159,21 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 Opt::new("--archive", Kind::Text).required(),
                 Opt::new("--work", Kind::Text).required(),
                 Opt::new("--setting", Kind::Text).help("a setting under test for the recording browser"),
+                Opt::new("--follow-link", Kind::Flag)
+                    .help("each line of --sites holds a page and the page it links to: click the link, then go back"),
             ];
             let a = parse!("page-load record", page_load::DOC, opts, rest);
-            let sites = match sites(&a) {
-                Ok(sites) => sites,
-                Err(code) => return code,
+            let sites = if a.flag("--follow-link") {
+                let pairs = match link_pairs(&a) {
+                    Ok(pairs) => pairs,
+                    Err(code) => return code,
+                };
+                page_load::link_pages(&pairs)
+            } else {
+                match sites(&a) {
+                    Ok(sites) => sites,
+                    Err(code) => return code,
+                }
             };
             let setting = match a
                 .get("--setting")
@@ -188,6 +209,8 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 Opt::new("--report", Kind::Text),
                 Opt::new("--setting", Kind::List)
                     .help("label=file: the browser of that label runs with a setting under test; may be repeated"),
+                Opt::new("--follow-link", Kind::Flag)
+                    .help("each line of --sites holds a page and the page it links to: click the link, then go back"),
             ];
             let a = parse!("page-load run", page_load::DOC, opts, rest);
             if a.flag("--online") == a.get("--archive").is_some() {
@@ -220,9 +243,24 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                     }
                 }
             }
-            let sites = match sites(&a) {
-                Ok(sites) => sites,
-                Err(code) => return code,
+            let (sites, next_pages) = if a.flag("--follow-link") {
+                let pairs = match link_pairs(&a) {
+                    Ok(pairs) => pairs,
+                    Err(code) => return code,
+                };
+                let mut pages = Vec::new();
+                let mut nexts = Vec::new();
+                for (page, next) in pairs {
+                    pages.push(page);
+                    nexts.push(next);
+                }
+                (pages, Some(nexts))
+            } else {
+                let sites = match sites(&a) {
+                    Ok(sites) => sites,
+                    Err(code) => return code,
+                };
+                (sites, None)
             };
             let options = page_load::RunOptions {
                 browsers,
@@ -233,6 +271,7 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 json: a.get("--json").map(PathBuf::from),
                 report: a.get("--report").map(PathBuf::from),
                 settings,
+                next_pages,
             };
             finish(page_load::run(&options, &mut io::stdout(), &mut io::stderr()))
         }

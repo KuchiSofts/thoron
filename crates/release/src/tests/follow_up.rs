@@ -20,6 +20,9 @@ const FIRST: &str = "0.1.10";
 const SECOND: &str = "0.1.11";
 const SSE4: &str = "win-x64-sse4";
 const RECORD: &str = "docs/perf/follow-up/0.1.10.json";
+/// The comparison.json beside a speed report that holds the three online suites.
+const ONLINE_SUITES: &str =
+    "{\"online\": [{\"key\": \"speedometer3\"}, {\"key\": \"jetstream2\"}, {\"key\": \"motionmark\"}]}\n";
 const OWED: &str = concat!(
     "{\n",
     "  \"schema\": 1,\n",
@@ -398,9 +401,9 @@ mod before_publishing_tests {
         }
         f.repo_file(
             "docs/perf/report.md",
-            "\n# Thoron 0.1.10 (AVX2) against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n\
-             ## Online suites\n\n- Faster.\n",
+            "\n# Thoron 0.1.10 (AVX2) against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n- Faster.\n",
         );
+        f.repo_file("docs/perf/report/comparison.json", ONLINE_SUITES);
         f.passes(&argv!["--perf-report", "docs/perf/report.md"]);
     }
 }
@@ -437,9 +440,9 @@ mod record_written_tests {
         let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
         f.repo_file(
             report,
-            "# Thoron 0.1.10 against Thoron 0.1.9\n\n## Summary\n\n- No regression.\n\n\
-             ## Online suites\n\n- Speedometer 3.\n",
+            "# Thoron 0.1.10 against Thoron 0.1.9\n\n## Summary\n\n- No regression.\n",
         );
+        f.repo_file("docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json", ONLINE_SUITES);
         // the fixture's usual command line: a soak of 8 h and a benchmark
         let (code, out, err) = f.prepare(&argv!["--perf-report", report]);
         assert_eq!(code, 0, "{out}{err}");
@@ -1196,9 +1199,9 @@ mod record_command_tests {
         let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
         f.repo_file(
             report,
-            "# Thoron 0.1.10 against Thoron 0.1.9\n\n## Summary\n\n- No regression.\n\n\
-             ## Online suites\n\n- Speedometer 3.\n",
+            "# Thoron 0.1.10 against Thoron 0.1.9\n\n## Summary\n\n- No regression.\n",
         );
+        f.repo_file("docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json", ONLINE_SUITES);
         let out = recorded(
             &f,
             &argv![
@@ -1261,17 +1264,14 @@ mod record_command_tests {
     }
 
     #[test]
-    fn test_a_speed_report_whose_comparison_lists_online_suites_is_recorded() {
+    fn test_a_speed_report_whose_comparison_lists_the_three_online_suites_is_recorded() {
         let f = owing();
         let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
         f.repo_file(
             report,
             "# Thoron 0.1.10 against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n## Summary\n\n- No regression.\n",
         );
-        f.repo_file(
-            "docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json",
-            "{\"online\": [{\"name\": \"Speedometer 3.0\"}], \"offline\": []}\n",
-        );
+        f.repo_file("docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json", ONLINE_SUITES);
         recorded(&f, &argv!["--perf-report", report]);
         assert_eq!(
             states(&record_of(&f)),
@@ -1293,52 +1293,58 @@ mod record_command_tests {
         );
         f.repo_file(
             "docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json",
-            "{\"online\": [], \"offline\": [{\"name\": \"startup_ms\"}]}\n",
+            "{\"online\": [], \"offline\": [{\"key\": \"startup_ms\"}]}\n",
         );
         not_recorded(
             &f,
             &argv!["--perf-report", report],
-            "the before-and-after speed report: 2026-12-17-0.1.9-to-0.1.10.md has no online suites \
-             (2026-12-17-0.1.9-to-0.1.10/comparison.json lists none): it was measured with --offline-only, and a \
-             release's speed report needs Speedometer 3, JetStream 2 and MotionMark; run thoron-qa-browser \
-             update-perf again without --offline-only",
+            "the before-and-after speed report: 2026-12-17-0.1.9-to-0.1.10.md: \
+             2026-12-17-0.1.9-to-0.1.10/comparison.json lists no online suites; a release's speed report needs \
+             Speedometer 3.0, JetStream 2.1 and MotionMark 1.3.1: run thoron-qa-browser update-perf again, without \
+             --offline-only",
         );
     }
 
     #[test]
-    fn test_a_speed_report_without_comparison_json_is_read_by_its_heading() {
+    fn test_a_speed_report_whose_comparison_lacks_a_suite_is_refused_and_names_it() {
+        // update-perf leaves out a suite that gave no score, as JetStream 2 did in four of five starts on 0.1.9
         let f = owing();
         let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
         f.repo_file(
             report,
             "# Thoron 0.1.10 against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n## Summary\n\n- No regression.\n\n\
-             ## Online suites\n\n- Speedometer 3.\n",
+             ## Online suites\n\n- Speedometer 3.0 and MotionMark 1.3.1.\n",
         );
-        recorded(&f, &argv!["--perf-report", report]);
-        assert_eq!(
-            states(&record_of(&f)),
-            [
-                "soak win-x64-avx2 owed".to_string(),
-                "bench win-x64-avx2 owed".to_string(),
-                format!("perf-report passed: {report}"),
-            ]
-        );
-    }
-
-    #[test]
-    fn test_a_speed_report_without_comparison_json_or_heading_is_refused() {
-        let f = owing();
-        let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
         f.repo_file(
-            report,
-            "# Thoron 0.1.10 against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n## Summary\n\n- No regression.\n",
+            "docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json",
+            "{\"online\": [{\"key\": \"speedometer3\"}, {\"key\": \"motionmark\"}], \"offline\": []}\n",
         );
         not_recorded(
             &f,
             &argv!["--perf-report", report],
-            "the before-and-after speed report: 2026-12-17-0.1.9-to-0.1.10.md has no online suites: \
-             2026-12-17-0.1.9-to-0.1.10/comparison.json is not beside it and the report has no ## Online suites \
-             section; run thoron-qa-browser update-perf again without --offline-only",
+            "the before-and-after speed report: 2026-12-17-0.1.9-to-0.1.10.md: \
+             2026-12-17-0.1.9-to-0.1.10/comparison.json lacks JetStream 2.1; a release's speed report needs \
+             Speedometer 3.0, JetStream 2.1 and MotionMark 1.3.1: run thoron-qa-browser update-perf again, without \
+             --offline-only",
+        );
+    }
+
+    #[test]
+    fn test_a_speed_report_without_its_comparison_json_is_refused() {
+        // its ## Online suites section does not say which suites gave a score, so it is not read
+        let f = owing();
+        let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
+        f.repo_file(
+            report,
+            "# Thoron 0.1.10 against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n## Summary\n\n- No regression.\n\n\
+             ## Online suites\n\n- Speedometer 3.0.\n",
+        );
+        not_recorded(
+            &f,
+            &argv!["--perf-report", report],
+            "the before-and-after speed report: 2026-12-17-0.1.9-to-0.1.10.md: \
+             2026-12-17-0.1.9-to-0.1.10/comparison.json is not beside the report, so its online suites are not \
+             known; keep the report's folder with it, as thoron-qa-browser update-perf writes them",
         );
     }
 

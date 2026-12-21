@@ -738,8 +738,8 @@ pub fn evidence_file(repo: &Path, path: &Path) -> PathBuf {
 
 /// Why a before-and-after speed report is not this release's (ROADMAP Q.9). `thoron-qa-browser update-perf` begins
 /// its report with `# <after> against <before> (ROADMAP Q.9), <date>`: the report must begin so, and `<after>` must
-/// name the release's Thoron version (`--after-label "Thoron 0.1.10"`). It must also hold the online suites: its
-/// `comparison.json` lists them, or, when that file is not beside it, the report has the `## Online suites` section.
+/// name the release's Thoron version (`--after-label "Thoron 0.1.10"`). It must also hold the three online suites:
+/// the `comparison.json` update-perf writes beside it lists each of them (`online_suites_problem`).
 /// A report that cannot be read is `read_perf_report`'s to say.
 pub fn perf_report_problems(repo: &Path, path: &Path, thoron: &str) -> Vec<String> {
     static TITLE: OnceLock<Regex> = OnceLock::new();
@@ -766,15 +766,24 @@ pub fn perf_report_problems(repo: &Path, path: &Path, thoron: &str) -> Vec<Strin
         )),
         Some(_) => {}
     }
-    if let Some(problem) = online_suites_problem(&file, &text) {
+    if let Some(problem) = online_suites_problem(&file) {
         problems.push(problem);
     }
     problems
 }
 
-/// Why a speed report does not show its online suites: its `comparison.json` lists none, or cannot be read, or the
-/// file is not beside the report and the report has no `## Online suites` section. None when the suites are there.
-fn online_suites_problem(file: &Path, text: &str) -> Option<String> {
+/// The online suites a release's speed report must hold: the key `thoron-qa-browser update-perf` gives each in
+/// `comparison.json`, and its name there (`ONLINE_METRICS` in `crates/qa-browser/src/update_perf.rs`). A suite
+/// that gave no score is left out of that list, so each is asked for by name.
+const ONLINE_SUITES: [(&str, &str); 3] = [
+    ("speedometer3", "Speedometer 3.0"),
+    ("jetstream2", "JetStream 2.1"),
+    ("motionmark", "MotionMark 1.3.1"),
+];
+
+/// Why a speed report does not show all of its online suites: the `comparison.json` update-perf writes beside it is
+/// not there or cannot be read, or its `online` list lacks one of `ONLINE_SUITES`. None when all three are there.
+fn online_suites_problem(file: &Path) -> Option<String> {
     let name = name_of(file);
     let stem = file
         .file_stem()
@@ -786,40 +795,40 @@ fn online_suites_problem(file: &Path, text: &str) -> Option<String> {
         .unwrap_or_else(|| Path::new("."))
         .join(&stem)
         .join("comparison.json");
-    if json.is_file() {
-        let value = match crate::py::read_text(&json, true)
-            .ok()
-            .and_then(|text| pyjson::loads(&text).ok())
-        {
-            Some(value) => value,
-            None => {
-                return Some(format!(
-                    "{name}: {shown} cannot be read, so whether the online suites were measured is not known"
-                ))
-            }
-        };
-        if value
-            .get("online")
-            .and_then(Value::as_list)
-            .is_some_and(|suites| !suites.is_empty())
-        {
-            return None;
-        }
+    if !json.is_file() {
         return Some(format!(
-            "{name} has no online suites ({shown} lists none): it was measured with --offline-only, and a release's \
-             speed report needs Speedometer 3, JetStream 2 and MotionMark; run thoron-qa-browser update-perf again \
-             without --offline-only"
+            "{name}: {shown} is not beside the report, so its online suites are not known; keep the report's folder \
+             with it, as thoron-qa-browser update-perf writes them"
         ));
     }
-    if text
-        .lines()
-        .any(|line| line.trim_matches([' ', '\r']) == "## Online suites")
-    {
-        return None;
-    }
+    let Some(value) = crate::py::read_text(&json, true)
+        .ok()
+        .and_then(|text| pyjson::loads(&text).ok())
+    else {
+        return Some(format!(
+            "{name}: {shown} cannot be read, so whether the online suites were measured is not known"
+        ));
+    };
+    let listed: Vec<&str> = value
+        .get("online")
+        .and_then(Value::as_list)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|suite| suite.get("key").and_then(Value::as_str))
+        .collect();
+    let missing: Vec<&str> = ONLINE_SUITES
+        .iter()
+        .filter(|(key, _)| !listed.contains(key))
+        .map(|(_, suite)| *suite)
+        .collect();
+    let what = match missing.len() {
+        0 => return None,
+        n if n == ONLINE_SUITES.len() => "lists no online suites".to_string(),
+        _ => format!("lacks {}", missing.join(" and ")),
+    };
     Some(format!(
-        "{name} has no online suites: {shown} is not beside it and the report has no ## Online suites section; run \
-         thoron-qa-browser update-perf again without --offline-only"
+        "{name}: {shown} {what}; a release's speed report needs Speedometer 3.0, JetStream 2.1 and MotionMark 1.3.1: \
+         run thoron-qa-browser update-perf again, without --offline-only"
     ))
 }
 

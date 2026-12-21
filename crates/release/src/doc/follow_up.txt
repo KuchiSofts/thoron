@@ -7,7 +7,8 @@ find is fixed in the next update:
     bench        the benchmark of the build, compared with docs/perf/baseline.json (thoron-qa bench
                  --series 3), for each variant
     perf-report  the before-and-after speed report in docs/perf/ (thoron-qa-browser update-perf), once
-                 for the release; it must hold the online suites (made without --offline-only)
+                 for the release; the comparison.json beside it must list the three online suites
+                 (Speedometer 3.0, JetStream 2.1, MotionMark 1.3.1)
     page-load    the page loads of the build, replayed from the recording and compared with the run of
                  the release before, docs/perf/page-load-baseline.json (thoron-qa-browser page-load run
                  --json, the release's own browser first), once for the release, from 0.1.11 on

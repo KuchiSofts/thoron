@@ -3595,9 +3595,14 @@ mod parity_tests {
             "# Thoron 0.1.2 against Thoron 0.1.1 (ROADMAP Q.9), 2026-12-11\n\n\
              ## Summary\n\n\
              - Faster or lower: Start-up (1 profile) (-8.2%, -25.0 ms).\n\
-             - Release performance gate (Q.3): no regression.\n\n\
-             ## Online suites\n\n\
-             - Speedometer 3.\n",
+             - Release performance gate (Q.3): no regression.\n",
+        )
+        .unwrap();
+        let comparison = report.with_extension("").join("comparison.json");
+        fs::create_dir_all(comparison.parent().unwrap()).unwrap();
+        fs::write(
+            &comparison,
+            "{\"online\": [{\"key\": \"speedometer3\"}, {\"key\": \"jetstream2\"}, {\"key\": \"motionmark\"}]}\n",
         )
         .unwrap();
         let mut ok_args = f.with_manifest(&[]);

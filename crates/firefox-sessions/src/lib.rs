@@ -821,8 +821,10 @@ fn modified(path: &Path) -> Option<f64> {
 
 /// The session file Firefox would restore (the newest one that reads), its reading and notes on the others.
 pub fn newest_session(profile: &Path) -> (Option<PathBuf>, Option<FirefoxReading>, Vec<String>) {
+    let backups_is_link = is_link(&profile.join("sessionstore-backups"));
     let mut candidates: Vec<(f64, PathBuf)> = SESSION_FILES
         .iter()
+        .filter(|name| !(backups_is_link && name.starts_with("sessionstore-backups/")))
         .map(|name| profile.join(name))
         .filter_map(|path| modified(&path).map(|time| (time, path)))
         .collect();
@@ -917,6 +919,12 @@ pub fn import_session(
     }
     if running(&dest) {
         return Err(refused("Thoron is running; close it completely first"));
+    }
+    if is_link(&source.join("sessionstore-backups")) {
+        return Err(refused(format!(
+            "{} is a link or junction; refusing to follow it",
+            source.join("sessionstore-backups").display()
+        )));
     }
     if is_link(&dest.join("Sessions")) {
         return Err(refused(format!(

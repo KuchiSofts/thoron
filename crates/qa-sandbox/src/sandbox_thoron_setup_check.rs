@@ -50,9 +50,14 @@ tests trusts; it reads a release from a folder (`--from-folder`) and says its ou
               turn: exit 0, B's folder is there. Setup is run with --pause-before-launch (ROADMAP P3.35): once its
               download has kept the installer's full size for three seconds, so it is checked and held, the
               check writes over it, renames it, deletes it and renames its folder, notes whether an installer
-              already runs, then lets Setup go on; each swap must be refused, and the installer then seen
-              running must run from the download and be, by its SHA-256 read while it runs, the file Setup
-              checked
+              already runs, then runs ThoronSetup by hand (locked, ROADMAP P3.46) before letting Setup go on;
+              each swap must be refused, and the installer then seen running must run from the download and be,
+              by its SHA-256 read while it runs, the file Setup checked
+    locked    while "next" is paused holding the copy's update lock, a second thoron_setup_for_tests.exe run by
+              hand (no --scheduled, no --way-back, --program-folder naming the copy, the signed manifest of "next"
+              without its installer): stops before any download with exit 15 ("Another update of this Thoron is
+              running"), adds no download folder, and logs setup_ended scheduled=no exit=15 reason=busy in
+              update.log (ROADMAP P3.46)
     start     B's first start (Application\thoron.exe), up to a minute for update.log's snapshot line, then
               closed (ROADMAP P3.39). When B's major version is above A's, the daily task left
               Update\pending-snapshot holding A's version, and the first start took Snapshots\before-<B> with
@@ -161,6 +166,15 @@ pub const SWAPPED: &[u8] = b"MZ swapped";
 pub const SWAPS: [&str; 4] = ["write", "rename", "delete", "folder"];
 /// How many polls (a second each) the download must keep its full size before the swaps: hashing it is done.
 pub const SWAP_STABLE: u32 = 3;
+
+/// P3.46: a run of ThoronSetup by hand (no `--scheduled`, no `--way-back`) while `next` holds the copy's update
+/// lock during `--pause-before-launch`: stops before any download with exit 15, tells the person another update
+/// is running, adds no download folder and logs `busy` in `update.log`.
+pub const LOCKED: &str = "locked";
+pub const LOCKED_EXIT: i64 = 15;
+pub const LOCKED_WORDS: &str = "Another update of this Thoron is running";
+/// How long the locked hand run may take before it is killed so `next` still finishes, in milliseconds.
+pub const LOCKED_LIMIT: i64 = 30_000;
 
 /// P3.27, `--way-back`: Setup's own way back (the build for tests run as the About page runs the shipped one), and
 /// the daily task's run with B on offer after it.
@@ -318,8 +332,9 @@ fn downloaded(system: &dyn System) -> Option<String> {
         })
 }
 
-/// P3.35: the swaps of the installer Setup checked, tried while it waits before the launch
-/// (`--pause-before-launch`).
+/// P3.35 and P3.46: while `next` waits before launching its verified installer (`--pause-before-launch`), it
+/// holds both the verified file open and the copy's update lock; the swaps and the locked hand run are tried
+/// before `setup-ready` lets it go on.
 struct Swap {
     /// The size of the release's installer.
     size: Option<u64>,
@@ -331,10 +346,16 @@ struct Swap {
     ran: Option<Ps>,
     /// The file Setup waits for.
     ready: String,
+    /// The copy of `thoron_setup_for_tests.exe` in %TEMP%, started again by hand for P3.46.
+    setup: String,
+    /// The installed copy's root (%LOCALAPPDATA%\Thoron).
+    thoron: String,
     /// The polls the download has kept its full size.
     stable: u32,
     /// What came of the swaps, once tried.
     tried: Option<Ps>,
+    /// What came of the locked hand run (P3.46), once tried.
+    locked: Option<Ps>,
 }
 
 /// "done", or "refused <Windows' error code>".
@@ -345,8 +366,70 @@ fn swap_outcome(done: io::Result<()>) -> String {
     }
 }
 
+/// P3.46: ThoronSetup run by hand (no `--scheduled`, no `--way-back`) on the copy in `thoron` while `next` holds
+/// the update lock during `--pause-before-launch`. Uses `www\locked` (the same signed manifest without its
+/// installer), so a run that misses the lock fails to download at once instead of starting a second installer.
+fn run_hand_locked(system: &dyn System, setup: &str, thoron: &str) -> Ps {
+    let input = logon::inside_path(&["in"]);
+    let out = logon::inside_path(&["out"]);
+    let app = logon::join(thoron, "Application");
+    let www = logon::join(&input, &format!(r"www\{LOCKED}"));
+    let message = logon::join(&out, &format!("message-{LOCKED}.txt"));
+    let log_path = logon::join(thoron, r"Update\update.log");
+    let log_before = logon::lines_of(&logon::read_text(system, &log_path).unwrap_or_default()).len();
+    let temp_before = downloads_left(system);
+    let args = vec![
+        format!("--program-folder={app}"),
+        format!("--from-folder={www}"),
+        format!("--message-file={message}"),
+    ];
+    let p = match system.start(setup, &args, &Start::default()) {
+        Ok(p) => p,
+        Err(e) => {
+            return Ps::ordered([
+                ("exit", Ps::Str(logon::start_failed(&e))),
+                ("said", Ps::from("")),
+                ("temp_added", Ps::from("0")),
+                ("log", Ps::from("")),
+            ]);
+        }
+    };
+    let until = system.now_ms() + LOCKED_LIMIT;
+    while !system.wait(p, Some(0)) && system.now_ms() < until {
+        system.sleep(1000);
+    }
+    let code = if system.wait(p, Some(0)) {
+        system.exit_code(p).map(|c| c.to_string()).unwrap_or_default()
+    } else {
+        system.kill(p);
+        "timeout".to_string()
+    };
+    let said = logon::read_text(system, &message)
+        .map(|text| text.trim().to_string())
+        .unwrap_or_default();
+    let temp_added = downloads_left(system).saturating_sub(temp_before);
+    let log_after = logon::lines_of(&logon::read_text(system, &log_path).unwrap_or_default());
+    let added: Vec<String> = log_after
+        .iter()
+        .skip(log_before)
+        .filter_map(|line| line.split_once(' ').map(|(_, rest)| rest.to_string()))
+        .collect();
+    let log = added.join("; ");
+    logon::trace(
+        system,
+        &out,
+        &format!("step {LOCKED} exit {code}; added in ThoronSetup {temp_added}; log '{log}'"),
+    );
+    Ps::ordered([
+        ("exit", Ps::Str(code)),
+        ("said", Ps::Str(said)),
+        ("temp_added", Ps::Str(temp_added.to_string())),
+        ("log", Ps::Str(log)),
+    ])
+}
+
 impl Swap {
-    fn new(system: &dyn System, www: &str, temp: &str) -> Swap {
+    fn new(system: &dyn System, www: &str, temp: &str, setup: &str, thoron: &str) -> Swap {
         let installer = logon::first_named(system, www, ".exe");
         let size = installer.as_ref().and_then(|installer| system.file_size(installer));
         let checked = installer
@@ -359,13 +442,17 @@ impl Swap {
             file: String::new(),
             ran: None,
             ready: logon::join(temp, READY),
+            setup: setup.to_string(),
+            thoron: thoron.to_string(),
             stable: 0,
             tried: None,
+            locked: None,
         }
     }
 
-    /// One poll: once the download has kept its full size for [`SWAP_STABLE`] polls, Setup holds what it checked;
-    /// the swaps are tried, whether an installer of it already runs is noted, then the ready file is written.
+    /// One poll: once the download has kept its full size for [`SWAP_STABLE`] polls, Setup holds what it checked
+    /// and the update lock; the swaps and the locked hand run (P3.46) are tried, whether an installer of it
+    /// already runs is noted, then the ready file is written.
     fn poll(&mut self, system: &dyn System) {
         if self.tried.is_some() {
             self.watch(system);
@@ -401,6 +488,7 @@ impl Swap {
             ("delete", Ps::from(delete)),
             ("folder", Ps::Str(moved)),
         ]));
+        self.locked = Some(run_hand_locked(system, &self.setup, &self.thoron));
         if let Err(e) = system.write_bytes(&self.ready, b"ready") {
             eprintln!("{READY} : {}", logon::system_message(&e));
         }
@@ -433,10 +521,10 @@ impl Swap {
         ]));
     }
 
-    /// What came of it: the swaps and the installer that ran, or `tried` false when the download was never seen
-    /// held.
-    fn found(self) -> Ps {
-        match self.tried {
+    /// What came of it: the swaps (with the installer that ran) and the locked hand run, or `tried` false when
+    /// the download was never seen held.
+    fn found(self) -> (Ps, Ps) {
+        let swap = match self.tried {
             Some(mut tried) => {
                 tried.set(
                     "ran",
@@ -445,7 +533,9 @@ impl Swap {
                 tried
             }
             None => Ps::ordered([("tried", Ps::Bool(false))]),
-        }
+        };
+        let locked = self.locked.unwrap_or_else(|| Ps::ordered([("tried", Ps::Bool(false))]));
+        (swap, locked)
     }
 }
 
@@ -508,7 +598,7 @@ fn run_setup(
             args.push(format!("--program-folder={app}"));
         }
     }
-    let mut swap = (step == SCHEDULED).then(|| Swap::new(system, &www, &temp));
+    let mut swap = (step == SCHEDULED).then(|| Swap::new(system, &www, &temp, &copy, thoron));
     if let Some(swap) = &swap {
         args.push(format!("--pause-before-launch={}", swap.ready));
     }
@@ -582,14 +672,20 @@ fn run_setup(
         ("folders", Ps::Str(folders.clone())),
         ("temp_left", Ps::Str(left.to_string())),
     ]);
+    let mut locked = None;
     if let Some(swap) = swap {
-        found.set("swap", swap.found());
+        let (swap_found, locked_found) = swap.found();
+        found.set("swap", swap_found);
+        locked = Some(locked_found);
     }
     if let Some((window, closed)) = started {
         found.set("started", Ps::Bool(window));
         found.set("closed", Ps::Bool(closed));
     }
     r.set(step, found);
+    if let Some(locked) = locked {
+        r.set(LOCKED, locked);
+    }
     logon::save(system, &logon::join(&out, "results.json"), r, 5);
     trace(&format!(
         "step {step} exit {code}; folders {folders}; left in ThoronSetup {left}"
@@ -995,6 +1091,13 @@ pub fn prepare(work: &Path, setup: &Path, first: &Path, nxt: &Path, tools: &Path
     };
     step_folder(&www, &release("first", &a, "0.1.1", &first_bytes, &first_name), key)?;
     step_folder(&www, &release("next", &b, "0.1.2", &next_bytes, &next_name), key)?;
+    // P3.46: the signed release of "next" without its installer, so a hand run that misses the update lock fails
+    // to download at once instead of launching a second installer.
+    let locked_www = www.join(LOCKED);
+    mkdir(&locked_www)?;
+    for file in [mf::MANIFEST_NAME, mf::SIGNATURE_NAME] {
+        files::copy2(&www.join(SCHEDULED).join(file), &locked_www.join(file))?;
+    }
     let mut changed = next_bytes.clone();
     if changed.is_empty() {
         return Err(Error::Index("bytearray index out of range".into()));
@@ -1105,6 +1208,64 @@ pub fn problems(r: &Results, versions: &Versions) -> Vec<String> {
     }
     out.extend(snapshot_problems(r, versions));
     out.extend(swap_problems(r));
+    out.extend(locked_problems(r, versions));
+    out
+}
+
+/// P3.46: a run of ThoronSetup by hand while another update (`next`) holds the update lock stops before any
+/// download with exit 15, tells the person another update is running, adds no download folder and writes `busy`
+/// into `update.log`.
+pub fn locked_problems(r: &Results, versions: &Versions) -> Vec<String> {
+    let mut out = Vec::new();
+    let exit = step_field(r, LOCKED, "exit");
+    if exit.is_none() {
+        out.push(format!(
+            "{LOCKED}: hand run while the update lock was held was not tried (next's download was never seen at \
+             its full size before the launch)"
+        ));
+        return out;
+    }
+    let said = step_field(r, LOCKED, "said");
+    if py::str_of(exit) != LOCKED_EXIT.to_string() {
+        let message = said
+            .filter(|s| py::truthy(s))
+            .map(py::str)
+            .unwrap_or_else(|| "no message".into());
+        out.push(format!(
+            "{LOCKED}: Setup ended with {}, not {LOCKED_EXIT} ({message})",
+            py::repr_of(exit)
+        ));
+    } else if !said.map(py::str).unwrap_or_default().contains(LOCKED_WORDS) {
+        out.push(format!(
+            "{LOCKED}: Setup's message does not say {}: {}",
+            thoron_common::python::repr(LOCKED_WORDS),
+            py::repr_of(said)
+        ));
+    }
+    let added = step_field(r, LOCKED, "temp_added");
+    if py::str_of(added) != "0" {
+        out.push(format!(
+            "{LOCKED}: Setup left download folders (ThoronSetup*) after it ({} added)",
+            py::repr_of(added)
+        ));
+    }
+    let log = uc::text(r, LOCKED, "log");
+    let version_field = format!("version={}", versions.next);
+    let busy_line = |line: &str| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        words.first().copied() == Some("setup_ended")
+            && words.contains(&"scheduled=no")
+            && words.contains(&"exit=15")
+            && words.contains(&"reason=busy")
+            && words.contains(&version_field.as_str())
+            && !words.iter().any(|w| w.starts_with("installer="))
+    };
+    if !log.split("; ").any(busy_line) {
+        out.push(format!(
+            "{LOCKED}: update.log has no busy hand run (setup_ended scheduled=no exit=15 reason=busy {version_field}): {}",
+            thoron_common::python::repr(&log)
+        ));
+    }
     out
 }
 
@@ -1515,7 +1676,7 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         }
     };
     let found = run(hooks, &work, timeout, logon_arg);
-    let mut keys = vec!["first", PROFILE, SCHEDULED, START, "changed", "forged"];
+    let mut keys = vec!["first", PROFILE, SCHEDULED, LOCKED, START, "changed", "forged"];
     if way_back {
         keys.extend(["records_before", WAY_BACK, WENT_BACK, PASSED, BACK_START]);
     }

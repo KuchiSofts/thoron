@@ -183,7 +183,11 @@ real installers in releases signed here. With nothing installed it checked 0.1.1
 ID, and 159.0.8154.3400 was installed (exit 0, 24 s). Then 159.0.8154.3401 over it: exit 0 in 21 s, and
 only the 3401 folder was left. A newer release whose installer differed by one byte from the one its
 manifest names: deleted and never run (exit 5). A manifest changed after it was signed: nothing installed
-(exit 2). Pass.
+(exit 2). Pass. Since 2026-12-21 the check also runs `thoron_setup_for_tests.exe` by hand (no `--scheduled`,
+no `--way-back`, naming the copy with `--program-folder`, against the signed manifest of `next` without its
+installer) while `next` is paused before launching its installer and holds the update lock: it must stop with
+exit 15 ("Another update of this Thoron is running"), add no download folder and write `setup_ended
+scheduled=no exit=15 reason=busy` into `update.log` (ROADMAP P3.46; unit-tested, waiting for its Sandbox run).
 
 The shipped `ThoronSetup.exe` holds Thoron's key, not the test key, and has none of the switches only the build for tests takes, so it
 only ever asks github.com. In the Sandbox it could not be pointed at a stand-in: Windows resolved no name

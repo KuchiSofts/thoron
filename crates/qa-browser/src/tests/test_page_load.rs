@@ -516,6 +516,15 @@ fn test_a_follow_link_replay_makes_every_name_unreachable() {
 }
 
 #[test]
+fn test_a_session_needs_setup_once() {
+    let mut ready = std::collections::HashSet::new();
+    assert!(pl::needs_setup(&ready, "S1"));
+    ready.insert("S1".to_string());
+    assert!(!pl::needs_setup(&ready, "S1"));
+    assert!(pl::needs_setup(&ready, "S2"));
+}
+
+#[test]
 fn test_the_link_target_script_holds_the_address_and_scrolls_it_into_view() {
     let address = "https://example.com/a?x=1#top";
     let script = pl::link_target(address);

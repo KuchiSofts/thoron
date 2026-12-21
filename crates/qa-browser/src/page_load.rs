@@ -4,7 +4,7 @@
 //! `thoron-qa-browser page-load`: page loads of real sites, recorded once and replayed from this PC, so the
 //! network never decides the result (ROADMAP Q.11).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1319,9 +1319,30 @@ fn page_number(ws: &mut WebSocket, expression: &str) -> Result<f64> {
     number(&value).ok_or_else(|| Error::Runtime("the page gave no number".into()))
 }
 
+/// Whether a session has not had the page observer set up yet.
+pub fn needs_setup(ready: &HashSet<String>, session: &str) -> bool {
+    !ready.contains(session)
+}
+
+/// Makes `session` the target of calls, setting up the page observer the first time the session is used.
+fn ready_session(ws: &mut WebSocket, session: String, ready: &mut HashSet<String>) -> Result<()> {
+    ws.session = Some(session.clone());
+    if needs_setup(ready, &session) {
+        ws.call("Page.enable", json!({}))?;
+        ws.call("Page.addScriptToEvaluateOnNewDocument", json!({"source": OBSERVER}))?;
+        ready.insert(session);
+    }
+    Ok(())
+}
+
 /// Clicks the link to `next` on the page showing `url`, waits for the next page, goes back, and measures both
 /// steps.
-fn follow_link(ws: &mut WebSocket, url: &str, next: &str) -> Result<(Next, Back, Vec<String>)> {
+fn follow_link(
+    ws: &mut WebSocket,
+    url: &str,
+    next: &str,
+    ready: &mut HashSet<String>,
+) -> Result<(Next, Back, Vec<String>)> {
     let Some(target) = page_text(ws, &link_target(next))
         .filter(|text| !text.is_empty())
         .and_then(|text| pyjson::loads(&text).ok())
@@ -1354,7 +1375,7 @@ fn follow_link(ws: &mut WebSocket, url: &str, next: &str) -> Result<(Next, Back,
         let Some(found) = session_at(ws, next)? else {
             continue;
         };
-        ws.session = Some(found.clone());
+        ready_session(ws, found.clone(), ready)?;
         let Some(text) = page_text(ws, NEXT_READ) else {
             continue;
         };
@@ -1373,7 +1394,7 @@ fn follow_link(ws: &mut WebSocket, url: &str, next: &str) -> Result<(Next, Back,
             "{next} did not finish loading in {LOAD_SECONDS} seconds"
         )));
     };
-    ws.session = Some(session);
+    ready_session(ws, session, ready)?;
     ws.call("Page.enable", json!({}))?;
     let events_before = ws.events.len();
     let back_at = page_number(ws, BACK_GO)?;
@@ -1384,7 +1405,7 @@ fn follow_link(ws: &mut WebSocket, url: &str, next: &str) -> Result<(Next, Back,
         let Some(found) = session_at(ws, url)? else {
             continue;
         };
-        ws.session = Some(found);
+        ready_session(ws, found, ready)?;
         let Some(text) = page_text(ws, BACK_READ) else {
             continue;
         };
@@ -1436,6 +1457,7 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let mode = archive.as_ref().map(|archive| (Mode::Replay, archive.clone()));
         let setting = setting_of(label);
         let measured = with_browser(program, &a.work, setting, mode, missing.clone(), follow, |ws| {
+            let mut ready: HashSet<String> = ws.session.iter().cloned().collect();
             let mut sites = Map::new();
             for (index, url) in a.sites.iter().enumerate() {
                 let mut site = Map::new();
@@ -1450,7 +1472,7 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                     let mut look = archive.is_some();
                     'runs: for _ in 0..a.runs {
                         if let Some(session) = current_page(ws)? {
-                            ws.session = Some(session);
+                            ready_session(ws, session, &mut ready)?;
                         }
                         let load = match load_page(ws, url, true) {
                             Ok(load) => load,
@@ -1472,7 +1494,7 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                                 break 'runs;
                             }
                         }
-                        match follow_link(ws, url, next) {
+                        match follow_link(ws, url, next, &mut ready) {
                             Ok((next_load, back, why)) => {
                                 cold.push(load);
                                 next_loads.push(Load {

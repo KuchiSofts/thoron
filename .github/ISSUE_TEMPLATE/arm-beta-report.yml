@@ -125,6 +125,7 @@ body:
     id: sandbox
     attributes:
       label: Text of chrome://sandbox (step A5)
+      description: "Replace your user name in any path with <name>."
       render: text
   - type: textarea
     id: gpu
@@ -144,13 +145,13 @@ body:
     id: optional
     attributes:
       label: Optional results
-      description: "Protected video plays or does not play; Site Isolation status from chrome://process-internals; output of thoron-browser-checks smoke or thoron-qa-browser sandbox-check; benchmark results (Speedometer 3, JetStream 2, MotionMark)."
+      description: "Protected video plays or does not play; Site Isolation status from chrome://process-internals; output of thoron-browser-checks smoke or thoron-qa-browser sandbox-check; benchmark results (Speedometer 3, JetStream 2, MotionMark). Replace your user name in any path with <name>."
   - type: checkboxes
     id: confirm
     attributes:
       label: Before you send
       options:
-        - label: I tested on a new profile and never started Thoron with --no-sandbox.
+        - label: I tested on a new profile and never started Thoron with --no-sandbox (the optional sandbox-check control run aside).
           required: true
         - label: This report holds nothing personal (no names, accounts, e-mail addresses, serial numbers, PC names or IP addresses).
           required: true

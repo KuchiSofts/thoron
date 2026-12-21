@@ -213,7 +213,7 @@ Verify the download as shown above, then choose **More info** and **Run anyway**
 | Platform | When | Packages |
 |---|---|---|
 | Windows 11 x64 (AMD and Intel) | **Available**: 0.1.11 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
-| Windows 11 ARM64 | Beta, after the first release | The installer and the portable `.zip` |
+| Windows 11 ARM64 | Beta (not published yet) | `ThoronSetup-arm64.exe`, the full installer and the portable `.zip` |
 | Ubuntu 24.04 and 26.04 LTS, x64 and ARM64 | After Windows | A `.deb` from a signed APT repository, and a portable `.tar.xz` |
 
 ARM64 builds stay marked beta until they have been tested on real devices.

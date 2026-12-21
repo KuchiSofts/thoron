@@ -6,8 +6,8 @@ published (ROADMAP **P2b.1** to **P2b.3**), so they carry the label "beta" until
 devices are in.
 
 Status: written 2026-11-16; updated 2026-12-21. Windows ARM64 (P2b.1) and Linux ARM64 (P2b.2)
-cross-builds and emulation checks (P2b.3) are done; ARM64 beta downloads will be published on the
-releases page once ARM64 release packaging is cut, and real-device reports are 0 of 3 per platform.
+cross-builds and emulation checks (P2b.3) are done; no ARM64 beta build is published on a release yet,
+and real-device reports are 0 of 3 per platform.
 
 Report with the **ARM64 beta report** form:
 https://github.com/KuchiSofts/thoron/issues/new?template=arm-beta-report.yml
@@ -15,7 +15,7 @@ https://github.com/KuchiSofts/thoron/issues/new?template=arm-beta-report.yml
 
 ## Before you start
 
-- Download one ARM64 package from the release page:
+- Once ARM64 beta builds are published (see Status), download one ARM64 package from the releases page:
   - Windows 11 on ARM: `ThoronSetup-arm64.exe` (ROADMAP **P2.29**), the full Windows ARM64 installer,
     or the Windows ARM64 portable `.zip`.
   - ARM64 Linux (Ubuntu 24.04 or 26.04 LTS): the ARM64 `.deb` or the portable `.tar.xz`.
@@ -44,7 +44,7 @@ The device is described by its class only, for example "Snapdragon X laptop, 16 
 |---|---|---|
 | A1 | Check the download: both steps of [README, "Verifying downloads"](../../README.md#verifying-downloads) | The signature of `SHA256SUMS` and the file's checksum both verify |
 | A2 | Install or unpack, and start Thoron | A window opens |
-| A3 | Check that it is the ARM64 build running natively. Windows: Task Manager, Details, add the column "Architecture". Linux: `uname -m`, and `file <install folder>/thoron` | Windows: every `thoron.exe` says ARM64. Linux: `aarch64` both times |
+| A3 | Check that it is the ARM64 build running natively. Windows: Task Manager, Details, add the column "Architecture". Linux: `uname -m`, and `file /opt/kuchisofts/thoron/thoron` (`.deb`) or `file <folder>/Application/<version>/thoron` (portable) | Windows: every `thoron.exe` says ARM64. Linux: `aarch64` both times |
 | A4 | Open `chrome://settings/help` (or `thoron://settings/help`) and `chrome://version` | Note the Thoron version, the Chromium version and what the update status line says |
 | A5 | Open `chrome://sandbox` | Linux: the page ends with "You are adequately sandboxed." Windows: copy the page's text into the report; the renderer rows must show a sandbox |
 | B1 | Open the file `tools/build/smoke_page.html` from a copy of this repository in Thoron. It runs on the PC only and contacts nothing | `js`, `webgl`, `h264`, `hevc` and `av1` are `true`. `jxl` is `false` when the page is opened by hand; that is expected. Paste the line; it names the OS and the Chromium version, nothing else |
@@ -72,7 +72,7 @@ The device is described by its class only, for example "Snapdragon X laptop, 16 
 
 | Step | Do | Passes when |
 |---|---|---|
-| L1 | Install the `.deb` with `sudo apt install ./<file>.deb`, or unpack the portable `.tar.xz` (on Ubuntu 24.04/26.04, follow the portable package's `README.txt` to load its AppArmor profile rather than using `--no-sandbox`) | No error; the `.deb` adds Thoron to the applications menu and installs its AppArmor profile |
+| L1 | Install the `.deb` with `sudo apt install ./<file>.deb`, or unpack the portable `.tar.xz`. On Ubuntu 24.04/26.04 use the `.deb`; the portable copy has no AppArmor profile and will not start there unless an administrator adds one (its `README.txt`, "The sandbox"); never `--no-sandbox` | No error; the `.deb` adds Thoron to the applications menu and installs its AppArmor profile |
 | L2 | Note the distribution and version, and `echo $XDG_SESSION_TYPE` | Report them (Wayland or X11) |
 | L3 | Run `getconf PAGESIZE` | Report the number. ARM64 kernels differ here (4096, 16384, 65536) and the emulated tests run with one |
 | L4 | Repeat A5 after a restart of the device | Still "You are adequately sandboxed.", without any extra switch |
@@ -90,14 +90,15 @@ and is counted as best effort.
 - **Automated smoke and sandbox checks**, with a copy of this repository and Rust
   (`cargo build --release -p thoron-browser-checks` and, on Windows,
   `cargo build --release -p thoron-qa-browser`). They start Thoron on a throwaway profile and verify
-  the sandbox from the processes themselves. They have not run on ARM64 hardware yet, so a failure of
-  a tool itself is worth reporting too. Without a JPEG XL sample, given as
-  `--jxl-sample <any small .jxl file>`, `smoke` reports `jxl` as failed; that is expected. Paste what
-  it prints.
+  the sandbox from the processes themselves (`sandbox-check` also starts a throwaway offline copy with
+  `--no-sandbox` as its negative control, which is expected and not what the "never start Thoron with
+  `--no-sandbox`" rule means). They have not run on ARM64 hardware yet, so a failure of a tool itself
+  is worth reporting too. Without a JPEG XL sample, given as `--jxl-sample <any small .jxl file>`,
+  `smoke` reports `jxl` as failed; that is expected. Paste what it prints.
 
   ```powershell
   .\target\release\thoron-browser-checks.exe smoke --browser "$env:LOCALAPPDATA\Thoron\Application\thoron.exe" --work <empty folder>
-  .\target\release\thoron-qa-browser.exe sandbox-check --browser "$env:LOCALAPPDATA\Thoron\Application\thoron.exe"
+  .\target\release\thoron-qa-browser.exe sandbox-check --browser "$env:LOCALAPPDATA\Thoron\Application\thoron.exe" --work <empty folder>
   ```
 
   ```bash

@@ -257,6 +257,19 @@ fn test_the_first_ping_is_timed_with_the_fine_clock() {
 }
 
 #[test]
+fn test_a_page_server_counts_the_different_pages_that_pinged() {
+    let server = PingServer::new().unwrap();
+    let ping = server.url("ping");
+    let one = [("Referer", "http://site-1.test:1/page?1")];
+    let two = [("Referer", "http://site-2.test:1/page?2")];
+    http::fetch("GET", &ping, None, &one, 5.0).unwrap();
+    http::fetch("GET", &ping, None, &one, 5.0).unwrap();
+    http::fetch("GET", &ping, None, &two, 5.0).unwrap();
+    http::get(&server.url("page"), 5.0).unwrap();
+    assert_eq!(server.loaded(), 2);
+}
+
+#[test]
 fn test_each_start_opens_a_copy_of_the_one_prepared_profile() {
     let tmp = Temp::new("bench-copies");
     let work = tmp.path().to_path_buf();
@@ -307,6 +320,10 @@ impl Pages for Never {
     fn first_ping(&self) -> Option<f64> {
         None
     }
+
+    fn loaded(&self) -> usize {
+        0
+    }
 }
 
 #[test]
@@ -350,7 +367,6 @@ fn test_a_template_that_fails_is_stopped_and_removed() {
 }
 
 /// A page server that names its pages after the path asked for, for the memory run's addresses.
-/// A page server that names each page as it is asked, for the address a memory run starts on.
 struct Named;
 
 impl Pages for Named {
@@ -364,6 +380,10 @@ impl Pages for Named {
 
     fn first_ping(&self) -> Option<f64> {
         None
+    }
+
+    fn loaded(&self) -> usize {
+        0
     }
 }
 
@@ -395,13 +415,54 @@ fn test_the_memory_run_starts_on_a_site_of_its_own() {
 #[test]
 fn test_a_site_address_names_a_site_of_its_own() {
     assert_eq!(
-        site_url("http://127.0.0.1:8123/page?7", 7),
+        site_url("http://127.0.0.1:8123/page?7", 7).unwrap(),
         "http://site-7.test:8123/page?7"
     );
     assert_eq!(
-        site_url("http://127.0.0.1:9000/page?12", 12),
+        site_url("http://127.0.0.1:9000/page?12", 12).unwrap(),
         "http://site-12.test:9000/page?12"
     );
+    let err = site_url("http://example.com/page?1", 1).unwrap_err();
+    assert!(matches!(err, Error::Bench(_)));
+    assert!(err.to_string().contains("http://example.com/page?1"), "{err}");
+}
+
+#[test]
+fn test_tab_addresses_are_a_site_of_their_own() {
+    let urls = tab_urls(&Named, 3, true).unwrap();
+    assert_eq!(
+        urls,
+        vec![
+            "http://site-0.test:1/page?0",
+            "http://site-1.test:1/page?1",
+            "http://site-2.test:1/page?2",
+        ]
+    );
+    let distinct: std::collections::HashSet<&String> = urls.iter().collect();
+    assert_eq!(distinct.len(), urls.len());
+    let urls = tab_urls(&Named, 3, false).unwrap();
+    assert_eq!(
+        urls,
+        vec![
+            "http://127.0.0.1:1/page?0",
+            "http://127.0.0.1:1/page?1",
+            "http://127.0.0.1:1/page?2",
+        ]
+    );
+}
+
+#[test]
+fn test_a_memory_run_fails_when_the_tabs_did_not_load_their_pages() {
+    let tmp = Temp::new("bench-memory-unloaded");
+    let env = Env {
+        ping_server: Box::new(|| Ok(Box::new(Named) as Box<dyn Pages>)),
+        launch: Box::new(|_, _, _, _| Ok(Process::fake(1))),
+        sleep: Box::new(|_| {}),
+        stop: Box::new(|_, _| {}),
+        ..Env::default()
+    };
+    let err = run_memory_with(&env, Path::new("thoron.exe"), tmp.path(), 1, 1, 0.0, false).unwrap_err();
+    assert_eq!(err.to_string(), "only 0 of the 1 tabs loaded their page");
 }
 
 #[test]
@@ -412,7 +473,8 @@ fn test_the_launch_maps_test_names_to_this_pc() {
         &["http://site-0.test:1/page?0".into()],
         false,
     );
-    assert_eq!(args.iter().filter(|a| a.as_str() == SITES_RULE).count(), 1);
+    let rule = "--host-resolver-rules=MAP *.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
+    assert_eq!(args.iter().filter(|a| a.as_str() == rule).count(), 1);
     let no_https_first = format!("--disable-features={}", crate::adblock_cosmetic_check::NO_HTTPS_FIRST);
     assert_eq!(args.iter().filter(|a| a.as_str() == no_https_first.as_str()).count(), 1);
     let args = launch_command(

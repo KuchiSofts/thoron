@@ -67,7 +67,10 @@ failed, as a short code such as `network_error_105`) and version numbers. The lo
 schedule write theirs as the About page's do (`look_started asked=no`), and so does the daily task of a
 Thoron installed for one user (`setup_ended scheduled=yes` with its exit code). From Thoron 0.1.12 an install
 that failed names the installer's own exit code: `installer_failed exit=<code>` from the browser,
-`installer=<code>` in ThoronSetup's line. Only 0 means the installer installed. It holds no address, path,
+`installer=<code>` in ThoronSetup's line. Only 0 means the installer installed. Three codes are no failure
+(from Thoron 0.1.12): 3 (Thoron is installed for every user, and the installer started that copy), 4 (a
+newer version is installed) and 125 (you pressed Cancel); ThoronSetup writes them as `every_user_copy`,
+`newer_installed` and `cancelled`. It holds no address, path,
 user or computer name. It keeps its newest 64 KiB. The time of the last look that verified a signed manifest
 is kept beside it in `last-verified`. The About page says it under the update line ("Update information last
 verified on December 19, 2026"), also in the mode `off`; after 14 days without one it says instead that
@@ -144,6 +147,8 @@ covered by a unit test, and each was also seen in a running browser with a build
 | A line that begins "Important security update." | The newer release is marked critical. Install it soon |
 | "Thoron `<version>` is available, but not yet for this type of computer." | The newer release has no package for your processor variant yet |
 | "Thoron `<version>` is available and needs its own installer. Download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release. Install it with the release's installer |
+| "Thoron `<version>` is available: its installer starts the copy of Thoron installed for every user of this computer instead of updating this one." | Thoron is installed for every user of this PC too, and the installer started that copy instead of updating this one (its code 3). This copy's own looks do not download that release again; a newer release is tried as usual. **Check again** tries it once more, for example after the copy for every user was uninstalled |
+| "Thoron `<version>` is available: a newer version of Thoron is already installed for you, so this copy doesn't install it." | The installer found a newer version already installed (its code 4). This copy's own looks do not download that release again; a newer release is installed as usual. **Check again** tries it once more |
 | "Thoron couldn't verify the update information, so nothing was installed: `<why>` (`<code>`)." | Something about the release files did not check out. Nothing was installed |
 | A red line with a **Check again** button | The look or the download failed. Nothing was installed. The button looks once more |
 
@@ -202,10 +207,10 @@ What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11)
   until it has run, so that nothing can change it in between; the folder is deleted afterwards;
 - when you run it by hand on a PC where Thoron is installed for every user, the installer starts that copy
   instead of installing one for you (the installer's code 3), and when a newer version is installed it
-  installs nothing (code 4). Both times the installer's own window shows an error with the code, and Setup
-  adds no message. The same version is installed again as a repair and counts as installed. If you press
-  Cancel in the installer's window, Setup says that the installer stopped with code 125. A running Thoron
-  keeps running, and the new version
+  installs nothing (code 4). Both times the installer's own window shows an error with the code, and then
+  Setup says what happened in a message of its own and ends with 16 or 17. If you press Cancel in the
+  installer's window, Setup says the install was cancelled and ends with 18. The same version is installed
+  again as a repair and counts as installed. A running Thoron keeps running, and the new version
 starts with its next start. On a metered connection it downloads nothing and tries again the next day.
 Each update registers the task again for the new version; if you switched the task off in Task
 Scheduler, it stays off. Uninstalling Thoron removes the task. A Thoron installed for every user of the PC

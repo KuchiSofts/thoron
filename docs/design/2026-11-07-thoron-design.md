@@ -404,7 +404,7 @@ The calls:
    count: the browser then runs no installer, whose repair in place the exit code
    would not tell from an update, and writes neither record nor `pending-snapshot` marker, P3.42), and ThoronSetup's when the installer's exit code says so (0, the code Chromium's
    `setup.exe` ends every install that worked with; from 0.1.12 any other code, the mini installer's
-   GENERIC_ERROR 1 included, installed nothing, for the browser too, P3.45); ThoronSetup clears both instead when the release is older than its own build, so a
+   GENERIC_ERROR 1 included, installed nothing, for the browser too, P3.45; 3 (a copy for every user is there, which the installer started), 4 (a newer version is installed) and 125 (Cancel) are no failure: ThoronSetup ends them with 16, 17 and 18 and words of its own, and the browser keeps a release refused with 3 or 4 in its local state, and its own looks download it no more until a newer one comes, while the person's Check again tries it once more, P3.47); ThoronSetup clears both instead when the release is older than its own build, so a
    release named after a halted one never becomes a target (written, `installed-release` would become
    `previous-release` at the next update over it); after such an install while Thoron runs, the next
    daily look, by that release's own ThoronSetup, installs it once more and records it. Keeping the file was weighed and set aside:

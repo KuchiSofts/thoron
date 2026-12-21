@@ -49,8 +49,9 @@ pub struct How {
     /// The release is published without its installer, so a download Setup tries ends in exit 4 (the case shows
     /// that nothing was downloaded).
     pub no_installer: bool,
-    /// The release's installer is the stand-in that ends with 0, so it installs (ROADMAP P3.45).
-    pub installs: bool,
+    /// The release's installer is thoron-installer-stand-in, which ends with this code (0 installs, ROADMAP P3.45;
+    /// 3, 4 and 125 say why nothing was, P3.47); without one, the stand-in that ends with 1.
+    pub ends_with: Option<u8>,
 }
 
 /// One case: its name, how the release is made, its switches, the exit code wanted and words of the message.
@@ -188,12 +189,44 @@ pub fn cases() -> Vec<Case> {
             11,
             "installs it in its turn",
         ),
+        // P3.47: a run by hand whose installer says why it installed nothing: Thoron is installed for every user
+        // and it started that copy (3), a newer version is installed (4), the person pressed Cancel (125)
+        case(
+            "by hand every user",
+            How {
+                ends_with: Some(3),
+                ..program(&["158.0.8127.3010"])
+            },
+            &[],
+            16,
+            "installed for every user of this computer",
+        ),
+        case(
+            "by hand newer installed",
+            How {
+                ends_with: Some(4),
+                ..program(&["158.0.8127.3010"])
+            },
+            &[],
+            17,
+            "A newer version of Thoron is already installed",
+        ),
+        case(
+            "by hand cancelled",
+            How {
+                ends_with: Some(125),
+                ..program(&["158.0.8127.3010"])
+            },
+            &[],
+            18,
+            "was cancelled",
+        ),
         // P3.45, P3.46: a run by hand of a copy installed for this user takes the update lock, and a stand-in that
         // ends with 0 is an install (last: it records the release in the update folder the cases share)
         case(
             "by hand installs",
             How {
-                installs: true,
+                ends_with: Some(0),
                 ..program(&["158.0.8127.3010"])
             },
             &[],
@@ -219,6 +252,9 @@ pub fn log_problems(update: &Path) -> Vec<String> {
         ("mode_off", true, None),
         ("metered", true, None),
         ("take_up", true, None),
+        ("every_user_copy", false, Some("installer=3")),
+        ("newer_installed", false, Some("installer=4")),
+        ("cancelled", false, Some("installer=125")),
         ("installed", false, Some("installer=0")),
     ] {
         let wanted = format!("reason={reason}");
@@ -276,15 +312,25 @@ pub fn release(folder: &Path, installer: &[u8], min_updater: &str, forge: bool, 
     Ok(())
 }
 
-/// `run_setup(setup, folder, message, *extra)`: ThoronSetup run on the release in `folder` (up to 300 s); its
-/// exit code and its message.
-pub fn run_setup(setup: &Path, folder: &Path, message: &Path, extra: &[String]) -> Result<(i64, String)> {
+/// `run_setup(setup, folder, message, *extra, ends_with)`: ThoronSetup run on the release in `folder` (up to 300 s),
+/// with the code thoron-installer-stand-in is to end with in its environment; its exit code and its message.
+pub fn run_setup(
+    setup: &Path,
+    folder: &Path,
+    message: &Path,
+    extra: &[String],
+    ends_with: Option<u8>,
+) -> Result<(i64, String)> {
     let _ = std::fs::remove_file(message);
     let mut command = Command::new(setup);
     command
         .arg(format!("--from-folder={}", folder.display()))
         .arg(format!("--message-file={}", message.display()))
         .args(extra);
+    match ends_with {
+        Some(code) => command.env("THORON_STAND_IN_EXIT", code.to_string()),
+        None => command.env_remove("THORON_STAND_IN_EXIT"),
+    };
     let mut proc = Process::spawn(&mut command)?;
     let code = match proc.wait_timeout(300.0) {
         Ok(code) => code,
@@ -307,7 +353,8 @@ pub fn judge(code: i64, said: &str, want: i64, words: &str) -> bool {
     code == want && said.contains(words)
 }
 
-/// `run(setup, stand_in, installs, work)`: every case; the problems found. `stand_in` ends with 1, `installs` with 0.
+/// `run(setup, stand_in, installs, work)`: every case; the problems found. `stand_in` ends with 1, `installs` with the
+/// code a case gives it.
 pub fn run(setup: &Path, stand_in: &Path, installs: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
     if work.exists() {
         std::fs::remove_dir_all(work)?;
@@ -319,7 +366,11 @@ pub fn run(setup: &Path, stand_in: &Path, installs: &Path, work: &Path, out: &mu
         let folder = work.join(case.name.replace(' ', "-"));
         release(
             &folder,
-            if case.how.installs { &installing } else { &program },
+            if case.how.ends_with.is_some() {
+                &installing
+            } else {
+                &program
+            },
             case.how.min_updater.unwrap_or("158.0.8127.3000"),
             case.how.forge,
             None,
@@ -353,7 +404,7 @@ pub fn run(setup: &Path, stand_in: &Path, installs: &Path, work: &Path, out: &mu
             seed_take_up_share(&work.join("Update"), case.how.share.unwrap_or(0.0))?;
             extra.push(format!("--program-folder={}", program_folder.display()));
         }
-        let (code, said) = run_setup(setup, &folder, &work.join("message.txt"), &extra)?;
+        let (code, said) = run_setup(setup, &folder, &work.join("message.txt"), &extra, case.how.ends_with)?;
         let ok = judge(code, &said, case.want, case.words);
         let shown: String = said.chars().take(110).collect();
         let _ = writeln!(

@@ -118,6 +118,10 @@ the step that downloads the bundled uBlock Origin package fails; it accepts a co
 
 ## 5. Check the build
 
+Write `BUILDINFO.json` with `thoron-build buildinfo` as in [the Windows guide](WINDOWS.md#9-check-the-build),
+using this build's paths and Linux variant. On Linux the command runs `clang --version` and `rustc --version`
+from the trusted Chromium tree and reads `build/util/LASTCHANGE`. It skips the Windows tool versions.
+
 Run the smoke test with a fresh profile. On Linux it proves the sandbox from `/proc`: every renderer
 must run under a seccomp-BPF filter and in its own PID namespace.
 

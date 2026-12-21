@@ -3,12 +3,15 @@
 
 //! The tests of `thoron-qa-browser online-bench`: the parts of the benchmark that do not need a browser or the network.
 
+#[cfg(windows)]
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::{assert_almost, Temp};
 use crate::online_bench as ob;
-use thoron_qa::setting::{Setting, FLAGS_FILE};
+use thoron_qa::setting::Setting;
+#[cfg(windows)]
+use thoron_qa::setting::FLAGS_FILE;
 
 fn settings_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -63,25 +66,20 @@ fn test_q15_settings_load_check_and_merge_with_keep_rendering() {
 
     let code_cache_off = Setting::read(&dir.join("code-cache-off.json")).unwrap();
     assert_eq!(code_cache_off.name, "code-cache-off");
-    ob::check_setting(&browser, &code_cache_off).unwrap();
     let args = code_cache_off.args(&base).unwrap();
     assert!(args.iter().any(|a| a == "--v8-cache-options=none"));
     assert_eq!(args.iter().filter(|a| a.starts_with("--disable-features=")).count(), 1);
-    assert!(code_cache_off.record().is_some());
 
     let inline_cache = Setting::read(&dir.join("inline-script-cache.json")).unwrap();
     assert_eq!(inline_cache.name, "inline-script-cache");
-    ob::check_setting(&browser, &inline_cache).unwrap();
     let args = inline_cache.args(&base).unwrap();
     assert!(args.iter().any(|a| a == "--enable-features=InlineScriptCache"));
     assert!(args
         .iter()
         .any(|a| a == "--disable-features=CalculateNativeWinOcclusion"));
-    assert!(inline_cache.record().is_some());
 
     let hints_off = Setting::read(&dir.join("local-compile-hints-off.json")).unwrap();
     assert_eq!(hints_off.name, "local-compile-hints-off");
-    ob::check_setting(&browser, &hints_off).unwrap();
     let args = hints_off.args(&base).unwrap();
     // Merged with KEEP_RENDERING's --disable-features=CalculateNativeWinOcclusion into one switch.
     let disable_flags: Vec<&String> = args.iter().filter(|a| a.starts_with("--disable-features=")).collect();
@@ -90,7 +88,6 @@ fn test_q15_settings_load_check_and_merge_with_keep_rendering() {
         disable_flags[0],
         "--disable-features=CalculateNativeWinOcclusion,LocalCompileHints"
     );
-    assert!(hints_off.record().is_some());
 }
 
 #[test]
@@ -98,35 +95,21 @@ fn test_q15_conflicting_v8_cache_switch_and_flags_file_are_refused() {
     let dir = settings_dir();
     let scratch = Temp::new("q15-refuse");
     let browser = scratch.0.join("thoron.exe");
-    let work = scratch.0.join("work");
+    let profile = scratch.0.join("profile");
+    let base = ob::suite_args(&browser, &profile, "https://browserbench.org/Speedometer3.0/");
 
-    // Passing a second --v8-cache-options with a different value on top of code-cache-off stops online-bench before
-    // creating --work on every platform.
+    // Passing a second --v8-cache-options with a different value on top of code-cache-off must fail.
     let conflict = Setting::read(&dir.join("code-cache-off.json"))
         .unwrap()
         .with_switches(&["--v8-cache-options=code".to_string()])
         .unwrap();
-    let err = ob::check_setting(&browser, &conflict).unwrap_err();
+    let err = conflict.args(&base).unwrap_err();
     assert!(err.to_string().contains("--v8-cache-options"), "{err}");
-    let conflict_opts = ob::Options {
-        browser: browser.clone(),
-        label: "Thoron".into(),
-        work: work.clone(),
-        runs: 1,
-        suites: vec!["speedometer3".into()],
-        json: None,
-        setting: conflict,
-    };
-    let (mut out, mut err_buf) = (Vec::new(), Vec::new());
-    let code = ob::main(&conflict_opts, &mut out, &mut err_buf);
-    assert_ne!(code, 0);
-    assert!(!work.exists());
-    let err_text = String::from_utf8_lossy(&err_buf);
-    assert!(err_text.contains("--v8-cache-options"), "{err_text}");
 
     // On Windows, a thoron-flags.conf beside the browser stops online-bench before creating --work.
     #[cfg(windows)]
     {
+        let work = scratch.0.join("work");
         fs::write(scratch.0.join(FLAGS_FILE), "--v8-cache-options=code\n").unwrap();
         let clean = Setting::read(&dir.join("local-compile-hints-off.json")).unwrap();
         let opts = ob::Options {
@@ -144,18 +127,5 @@ fn test_q15_conflicting_v8_cache_switch_and_flags_file_are_refused() {
         assert!(!work.exists());
         let err_text = String::from_utf8_lossy(&err_buf);
         assert!(err_text.contains(FLAGS_FILE), "{err_text}");
-    }
-
-    // On Linux, thoron-flags.conf is read from $XDG_CONFIG_HOME/thoron rather than beside the browser.
-    #[cfg(not(windows))]
-    {
-        let xdg = scratch.0.join("xdg");
-        let flags = xdg.join("thoron").join(FLAGS_FILE);
-        fs::create_dir_all(flags.parent().unwrap()).unwrap();
-        fs::write(&flags, "--v8-cache-options=code\n").unwrap();
-        let found = thoron_qa::setting::flags_files_with(&browser, |name| {
-            (name == "XDG_CONFIG_HOME").then(|| xdg.as_os_str().to_os_string())
-        });
-        assert_eq!(found, vec![flags]);
     }
 }

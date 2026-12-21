@@ -52,7 +52,10 @@ About page shows no update line and looks again later, and `thoron_update.exe` s
 of this copy is running and exits with code 19. From Thoron 0.1.12 the daily task of an installed copy
 takes the lock too, before it looks at the installed version: while the browser updates, it leaves the
 update to the browser and ends with code 12. The lock goes with the program that held it,
-also when that program is closed or crashes, so it never needs to be deleted by hand.
+also when that program is closed or crashes, so it never needs to be deleted by hand. From Thoron 0.1.12
+the second browser does not download the update again once the first has put it in place: its About page
+offers the relaunch right away. On Linux, the updater the browser starts ends when the browser ends, as
+on Windows, so no update goes on after the lock is let go.
 
 **What each look did (from Thoron 0.1.11).** Each look and each install writes one line into `update.log` in
 the update folder: the time (UTC), what happened (looked, found a release, downloaded, installed, or why it
@@ -356,7 +359,9 @@ for the copy's own profile folder (a start with another `--user-data-dir` leaves
 start), and only when the profiles hold less than 2 GB, so the first start never waits long. A database
 that was already damaged is kept and counted, as the command line does. A snapshot that fails never stops
 Thoron from starting and never costs an older one: the failure goes into `update.log`, and a start that
-was cut off is not tried again. From 0.1.12, if the new version cannot read the marker that asks for the
+was cut off is not tried again. From 0.1.12 the half copy such a start left is removed at the next start,
+whichever version that is (a minor update, the next major version, or the older one), and a whole earlier
+snapshot it had set aside gets its name back. From 0.1.12, if the new version cannot read the marker that asks for the
 snapshot at its first start (another program holds it), or can read it but not remove it, it takes no
 snapshot at a later start either: by then it has opened the profiles, and a snapshot of them would not be
 the profile the version before left (`snapshot_dropped reason=opened` in `update.log`). The browser does not
@@ -392,7 +397,9 @@ by an update from an older release.
    Thoron again. Closing Setup's window while it downloads or waits stops it, and nothing has changed.
    Starting Thoron meanwhile only shows Setup's window.
 
-The release you left is skipped until a newer one comes out, by the browser and by the daily task. If
+The release you left is skipped until a newer one comes out, by the browser and by the daily task. From
+0.1.12 this holds also when a file in the newer version's folder was held open and the folder stays with
+it: that folder is no installed version for Setup. If
 the download or the check fails, nothing changes. If the snapshot cannot be put back whole, nothing is
 installed: the newer version stays and updates any older files that did come back, Setup says so, and the
 snapshot stays in `Snapshots` beside `User Data`. If the installer fails, or the older version is not in

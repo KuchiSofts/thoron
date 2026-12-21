@@ -4445,10 +4445,10 @@ index 0000000000000000000000000000000000000000..8fe9811acaa6f4b8b341141ffc8cb09a
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_BADGE_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.cc b/chrome/browser/thoron_update/thoron_update_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..108a64619abf1d4c450e53cbf6cf48420f875794
+index 0000000000000000000000000000000000000000..ebea9289db7bc16ffa46fb3ed531317939b50c30
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.cc
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,301 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4685,6 +4685,13 @@ index 0000000000000000000000000000000000000000..108a64619abf1d4c450e53cbf6cf4842
 +    // Beside the version folders, never in a profile.
 +    config.download_dir = folder.AppendASCII("Update");
 +    config.install = base::BindRepeating(&RunSelfUpdate);
++    // P3.42: `current` names a release another browser of the copy put in
++    // place: it is not downloaded again.
++    config.starts_version = base::BindRepeating(
++        [](const base::FilePath& root, const thoron_update::BuildVersion& version) {
++          return thoron_update::CurrentVersion(root) == version;
++        },
++        folder);
 +  } else {
 +    // The .deb: apt owns its files (design 7.5a), and the updater never
 +    // changes them.
@@ -4828,10 +4835,10 @@ index 0000000000000000000000000000000000000000..90f2e0c0a59204407c3b740c4592809d
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..13c4c3b31fa6d4ed50edf73b9bfdf67cad4010ad
+index 0000000000000000000000000000000000000000..de7f4f745f6595d427b4e7fb6fb3c98d74c00148
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,552 @@
+@@ -0,0 +1,566 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5023,6 +5030,19 @@ index 0000000000000000000000000000000000000000..13c4c3b31fa6d4ed50edf73b9bfdf67c
 +      critical ? std::optional<base::Version>(installed) : std::nullopt);
 +}
 +
++// P3.42: whether this copy starts `version` already, so another browser of it
++// put that release in place: a portable copy's `current` names it, or an
++// installed copy's program is that version (new_thoron.exe while it waits for
++// a relaunch, else thoron.exe), as the way back reads it.
++bool StartsVersion(const base::FilePath& program,
++                   bool portable,
++                   const thoron_update::BuildVersion& version) {
++  if (portable) {
++    return thoron_update::CurrentVersion(program) == version;
++  }
++  return thoron_update::WayBackInstalled(program, version, &thoron_update::ProgramVersion);
++}
++
 +}  // namespace
 +
 +bool InstallerSucceeded(int exit_code) {
@@ -5142,6 +5162,7 @@ index 0000000000000000000000000000000000000000..13c4c3b31fa6d4ed50edf73b9bfdf67c
 +  bool portable = false;
 +  const base::FilePath program = ProgramFolder(&portable);
 +  config.kind = portable ? thoron_update::Kind::kPortable : thoron_update::Kind::kInstalled;
++  config.starts_version = base::BindRepeating(&StartsVersion, program, portable);
 +  if (portable) {
 +    // Beside the version folders, never in the package's User Data.
 +    config.download_dir = program.AppendASCII("Update");
@@ -32186,10 +32207,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..a98c79806cc7ad8cb123c425c1b00289482efed5
+index 0000000000000000000000000000000000000000..42b8c2291fb76ad786f67c0e703e826e232fd53c
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,450 @@
+@@ -0,0 +1,468 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32262,14 +32283,19 @@ index 0000000000000000000000000000000000000000..a98c79806cc7ad8cb123c425c1b00289
 +  `~/.config/thoron-snapshots`). The marker is renamed `pending-snapshot.try` for the attempt and removed at
 +  its end; a start that finds `.try` (a kill or a crash) cleans up what it left, logs `interrupted` and does
 +  not try again, but takes at once a marker Setup left since (P3.39), before the profiles are opened. Profiles of more than 2 GB are not copied (`too_big`). A whole earlier snapshot of the same
-+  version is set aside as `<label>-older` and gets its name back if the new one fails. A copy that fails its
++  version is set aside as `<label>-older` and gets its name back if the new one fails. Once the folder
++  under its label is the attempt's own, the `.try` names on a second line the version taking it, and the
++  cleanup works under that version's label whichever version starts next (P3.41): the same one, a minor
++  update, the next major version, or an older one after a way back. The half copy goes and the one set
++  aside gets its name back. A `.try` stopped before that (or left by an earlier release) names no such
++  version, and no folder is touched, so a whole snapshot is never removed for a stopped attempt; the
++  `.try` goes once the new snapshot is kept, before the oldest are removed. A copy that fails its
 +  own check removes the new snapshot (`not_verified`); a database SQLite finds damaged is kept as it is and
 +  counted (`damaged_db=N`). Only once the new one is kept are the oldest removed, by the dates of their
 +  records, so that two are left. Only a start whose major version is above the one the marker names
 +  touches it (P3.40): any other start (the older version itself, started during the install of the new
 +  one or right after it, one after a way back, a minor update) leaves it as it is and logs nothing, so no
-+  start of the older version can lose it, and a minor update takes no snapshot; the same goes for a
-+  `.try` (an older version would clean up under its own label and remove a whole snapshot of its own).
++  start of the older version can lose it, and a minor update takes no snapshot.
 +  A marker that names no version is removed. One that cannot be read at that moment, or a `.try` that
 +  cannot, stays (that start may be the older version's), and the start is noted in
 +  `pending-snapshot.seen` (`snapshot_deferred reason=unreadable`); so is a start whose marker could be
@@ -32329,11 +32355,14 @@ index 0000000000000000000000000000000000000000..a98c79806cc7ad8cb123c425c1b00289
 +  `previous-release` only when that record names the version the install replaced; any other install (a
 +  full installer run by hand in between, a record that cannot be read, a first install) clears
 +  `previous-release`, and an install of the same version again over the copy keeps it only when it
-+  replaced that version or the one `previous-release` names. Setup counts the newest version folder as
-+  the version replaced only when the start guard's record names it as started well (`good`, or `ended`
-+  with no crash counted): one that waits for a relaunch (`new_thoron.exe`), that the daily task
-+  installed while Thoron was closed, or that crashed at start never ran well, so it is no version to go
-+  back to. Both files are input from the disk: one form only (one line
++  replaced that version or the one `previous-release` names. The version installed is the one the program
++  names (`new_thoron.exe` while it waits, else `thoron.exe`) when that version's folder is there, else the
++  newest whole version folder, one with `chrome.dll` in it (`InstalledVersion` in `setup_plan.h`): a folder
++  that a way back or an uninstall could not remove, for a file held open in it, is no version (P3.43).
++  Setup counts that version as the version replaced only when the start guard's record names it as
++  started well (`good`, or `ended` with no crash counted): one that waits for a relaunch (`new_thoron.exe`),
++  that the daily task installed while Thoron was closed, or that crashed at start never ran well, so it is
++  no version to go back to. Both files are input from the disk: one form only (one line
 +  of six fields, single spaces, digits without a leading zero, a lowercase hash), at most 1280 bytes, read
 +  back only when writing the record again gives the same bytes, and the manifest's rules apply once more to
 +  the installer (https, an allowed host, no port, query or `..`, a size from 1 byte to 2 GiB, 64 hex
@@ -32346,7 +32375,7 @@ index 0000000000000000000000000000000000000000..a98c79806cc7ad8cb123c425c1b00289
 +- `way_back.h`: an installed copy's way back to the release it ran before (P3.27, design doc section 7.6a,
 +  calls 5 and 6). `OfferWayBack` is what the About page shows: only for the copy's own `User Data`, when
 +  `installed-release` names the version that runs and `previous-release` an older one, and no newer
-+  version folder or `new_thoron.exe` waits; `major` when the two differ in their Chromium major.
++  whole version folder or `new_thoron.exe` waits; `major` when the two differ in their Chromium major.
 +  `UpdateHoldsWayBack` (`update_client.h`) hides it while the browser's own update is under way. `RunWayBack` does the work for
 +  `ThoronSetup --way-back`, with the steps that touch the network, the processes and the installer given
 +  by its caller, in this order: the update lock (none, and nothing is done), the `way-back` marker
@@ -32556,18 +32585,28 @@ index 0000000000000000000000000000000000000000..a98c79806cc7ad8cb123c425c1b00289
 +usage error makes nothing. The browser holds the lock through its install and runs this command with
 +`--update-lock-held`, and when it stops a command that takes too long it waits for it to end before it
 +lets go. `--rollback --confirm` takes the lock before it reads which versions are current and previous.
-+A browser that found the lock busy installs on its next look what the other one already put in place: its
-+`--apply-package` or `--apply-delta` then exits with 11, and the browser counts that as done when the folder
-+starts the version it wanted (`InstallResultOf` in `cli.h`), asks for a relaunch, and writes no
-+`pending-snapshot` marker (the new version may have started already, and a marker written again would take a
-+snapshot of profiles it has changed). When the folder does not start that version, 11 is still a failure.
++A browser that found the lock busy does not download on its next look what the other one already put in
++place (P3.42): under the lock it asks whether the copy starts that version (`starts_version` in the
++client's `Config`: a portable copy's `current`, an installed copy's `new_thoron.exe` or else `thoron.exe`
++with its version folder, as `WayBackInstalled` reads them), and when it does, it asks for a relaunch and
++downloads, installs and writes nothing: no record and no `pending-snapshot` marker (the new version may
++have started already, and a marker written again would take a snapshot of profiles it has changed). When
++the other browser put it in place only after that look, `--apply-package` or `--apply-delta` exits with
++11, and the browser counts that as done the same way when the folder starts the version it wanted
++(`InstallResultOf` in `cli.h`); when the folder does not start that version, 11 is still a failure. On an
++installed copy the same look is what keeps a repair in place from writing the marker again: the
++installer's exit code does not tell a repair from an update (Chromium's `setup.exe` ends both with 0), so no
++installer runs for a version the copy starts already.
 +The updater handed an apply (`--handed-off`) runs under its caller's lock the same way; on Windows it runs
 +in a job that ends with its caller, so it never outlives the lock (when this process is in a job that lets
-+it make no other, it runs once more without one, and a warning is logged). On Linux nothing ends it
-+with its caller yet: if the caller is killed during an apply, the handed-off updater finishes the swap
-+without the lock (the swap stays whole at any moment, see swap.h). On Windows, the browser of an
-+installed copy that stops an install for taking too long stops `mini_installer`, but the `setup.exe` it
-+started is in no job and may still run after the lock is let go. The launcher only reads `current` and
++it make no other, it runs once more without one, and a warning is logged). On Linux a command run under its
++caller's lock (`--update-lock-held`, `--handed-off`) has the system end it when its caller ends
++(`EndWithCaller` in `package.h`, `PR_SET_PDEATHSIG`; P3.42), so a killed browser takes the updater it
++started with it, and that one the release's updater: none goes on without the lock, and a swap cut off
++goes on where it stopped at the next apply (swap.h). A caller killed in the few milliseconds before the
++command makes that call is not noticed. On Windows, the browser of an installed copy runs the installer in
++a job as well (`RunInstallerProcess`), so the `setup.exe` it started ends with it when an install is
++stopped for taking too long. The launcher only reads `current` and
 +never swaps, so it takes no lock.
 +
 +| Exit code | Meaning |
@@ -32642,10 +32681,10 @@ index 0000000000000000000000000000000000000000..a98c79806cc7ad8cb123c425c1b00289
 +of the spec ("A signature to test against") is among them, under its own throwaway key.
 diff --git a/components/thoron_update/cli.cc b/components/thoron_update/cli.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3d02892a7e80c6f9cdc5ce9419dfe77bbb279c1a
+index 0000000000000000000000000000000000000000..d92e9fbe40954538df5e7baf123286497d173d1f
 --- /dev/null
 +++ b/components/thoron_update/cli.cc
-@@ -0,0 +1,747 @@
+@@ -0,0 +1,752 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -32725,12 +32764,17 @@ index 0000000000000000000000000000000000000000..3d02892a7e80c6f9cdc5ce9419dfe77b
 +// in `lock` until it returns. Gives the exit code to end with when another
 +// holds it; nothing to go on, with `lock` invalid when the caller holds the
 +// lock for this command (--update-lock-held, --handed-off) or the file system
-+// keeps no locks.
++// keeps no locks. A command the caller holds the lock for ends with it
++// (P3.42).
 +std::optional<int> TakeLock(const base::CommandLine& command,
 +                            const base::FilePath& folder,
 +                            base::File* lock,
 +                            std::string* out) {
 +  if (command.HasSwitch("handed-off") || command.HasSwitch(kUpdateLockHeldSwitch)) {
++    if (!EndWithCaller()) {
++      *out += "this update could not be tied to the program that started it\n";
++      return kExitIoError;
++    }
 +    return std::nullopt;
 +  }
 +  UpdateLock result = UpdateLock::kNoFolder;
@@ -41816,10 +41860,10 @@ index 0000000000000000000000000000000000000000..a2a7197f5a34fa08cb78058d6cd0f0db
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/package.cc b/components/thoron_update/package.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5b9418827eb2814fbf69b237f93cb29a4c4e09cf
+index 0000000000000000000000000000000000000000..6732dca2ba6e85f5132adab98fb83c6c76bdf485
 --- /dev/null
 +++ b/components/thoron_update/package.cc
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,377 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -41849,6 +41893,11 @@ index 0000000000000000000000000000000000000000..5b9418827eb2814fbf69b237f93cb29a
 +#include <sys/file.h>
 +
 +#include "base/posix/eintr_wrapper.h"
++#endif
++
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++#include <signal.h>
++#include <sys/prctl.h>
 +#endif
 +
 +namespace thoron_update {
@@ -42181,13 +42230,23 @@ index 0000000000000000000000000000000000000000..5b9418827eb2814fbf69b237f93cb29a
 +  return file;
 +}
 +
++bool EndWithCaller() {
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++  // SIGKILL, as the end of a job object on Windows: a swap run again after a
++  // kill goes on where it stopped (swap.h).
++  return prctl(PR_SET_PDEATHSIG, SIGKILL) == 0;
++#else
++  return true;
++#endif
++}
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/package.h b/components/thoron_update/package.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..bfd2ca4fd2db3fccdf3a903640ca32f4669a4969
+index 0000000000000000000000000000000000000000..7dcca305d16bd5a87de722bb1106cf1c8c5a7e95
 --- /dev/null
 +++ b/components/thoron_update/package.h
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,195 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -42307,6 +42366,16 @@ index 0000000000000000000000000000000000000000..bfd2ca4fd2db3fccdf3a903640ca32f4
 +// For tests: while set, every lock fails as on a file system without locks.
 +void SetUpdateLockNotSupportedForTesting(bool not_supported);
 +
++// P3.42: a process that works under a lock its caller holds for it (the
++// command line's --update-lock-held and --handed-off) ends when that caller
++// ends, so it never goes on changing the copy once the lock is let go. On
++// Linux the system ends it (PR_SET_PDEATHSIG) when the thread that started it
++// ends; a caller that ended in the few milliseconds before this call is not
++// noticed. On Windows the caller's job object ends it (RunInstallerProcess,
++// the hand-off of cli.cc), and this does nothing; elsewhere nothing either.
++// False when the system refused.
++bool EndWithCaller();
++
 +// --- What to download (ROADMAP P4.2) -----------------------------------------
 +
 +struct DownloadStep {
@@ -42375,10 +42444,10 @@ index 0000000000000000000000000000000000000000..bfd2ca4fd2db3fccdf3a903640ca32f4
 +#endif  // COMPONENTS_THORON_UPDATE_PACKAGE_H_
 diff --git a/components/thoron_update/package_unittest.cc b/components/thoron_update/package_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3e546c6949298b42e121263b47cb18d64d3916c3
+index 0000000000000000000000000000000000000000..a9c57249cdbed77eee4409376e4bca0529912c82
 --- /dev/null
 +++ b/components/thoron_update/package_unittest.cc
-@@ -0,0 +1,421 @@
+@@ -0,0 +1,506 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -42398,6 +42467,18 @@ index 0000000000000000000000000000000000000000..3e546c6949298b42e121263b47cb18d6
 +#include "build/build_config.h"
 +#include "crypto/hash.h"
 +#include "testing/gtest/include/gtest/gtest.h"
++
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++#include <unistd.h>
++
++#include "base/base_switches.h"
++#include "base/command_line.h"
++#include "base/process/launch.h"
++#include "base/process/process.h"
++#include "base/test/multiprocess_test.h"
++#include "base/threading/platform_thread.h"
++#include "testing/multiprocess_func_list.h"
++#endif
 +
 +namespace thoron_update {
 +namespace {
@@ -42545,6 +42626,79 @@ index 0000000000000000000000000000000000000000..3e546c6949298b42e121263b47cb18d6
 +  EXPECT_EQ(UpdateLockForError(EINVAL), UpdateLock::kNotSupported);
 +#endif
 +}
++
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++// P3.42: stand-ins for a holder of the update lock (the browser, or an
++// updater that hands the apply off) and the updater it starts under that
++// lock. ThoronLockCaller starts ThoronLockWorker and runs on. The worker ends
++// with its caller (EndWithCaller), takes a lock of its own in --folder so the
++// test sees it run, writes its id to --folder/ready, and runs on.
++MULTIPROCESS_TEST_MAIN(ThoronLockCaller) {
++  const base::CommandLine& self = *base::CommandLine::ForCurrentProcess();
++  base::CommandLine worker(self.GetProgram());
++  worker.AppendSwitchASCII(switches::kTestChildProcess, "ThoronLockWorker");
++  worker.AppendSwitchPath("folder", self.GetSwitchValuePath("folder"));
++  if (!base::LaunchProcess(worker, base::LaunchOptions()).IsValid()) {
++    return 1;
++  }
++  base::PlatformThread::Sleep(base::Seconds(60));
++  return 0;
++}
++
++MULTIPROCESS_TEST_MAIN(ThoronLockWorker) {
++  const base::FilePath folder =
++      base::CommandLine::ForCurrentProcess()->GetSwitchValuePath("folder");
++  if (!EndWithCaller()) {
++    return 1;
++  }
++  UpdateLock result = UpdateLock::kNoFolder;
++  const base::File running = TakeUpdateLock(folder, &result);
++  if (result != UpdateLock::kHeld ||
++      !base::WriteFile(folder.AppendASCII("ready"), base::NumberToString(getpid()))) {
++    return 1;
++  }
++  base::PlatformThread::Sleep(base::Seconds(60));
++  return 0;
++}
++
++// P3.42: on Linux an updater that works under its caller's lock (the
++// browser's --update-lock-held, an updater's --handed-off) ends when that
++// caller is killed, as the caller's job ends it on Windows: it never goes on
++// changing the copy after the lock is let go.
++TEST(ThoronUpdateLockTest, AnUpdaterUnderItsCallersLockEndsWithTheCaller) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  base::CommandLine command = base::GetMultiProcessTestChildBaseCommandLine();
++  command.AppendSwitchPath("folder", dir.GetPath());
++  base::Process caller =
++      base::SpawnMultiProcessTestChild("ThoronLockCaller", command, base::LaunchOptions());
++  ASSERT_TRUE(caller.IsValid());
++  const base::FilePath ready = dir.GetPath().AppendASCII("ready");
++  for (int i = 0; i < 100 && !base::PathExists(ready); ++i) {
++    base::PlatformThread::Sleep(base::Milliseconds(100));
++  }
++  ASSERT_TRUE(base::PathExists(ready));
++  UpdateLock result = UpdateLock::kHeld;
++  EXPECT_FALSE(TakeUpdateLock(dir.GetPath(), &result).IsValid());
++  EXPECT_EQ(result, UpdateLock::kBusy);
++
++  ASSERT_TRUE(caller.Terminate(0, /*wait=*/true));
++  // The worker's lock goes with the worker.
++  bool ended = false;
++  for (int i = 0; i < 100 && !ended; ++i) {
++    ended = TakeUpdateLock(dir.GetPath(), &result).IsValid();
++    if (!ended) {
++      base::PlatformThread::Sleep(base::Milliseconds(100));
++    }
++  }
++  EXPECT_TRUE(ended);
++  std::string id;
++  int pid = 0;
++  if (!ended && base::ReadFileToString(ready, &id) && base::StringToInt(id, &pid)) {
++    base::Process::Open(pid).Terminate(0, /*wait=*/false);
++  }
++}
++#endif
 +
 +TEST_F(ThoronUpdatePackageTest, AFileSystemWithoutLocksIsNotBusy) {
 +  SetUpdateLockNotSupportedForTesting(true);
@@ -45184,16 +45338,17 @@ index 0000000000000000000000000000000000000000..936b1b0657d2d03d9d1c6b86e235c10f
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7b97cc29a85e70f6501cb1a1178eb44e6f2601b8
+index 0000000000000000000000000000000000000000..06839458301230a2d0f9dfee1eaa9fea64971e5f
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,375 @@
+@@ -0,0 +1,400 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/setup_plan.h"
 +
 +#include <algorithm>
++#include <memory>
 +#include <string>
 +
 +#include "base/files/file_enumerator.h"
@@ -45208,6 +45363,9 @@ index 0000000000000000000000000000000000000000..7b97cc29a85e70f6501cb1a1178eb44e
 +
 +#if BUILDFLAG(IS_WIN)
 +#include <windows.h>
++
++#include "base/file_version_info.h"
++#include "base/strings/utf_string_conversions.h"
 +
 +#include "base/process/process.h"
 +#include "base/win/scoped_handle.h"
@@ -45401,13 +45559,34 @@ index 0000000000000000000000000000000000000000..7b97cc29a85e70f6501cb1a1178eb44e
 +  return application.empty() ? base::FilePath() : application.DirName().AppendASCII("Update");
 +}
 +
++std::optional<BuildVersion> ProgramVersion(const base::FilePath& exe) {
++#if BUILDFLAG(IS_WIN)
++  const std::unique_ptr<FileVersionInfo> info = FileVersionInfo::CreateFileVersionInfo(exe);
++  return info ? ParseBuildVersion(base::UTF16ToUTF8(info->file_version())) : std::nullopt;
++#else
++  return std::nullopt;
++#endif
++}
++
 +std::optional<BuildVersion> InstalledVersion(const base::FilePath& application) {
++  return InstalledVersion(application, &ProgramVersion);
++}
++
++std::optional<BuildVersion> InstalledVersion(const base::FilePath& application,
++                                             ExecutableVersion version_of) {
++  const base::FilePath waiting = application.AppendASCII("new_thoron.exe");
++  const std::optional<BuildVersion> named =
++      version_of(base::PathExists(waiting) ? waiting : application.AppendASCII("thoron.exe"));
++  if (named && base::DirectoryExists(application.AppendASCII(ToString(*named)))) {
++    return named;
++  }
 +  std::optional<BuildVersion> newest;
 +  base::FileEnumerator folders(application, /*recursive=*/false,
 +                               base::FileEnumerator::DIRECTORIES);
 +  for (base::FilePath folder = folders.Next(); !folder.empty(); folder = folders.Next()) {
 +    const std::optional<BuildVersion> version = ParseBuildVersion(folder.BaseName().AsUTF8Unsafe());
-+    if (version && (!newest || *version > *newest)) {
++    if (version && (!newest || *version > *newest) &&
++        base::PathExists(folder.AppendASCII(kVersionLibrary))) {
 +      newest = version;
 +    }
 +  }
@@ -45565,10 +45744,10 @@ index 0000000000000000000000000000000000000000..7b97cc29a85e70f6501cb1a1178eb44e
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..87a4f8b520ebcc2902c7d54238f0068c2fc0463d
+index 0000000000000000000000000000000000000000..fbbb2c77d84360c3259b010382577514425987ba
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,235 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45685,7 +45864,26 @@ index 0000000000000000000000000000000000000000..87a4f8b520ebcc2902c7d54238f0068c
 +// (Update beside it, where the browser keeps it too); empty for none.
 +base::FilePath SetupUpdateFolder(const base::FilePath& application);
 +
-+// The newest version folder in the Application folder `application`.
++// The library every version folder of an installed copy holds
++// (chrome/installer/mini_installer/chrome.release).
++inline constexpr char kVersionLibrary[] = "chrome.dll";
++
++// The version an executable's version resource names, or nothing.
++using ExecutableVersion = base::FunctionRef<std::optional<BuildVersion>(const base::FilePath& exe)>;
++
++// The version Thoron's program file `exe` names in its version resource, as
++// Chromium's installer reads it (delete_old_versions.cc); nothing where there
++// is no such resource (outside Windows).
++std::optional<BuildVersion> ProgramVersion(const base::FilePath& exe);
++
++// The version installed in the Application folder `application` (P3.43): the
++// one its program names (new_thoron.exe while it waits for a relaunch, else
++// thoron.exe, read with `version_of`) when that version's folder is there; else
++// the newest whole version folder, one with kVersionLibrary in it. A folder an
++// uninstall or a way back could not remove (a file held open in it) is no
++// installed version.
++std::optional<BuildVersion> InstalledVersion(const base::FilePath& application,
++                                             ExecutableVersion version_of);
 +std::optional<BuildVersion> InstalledVersion(const base::FilePath& application);
 +
 +// P3.39, P3.40: Setup's run of `install`, the installer of the release
@@ -45787,10 +45985,10 @@ index 0000000000000000000000000000000000000000..87a4f8b520ebcc2902c7d54238f0068c
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5eba53c4a
+index 0000000000000000000000000000000000000000..c0f06d5e0dc16cbaf840f48040b86a14319b2f0a
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,807 @@
+@@ -0,0 +1,857 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45798,7 +45996,9 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +
 +#include <stdint.h>
 +
++#include <optional>
 +#include <string>
++#include <string_view>
 +
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
@@ -46057,11 +46257,19 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +    copy_ = local_.AppendASCII("Thoron");
 +    application_ = copy_.AppendASCII("Application");
 +    update_ = copy_.AppendASCII("Update");
-+    ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kOld)));
++    ASSERT_TRUE(MakeVersion(kOld));
 +    ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), "x"));
 +    const base::FilePath profile = copy_.AppendASCII("User Data").AppendASCII("Default");
 +    ASSERT_TRUE(base::CreateDirectory(profile));
 +    ASSERT_TRUE(base::WriteFile(profile.AppendASCII("Preferences"), "{\"made\":\"up\"}"));
++  }
++
++  // A whole version folder, as the installer leaves it: kVersionLibrary in
++  // it (InstalledVersion, P3.43).
++  bool MakeVersion(std::string_view version) {
++    const base::FilePath folder = application_.AppendASCII(version);
++    return base::CreateDirectory(folder) &&
++           base::WriteFile(folder.AppendASCII(kVersionLibrary), "x");
 +  }
 +
 +  // A start of `version` on the copy's own profiles (chrome_browser_main.cc).
@@ -46090,7 +46298,7 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +  // The installer's end: the new version folder, and the new thoron.exe in
 +  // place, or (thoron.exe in use) waiting beside it as new_thoron.exe.
 +  void Install(bool in_use) {
-+    ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++    ASSERT_TRUE(MakeVersion(kNew));
 +    ASSERT_TRUE(base::WriteFile(application_.AppendASCII(in_use ? "new_thoron.exe" : "thoron.exe"),
 +                                "new"));
 +  }
@@ -46319,7 +46527,7 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +  EXPECT_EQ(RunSetupInstall(application_, {}, newer, *ParseBuildVersion(kNew), Hosts(),
 +                            [&]() -> std::optional<int> {
 +                              EXPECT_TRUE(
-+                                  base::CreateDirectory(application_.AppendASCII("160.0.8195.4600")));
++                                  MakeVersion("160.0.8195.4600"));
 +                              return 30;
 +                            }),
 +            30);
@@ -46335,7 +46543,7 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +  const auto install = [&](const char* version, const char* thoron) {
 +    return RunSetupInstall(application_, {}, SetupRelease(version, thoron),
 +                           *ParseBuildVersion(kNew), Hosts(), [&]() -> std::optional<int> {
-+                             EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(version)));
++                             EXPECT_TRUE(MakeVersion(version));
 +                             return 2;
 +                           });
 +  };
@@ -46368,7 +46576,7 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +    ASSERT_TRUE(WriteStartGuard(update_, record));
 +    EXPECT_EQ(RunSetupInstall(application_, {}, SetupRelease(kNew, "0.1.9"),
 +                              *ParseBuildVersion(kNew), Hosts(), [&]() -> std::optional<int> {
-+                                EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++                                EXPECT_TRUE(MakeVersion(kNew));
 +                                return 2;
 +                              }),
 +              2);
@@ -46396,7 +46604,7 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +  EXPECT_EQ(RunSetupInstall(application_, {}, release, *ParseBuildVersion(kNew), Hosts(),
 +                            [&]() -> std::optional<int> {
 +                              ++runs;
-+                              EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++                              EXPECT_TRUE(MakeVersion(kNew));
 +                              return 0;
 +                            }),
 +            0);
@@ -46434,6 +46642,45 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +            2);
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kInstalledReleaseFile)));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++}
++
++// P3.43: a way back that could not remove the newer version's folder (a file
++// held open in it) leaves that folder with no program in it. The copy runs the
++// older version, so Setup reads that one as installed, and the daily task
++// passes over the newer release instead of finding the copy up to date.
++TEST_F(ThoronUpdateSetupInstallTest, AVersionFolderWithoutItsProgramIsNotTheInstalledVersion) {
++  const base::FilePath left = application_.AppendASCII(kNew);
++  ASSERT_TRUE(base::CreateDirectory(left));
++  ASSERT_TRUE(base::WriteFile(left.AppendASCII("held.txt"), "held"));
++  EXPECT_EQ(InstalledVersion(application_), ParseBuildVersion(kOld));
++  ASSERT_TRUE(base::CreateDirectory(update_));
++  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPassedOverFile), kNew));
++  base::File lock;
++  EXPECT_EQ(BeginScheduledInstall(application_, *ParseBuildVersion(kNew), &lock),
++            ScheduledStart::kPassedOver);
++  EXPECT_FALSE(lock.IsValid());
++
++  // Left with the library itself held open, the folder looks whole: the
++  // version the program names decides, when its folder is there (here the
++  // program file holds its version as text).
++  ASSERT_TRUE(base::WriteFile(left.AppendASCII(kVersionLibrary), "held"));
++  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kOld));
++  const auto text_version = [](const base::FilePath& exe) -> std::optional<BuildVersion> {
++    std::string text;
++    return base::ReadFileToString(exe, &text) ? ParseBuildVersion(text) : std::nullopt;
++  };
++  EXPECT_EQ(InstalledVersion(application_, text_version), ParseBuildVersion(kOld));
++  // A program that names no version, or one whose folder is gone: the newest
++  // whole folder.
++  EXPECT_EQ(InstalledVersion(application_, [](const base::FilePath&) -> std::optional<BuildVersion> {
++              return std::nullopt;
++            }),
++            ParseBuildVersion(kNew));
++  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), "160.0.8195.4400"));
++  EXPECT_EQ(InstalledVersion(application_, text_version), ParseBuildVersion(kNew));
++  // new_thoron.exe, while it waits for a relaunch, is the program.
++  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), kNew));
++  EXPECT_EQ(InstalledVersion(application_, text_version), ParseBuildVersion(kNew));
 +}
 +
 +// P3.27, call 4; P3.36: the daily task takes the update folder's lock before it
@@ -46482,6 +46729,7 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +  // so nothing is installed, as the browser does.
 +  const base::FilePath blocked = dir_.GetPath().AppendASCII("Blocked").AppendASCII("Application");
 +  ASSERT_TRUE(base::CreateDirectory(blocked.AppendASCII(kOld)));
++  ASSERT_TRUE(base::WriteFile(blocked.AppendASCII(kOld).AppendASCII(kVersionLibrary), "x"));
 +  ASSERT_TRUE(base::WriteFile(blocked.DirName().AppendASCII("Update"), "x"));
 +  EXPECT_EQ(BeginScheduledInstall(blocked, release, &lock), ScheduledStart::kNoLock);
 +  EXPECT_FALSE(lock.IsValid());
@@ -46600,10 +46848,10 @@ index 0000000000000000000000000000000000000000..99ea89082b342347be2c77cad70d31f5
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa9feaf5fc71786cc0898a705388f91d7dc84973
+index 0000000000000000000000000000000000000000..4b8b5114d6de339c8c97de3c03887b09426eb0a3
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,649 @@
+@@ -0,0 +1,681 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46786,8 +47034,12 @@ index 0000000000000000000000000000000000000000..fa9feaf5fc71786cc0898a705388f91d
 +
 +// The version a marker, or an attempt's `.try`, names. `read` (when given)
 +// says whether the file could be read at all: one longer than any version is
-+// read, and names none.
-+std::optional<BuildVersion> ReadMarker(const base::FilePath& path, bool* read = nullptr) {
++// read, and names none. P3.41: `taken_by` (when given) gets the version an
++// attempt's `.try` names on its second line, the one whose label it works
++// under, or nothing.
++std::optional<BuildVersion> ReadMarker(const base::FilePath& path,
++                                       bool* read = nullptr,
++                                       std::optional<BuildVersion>* taken_by = nullptr) {
 +  std::string text;
 +  const bool whole = base::ReadFileToStringWithMaxSize(path, &text, 64);
 +  if (read) {
@@ -46795,6 +47047,12 @@ index 0000000000000000000000000000000000000000..fa9feaf5fc71786cc0898a705388f91d
 +  }
 +  if (!whole) {
 +    return std::nullopt;
++  }
++  if (taken_by) {
++    const size_t line_end = std::min(text.find('\n'), text.size());
++    *taken_by = ParseBuildVersion(base::TrimWhitespaceASCII(
++        std::string_view(text).substr(std::min(line_end + 1, text.size())), base::TRIM_ALL));
++    text.resize(line_end);
 +  }
 +  return ParseBuildVersion(base::TrimWhitespaceASCII(text, base::TRIM_ALL));
 +}
@@ -47076,7 +47334,8 @@ index 0000000000000000000000000000000000000000..fa9feaf5fc71786cc0898a705388f91d
 +PendingSnapshotResult TakePendingSnapshot(const base::FilePath& update_folder,
 +                                          const base::FilePath& user_data,
 +                                          const BuildVersion& running,
-+                                          int64_t most_bytes) {
++                                          int64_t most_bytes,
++                                          std::optional<PendingSnapshotStep> stop_after) {
 +  using Outcome = PendingSnapshotResult::Outcome;
 +  PendingSnapshotResult result;
 +  if (update_folder.empty()) {
@@ -47112,9 +47371,10 @@ index 0000000000000000000000000000000000000000..fa9feaf5fc71786cc0898a705388f91d
 +                        UpdateLogKind::kNumber}}));
 +    return result;
 +  };
-+  auto read_version = [&](const base::FilePath& path,
-+                          bool* readable) -> std::optional<BuildVersion> {
-+    std::optional<BuildVersion> version = ReadMarker(path, readable);
++  auto read_version = [&](const base::FilePath& path, bool* readable,
++                          std::optional<BuildVersion>* taken_by =
++                              nullptr) -> std::optional<BuildVersion> {
++    std::optional<BuildVersion> version = ReadMarker(path, readable, taken_by);
 +    if (version) {
 +      before_text = ToString(*version);
 +    }
@@ -47133,29 +47393,35 @@ index 0000000000000000000000000000000000000000..fa9feaf5fc71786cc0898a705388f91d
 +
 +  if (base::PathExists(trying)) {
 +    // An earlier attempt was stopped before its end (the browser was killed or
-+    // crashed): what it left is cleaned up, and it is not tried again. Its
-+    // folder is of no use, with a record or without: a record may be there
-+    // before the copies are known to verify. The one set aside takes its name
-+    // again. P3.40: only a start of a higher major version than the one the
-+    // attempt's marker named cleans up: the cleanup is of the label `running`
-+    // gives, so an older version started since (a way back) would remove a
-+    // whole snapshot of its own. One that cannot be read now waits for a later
++    // crashed): what it left is cleaned up, and it is not tried again. P3.41:
++    // under the label of the version that made it, which its `.try` names, so
++    // whichever version starts next cleans it up: the same one, a minor
++    // update, the next major version installed before the stopped one started
++    // again, or an older one (a way back); each start runs under the process
++    // singleton, so no attempt is under way in another. Its folder is of no
++    // use, with a record or without: a record may be there before the copies
++    // are known to verify. The one set aside takes its name again. A `.try`
++    // that names no such version was stopped before the folder was the
++    // attempt's own: a whole snapshot there is still an earlier update's, and
++    // no folder is touched. One that cannot be read now waits for a later
 +    // start (`defer`); one that names no version came from a marker that named
 +    // none, for which nothing was taken, so it only goes.
-+    const std::optional<BuildVersion> tried = read_version(trying, &readable);
++    std::optional<BuildVersion> taken_by;
++    const std::optional<BuildVersion> tried = read_version(trying, &readable, &taken_by);
 +    if (!readable) {
 +      return defer();
-+    }
-+    if (tried && !IsNewMajorVersion(*tried, running)) {
-+      result.outcome = Outcome::kKept;
-+      return result;
 +    }
 +    if (!tried) {
 +      base::DeleteFile(trying);
 +    } else {
-+      base::DeletePathRecursively(taken);
-+      if (base::PathExists(older.AppendASCII(kRecord))) {
-+        base::Move(older, taken);
++      if (taken_by) {
++        const std::string own_label = SnapshotLabel(*taken_by);
++        const base::FilePath own = snapshots.AppendASCII(own_label);
++        const base::FilePath set_aside = snapshots.AppendASCII(own_label + "-older");
++        base::DeletePathRecursively(own);
++        if (base::PathExists(set_aside.AppendASCII(kRecord))) {
++          base::Move(set_aside, own);
++        }
 +      }
 +      PendingSnapshotResult interrupted =
 +          end(Outcome::kFailed, "snapshot_failed", "interrupted");
@@ -47222,12 +47488,22 @@ index 0000000000000000000000000000000000000000..fa9feaf5fc71786cc0898a705388f91d
 +    // What a crash left, without its record: no rollback can use it.
 +    base::DeletePathRecursively(taken);
 +  }
++  // P3.41: from here the folder under `label` is this attempt's own, so the
++  // `.try` names the version whose label it is, for the cleanup after a kill
++  // whichever version starts next; not before, or a whole snapshot there
++  // would go with it. An attempt that cannot be named takes nothing.
++  const bool named = base::ImportantFileWriter::WriteFileAtomically(
++      trying, before_text + "\n" + running_text);
++  if (stop_after == PendingSnapshotStep::kNamed) {
++    return result;
++  }
 +  // Nothing is removed before the new one is known to be kept.
-+  const SnapshotReport report = TakeSnapshot(user_data, snapshots, label, /*keep=*/0);
++  const SnapshotReport report =
++      named ? TakeSnapshot(user_data, snapshots, label, /*keep=*/0) : SnapshotReport();
 +  const bool kept = report.copy_failures == 0 &&
 +                    report.problems.size() == static_cast<size_t>(report.damaged_databases) &&
 +                    base::PathExists(taken.AppendASCII(kRecord));
-+  // `trying` goes last on either path: a kill before it leaves the attempt to
++  // `trying` goes once the end is known: a kill before it leaves the attempt to
 +  // the next start's cleanup, never a snapshot that did not verify under the
 +  // name a rollback looks for.
 +  if (!kept) {
@@ -47246,19 +47522,23 @@ index 0000000000000000000000000000000000000000..fa9feaf5fc71786cc0898a705388f91d
 +  result.profiles = report.profiles;
 +  result.files = report.files;
 +  result.damaged_databases = report.damaged_databases;
-+  RemoveOldSnapshots(snapshots, kPendingSnapshotsKept);
-+  PendingSnapshotResult taken_result = end(Outcome::kTaken, "snapshot_taken", std::string());
++  // Before the oldest are removed: a kill then must not have the next start
++  // remove the one kept (P3.41).
 +  base::DeleteFile(trying);
-+  return taken_result;
++  if (stop_after == PendingSnapshotStep::kKept) {
++    return result;
++  }
++  RemoveOldSnapshots(snapshots, kPendingSnapshotsKept);
++  return end(Outcome::kTaken, "snapshot_taken", std::string());
 +}
 +
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.h b/components/thoron_update/snapshot.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..fc3f101b2c51ad403e351b0c49366992e70b104c
+index 0000000000000000000000000000000000000000..78fd9fe1ea37005ce81b34093a0b59f3b1a20f89
 --- /dev/null
 +++ b/components/thoron_update/snapshot.h
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,224 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47267,6 +47547,7 @@ index 0000000000000000000000000000000000000000..fc3f101b2c51ad403e351b0c49366992
 +
 +#include <stdint.h>
 +
++#include <optional>
 +#include <string>
 +#include <string_view>
 +#include <vector>
@@ -47342,7 +47623,9 @@ index 0000000000000000000000000000000000000000..fc3f101b2c51ad403e351b0c49366992
 +// version left them, and none of their files is open.
 +inline constexpr char kPendingSnapshotFile[] = "pending-snapshot";
 +// The marker while an attempt is under way: a start that finds it knows the
-+// attempt before was stopped (a kill, a crash) and does not try again.
++// attempt before was stopped (a kill, a crash) and does not try again. P3.41:
++// once the folder of the snapshot is the attempt's own, a second line names
++// the version that takes it, under whose label the cleanup after a kill works.
 +inline constexpr char kPendingSnapshotTryFile[] = "pending-snapshot.try";
 +// P3.40: the highest version that started and left the marker, or a `.try`,
 +// where it was, unread or stuck: it may have opened the profiles since. A
@@ -47397,6 +47680,14 @@ index 0000000000000000000000000000000000000000..fc3f101b2c51ad403e351b0c49366992
 +                              const BuildVersion& installed,
 +                              const BuildVersion& release);
 +
++// For tests: the step of an attempt after which it stops, as a kill there
++// would stop it (P3.41): once the `.try` names the version taking it, or once
++// the snapshot is kept and the `.try` gone, before the oldest are removed.
++enum class PendingSnapshotStep {
++  kNamed,
++  kKept,
++};
++
 +struct PendingSnapshotResult {
 +  enum class Outcome {
 +    // There was no marker: nothing was done.
@@ -47424,7 +47715,8 @@ index 0000000000000000000000000000000000000000..fc3f101b2c51ad403e351b0c49366992
 +  };
 +  Outcome outcome = Outcome::kNone;
 +  // For kFailed, a fixed code: "not_verified" (a copy failed its own check,
-+  // or could not be read; what was written is removed), "too_big" (the files
++  // or could not be read, or the `.try` could not name the version taking it;
++  // what was written is removed), "too_big" (the files
 +  // come to more than kMostPendingSnapshotBytes), "interrupted" (an earlier
 +  // attempt was stopped; it is not tried again), or "marker_stuck" (the
 +  // marker could be neither renamed nor removed; this start is noted in
@@ -47453,7 +47745,10 @@ index 0000000000000000000000000000000000000000..fc3f101b2c51ad403e351b0c49366992
 +// written after it (by Setup) is taken at the same start. A whole snapshot of
 +// the same version already there is set aside
 +// as "<label>-older" (replacing an earlier one), and takes its name again
-+// when the new one fails. update.log gets snapshot_taken, snapshot_failed,
++// when the new one fails. P3.41: the cleanup after a kill works under the
++// label of the version the `.try` names, whichever version starts next, and
++// removes only what the attempt wrote: a whole snapshot that was there before
++// it is never removed for it. update.log gets snapshot_taken, snapshot_failed,
 +// snapshot_dropped or snapshot_deferred, with counts and a fixed code only. It never stops the
 +// start. Blocks. The caller decides that `user_data` is the copy's own profile
 +// folder: for any other (a --user-data-dir of tests or automation) it should
@@ -47461,17 +47756,19 @@ index 0000000000000000000000000000000000000000..fc3f101b2c51ad403e351b0c49366992
 +PendingSnapshotResult TakePendingSnapshot(const base::FilePath& update_folder,
 +                                          const base::FilePath& user_data,
 +                                          const BuildVersion& running,
-+                                          int64_t most_bytes = kMostPendingSnapshotBytes);
++                                          int64_t most_bytes = kMostPendingSnapshotBytes,
++                                          std::optional<PendingSnapshotStep> stop_after =
++                                              std::nullopt);
 +
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..f3d400c9dcb94af082538a327117850a32de194e
+index 0000000000000000000000000000000000000000..508e3ec8261dbc30fd5b7a53514ffb790c824199
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,820 @@
+@@ -0,0 +1,902 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -47689,6 +47986,14 @@ index 0000000000000000000000000000000000000000..f3d400c9dcb94af082538a327117850a
 +    return log;
 +  }
 +
++  // P3.41: the `.try` an attempt of kRunning stopped by a kill leaves, once
++  // the folder under its label is its own: it names the version taking it.
++  void WriteTry() {
++    ASSERT_TRUE(base::CreateDirectory(update_));
++    ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPendingSnapshotTryFile),
++                                std::string(kBefore) + "\n" + kRunning));
++  }
++
 +  static constexpr char kBefore[] = "159.0.7000.100";
 +  static constexpr char kRunning[] = "160.0.7100.10";
 +  base::FilePath update_;
@@ -47808,8 +48113,7 @@ index 0000000000000000000000000000000000000000..f3d400c9dcb94af082538a327117850a
 +  ASSERT_TRUE(base::WriteFile(older.AppendASCII("snapshot.json"), "{}"));
 +  ASSERT_TRUE(base::CreateDirectory(taken_));
 +  ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("Local State"), "half"));
-+  ASSERT_TRUE(base::CreateDirectory(update_));
-+  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPendingSnapshotTryFile), kBefore));
++  WriteTry();
 +  const PendingSnapshotResult result = TakeIt();
 +  EXPECT_EQ(result.outcome, PendingSnapshotResult::Outcome::kFailed);
 +  EXPECT_EQ(result.reason, "interrupted");
@@ -47837,8 +48141,7 @@ index 0000000000000000000000000000000000000000..f3d400c9dcb94af082538a327117850a
 +  ASSERT_TRUE(base::WriteFile(older.AppendASCII("snapshot.json"), "{\"set\":\"aside\"}"));
 +  ASSERT_TRUE(base::CreateDirectory(taken_));
 +  ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("snapshot.json"), "{\"not\":\"verified\"}"));
-+  ASSERT_TRUE(base::CreateDirectory(update_));
-+  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPendingSnapshotTryFile), kBefore));
++  WriteTry();
 +  const PendingSnapshotResult result = TakeIt();
 +  EXPECT_EQ(result.outcome, PendingSnapshotResult::Outcome::kFailed);
 +  EXPECT_EQ(result.reason, "interrupted");
@@ -47847,6 +48150,108 @@ index 0000000000000000000000000000000000000000..f3d400c9dcb94af082538a327117850a
 +  std::string record;
 +  ASSERT_TRUE(base::ReadFileToString(taken_.AppendASCII("snapshot.json"), &record));
 +  EXPECT_EQ(record, "{\"set\":\"aside\"}");
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest,
++       AStoppedAttemptIsCleanedUpUnderItsOwnLabelWhicheverVersionStartsNext) {
++  // P3.41: this version's first start was stopped during its snapshot, after
++  // it set aside the whole one of an earlier update to it, and another version
++  // starts first: a minor update, the next major version installed before
++  // this one started again, or the older version (a way back; P3.40 had it
++  // leave the attempt, as the cleanup then worked under its own label). That
++  // version's own whole snapshot (from its own update) is not the attempt's.
++  const base::FilePath older =
++      SnapshotsFolder(user_data_).AppendASCII("before-" + std::string(kRunning) + "-older");
++  for (const char* next : {"160.0.7100.20", "161.0.7200.1", kBefore}) {
++    ASSERT_TRUE(base::DeletePathRecursively(SnapshotsFolder(user_data_)));
++    ASSERT_TRUE(base::CreateDirectory(older));
++    ASSERT_TRUE(base::WriteFile(older.AppendASCII("snapshot.json"), "{\"set\":\"aside\"}"));
++    ASSERT_TRUE(base::CreateDirectory(taken_));
++    ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("Local State"), "half"));
++    const base::FilePath theirs =
++        SnapshotsFolder(user_data_).AppendASCII("before-" + std::string(next));
++    ASSERT_TRUE(base::CreateDirectory(theirs));
++    ASSERT_TRUE(base::WriteFile(theirs.AppendASCII("snapshot.json"), "{\"theirs\":1}"));
++    WriteTry();
++    const PendingSnapshotResult result =
++        TakePendingSnapshot(update_, user_data_, *ParseBuildVersion(next));
++    EXPECT_EQ(result.reason, "interrupted") << next;
++    EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPendingSnapshotTryFile))) << next;
++    // The half one is gone, and the one it set aside has its name again...
++    EXPECT_FALSE(base::PathExists(older)) << next;
++    EXPECT_FALSE(base::PathExists(taken_.AppendASCII("Local State"))) << next;
++    std::string record;
++    EXPECT_TRUE(base::ReadFileToString(taken_.AppendASCII("snapshot.json"), &record)) << next;
++    EXPECT_EQ(record, "{\"set\":\"aside\"}") << next;
++    // ...and the version that started keeps its own.
++    EXPECT_TRUE(base::ReadFileToString(theirs.AppendASCII("snapshot.json"), &record)) << next;
++    EXPECT_EQ(record, "{\"theirs\":1}") << next;
++  }
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AnAttemptStoppedBeforeItsFolderWasItsOwnRemovesNoSnapshot) {
++  // P3.41: stopped after the marker became the `.try` but before the whole
++  // snapshot of an earlier update to this version was set aside: the `.try`
++  // names no version taking it yet, and both whole snapshots stay as they
++  // were.
++  const base::FilePath older =
++      SnapshotsFolder(user_data_).AppendASCII("before-" + std::string(kRunning) + "-older");
++  ASSERT_TRUE(base::CreateDirectory(older));
++  ASSERT_TRUE(base::WriteFile(older.AppendASCII("snapshot.json"), "{\"older\":1}"));
++  ASSERT_TRUE(base::CreateDirectory(taken_));
++  ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("snapshot.json"), "{\"whole\":1}"));
++  ASSERT_TRUE(base::CreateDirectory(update_));
++  ASSERT_TRUE(base::WriteFile(update_.AppendASCII(kPendingSnapshotTryFile), kBefore));
++  const PendingSnapshotResult result = TakeIt();
++  EXPECT_EQ(result.reason, "interrupted");
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPendingSnapshotTryFile)));
++  std::string record;
++  EXPECT_TRUE(base::ReadFileToString(taken_.AppendASCII("snapshot.json"), &record));
++  EXPECT_EQ(record, "{\"whole\":1}");
++  EXPECT_TRUE(base::ReadFileToString(older.AppendASCII("snapshot.json"), &record));
++  EXPECT_EQ(record, "{\"older\":1}");
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AnAttemptNamesItsVersionOnceItsFolderIsItsOwn) {
++  // P3.41: the first start of this version set aside the whole snapshot of an
++  // earlier update to it and is killed while it copies. A minor update starts
++  // next: the half copy goes, and the one set aside has its name again.
++  ASSERT_TRUE(base::CreateDirectory(taken_));
++  ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("snapshot.json"), "{\"earlier\":1}"));
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  const PendingSnapshotResult stopped =
++      TakePendingSnapshot(update_, user_data_, *ParseBuildVersion(kRunning),
++                          kMostPendingSnapshotBytes, PendingSnapshotStep::kNamed);
++  EXPECT_EQ(stopped.outcome, PendingSnapshotResult::Outcome::kNone);
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(update_.AppendASCII(kPendingSnapshotTryFile), &text));
++  EXPECT_EQ(text, std::string(kBefore) + "\n" + kRunning);
++  EXPECT_FALSE(base::PathExists(taken_));
++  ASSERT_TRUE(base::CreateDirectory(taken_));
++  ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("Local State"), "half"));
++
++  EXPECT_EQ(TakePendingSnapshot(update_, user_data_, *ParseBuildVersion("160.0.7100.20")).reason,
++            "interrupted");
++  EXPECT_FALSE(base::PathExists(taken_.AppendASCII("Local State")));
++  EXPECT_TRUE(base::ReadFileToString(taken_.AppendASCII("snapshot.json"), &text));
++  EXPECT_EQ(text, "{\"earlier\":1}");
++  EXPECT_FALSE(base::PathExists(taken_.DirName().AppendASCII(taken_.BaseName().MaybeAsASCII() +
++                                                             "-older")));
++}
++
++TEST_F(ThoronUpdatePendingSnapshotTest, AKillWhileTheOldestAreRemovedKeepsTheNewSnapshot) {
++  // P3.41: the `.try` goes once the snapshot is kept, before the oldest are
++  // removed: a kill then leaves no attempt for the next start to clean up,
++  // so the verified snapshot is never removed for it.
++  MakeOlderSnapshots();
++  ASSERT_TRUE(WritePendingSnapshot(update_, *ParseBuildVersion(kBefore)));
++  TakePendingSnapshot(update_, user_data_, *ParseBuildVersion(kRunning),
++                      kMostPendingSnapshotBytes, PendingSnapshotStep::kKept);
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPendingSnapshotTryFile)));
++  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kNone);
++  std::vector<std::string> problems;
++  EXPECT_TRUE(RestoreSnapshot(taken_, user_data_, &problems));
++  EXPECT_TRUE(problems.empty());
 +}
 +
 +TEST_F(ThoronUpdatePendingSnapshotTest, OnlyAStartOfAHigherMajorVersionTouchesTheMarker) {
@@ -47874,31 +48279,6 @@ index 0000000000000000000000000000000000000000..f3d400c9dcb94af082538a327117850a
 +  EXPECT_EQ(TakeIt().outcome, PendingSnapshotResult::Outcome::kDropped);
 +  EXPECT_FALSE(base::PathExists(marker_));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPendingSnapshotTryFile)));
-+}
-+
-+TEST_F(ThoronUpdatePendingSnapshotTest, AnOlderVersionLeavesTheStoppedAttemptOfANewerOne) {
-+  // P3.40: the new version's first start was stopped during its snapshot, and
-+  // the older version started since (a way back). Its own whole snapshot,
-+  // from its update over the version before it, is not removed for the
-+  // stopped attempt: the newer version's next start cleans that up.
-+  const base::FilePath own =
-+      SnapshotsFolder(user_data_).AppendASCII("before-" + std::string(kBefore));
-+  ASSERT_TRUE(base::CreateDirectory(own));
-+  ASSERT_TRUE(base::WriteFile(own.AppendASCII("snapshot.json"), "{\"own\":1}"));
-+  ASSERT_TRUE(base::CreateDirectory(update_));
-+  const base::FilePath trying = update_.AppendASCII(kPendingSnapshotTryFile);
-+  ASSERT_TRUE(base::WriteFile(trying, kBefore));
-+  EXPECT_EQ(TakePendingSnapshot(update_, user_data_, *ParseBuildVersion(kBefore)).outcome,
-+            PendingSnapshotResult::Outcome::kKept);
-+  EXPECT_TRUE(base::PathExists(trying));
-+  std::string record;
-+  ASSERT_TRUE(base::ReadFileToString(own.AppendASCII("snapshot.json"), &record));
-+  EXPECT_EQ(record, "{\"own\":1}");
-+  EXPECT_EQ(Log(), "");
-+  const PendingSnapshotResult result = TakeIt();
-+  EXPECT_EQ(result.reason, "interrupted");
-+  EXPECT_FALSE(base::PathExists(trying));
-+  EXPECT_TRUE(base::PathExists(own.AppendASCII("snapshot.json")));
 +}
 +
 +TEST_F(ThoronUpdatePendingSnapshotTest, AMarkerTheNewVersionCouldNotReadIsNotTakenAtALaterStart) {
@@ -48026,9 +48406,8 @@ index 0000000000000000000000000000000000000000..f3d400c9dcb94af082538a327117850a
 +  }
 +  ASSERT_TRUE(base::CreateDirectory(taken_));
 +  ASSERT_TRUE(base::WriteFile(taken_.AppendASCII("Local State"), "half"));
-+  ASSERT_TRUE(base::CreateDirectory(update_));
 +  const base::FilePath trying = update_.AppendASCII(kPendingSnapshotTryFile);
-+  ASSERT_TRUE(base::WriteFile(trying, kBefore));
++  WriteTry();
 +  {
 +    Unreadable held(trying);
 +    ASSERT_TRUE(held.ok());
@@ -50014,10 +50393,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0d8919c1b2c03b88e42b2ca93dd43a45382894cf
+index 0000000000000000000000000000000000000000..18aa1535eb676be49344e61f2a059a392e14cb26
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1308 @@
+@@ -0,0 +1,1322 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50192,6 +50571,8 @@ index 0000000000000000000000000000000000000000..0d8919c1b2c03b88e42b2ca93dd43a45
 +  // folder is ready.
 +  UpdateLock result = UpdateLock::kNoFolder;
 +  base::File lock;
++  // P3.42: the copy starts the release already (Config::starts_version).
++  bool in_place = false;
 +};
 +
 +// static
@@ -50967,7 +51348,9 @@ index 0000000000000000000000000000000000000000..0d8919c1b2c03b88e42b2ca93dd43a45
 +  lock_task_runner_->PostTaskAndReplyWithResult(
 +      FROM_HERE,
 +      base::BindOnce(
-+          [](const base::FilePath& dir, const std::vector<std::string>& keep) {
++          [](const base::FilePath& dir, const std::vector<std::string>& keep,
++             const base::RepeatingCallback<bool(const BuildVersion&)>& starts,
++             const BuildVersion& release) {
 +            DownloadDir ready;
 +            // The lock first (P3.36): another browser of this copy may be
 +            // downloading into the folder, and its parts are not old ones.
@@ -50975,6 +51358,9 @@ index 0000000000000000000000000000000000000000..0d8919c1b2c03b88e42b2ca93dd43a45
 +            if (ready.result == UpdateLock::kBusy || ready.result == UpdateLock::kNoFolder) {
 +              return ready;
 +            }
++            // P3.42: under the lock, so no install of another browser is
++            // half done.
++            ready.in_place = starts && starts.Run(release);
 +            // Parts of files this release does not name are of an older one.
 +            base::FileEnumerator found(dir, /*recursive=*/false, base::FileEnumerator::FILES);
 +            for (base::FilePath path = found.Next(); !path.empty(); path = found.Next()) {
@@ -50986,7 +51372,8 @@ index 0000000000000000000000000000000000000000..0d8919c1b2c03b88e42b2ca93dd43a45
 +            }
 +            return ready;
 +          },
-+          config_.download_dir, std::move(keep)),
++          config_.download_dir, std::move(keep), config_.starts_version,
++          decision_->manifest->version),
 +      base::BindOnce(&UpdateClient::OnDownloadDirReady, weak_factory_.GetWeakPtr()));
 +}
 +
@@ -51007,6 +51394,12 @@ index 0000000000000000000000000000000000000000..0d8919c1b2c03b88e42b2ca93dd43a45
 +         "Thoron couldn't download the update because it couldn't make its download folder. "
 +         "Check that the disk has free space.",
 +         "no_download_folder");
++    return;
++  }
++  if (dir.in_place) {
++    // P3.42: another browser of the copy installed the release: done, as an
++    // install that finds it current is, with nothing downloaded or written.
++    OnInstalled(true);
 +    return;
 +  }
 +  DownloadNext();
@@ -51328,10 +51721,10 @@ index 0000000000000000000000000000000000000000..0d8919c1b2c03b88e42b2ca93dd43a45
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..786e86dbcc662f165643d51536093ade3478174a
+index 0000000000000000000000000000000000000000..d74875b14bc0e7f9a82607032ef854ba5bb9d781
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,419 @@
+@@ -0,0 +1,425 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -51482,6 +51875,12 @@ index 0000000000000000000000000000000000000000..786e86dbcc662f165643d51536093ade
 +    // profile. Made when needed.
 +    base::FilePath download_dir;
 +    Installer install;
++    // P3.42: whether the copy starts the release `version` already: another
++    // browser of it put that release in place (P3.36). A look that would
++    // install it then asks for the relaunch, and downloads, installs and
++    // writes nothing. Run with the update folder's lock held, on a thread that
++    // may block. Null: never.
++    base::RepeatingCallback<bool(const BuildVersion& version)> starts_version;
 +    // Without `install`: why this copy is updated by hand, said with a newer
 +    // release ("" for a portable copy's own words). An install for every user
 +    // gives it: its installer needs administrator rights, which the updater
@@ -52043,10 +52442,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b50803482e2f5676f91eee806c919615fc9cad34
+index 0000000000000000000000000000000000000000..343c5c2863fe8800d90008515206d6c1c9f1c630
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,1911 @@
+@@ -0,0 +1,1946 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -53779,6 +54178,41 @@ index 0000000000000000000000000000000000000000..b50803482e2f5676f91eee806c919615
 +  EXPECT_TRUE(DownloadFolderIsEmpty());
 +}
 +
++// P3.42: a second browser of a copy that another browser already updated asks
++// for the relaunch without downloading the release again: nothing is
++// installed, recorded, or marked for a snapshot. Its installer would only
++// repair the version in place, which its exit code does not tell from an
++// update (Chromium's setup.exe ends both with 0), so it is not run. A copy that does not
++// start the release yet downloads it as before.
++TEST_F(ThoronUpdateClientTest, AReleaseTheCopyStartsAlreadyIsNotDownloadedAgain) {
++  Publish();
++  config_.installed = *ParseBuildVersion("157.0.8127.3000");
++  config_.starts_version = base::BindRepeating(
++      [](const BuildVersion& version) { return ToString(version) == data::kNewest; });
++  std::vector<std::string> told;
++  config_.on_installed = base::BindLambdaForTesting(
++      [&](const std::string& version, bool critical) { told.push_back(version); });
++  const UpdateClient::Status status = Look(*Client(), /*install=*/true);
++  EXPECT_EQ(status.state, State::kReadyToRelaunch);
++  EXPECT_EQ(status.version, data::kNewest);
++  EXPECT_EQ(states_, (std::vector<State>{State::kChecking, State::kReadyToRelaunch}));
++  EXPECT_EQ(told, (std::vector<std::string>{data::kNewest}));
++  // The manifest, its signature and the key statements; no package.
++  EXPECT_EQ(network_.total_requests(), 3u);
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_EQ(ReadLog().find("download_done"), std::string::npos);
++  EXPECT_FALSE(base::PathExists(config_.download_dir.AppendASCII(kPendingSnapshotFile)));
++  EXPECT_FALSE(ReadRelease(kInstalledReleaseFile));
++  EXPECT_TRUE(DownloadFolderIsEmpty());
++  UpdateLock result = UpdateLock::kBusy;
++  EXPECT_TRUE(TakeUpdateLock(config_.download_dir, &result).IsValid());
++
++  config_.starts_version =
++      base::BindRepeating([](const BuildVersion& version) { return false; });
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  EXPECT_EQ(installed_.size(), 1u);
++}
++
 +// P3.27, call 2: the way back of an installed copy downloads the release it
 +// ran before again. Its install records the release's full installer, as the
 +// verified manifest names it (a delta install too), and moves the record of
@@ -55117,10 +55551,10 @@ index 0000000000000000000000000000000000000000..4d76a4c0b84ba31191e83ce5f06c6c34
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.h b/components/thoron_update/way_back.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..fc267033ba048c3a07b5b6dd6e5a13f3fd543298
+index 0000000000000000000000000000000000000000..8f61f5aeeb6c67fc147ab9c5eb95ecdd0eae37a6
 --- /dev/null
 +++ b/components/thoron_update/way_back.h
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,181 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -55136,6 +55570,7 @@ index 0000000000000000000000000000000000000000..fc267033ba048c3a07b5b6dd6e5a13f3
 +#include "base/functional/function_ref.h"
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/release_record.h"
++#include "components/thoron_update/setup_plan.h"
 +
 +// The way back of a copy installed for one user on Windows (ROADMAP P3.27;
 +// design 7.6a, calls 5 and 6). The copy keeps no older version, so the person
@@ -55159,9 +55594,6 @@ index 0000000000000000000000000000000000000000..fc267033ba048c3a07b5b6dd6e5a13f3
 +// The folders the browser copies ThoronSetup into for a way back, in the
 +// temporary folder: kWayBackCopyPrefix and a random part.
 +inline constexpr char kWayBackCopyPrefix[] = "ThoronWayBack";
-+
-+// The version an executable's version resource names, or nothing.
-+using ExecutableVersion = base::FunctionRef<std::optional<BuildVersion>(const base::FilePath& exe)>;
 +
 +// Whether the older release's installer left `target` installed in
 +// `application`. The installer ends a downgrade with 0, as any install
@@ -55306,10 +55738,10 @@ index 0000000000000000000000000000000000000000..fc267033ba048c3a07b5b6dd6e5a13f3
 +#endif  // COMPONENTS_THORON_UPDATE_WAY_BACK_H_
 diff --git a/components/thoron_update/way_back_unittest.cc b/components/thoron_update/way_back_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc4132de2165f
+index 0000000000000000000000000000000000000000..7787ce1c5b9f5b3130910b36fed900acc7105035
 --- /dev/null
 +++ b/components/thoron_update/way_back_unittest.cc
-@@ -0,0 +1,581 @@
+@@ -0,0 +1,591 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -55318,6 +55750,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +#include <functional>
 +#include <optional>
 +#include <string>
++#include <string_view>
 +#include <vector>
 +
 +#include "base/files/file.h"
@@ -55327,6 +55760,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +#include "build/build_config.h"
 +#include "components/thoron_update/package.h"
 +#include "components/thoron_update/release_record.h"
++#include "components/thoron_update/setup_plan.h"
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/start_guard.h"
 +#include "components/thoron_update/update_client.h"
@@ -55357,7 +55791,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +    application_ = copy.AppendASCII("Application");
 +    update_ = copy.AppendASCII("Update");
 +    user_data_ = copy.AppendASCII("User Data");
-+    ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++    ASSERT_TRUE(MakeVersion(kNew));
 +    ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kNew));
 +    const base::FilePath profile = user_data_.AppendASCII("Default");
 +    ASSERT_TRUE(base::CreateDirectory(profile));
@@ -55366,6 +55800,14 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +    ASSERT_TRUE(base::WriteFile(profile.AppendASCII("Bookmarks"), "{\"made\":\"before\"}"));
 +    ASSERT_TRUE(base::WriteFile(user_data_.AppendASCII("Local State"), "{}"));
 +    Ran(kOld, "0.1.11");
++  }
++
++  // A whole version folder, as the installer leaves it: kVersionLibrary in
++  // it (InstalledVersion, P3.43).
++  bool MakeVersion(std::string_view version) {
++    const base::FilePath folder = application_.AppendASCII(version);
++    return base::CreateDirectory(folder) &&
++           base::WriteFile(folder.AppendASCII(kVersionLibrary), "x");
 +  }
 +
 +  static ReleaseRecord Release(const std::string& version,
@@ -55425,7 +55867,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +  // folder deleted, and 0, as for any install (install_util.cc).
 +  std::optional<int> InstallOlder(const char* version) {
 +    EXPECT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kNew)));
-+    EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(version)));
++    EXPECT_TRUE(MakeVersion(version));
 +    EXPECT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), version));
 +    return 0;
 +  }
@@ -55524,7 +55966,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +  ASSERT_TRUE(Offer());
 +
 +  // A newer version folder, or new_thoron.exe: an update waits for a relaunch.
-+  ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNewer)));
++  ASSERT_TRUE(MakeVersion(kNewer));
 +  EXPECT_FALSE(Offer());
 +  ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kNewer)));
 +  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), "next"));
@@ -55584,7 +56026,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +  // new_thoron.exe beside its folder.
 +  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), kOld));
 +  EXPECT_FALSE(Installed(kOld));
-+  ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kOld)));
++  ASSERT_TRUE(MakeVersion(kOld));
 +  EXPECT_TRUE(Installed(kOld));
 +  ASSERT_TRUE(base::DeleteFile(application_.AppendASCII("new_thoron.exe")));
 +  // Both folders, thoron.exe still the newer one: not gone back.
@@ -55601,7 +56043,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kOld));
 +  ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kOld)));
 +  EXPECT_FALSE(Installed(kOld));
-+  ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++  ASSERT_TRUE(MakeVersion(kNew));
 +  ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kNew));
 +
 +  // 0 with the newer folder left behind is a way back.
@@ -55609,7 +56051,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +    Steps steps(this);
 +    steps.install_fn = [&]() -> std::optional<int> {
 +      calls_.push_back("install");
-+      EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(kOld)));
++      EXPECT_TRUE(MakeVersion(kOld));
 +      EXPECT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kOld));
 +      return 0;
 +    };
@@ -55625,7 +56067,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +    Steps steps(this);
 +    steps.install_fn = [&]() -> std::optional<int> {
 +      calls_.push_back("install");
-+      EXPECT_TRUE(base::CreateDirectory(application_.AppendASCII(kOld)));
++      EXPECT_TRUE(MakeVersion(kOld));
 +      EXPECT_TRUE(base::WriteFile(application_.AppendASCII("new_thoron.exe"), kOld));
 +      return 0;
 +    };
@@ -55650,7 +56092,7 @@ index 0000000000000000000000000000000000000000..7f3252357369ff669ab761b0126dc413
 +    EXPECT_EQ(calls_, (std::vector<std::string>{"download", "wait", "install"})) << code;
 +    if (code != 0) {
 +      ASSERT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kOld)));
-+      ASSERT_TRUE(base::CreateDirectory(application_.AppendASCII(kNew)));
++      ASSERT_TRUE(MakeVersion(kNew));
 +      ASSERT_TRUE(base::WriteFile(application_.AppendASCII("thoron.exe"), kNew));
 +    }
 +  }

@@ -225,9 +225,14 @@ fn thoron_setup(argv: &[String]) -> ExitCode {
         Err(code) => return code,
     };
     let shipped = parsed.get("--shipped").map(PathBuf::from);
+    // the stand-in that ends with 0 is a program of this package: cargo puts it beside this one
+    let installs = std::env::current_exe()
+        .map(|exe| exe.with_file_name(format!("thoron-installer-stand-in{}", std::env::consts::EXE_SUFFIX)))
+        .unwrap_or_default();
     done(thoron_setup_check::main(
         &path(&parsed, "--setup"),
         &path(&parsed, "--stand-in"),
+        &installs,
         &path(&parsed, "--work"),
         shipped.as_deref(),
         &mut io::stdout(),

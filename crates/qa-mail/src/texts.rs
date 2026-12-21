@@ -316,7 +316,8 @@ reference tool and takes its release from a folder) is given releases that the r
 thoron-update-manifest, makes and signs with that test key. The "installer" of a release is a stand-in
 program (any program that ends by itself with 1; thoron_update.exe prints its usage and does). Only 0 is
 an install (ROADMAP P3.45): 1 is the mini installer's GENERIC_ERROR, so Setup says the installer stopped with
-code 1 and ends with 6. Then:
+code 1 and ends with 6. One case's installer is thoron-installer-stand-in, a program of this package that ends
+with 0 (cargo puts it beside thoron-qa-mail). Then:
 
     good        the release verifies: the stand-in is downloaded, checked and run (exit 6)
     changed     one byte of the installer differs from what the signed manifest names: it is deleted, never
@@ -335,9 +336,12 @@ code 1 and ends with 6. Then:
                 beside the program folders holds a share of 0, and with a share of 1 the copy waits its turn
                 (ROADMAP P3.29, exit 11) and downloads nothing: that case's release has no installer, so a
                 download would end in exit 4
+    by hand     (ROADMAP P3.45, P3.46) a run without `--scheduled` of a copy installed for this user, given a
+                program folder: the stand-in that ends with 0 installs, so Setup says the release is installed
+                (exit 0)
     update.log  (ROADMAP P3.32) the daily looks wrote one line each into the update folder beside their
                 program folders (installer_failed with installer=1, up_to_date, mode_notify, mode_off,
-                metered, take_up), with codes
+                metered, take_up), and the run by hand one (installed with installer=0), with codes
                 and numbers only, and the verified manifest renewed last-verified there. The build for tests keeps
                 its serial only in the folder --program-folder names, and update.log, last-verified and take-up
                 only in the Update folder beside it (<program folder>\..\Update); without --program-folder it

@@ -201,9 +201,11 @@ What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11)
   folder, checked against the size and SHA-256 the signed manifest names, and held open from that check
   until it has run, so that nothing can change it in between; the folder is deleted afterwards;
 - when you run it by hand on a PC where Thoron is installed for every user, the installer starts that copy
-  instead of installing one for you, and Setup says Thoron is already installed (the installer's code 3);
-  when a newer version is installed, it says so (code 4). The same version is installed again as a repair
-  and counts as installed. A running Thoron keeps running, and the new version
+  instead of installing one for you (the installer's code 3), and when a newer version is installed it
+  installs nothing (code 4). Both times the installer's own window shows an error with the code, and Setup
+  adds no message. The same version is installed again as a repair and counts as installed. If you press
+  Cancel in the installer's window, Setup says that the installer stopped with code 125. A running Thoron
+  keeps running, and the new version
 starts with its next start. On a metered connection it downloads nothing and tries again the next day.
 Each update registers the task again for the new version; if you switched the task off in Task
 Scheduler, it stays off. Uninstalling Thoron removes the task. A Thoron installed for every user of the PC

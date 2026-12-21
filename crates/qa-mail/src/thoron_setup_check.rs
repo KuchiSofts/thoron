@@ -49,6 +49,8 @@ pub struct How {
     /// The release is published without its installer, so a download Setup tries ends in exit 4 (the case shows
     /// that nothing was downloaded).
     pub no_installer: bool,
+    /// The release's installer is the stand-in that ends with 0, so it installs (ROADMAP P3.45).
+    pub installs: bool,
 }
 
 /// One case: its name, how the release is made, its switches, the exit code wanted and words of the message.
@@ -186,36 +188,51 @@ pub fn cases() -> Vec<Case> {
             11,
             "installs it in its turn",
         ),
+        // P3.45, P3.46: a run by hand of a copy installed for this user takes the update lock, and a stand-in that
+        // ends with 0 is an install (last: it records the release in the update folder the cases share)
+        case(
+            "by hand installs",
+            How {
+                installs: true,
+                ..program(&["158.0.8127.3010"])
+            },
+            &[],
+            0,
+            "is installed",
+        ),
     ]
 }
 
 /// What the runs wrote to update.log in the update folder beside the program folders (ROADMAP P3.32): a line for
-/// each daily look, with its reason, and no path, name or address; the problems found.
+/// each daily look and for the run by hand, with its reason, and no path, name or address; the problems found.
 pub fn log_problems(update: &Path) -> Vec<String> {
     let log = std::fs::read_to_string(update.join("update.log")).unwrap_or_default();
     let mut problems: Vec<String> = crate::about_updater_states_check::log_problems(&log, update)
         .into_iter()
         .map(|p| format!("update.log: {p}"))
         .collect();
-    // P3.45: the look that ran the stand-in names its exit code
-    for (reason, also) in [
-        ("installer_failed", Some("installer=1")),
-        ("up_to_date", None),
-        ("mode_notify", None),
-        ("mode_off", None),
-        ("metered", None),
-        ("take_up", None),
+    // P3.45: a run that ran a stand-in names its exit code
+    for (reason, scheduled, also) in [
+        ("installer_failed", true, Some("installer=1")),
+        ("up_to_date", true, None),
+        ("mode_notify", true, None),
+        ("mode_off", true, None),
+        ("metered", true, None),
+        ("take_up", true, None),
+        ("installed", false, Some("installer=0")),
     ] {
         let wanted = format!("reason={reason}");
+        let run = if scheduled { "scheduled=yes" } else { "scheduled=no" };
         let found = log.lines().any(|line| {
             let words: Vec<&str> = line.split(' ').collect();
             words.get(1) == Some(&"setup_ended")
-                && words.contains(&"scheduled=yes")
+                && words.contains(&run)
                 && words.contains(&wanted.as_str())
                 && also.is_none_or(|word| words.contains(&word))
         });
         if !found {
-            problems.push(format!("update.log: no daily look ended with {reason}"));
+            let who = if scheduled { "daily look" } else { "run by hand" };
+            problems.push(format!("update.log: no {who} ended with {reason}"));
         }
     }
     if !std::fs::read_to_string(update.join("last-verified"))
@@ -290,18 +307,19 @@ pub fn judge(code: i64, said: &str, want: i64, words: &str) -> bool {
     code == want && said.contains(words)
 }
 
-/// `run(setup, stand_in, work)`: every case; the problems found.
-pub fn run(setup: &Path, stand_in: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
+/// `run(setup, stand_in, installs, work)`: every case; the problems found. `stand_in` ends with 1, `installs` with 0.
+pub fn run(setup: &Path, stand_in: &Path, installs: &Path, work: &Path, out: &mut dyn Write) -> Result<Vec<String>> {
     if work.exists() {
         std::fs::remove_dir_all(work)?;
     }
     let program = std::fs::read(stand_in)?;
+    let installing = std::fs::read(installs)?;
     let mut problems = Vec::new();
     for case in cases() {
         let folder = work.join(case.name.replace(' ', "-"));
         release(
             &folder,
-            &program,
+            if case.how.installs { &installing } else { &program },
             case.how.min_updater.unwrap_or("158.0.8127.3000"),
             case.how.forge,
             None,
@@ -409,12 +427,21 @@ pub fn setup_problems(path: &Path) -> Vec<String> {
 pub fn main(
     setup: &Path,
     stand_in: &Path,
+    installs: &Path,
     work: &Path,
     shipped: Option<&Path>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let mut problems = match run(setup, stand_in, &work.join("thoron-setup"), out) {
+    if !installs.is_file() {
+        let _ = writeln!(
+            err,
+            "{} is missing: cargo build -p thoron-qa-mail builds it beside thoron-qa-mail",
+            installs.display()
+        );
+        return 1;
+    }
+    let mut problems = match run(setup, stand_in, installs, &work.join("thoron-setup"), out) {
         Ok(problems) => problems,
         Err(e) => return ended(err, &e),
     };

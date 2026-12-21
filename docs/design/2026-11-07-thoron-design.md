@@ -344,7 +344,7 @@ with the changes noted under them); call 7 comes next. What it starts from, read
   `.try` goes once the new snapshot is kept, before the oldest are removed, and before a snapshot set
   aside takes its name back (after a stopped attempt or a copy that failed its check) the `.try` is
   rewritten to its one line, so a kill or a `.try` that cannot be removed leaves a later start nothing
-  to remove; when it cannot be rewritten, the snapshot set aside keeps its `-older` name, not lost. Setup does not write the marker once `thoron.exe` may be the new version: that
+  to remove; when it cannot be rewritten it is removed instead, and when it can be neither, the snapshot set aside keeps its `-older` name, not lost. Nothing is put back while the folder under the label is still there (a file of it held open: a move onto a folder puts the one set aside inside it), and nothing is set aside onto a `-older` folder that could not be removed; the `.try` then keeps naming the label and a later start tries again. Setup does not write the marker once `thoron.exe` may be the new version: that
   one may have started without it, and a marker written then would take a snapshot of profiles it
   opened; it leaves it again only while `new_thoron.exe` waits, for an older version of 0.1.11 or
   before, and replaces a marker the release would not take. The fix acts once the version replaced is
@@ -404,7 +404,9 @@ The calls:
    count: the browser then runs no installer, whose repair in place the exit code
    would not tell from an update, and writes neither record nor `pending-snapshot` marker, P3.42), and ThoronSetup's when the installer's exit code says so (installed, repaired,
    updated, or updated while in use); ThoronSetup clears both instead when the release is older than its own build, so a
-   release named after a halted one never becomes a target. Keeping the file was weighed and set aside:
+   release named after a halted one never becomes a target (written, `installed-release` would become
+   `previous-release` at the next update over it); after such an install while Thoron runs, the next
+   daily look, by that release's own ThoronSetup, installs it once more and records it. Keeping the file was weighed and set aside:
    a delta update never has the full installer of the version it makes, and 143 MB kept on every PC
    for a rare case is too much. The cost: the way back needs the network, and the release must still
    be on GitHub. A copy installed by hand from a full installer has no record, so the way back is

@@ -3158,6 +3158,46 @@ mod soak_gate_tests {
         );
         assert_eq!(problems("nothing").len(), 3);
     }
+
+    #[test]
+    fn test_short_soak_accepts_paired_report_and_refuses_bad_ones() {
+        let new_hash = "aa".repeat(32);
+        let old_hash = "bb".repeat(32);
+        let paired = format!(
+            "Soak: 1.00 h, 40 rounds of 6 tabs, 240 pages opened, 240 finished their work, 31 settled samples (paired)\n\
+             Build: {BUILD}\n\
+             binary_sha256: {new_hash}\n\
+             Baseline soak: 1.00 h, 40 rounds of 6 tabs, 240 pages opened, 240 finished their work, 31 settled samples\n\
+             Baseline build: 158.0.8127.2900\n\
+             baseline_binary_sha256: {old_hash}\n\
+             SOAK: PASSED\n"
+        );
+        let short = |text: &str| {
+            with_report("soak.txt", text, |report| {
+                rel::short_soak_problems(Some(report), BUILD).unwrap()
+            })
+        };
+        assert_eq!(short(&paired), Vec::<String>::new());
+        assert_eq!(rel::evidence_binary(&paired), Some(new_hash.clone()));
+
+        // Baseline too short, missing baseline build, invalid or identical baseline binary hash are refused.
+        assert!(
+            short(&paired.replace("Baseline soak: 1.00 h", "Baseline soak: 0.50 h"))[0]
+                .contains("baseline soak ran 0.50 h, not 1")
+        );
+        assert!(
+            short(&paired.replace("Baseline build: 158.0.8127.2900", "Baseline build: unknown"))[0]
+                .contains("no baseline build")
+        );
+        assert!(short(&paired.replace(&old_hash, "unknown"))[0].contains("no valid baseline_binary_sha256"));
+        assert!(short(&paired.replace(&old_hash, &new_hash))[0].contains("same binary as both"));
+
+        // The 8 h follow-up soak gate keeps requiring a solo run without --baseline.
+        let paired_8h = paired
+            .replace("Soak: 1.00 h", "Soak: 8.00 h")
+            .replace("Baseline soak: 1.00 h", "Baseline soak: 8.00 h");
+        assert!(problems(&paired_8h)[0].contains("solo run without --baseline"));
+    }
 }
 
 #[test]

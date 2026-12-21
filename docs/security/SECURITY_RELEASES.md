@@ -249,8 +249,11 @@ Commands are run from the repository root in the build window of
     folder cannot become the portable package, when `CREDITS.md` or `NOTICE` are not current, when
     `CHANGELOG.md` is not in its short form or lists no change for the release, and when the wiki pages
     fail the linter or do not name the version. It asks for a soak of this build of at least 1 hour
-    (`--soak`; no option leaves it out; run it as `thoron-qa-browser soak --duration 1h --interval 2m`, since
-    a run is judged on 20 settled samples and the default of one each 5 minutes gives an hour too few), and it stops while the release before, or any release below this
+    (`--soak`; no option leaves it out; run it as `thoron-qa-browser soak --duration 1h --interval 2m --baseline <previous release browser>`, since
+    a run is judged on 20 settled samples and the default of one each 5 minutes gives an hour too few, and
+    running beside the previous published release judges the new build on the difference beyond the noise of
+    both, ROADMAP Q.17; `prepare --soak` accepts that paired report as well as a solo report, while the 8 hour
+    follow-up soak stays a solo run without `--baseline`), and it stops while the release before, or any release below this
     one that has a record in `docs/perf/follow-up/`, still owes one of its long measurements (section 4.3).
     It also refuses evidence that did not run the build's own browser binary, a launcher or an updater that
     is older than the version, a `ThoronSetup.exe` of another version, and an installer or a browser folder

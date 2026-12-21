@@ -903,3 +903,253 @@ fn test_the_first_page_is_found_as_python_found_it() {
         Ok(json!({"type": "page", "id": 7}))
     );
 }
+
+// --- ROADMAP Q.17: paired soak against the previous release ----------------------------------------------------
+
+#[test]
+fn test_paired_soak_passes_when_both_grow_together() {
+    // 1 h run (31 samples every 2 min): both builds grow +18 MB/h on the same PC, which fails a solo run but
+    // passes when judged on the difference.
+    let one_hour = |per_hour: f64, noise: f64, seed: i64| {
+        series(S {
+            count: 31,
+            every: 120.0,
+            per_hour,
+            noise,
+            seed,
+            ..S::default()
+        })
+    };
+    let cand = soak::analyse(&one_hour(18.0, 2.0, 1), soak::THRESHOLD_MB_PER_HOUR);
+    let base = soak::analyse(&one_hour(18.0, 2.0, 2), soak::THRESHOLD_MB_PER_HOUR);
+    assert!(cand.judged && base.judged);
+    let paired = soak::analyse_paired(&cand, &base);
+    assert!(paired.judged);
+    assert!(!paired.leak);
+    assert_near(paired.slope_diff, 0.0, 6.0);
+    assert_almost(paired.noise, cand.noise.hypot(base.noise), 7);
+    assert_almost(
+        paired.floor,
+        (soak::NOISE_TIMES * paired.noise).max(soak::NOISE_FLOOR_MB),
+        7,
+    );
+}
+
+#[test]
+fn test_paired_soak_fails_when_new_grows_faster_beyond_combined_noise() {
+    // New build leaks +40 MB/h while baseline climbs +12 MB/h (diff +28 MB/h > 10, growth_diff +14 MB > 5 MB
+    // floor, tail_diff +28 > 5).
+    let cand = soak::analyse(
+        &series(S {
+            count: 31,
+            every: 120.0,
+            per_hour: 40.0,
+            ..S::default()
+        }),
+        soak::THRESHOLD_MB_PER_HOUR,
+    );
+    let base = soak::analyse(
+        &series(S {
+            count: 31,
+            every: 120.0,
+            per_hour: 12.0,
+            ..S::default()
+        }),
+        soak::THRESHOLD_MB_PER_HOUR,
+    );
+    let paired = soak::analyse_paired(&cand, &base);
+    assert!(paired.judged);
+    assert!(paired.leak);
+    assert_almost(paired.slope_diff, 28.0, 5);
+    assert_almost(paired.growth_diff, 14.0, 5);
+    assert_almost(paired.tail_diff, 28.0, 5);
+
+    // Same slope difference over 1 h, but both noisy enough that growth_diff (+14 MB) stays inside the combined
+    // noise floor (3 * hypot(6, 6) = 25.5 MB): must not be judged a leak.
+    let noisy_cand = Verdict {
+        noise: 6.0,
+        ..cand.clone()
+    };
+    let noisy_base = Verdict {
+        noise: 6.0,
+        ..base.clone()
+    };
+    let noisy = soak::analyse_paired(&noisy_cand, &noisy_base);
+    assert!(noisy.floor > 25.0);
+    assert!(!noisy.leak);
+
+    // New build stopped climbing faster in the final quarter (tail_diff <= threshold / 2): must not fail.
+    let flat_tail = Verdict {
+        tail_slope: base.tail_slope + 2.0,
+        ..cand
+    };
+    assert!(!soak::analyse_paired(&flat_tail, &base).leak);
+}
+
+#[test]
+fn test_paired_report_names_both_binaries_both_trends_and_difference() {
+    let one_hour = |per_hour: f64| {
+        series(S {
+            count: 31,
+            every: 120.0,
+            per_hour,
+            ..S::default()
+        })
+    };
+    let cand_res = SoakResult {
+        build: "160.0.8195.8000".into(),
+        binary: "aa".repeat(32),
+        slopes: [2.0, 1.0, 12.0, 0.5, 0.0],
+        ..result(&one_hour(15.5))
+    };
+    let base_res = SoakResult {
+        build: "160.0.8195.4500".into(),
+        binary: "bb".repeat(32),
+        slopes: [2.5, 1.0, 14.0, 0.5, 0.0],
+        ..result(&one_hour(18.0))
+    };
+    let paired = soak::PairedSoakResult {
+        verdict: soak::analyse_paired(&cand_res.verdict, &base_res.verdict),
+        candidate: cand_res,
+        baseline: base_res,
+    };
+    assert_eq!(soak::paired_problems(&paired), Vec::<String>::new());
+    let text = soak::paired_report(&paired);
+    assert!(text.contains(
+        "Soak: 1.00 h, 100 rounds of 6 tabs, 600 pages opened, 600 finished their work, 31 settled samples (paired)"
+    ));
+    assert!(text.contains(&format!(
+        "\nBuild: 160.0.8195.8000\nbinary_sha256: {}\n",
+        "aa".repeat(32)
+    )));
+    assert!(text.contains(&format!(
+        "\nBaseline build: 160.0.8195.4500\nbaseline_binary_sha256: {}\n",
+        "bb".repeat(32)
+    )));
+    assert!(text.contains("Difference (new minus baseline):"));
+    assert!(text.contains("trend over the second half (0.50 h): -2.50 MB per hour"));
+    assert!(text.contains("trend by process type, MB per hour: browser -0.50, gpu +0.00, renderer -2.00"));
+    assert!(text.ends_with("SOAK: PASSED"));
+    // Q.16: evidence_binary still sees exactly one binary_sha256 line (the new build's).
+    assert_eq!(thoron_release::release::evidence_binary(&text), Some("aa".repeat(32)));
+}
+
+#[test]
+fn test_paired_problems_fail_when_baseline_crashes_or_new_leaks_faster() {
+    let one_hour = |per_hour: f64| {
+        series(S {
+            count: 31,
+            every: 120.0,
+            per_hour,
+            ..S::default()
+        })
+    };
+    let good_cand = result(&one_hour(15.0));
+    let crashed_base = SoakResult {
+        crash_dumps: vec!["base.dmp".into()],
+        ..result(&one_hour(15.0))
+    };
+    let paired = soak::PairedSoakResult {
+        verdict: soak::analyse_paired(&good_cand.verdict, &crashed_base.verdict),
+        candidate: good_cand,
+        baseline: crashed_base,
+    };
+    let found = soak::paired_problems(&paired);
+    assert_eq!(found, ["baseline: crash dump(s) written: base.dmp"]);
+    assert!(soak::paired_report(&paired).ends_with("SOAK: FAILED (1 problem(s))"));
+
+    // New build leaks +40 MB/h vs baseline +10 MB/h: fails with the difference.
+    let leaky_cand = result(&one_hour(40.0));
+    let steady_base = result(&one_hour(10.0));
+    let leaky = soak::PairedSoakResult {
+        verdict: soak::analyse_paired(&leaky_cand.verdict, &steady_base.verdict),
+        candidate: leaky_cand,
+        baseline: steady_base,
+    };
+    let found = soak::paired_problems(&leaky);
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].contains("new build grows faster than baseline: +30.0 MB per hour"),
+        "{}",
+        found[0]
+    );
+}
+
+#[test]
+fn test_baseline_csv_path_is_beside_csv() {
+    assert_eq!(
+        soak::baseline_csv_path(Path::new("work/soak.csv")),
+        Path::new("work/soak-baseline.csv")
+    );
+    assert_eq!(
+        soak::baseline_csv_path(Path::new("work/run.out")),
+        Path::new("work/run-baseline.out")
+    );
+    assert_eq!(
+        soak::baseline_csv_path(Path::new("work/run")),
+        Path::new("work/run-baseline.csv")
+    );
+}
+
+#[test]
+fn test_paired_soak_refuses_missing_baseline_before_creating_work() {
+    let tmp = Temp::new("soak-missing-base");
+    let cand = tmp.0.join("thoron.exe");
+    std::fs::write(&cand, b"").unwrap();
+    let missing_base = tmp.0.join("missing").join("thoron.exe");
+    let work = tmp.0.join("work");
+    let opts = soak::Options {
+        browser: cand,
+        baseline: Some(missing_base),
+        work: work.clone(),
+        duration: 3600.0,
+        interval: 120.0,
+        threshold: soak::THRESHOLD_MB_PER_HOUR,
+        tabs: 6,
+        settle: 10.0,
+        csv: None,
+        report: None,
+        setting: thoron_qa::setting::Setting::default(),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = soak::main(&opts, &mut out, &mut err);
+    assert_ne!(code, 0);
+    assert!(!work.exists());
+    let err_text = String::from_utf8_lossy(&err);
+    assert!(err_text.contains("baseline browser not found"), "{err_text}");
+}
+
+#[cfg(windows)]
+#[test]
+fn test_paired_soak_refuses_flags_file_beside_baseline_before_creating_work() {
+    let tmp = Temp::new("soak-base-flags");
+    let cand_dir = tmp.0.join("cand");
+    let base_dir = tmp.0.join("base");
+    std::fs::create_dir_all(&cand_dir).unwrap();
+    std::fs::create_dir_all(&base_dir).unwrap();
+    let cand = cand_dir.join("thoron.exe");
+    let base = base_dir.join("thoron.exe");
+    std::fs::write(&cand, b"").unwrap();
+    std::fs::write(&base, b"").unwrap();
+    std::fs::write(base_dir.join(thoron_qa::setting::FLAGS_FILE), "--disable-quic\n").unwrap();
+    let work = tmp.0.join("work");
+    let opts = soak::Options {
+        browser: cand,
+        baseline: Some(base),
+        work: work.clone(),
+        duration: 3600.0,
+        interval: 120.0,
+        threshold: soak::THRESHOLD_MB_PER_HOUR,
+        tabs: 6,
+        settle: 10.0,
+        csv: None,
+        report: None,
+        setting: thoron_qa::setting::Setting::default(),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = soak::main(&opts, &mut out, &mut err);
+    assert_ne!(code, 0);
+    assert!(!work.exists());
+    let err_text = String::from_utf8_lossy(&err);
+    assert!(err_text.contains(thoron_qa::setting::FLAGS_FILE), "{err_text}");
+}

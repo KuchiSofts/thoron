@@ -303,6 +303,8 @@ fn soak_main(argv: &[String]) -> ExitCode {
         ),
         Opt::new("--csv", Kind::Text).help("every sample (default: soak.csv in --work)"),
         Opt::new("--report", Kind::Text).help("the short report (default: soak.txt in --work)"),
+        Opt::new("--baseline", Kind::Text)
+            .help("previous release's browser, soaked beside --browser at the same time (ROADMAP Q.17)"),
         Opt::new("--setting", Kind::Text).help("a setting under test: a file of tools/qa/settings"),
     ];
     let a = parse!("soak", soak::DOC, opts, argv);
@@ -333,6 +335,7 @@ fn soak_main(argv: &[String]) -> ExitCode {
     }
     let options = soak::Options {
         browser: path(&a, "--browser"),
+        baseline: a.get("--baseline").map(PathBuf::from),
         work: path(&a, "--work"),
         duration: lengths[0],
         interval: lengths[1],

@@ -941,6 +941,38 @@ mod page_load_tests {
     }
 
     #[test]
+    fn test_a_run_of_older_tools_is_refused_until_the_previous_release_is_run_again_with_the_same_tools() {
+        let f = owing_page_loads();
+        let blocked = RUN.replace(
+            "\"mode\": \"replay\", ",
+            "\"mode\": \"replay\", \"network\": \"blocked\", ",
+        );
+        // the kept run has no network field (it counts as not blocked), so the blocked new run is refused
+        let (code, out, err) = record_second(&f, &blocked);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains("the baseline was measured with the network not blocked")
+                && err.contains("the release's run with the network blocked")
+                && err.contains("run the previous release again with the same tools"),
+            "{err}"
+        );
+        assert_eq!(page_load_state(&f), "page-load owed");
+        // running the previous release again with the same tools gives both runs the blocked network
+        let before = RUN.replace("158.0.8127.3000", "158.0.8127.2900").replace(
+            "\"mode\": \"replay\", ",
+            "\"mode\": \"replay\", \"network\": \"blocked\", ",
+        );
+        f.repo_file(BASELINE, &before);
+        let (code, out, err) = record_second(&f, &blocked);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            page_load_state(&f).starts_with("page-load passed:"),
+            "{}",
+            page_load_state(&f)
+        );
+    }
+
+    #[test]
     fn test_without_the_run_of_the_release_before_nothing_is_compared() {
         let f = owing_page_loads();
         fs::remove_file(f.repo.join(BASELINE)).unwrap();

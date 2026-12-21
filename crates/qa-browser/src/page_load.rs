@@ -34,8 +34,12 @@ in a real window, for every page of a fixed list, in each browser given.
               (Thoron adblock off, for one), or with another browser
     run       loads every page --runs times in each browser: a cold load (cache and cookies cleared first) and
               then a repeat visit; every request is answered from the archive and a request the archive does
-              not hold is refused, so the network is never used. With --online the live sites are loaded instead
-              (the browser's own cache then works for the repeat visit, and the network decides part of the time).
+              not hold is refused, and every other host name is made unreachable
+              (--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1), so the network is never used and a
+              prefetch or prerender that bypasses DevTools fails instead of reaching the site. The result says
+              "network": "blocked". With --online the live sites are loaded instead (the browser's own cache
+              then works for the repeat visit, the network decides part of the time, and the result says
+              "network": "online"). A run without the network field reads as not blocked.
               A load whose page was hidden at any moment (the window minimised, the screen locked) is a failed
               load and is said so: a hidden page paints nothing.
               A load that did not report a paint is not counted as one of 0 ms: the page's median is of the loads
@@ -52,18 +56,21 @@ in a real window, for every page of a fixed list, in each browser given.
               page is measured from the click to what the browser showed: a prerendered page counts from when it
               was shown. Going back is measured from the back to the page shown again, from the back-forward
               cache or loaded again. The result names the mode ("navigation": "follow-link") and counts the
-              pages prerendered, prefetched and restored, and the reasons the cache was not used. In a replay
-              every name is made unreachable, so a prefetch, and a prerender that starts from one (DevTools sees
+              pages prerendered, prefetched and restored, and the reasons the cache was not used. Every replay
+              makes every name unreachable, so a prefetch, and a prerender that starts from one (DevTools sees
               neither), fails instead of reaching the site: measure them with --online. A next page that is
               not the one listed (an error page, or another page in a replay) is not measured. The release gate
               and compare take no such run yet.
     compare   the release gate's rule for two runs of one's own: exit 1 when the new run's median largest
               contentful paint of cold loads is more than --limit percent slower than the previous run's, both
               taken over the pages the previous run measured, or when the new run did not measure one of them,
-              or when the two browsers compared were not measured with the same setting under test. A
-              release is held to it after it is out, by thoron-release follow-up record --page-load <run.json>,
-              against the run of the release before in docs/perf/page-load-baseline.json. That run is read by
-              its first browser, so give the release's own browser first
+              or when the two browsers compared were not measured with the same setting under test, or when
+              the two runs were not measured with the same network setting (a replay blocks every other host
+              name, --online does not, and a run without the network field counts as not blocked; run the
+              previous release again with the same tools). A release is held to it after it is out, by
+              thoron-release follow-up record --page-load <run.json>, against the run of the release before in
+              docs/perf/page-load-baseline.json. That run is read by its first browser, so give the release's
+              own browser first
 
 The answers are given through the browser's DevTools (the Fetch domain of the browser itself, so every frame
 and worker is covered); they never pass through the HTTP cache, so a repeat visit in a replayed run measures
@@ -1068,7 +1075,7 @@ fn with_browser<T>(
 ) -> Result<T> {
     std::fs::create_dir_all(work)?;
     let profile = files::mkdtemp("page-load-", work)?;
-    let block_network = follow && matches!(&mode, Some((Mode::Replay, _)));
+    let block_network = matches!(&mode, Some((Mode::Replay, _)));
     let args = setting
         .write_prefs(&profile, "Default")
         .and_then(|()| setting.args(&browser_args(browser, &profile, block_network)));
@@ -1291,11 +1298,13 @@ pub fn browser_entry(build: &str, sites: Map, missing: usize) -> Map {
     b
 }
 
-/// The result of a run: how it was made, and its browsers in the order they were given. The first one is the
-/// browser a release's follow-up reads, so the release's own browser goes first.
+/// The result of a run: how it was made (a replay blocks every other host name; `--online` does not), and its
+/// browsers in the order they were given. The first one is the browser a release's follow-up reads, so the
+/// release's own browser goes first.
 pub fn results_of(replayed: bool, runs: usize, pages: usize, browsers: Map, navigation: Option<&str>) -> Value {
     let mut results = Map::new();
     results.insert("mode".into(), json!(if replayed { "replay" } else { "online" }));
+    results.insert("network".into(), json!(if replayed { "blocked" } else { "online" }));
     if let Some(navigation) = navigation {
         results.insert("navigation".into(), json!(navigation));
     }
@@ -1453,7 +1462,7 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let base = Setting::default();
     let setting_of = |label: &str| a.settings.iter().find(|(l, _)| l == label).map_or(&base, |(_, s)| s);
     let follow = a.next_pages.is_some();
-    let block_network = follow && a.archive.is_some();
+    let block_network = a.archive.is_some();
     for (label, program) in &a.browsers {
         if let Err(e) = check_browser(program, setting_of(label), block_network) {
             let _ = writeln!(err, "{label}:");

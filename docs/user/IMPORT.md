@@ -33,7 +33,8 @@ export (section 4). For cookies there is no such way, so sign in to your sites a
    **Import...** opens the same dialog.
 3. Pick the browser in the list. It names each one found in your own account (on Windows in your
    `AppData`, on Linux in `~/.config`), with the profile's name when it has several, such as
-   "Brave (Work)". Thoron never lists itself.
+   "Brave (Work)". Thoron never lists itself, nor a browser whose `Local State` file is a link or a
+   special file.
 4. Leave ticked what you want, and choose **Import**.
 
 If that browser still runs, Thoron asks you to close it, and imports nothing until you have; it never

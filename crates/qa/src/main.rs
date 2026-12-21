@@ -101,6 +101,8 @@ fn bench_main(argv: &[String]) -> ExitCode {
         Opt::new("--setting", Kind::Text)
             .help("a setting under test: a file of tools/qa/settings (its switches and preferences)"),
         Opt::new("--tabs", Kind::Int).help("measure only the memory with this many tabs (2 or more)"),
+        Opt::new("--different-sites", Kind::Flag)
+            .help("with --tabs: each tab a page of its own site, site-<i>.test on this PC"),
     ];
     let a = match read("thoron-qa bench", texts::BENCH_DOC, &opts, argv, None) {
         Ok(a) => a,
@@ -112,6 +114,10 @@ fn bench_main(argv: &[String]) -> ExitCode {
     }
     if a.int("--tabs").is_some() && a.flag("--profile-windows") {
         eprintln!("thoron-qa bench: --tabs measures only the memory: give it without --profile-windows");
+        return ExitCode::from(2);
+    }
+    if a.flag("--different-sites") && a.int("--tabs").is_none() {
+        eprintln!("thoron-qa bench: --different-sites needs --tabs");
         return ExitCode::from(2);
     }
     // the setting file's switches and --browser-arg are one setting; a flags file the browser would read, or a
@@ -136,6 +142,7 @@ fn bench_main(argv: &[String]) -> ExitCode {
         profile_windows: a.flag("--profile-windows"),
         series: a.int("--series").unwrap_or(1),
         tabs: a.int("--tabs"),
+        different_sites: a.flag("--different-sites"),
         label: a.get("--label").unwrap_or_default().to_string(),
         out: path(&a, "--out"),
         md: a.get("--md").map(PathBuf::from),

@@ -61,6 +61,12 @@ Linux), as its switches would be added unseen. --tabs N measures only the memory
 (memory_<N>_tabs_mb), the same way as with 20: 50 tabs against Chrome of the same version is ROADMAP Q.13's
 measure. Memory is the private bytes of the browser's processes: on Linux Private_Clean and Private_Dirty of
 each process's smaps_rollup, and a process the system will not show stops the measure.
+With --different-sites, tab i is a page of its own site (site-<i>.test, mapped to 127.0.0.1 by the tool;
+HTTPS upgrades are off in that run, as in the other checks with test sites), and the run is offline: every other
+name is unreachable, while the one-site run is not, so the two keys' results also differ in the browser's
+background traffic and are not to be compared with each other. Site isolation gives each tab its own renderer
+as it does for a person's tabs; the result's key is then memory_<N>_tabs_<N>_sites_mb. Without it the N tabs
+are pages of one site (the default).
     thoron-qa bench --browser <out>\Chrome-bin\thoron.exe --work C:\thoron-build\bench --runs 5 --warmup 1
         --series 3 --out docs/perf/<name>.json --md docs/perf/<name>.md
     thoron-qa bench --browser <exe> --work <dir> --tabs 50 --setting tools/qa/settings/<name>.json --out <file>

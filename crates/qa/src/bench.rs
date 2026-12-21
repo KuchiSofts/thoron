@@ -57,7 +57,42 @@ pub const STARTUP_RUNS: i64 = 30;
 /// detection, not the browser, so the harness's browsers use no proxy.
 pub const NO_PROXY: &str = "--no-proxy-server";
 
+/// How the browser is told that every `.test` name is this PC and every other name is unreachable, for the pages
+/// of `--different-sites`: each tab is on `site-<i>.test`, a site of its own, and the run stays offline. Those
+/// names are plain http test sites, so HTTPS upgrades are turned off in such a run too, as in the other checks
+/// with test sites.
+pub const SITES_RULE: &str = "--host-resolver-rules=MAP *.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
+
 pub const PROFILES: [&str; 4] = ["Default", "Profile 1", "Profile 2", "Profile 3"];
+
+/// The address `url` of the local server with its host `127.0.0.1` replaced by `site-<i>.test`, everything else
+/// kept, so tab `i` is a page of a site of its own; an error when `url` is not an address of the local server.
+pub fn site_url(url: &str, i: i64) -> Result<String> {
+    if !url.contains("://127.0.0.1") {
+        return Err(Error::Bench(format!("not an address of the local server: {url}")));
+    }
+    Ok(url.replacen("://127.0.0.1", &format!("://site-{i}.test"), 1))
+}
+
+/// Whether the host of `url` (between `://` and the next `:` or `/`) ends with `.test`.
+fn is_test_site(url: &str) -> bool {
+    let Some((_, rest)) = url.split_once("://") else {
+        return false;
+    };
+    let host = rest.split([':', '/']).next().unwrap_or(rest);
+    host.ends_with(".test")
+}
+
+/// The address of each tab of a memory run: tab 0 first, then 1 to `tabs - 1`, and at least one address even when
+/// `tabs` is below 1. With `sites`, tab `i` is a page of `site-<i>.test`.
+pub fn tab_urls(server: &dyn Pages, tabs: i64, sites: bool) -> Result<Vec<String>> {
+    let mut urls = Vec::new();
+    for i in 0..tabs.max(1) {
+        let url = server.url(&format!("page?{i}"));
+        urls.push(if sites { site_url(&url, i)? } else { url });
+    }
+    Ok(urls)
+}
 
 /// A process as [`processes`] lists it.
 #[derive(Clone, Debug, PartialEq)]
@@ -286,15 +321,45 @@ pub trait Pages {
     fn wait(&self, timeout: f64) -> bool;
     /// When the first /ping came ([`py::perf_counter`]'s clock).
     fn first_ping(&self) -> Option<f64>;
+    /// How many different pages have loaded so far.
+    fn loaded(&self) -> usize;
 }
 
 type Ping = Arc<(Mutex<Option<f64>>, Condvar)>;
 
-/// Serves [`page`] at /page and records the first /ping, on 127.0.0.1 only; stopped when dropped.
+/// The pages whose `/ping` came: the `Referer` of each with one, and a count of those without.
+#[derive(Default)]
+struct LoadedPages {
+    referers: std::collections::HashSet<String>,
+    anonymous: usize,
+}
+
+impl LoadedPages {
+    /// Records a `/ping` from a page with `referer` (none when the request had no `Referer` header).
+    fn add(&mut self, referer: Option<&str>) {
+        match referer {
+            Some(referer) => {
+                self.referers.insert(referer.to_string());
+            }
+            None => self.anonymous += 1,
+        }
+    }
+
+    /// How many different pages have pinged.
+    fn count(&self) -> usize {
+        self.referers.len() + self.anonymous
+    }
+}
+
+type Loaded = Arc<Mutex<LoadedPages>>;
+
+/// Serves [`page`] at /page and records the first /ping and the pages that pinged, on 127.0.0.1 only; stopped
+/// when dropped.
 pub struct PingServer {
     server: Server,
     pub base: String,
     ping: Ping,
+    loaded: Loaded,
 }
 
 impl PingServer {
@@ -307,6 +372,8 @@ impl PingServer {
     pub fn with_clock(clock: fn() -> f64) -> Result<PingServer> {
         let ping: Ping = Arc::new((Mutex::new(None), Condvar::new()));
         let seen = ping.clone();
+        let loaded: Loaded = Arc::new(Mutex::new(LoadedPages::default()));
+        let counted = loaded.clone();
         let body = page();
         let server = Server::start(move |request, reply| {
             if request.method != "GET" {
@@ -320,6 +387,10 @@ impl PingServer {
                     *first = Some(clock());
                     signal.notify_all();
                 }
+                counted
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .add(request.header("Referer"));
                 (b"ok", "text/plain")
             } else {
                 (body.as_bytes(), "text/html; charset=utf-8")
@@ -332,7 +403,12 @@ impl PingServer {
             }
         })?;
         let base = server.base();
-        Ok(PingServer { server, base, ping })
+        Ok(PingServer {
+            server,
+            base,
+            ping,
+            loaded,
+        })
     }
 
     /// Stops serving (dropping it does too).
@@ -358,6 +434,10 @@ impl Pages for PingServer {
 
     fn first_ping(&self) -> Option<f64> {
         *self.ping.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn loaded(&self) -> usize {
+        self.loaded.lock().unwrap_or_else(|e| e.into_inner()).count()
     }
 }
 
@@ -425,6 +505,7 @@ pub fn use_setting(setting: Setting, browser: &Path) -> Result<()> {
     let p = Path::new("profile");
     for base in [
         launch_command(browser, p, &[], true),
+        launch_command(browser, p, &["http://site-0.test:1/".into()], true),
         profile_command(browser, p, "Default"),
         picker_command(browser, p),
         settings_command(browser, p, "Default"),
@@ -469,6 +550,14 @@ pub fn launch_command(browser: &Path, profile: &Path, urls: &[String], devtools:
         NO_PROXY.into(),
     ];
     args.extend(extra);
+    if urls.iter().any(|url| is_test_site(url)) {
+        args.push(SITES_RULE.into());
+        // plain http test sites: no HTTPS-First (Thoron turns it on by default, S.21)
+        args.push(format!(
+            "--disable-features={}",
+            crate::adblock_cosmetic_check::NO_HTTPS_FIRST
+        ));
+    }
     args.extend(urls.iter().cloned());
     with_browser_args(args)
 }
@@ -539,6 +628,7 @@ pub struct Env {
     pub startup_template: Box<dyn Fn(&Env, &Path, &Path, f64) -> Result<PathBuf>>,
     pub run_startup: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
     pub run_memory: Box<dyn Fn(&Env, &Path, &Path, i64, i64) -> Result<Vec<f64>>>,
+    pub run_memory_sites: Box<dyn Fn(&Env, &Path, &Path, i64, i64) -> Result<Vec<f64>>>,
     pub run_idle_cpu: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
     pub run_startup_profiles: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
     pub run_startup_profile_windows: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
@@ -556,7 +646,10 @@ impl Default for Env {
             startup_template: Box::new(startup_template_with),
             run_startup: Box::new(|env, browser, work, runs| run_startup_with(env, browser, work, runs, 60.0)),
             run_memory: Box::new(|env, browser, work, runs, tabs| {
-                run_memory_with(env, browser, work, runs, tabs, 20.0)
+                run_memory_with(env, browser, work, runs, tabs, 20.0, false)
+            }),
+            run_memory_sites: Box::new(|env, browser, work, runs, tabs| {
+                run_memory_with(env, browser, work, runs, tabs, 20.0, true)
             }),
             run_idle_cpu: Box::new(|env, browser, work, runs| run_idle_cpu_with(env, browser, work, runs, 30.0, 15.0)),
             run_startup_profiles: Box::new(|env, browser, work, runs| {
@@ -1025,23 +1118,38 @@ pub fn open_tabs(profile: &Path, urls: &[String], timeout: f64) -> Result<()> {
     Ok(())
 }
 
-/// Private memory of the browser's whole tree (MB) after `settle` seconds with `tabs` tabs, one value a run.
-pub fn run_memory(browser: &Path, work: &Path, runs: i64, tabs: i64, settle: f64) -> Result<Vec<f64>> {
-    run_memory_with(&Env::default(), browser, work, runs, tabs, settle)
+/// Private memory of the browser's whole tree (MB) after `settle` seconds with `tabs` tabs, one value a run; when
+/// `sites` is true tab `i` is a page of `site-<i>.test`, a site of its own.
+pub fn run_memory(browser: &Path, work: &Path, runs: i64, tabs: i64, settle: f64, sites: bool) -> Result<Vec<f64>> {
+    run_memory_with(&Env::default(), browser, work, runs, tabs, settle, sites)
 }
 
-pub fn run_memory_with(env: &Env, browser: &Path, work: &Path, runs: i64, tabs: i64, settle: f64) -> Result<Vec<f64>> {
+pub fn run_memory_with(
+    env: &Env,
+    browser: &Path,
+    work: &Path,
+    runs: i64,
+    tabs: i64,
+    settle: f64,
+    sites: bool,
+) -> Result<Vec<f64>> {
     let mut values = Vec::new();
     for _ in 0..runs.max(0) {
         let profile = new_profile("bench-", work, &["Default"])?;
         let server = (env.ping_server)()?;
-        let mut proc = (env.launch)(browser, &profile, &[server.url("page?0")], tabs > 1)?;
+        let urls = tab_urls(&*server, tabs, sites)?;
+        let mut proc = (env.launch)(browser, &profile, &urls[..1], tabs > 1)?;
         let measured = (|| -> Result<f64> {
             if tabs > 1 {
-                let urls: Vec<String> = (1..tabs).map(|i| server.url(&format!("page?{i}"))).collect();
-                open_tabs(&profile, &urls, 30.0)?;
+                open_tabs(&profile, &urls[1..], 30.0)?;
             }
             (env.sleep)(settle);
+            let loaded = server.loaded();
+            if (loaded as i64) < tabs {
+                return Err(Error::Bench(format!(
+                    "only {loaded} of the {tabs} tabs loaded their page"
+                )));
+            }
             Ok(total(&processes()?, proc.pid() as u64, "ws")? / (1u64 << 20) as f64)
         })();
         (env.stop)(&mut proc, &profile);
@@ -1173,6 +1281,8 @@ pub struct Options {
     pub series: i64,
     /// Only the memory with this many tabs (`--tabs`): memory_<n>_tabs_mb.
     pub tabs: Option<i64>,
+    /// With `--tabs`, each tab a page of its own site (`--different-sites`): memory_<n>_tabs_<n>_sites_mb.
+    pub different_sites: bool,
     pub label: String,
     pub out: PathBuf,
     pub md: Option<PathBuf>,
@@ -1231,7 +1341,13 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
         let _ = writeln!(out, "{}", py::dumps(&Value::Map(summary)));
         return 0;
     }
-    let many = a.tabs.map(|n| format!("memory_{n}_tabs_mb"));
+    let many = a.tabs.map(|n| {
+        if a.different_sites {
+            format!("memory_{n}_tabs_{n}_sites_mb")
+        } else {
+            format!("memory_{n}_tabs_mb")
+        }
+    });
     let mut keys = match &many {
         Some(key) => vec![key.as_str()],
         None => vec!["startup_ms", "memory_1_tab_mb", "memory_20_tabs_mb", "idle_cpu_pct"],
@@ -1245,7 +1361,11 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
             "memory_1_tab_mb" => (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, 1),
             "memory_20_tabs_mb" => (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, 20),
             key if many.as_deref() == Some(key) => {
-                (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, a.tabs.unwrap_or(20))
+                if a.different_sites {
+                    (env.run_memory_sites)(env, &a.browser, &a.work, a.runs + a.warmup, a.tabs.unwrap_or(20))
+                } else {
+                    (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, a.tabs.unwrap_or(20))
+                }
             }
             "idle_cpu_pct" => (env.run_idle_cpu)(env, &a.browser, &a.work, a.runs + a.warmup),
             _ => (env.run_startup_profiles)(env, &a.browser, &a.work, a.runs + a.warmup),

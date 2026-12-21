@@ -64,7 +64,7 @@ fn each_command_has_the_python_tools_help() {
 /// Each command's help as a fixed width prints it: its length in bytes and its FNV-1a hash.
 const HELP: [(&str, usize, u64); 5] = [
     ("cdp", 960, 0x324b351eb0a46f27),
-    ("bench", 5433, 0x3a928e70cc02c55a),
+    ("bench", 6128, 0x4bf46ab705d3eb8c),
     ("sandbox-install-check", 4490, 0x2b3b0f676ba2f625),
     ("wsl-test-vm", 1281, 0xc0b8f0ab7a764c93),
     ("linux-package-check", 3953, 0xa0962dcd211081b8),
@@ -123,6 +123,22 @@ fn required_arguments_are_asked_for_as_argparse_asks() {
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr)
         .contains("argument --machine: invalid choice: 'Ubuntu' (choose from thoron-test-2404, thoron-test-2604)"));
+}
+
+#[test]
+fn different_sites_needs_tabs() {
+    let out = run(&[
+        "bench",
+        "--browser",
+        "b.exe",
+        "--work",
+        "w",
+        "--out",
+        "o.json",
+        "--different-sites",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).ends_with("thoron-qa bench: --different-sites needs --tabs\n"));
 }
 
 #[test]

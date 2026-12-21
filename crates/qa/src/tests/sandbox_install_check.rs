@@ -35,7 +35,7 @@ fn good() -> Results {
         "entry_name": "Thoron", "entry_version": "0.1.1", "started": true, "window": true,
         "closed_by_itself": true, "profile": true, "setup_found": true,
         "uninstall_exit": 19, "program_after": false, "entry_after": false, "profile_after": true,
-        "local_state_after": true}),
+        "local_state_after": true, "snapshots_after": true}),
     )
 }
 
@@ -140,6 +140,11 @@ fn test_each_failure_lands_in_its_step() {
         ),
         (json!({"profile_after": false}), "uninstall", "profile was not kept"),
         (json!({"local_state_after": false}), "uninstall", "profile was not kept"),
+        (
+            json!({"snapshots_after": false}),
+            "uninstall",
+            "snapshots were not kept",
+        ),
     ];
     for (change, name, words) in cases {
         let found = problems(&merge(&[&good(), &object(change.clone())]));

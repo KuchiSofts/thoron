@@ -370,6 +370,12 @@ cookies, autofill, shortcuts, top sites and the open windows and tabs. Every fil
 every database is checked by SQLite, the snapshot is kept next to `User Data` and never inside it, and the
 last two are kept.
 
+The snapshots are in a folder named `Snapshots` next to `User Data` (for a profile folder of another name,
+`<name>-snapshots` next to it). On Linux only you can read them. Uninstalling Thoron with "Also delete
+browsing data" ticked deletes them with the profile; unticked, both stay. A portable copy keeps them in
+`Snapshots` inside its own folder: they go when you delete that folder, as nothing uninstalls a portable
+copy. Snapshots you made with the command line into another folder (`--snapshots`) are yours to delete.
+
 A portable copy's updater takes such a snapshot when you ask for it (`--snapshot-profile` with
 `--apply-package`, section 5) and puts it back with `--rollback --restore-profile`, after saying what is lost
 and waiting for `--confirm` (above).

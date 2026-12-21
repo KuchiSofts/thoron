@@ -187,6 +187,9 @@ pub fn problems(r: &Results) -> Problems {
     if !py::truthy_of(get(r, "profile_after")) || !py::truthy_of(get(r, "local_state_after")) {
         uninstall.push("the profile was not kept".into());
     }
+    if !py::truthy_of(get(r, "snapshots_after")) {
+        uninstall.push("the profile snapshots were not kept".into());
+    }
     out.push(("uninstall".into(), uninstall));
     out
 }

@@ -21,7 +21,8 @@ package has its own page, [PORTABLE.md](PORTABLE.md).
   installer left, so an installed copy's delta is made into such a folder by the updater, and the newer
   version's own `setup.exe`, which the delta also makes, installs it (ROADMAP P4.1).
 - Uninstalling removes the program and its entry and **keeps the profile** (`User Data`) unless the person
-  ticks the box that deletes it (`--delete-profile`).
+  ticks the box that deletes it (`--delete-profile`). The profile snapshots taken before major updates
+  (`Snapshots` next to `User Data`) go and stay with it.
 - For one user (ROADMAP P3.10), every install and update registers the daily update task in Task
   Scheduler, through Task Scheduler's own interface (`chrome/installer/setup/thoron_update_task.cc`):
   `ThoronUpdateTaskUser<the user's SID>` runs `Application\<version>\ThoronSetup.exe --scheduled
@@ -50,7 +51,7 @@ inside it:
 | install | copies the installer to the Sandbox's own disk, runs it with `--silent --do-not-launch-chrome` | exit 0 (or another success code), `thoron.exe` there, one version folder, the entry among the installed programs |
 | start | starts Thoron with its window, waits 25 s, closes the window the way a person does | Thoron runs, has a window, ends by itself within 30 s of the close, and has made `User Data\Local State` |
 | task | reads the update task (`schtasks /Query /XML`), starts it (`/Run`), runs its program directly, then switches it off with another program in it (Task Scheduler's PowerShell commands) and installs again | for one user: the task runs the installed version's `ThoronSetup.exe --scheduled --variant=win-...` with an interactive token and the least privilege, `StartWhenAvailable` on; started without a network (the Sandbox has none) its run waits in the queue; ThoronSetup run directly ends with 4 (it got as far as the network); after installing again it is Thoron's task again and still off. For every user: no task |
-| uninstall | puts a file into the profile, runs `setup.exe --uninstall --force-uninstall` | exit 19 (uninstalled), `thoron.exe` and the entry gone, the profile and the file in it kept; for one user the task is gone |
+| uninstall | puts a file into the profile and a snapshot record into `Snapshots`, runs `setup.exe --uninstall --force-uninstall` | exit 19 (uninstalled), `thoron.exe` and the entry gone, the profile, the file in it and the snapshot record kept; for one user the task is gone |
 
 Then the Sandbox shuts itself down; the check closes it if it is still there a minute after the results.
 The check is a command of `thoron-qa.exe` (`crates/qa`, `cargo build --release -p thoron-qa`), with the

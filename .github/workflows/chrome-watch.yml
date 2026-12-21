@@ -29,7 +29,8 @@ jobs:
         shell: bash
         run: |
           curl -fsSL "https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions?pageSize=10" -o /tmp/chrome-versions.json
-          curl -fsSL "https://chromereleases.googleblog.com/feeds/posts/default?alt=rss" -o /tmp/chrome-blog.xml || true
+          # redirect=false: without it the feed answers with a redirect to plain HTTP; --proto refuses any.
+          curl -fsSL --proto =https "https://chromereleases.googleblog.com/feeds/posts/default?alt=rss&redirect=false" -o /tmp/chrome-blog.xml || true
 
       - name: Compare against source/UPSTREAM.json
         id: watch
@@ -38,8 +39,13 @@ jobs:
           args=(--upstream source/UPSTREAM.json --feed-json /tmp/chrome-versions.json --json --issue-body /tmp/issue-body.md)
           if [ -s /tmp/chrome-blog.xml ]; then
             args+=(--blog-xml /tmp/chrome-blog.xml)
+          else
+            echo "::warning::The Chrome Releases feed could not be fetched: no CVEs, no exploit note and no older major's update were checked"
           fi
           cargo run --locked --quiet -p thoron-audit -- chrome-watch "${args[@]}" | tee /tmp/watch.json
+          if [ "$(jq '.blog_entries' /tmp/watch.json)" = "0" ]; then
+            echo "::warning::The Chrome Releases feed holds no post the watch can read: no CVEs, no exploit note and no older major's update were checked"
+          fi
           update_available=$(jq -r .update_available /tmp/watch.json)
           issue_title=$(jq -r '.issue_title // ""' /tmp/watch.json)
           triage_class=$(jq -r .triage_class /tmp/watch.json)
@@ -63,7 +69,8 @@ jobs:
           gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label updates --body-file /tmp/issue-body.md
 
       # A Stable security update of an older major after the pinned build: its fixes may not be in the pinned
-      # build yet (ROADMAP P2.39, issue #217). One deduplicated issue per older version asks for the check.
+      # build yet (ROADMAP P2.39, issue #217). One deduplicated issue per older version asks for the check;
+      # thoron-audit lists at most 5, the newest first.
       - name: Open deduplicated check issues for Stable security updates of an older major
         if: steps.watch.outputs.older_count != '0'
         env:

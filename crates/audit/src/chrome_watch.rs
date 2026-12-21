@@ -94,6 +94,8 @@ pub struct WatchReport {
     pub target_days: Option<u32>,
     pub issue_title: Option<String>,
     pub blog: Option<BlogMatch>,
+    /// How many posts the feed held; `None` without a feed. Zero means the feed could not be read.
+    pub blog_entries: Option<usize>,
     /// The date of the oldest post in the feed that names the pinned version.
     pub pin_published: Option<String>,
     pub older_stable: Vec<OlderStableUpdate>,
@@ -221,7 +223,8 @@ pub fn parse_blog_match(xml_text: &str, version: ChromeVersion) -> Option<BlogMa
     let needle = version.format();
     let mut fallback = None;
     for block in entries(xml_text) {
-        if !block.contains(&needle) {
+        // Chrome's posts often name two builds as `160.0.8195.44/.45`, so the newest one is not written out.
+        if !block.contains(&needle) && !named_versions(&post_text(block)).contains(&version) {
             continue;
         }
         let found = read_entry(block);
@@ -253,17 +256,24 @@ fn post_text(block: &str) -> String {
         .join(" ")
 }
 
-/// The versions a post names, in order; Chrome's `160.0.8195.44/.45` names two.
+/// The versions a post names, in order; Chrome's `160.0.8195.44/.45` and `160.0.8195.44/160.0.8195.45`
+/// name two.
 fn named_versions(text: &str) -> Vec<ChromeVersion> {
     static VERSION_RE: OnceLock<Regex> = OnceLock::new();
     let mut versions = Vec::new();
-    for c in regex(&VERSION_RE, r"\b(\d+)\.(\d+)\.(\d+)\.(\d+)((?:/\.?\d+)*)").captures_iter(text) {
+    let version_re = regex(
+        &VERSION_RE,
+        r"\b(\d+)\.(\d+)\.(\d+)\.(\d+)((?:/(?:\d+\.\d+\.\d+\.\d+|\.?\d+))*)",
+    );
+    for c in version_re.captures_iter(text) {
         let Some(first) = ChromeVersion::parse(&format!("{}.{}.{}.{}", &c[1], &c[2], &c[3], &c[4])) else {
             continue;
         };
         versions.push(first);
-        for last in c[5].split('/').skip(1) {
-            if let Ok(last) = last.trim_start_matches('.').parse() {
+        for other in c[5].split('/').skip(1) {
+            if let Some(full) = ChromeVersion::parse(other) {
+                versions.push(full);
+            } else if let Ok(last) = other.trim_start_matches('.').parse() {
                 versions.push(ChromeVersion(first.0, first.1, first.2, last));
             }
         }
@@ -320,6 +330,7 @@ pub fn published_seconds(text: &str) -> Option<i64> {
 /// and only plain characters of the description are kept, since it goes into a public issue.
 fn security_fixes(text: &str) -> Vec<SecurityFix> {
     static ROW_RE: OnceLock<Regex> = OnceLock::new();
+    static GH_RE: OnceLock<Regex> = OnceLock::new();
     regex(
         &ROW_RE,
         r"(?:\[\s*(\d+)\s*\]\s*)?\b(Critical|High|Medium|Low)\s+(CVE-\d{4}-\d{4,7})\s*:\s*([^.\[]{1,160})",
@@ -329,22 +340,35 @@ fn security_fixes(text: &str) -> Vec<SecurityFix> {
         severity: c[2].to_string(),
         cve: c[3].to_string(),
         bug: c.get(1).map_or(String::new(), |m| m.as_str().to_string()),
-        what: c[4]
-            .split(" Reported by")
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .filter(|ch| ch.is_ascii_alphanumeric() || " -,()/'+".contains(*ch))
-            .collect::<String>()
+        // GitHub would link `GH-123` to an issue of this repository.
+        what: regex(&GH_RE, r"(?i)\bgh-")
+            .replace_all(
+                &c[4]
+                    .split(" Reported by")
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .filter(|ch| ch.is_ascii_alphanumeric() || " -,()/'+".contains(*ch))
+                    .collect::<String>(),
+                "GH ",
+            )
             .trim()
             .to_string(),
     })
     .collect()
 }
 
-/// The pinned build's post date and the Stable security updates of an older major posted after it. When no
-/// post in the feed names the pinned version, every such update in the feed counts: the feed cannot tell
-/// whether it came before the pinned build (ROADMAP P2.39).
+/// A build is cut before Chrome posts it, and the feed does not give the cut: the pinned build's date is taken
+/// as this long before its first post.
+const CUT_BEFORE_POST_SECONDS: i64 = 14 * 86_400;
+
+/// At most this many check issues come from one run, the newest posts first.
+const MAX_CHECK_ISSUES: usize = 5;
+
+/// The pinned build's first post date and the Stable security updates of an older major posted after the
+/// pinned build's date (14 days before that post). When no post in the feed names the pinned version, or its
+/// date cannot be read, every such update in the feed counts: the feed cannot tell whether it came before the
+/// pinned build (ROADMAP P2.39).
 pub fn find_older_stable_updates(xml_text: &str, current: ChromeVersion) -> (Option<String>, Vec<OlderStableUpdate>) {
     let posts: Vec<(BlogMatch, String)> = entries(xml_text).map(|b| (read_entry(b), post_text(b))).collect();
     let pin_published = posts
@@ -359,7 +383,7 @@ pub fn find_older_stable_updates(xml_text: &str, current: ChromeVersion) -> (Opt
             continue;
         };
         let after_pin = match (pin_seconds, published_seconds(&post.published)) {
-            (Some(pin), Some(at)) => at > pin,
+            (Some(pin), Some(at)) => at > pin - CUT_BEFORE_POST_SECONDS,
             _ => true,
         };
         if !post.title.eq_ignore_ascii_case("Stable Channel Update for Desktop")
@@ -381,6 +405,8 @@ pub fn find_older_stable_updates(xml_text: &str, current: ChromeVersion) -> (Opt
             post,
         });
     }
+    found.sort_by_key(|f| std::cmp::Reverse(published_seconds(&f.post.published)));
+    found.truncate(MAX_CHECK_ISSUES);
     (pin_published, found)
 }
 
@@ -421,6 +447,7 @@ pub fn evaluate(current: ChromeVersion, versions: &[ChromeVersion], blog_xml: Op
         target_days,
         issue_title,
         blog,
+        blog_entries: blog_xml.map(|xml| entries(xml).count()),
         pin_published,
         older_stable,
     }
@@ -437,13 +464,18 @@ pub fn render_older_issue_body(report: &WatchReport, older: &OlderStableUpdate) 
         }
     };
     let pin = report.current.format();
-    let (when, pin_post) = match &report.pin_published {
-        Some(d) => (
-            ", after the Chromium build pinned in `source/UPSTREAM.json`".to_string(),
-            format!("posted {}", date(d)),
+    let unknown_order = ". The feed gives no date for the Chromium build pinned in `source/UPSTREAM.json`, so the watch cannot tell whether this update came before or after it";
+    let (when, pin_post) = match report.pin_published.as_deref() {
+        Some(d) if published_seconds(d).is_some() => (
+            ", posted after the date taken for the Chromium build pinned in `source/UPSTREAM.json` (14 days before that build's first post, since a build is cut before Chrome posts it)".to_string(),
+            format!("posted {d}"),
+        ),
+        Some(_) => (
+            unknown_order.to_string(),
+            "the date of its post cannot be read, so every such update in the feed is listed".into(),
         ),
         None => (
-            ". No post in the feed names the Chromium build pinned in `source/UPSTREAM.json`, so the watch cannot tell whether this update came before or after it".into(),
+            unknown_order.to_string(),
             "no post in the feed names it, so every such update in the feed is listed".into(),
         ),
     };
@@ -603,6 +635,10 @@ pub fn to_json(report: &WatchReport) -> Value {
     } else {
         map.insert("blog".into(), Value::Null);
     }
+    map.insert(
+        "blog_entries".into(),
+        report.blog_entries.map_or(Value::Null, |n| Value::Int(n.to_string())),
+    );
     map.insert(
         "pin_published".into(),
         report.pin_published.clone().map_or(Value::Null, Value::from),

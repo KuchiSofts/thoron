@@ -3,8 +3,24 @@
 
 //! The tests of `thoron-qa-browser online-bench`: the parts of the benchmark that do not need a browser or the network.
 
-use super::assert_almost;
+#[cfg(windows)]
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use super::{assert_almost, Temp};
 use crate::online_bench as ob;
+use thoron_qa::setting::Setting;
+#[cfg(windows)]
+use thoron_qa::setting::FLAGS_FILE;
+
+fn settings_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("tools")
+        .join("qa")
+        .join("settings")
+}
 
 #[test]
 fn test_the_first_number_is_the_score() {
@@ -38,4 +54,78 @@ fn test_summary() {
     let s = ob::summarise(&[10.0, 11.0, 12.0]);
     assert_eq!((s["median"].as_f64(), s["runs"].as_i64()), (Some(11.0), Some(3)));
     assert_almost(s["spread_pct"].as_f64().unwrap(), 18.2, 1);
+}
+
+#[test]
+fn test_q15_settings_load_check_and_merge_with_keep_rendering() {
+    let dir = settings_dir();
+    let scratch = Temp::new("q15-settings");
+    let browser = scratch.0.join("thoron.exe");
+    let profile = scratch.0.join("profile");
+    let base = ob::suite_args(&browser, &profile, "https://browserbench.org/Speedometer3.0/");
+
+    let code_cache_off = Setting::read(&dir.join("code-cache-off.json")).unwrap();
+    assert_eq!(code_cache_off.name, "code-cache-off");
+    let args = code_cache_off.args(&base).unwrap();
+    assert!(args.iter().any(|a| a == "--v8-cache-options=none"));
+    assert_eq!(args.iter().filter(|a| a.starts_with("--disable-features=")).count(), 1);
+
+    let inline_cache = Setting::read(&dir.join("inline-script-cache.json")).unwrap();
+    assert_eq!(inline_cache.name, "inline-script-cache");
+    let args = inline_cache.args(&base).unwrap();
+    assert!(args.iter().any(|a| a == "--enable-features=InlineScriptCache"));
+    assert!(args
+        .iter()
+        .any(|a| a == "--disable-features=CalculateNativeWinOcclusion"));
+
+    let hints_off = Setting::read(&dir.join("local-compile-hints-off.json")).unwrap();
+    assert_eq!(hints_off.name, "local-compile-hints-off");
+    let args = hints_off.args(&base).unwrap();
+    // Merged with KEEP_RENDERING's --disable-features=CalculateNativeWinOcclusion into one switch.
+    let disable_flags: Vec<&String> = args.iter().filter(|a| a.starts_with("--disable-features=")).collect();
+    assert_eq!(disable_flags.len(), 1);
+    assert_eq!(
+        disable_flags[0],
+        "--disable-features=CalculateNativeWinOcclusion,LocalCompileHints"
+    );
+}
+
+#[test]
+fn test_q15_conflicting_v8_cache_switch_and_flags_file_are_refused() {
+    let dir = settings_dir();
+    let scratch = Temp::new("q15-refuse");
+    let browser = scratch.0.join("thoron.exe");
+    let profile = scratch.0.join("profile");
+    let base = ob::suite_args(&browser, &profile, "https://browserbench.org/Speedometer3.0/");
+
+    // Passing a second --v8-cache-options with a different value on top of code-cache-off must fail.
+    let conflict = Setting::read(&dir.join("code-cache-off.json"))
+        .unwrap()
+        .with_switches(&["--v8-cache-options=code".to_string()])
+        .unwrap();
+    let err = conflict.args(&base).unwrap_err();
+    assert!(err.to_string().contains("--v8-cache-options"), "{err}");
+
+    // On Windows, a thoron-flags.conf beside the browser stops online-bench before creating --work.
+    #[cfg(windows)]
+    {
+        let work = scratch.0.join("work");
+        fs::write(scratch.0.join(FLAGS_FILE), "--v8-cache-options=code\n").unwrap();
+        let clean = Setting::read(&dir.join("local-compile-hints-off.json")).unwrap();
+        let opts = ob::Options {
+            browser: browser.clone(),
+            label: "Thoron".into(),
+            work: work.clone(),
+            runs: 1,
+            suites: vec!["speedometer3".into()],
+            json: None,
+            setting: clean,
+        };
+        let (mut out, mut err_buf) = (Vec::new(), Vec::new());
+        let code = ob::main(&opts, &mut out, &mut err_buf);
+        assert_ne!(code, 0);
+        assert!(!work.exists());
+        let err_text = String::from_utf8_lossy(&err_buf);
+        assert!(err_text.contains(FLAGS_FILE), "{err_text}");
+    }
 }

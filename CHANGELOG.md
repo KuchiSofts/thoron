@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Benchmarks:** added `tools/qa/settings/local-compile-hints-off.json` as the control setting for V8 local compile hints (`--disable-features=LocalCompileHints`) and unit tests in `crates/qa-browser/src/tests/test_online_bench.rs` verifying all Q.15 settings (`code-cache-off`, `inline-script-cache`, `local-compile-hints-off`) merge cleanly with `KEEP_RENDERING` and refuse conflicting switches and (on Windows) a `thoron-flags.conf` file (ROADMAP Q.15).
 - **Release:** Thoron 0.1.11 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.45, signed with the release keys, on day 5 of the 14 its security release allows (P2.32, #160). [`docs/perf/follow-up/0.1.11.json`](docs/perf/follow-up/0.1.11.json) lists what it owes: the 8 hour soak and the benchmark of each variant, the speed report against 0.1.10, and the page loads.
 - **Docs:** `thoron-docs check` fails when the README's Chromium badge is not the Chromium of `source/UPSTREAM.json`, or when the README names another release as out than the newest in the changelog; the badge said 159.0.8154.34 since 0.1.9, and the wiki's build page and examples named 159 too.
 - **Release:** a published release opens its own announcement in Discussions, in Announcements, with its notes (`thoron-release release publish` asks for it); 0.1.11's announcement was opened by hand, and a pinned welcome post says where ideas, questions, bugs and security reports go.

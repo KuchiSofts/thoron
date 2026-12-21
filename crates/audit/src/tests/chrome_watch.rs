@@ -263,16 +263,35 @@ fn test_json_counts_the_feed_entries_so_an_empty_feed_is_seen() {
     fs::write(&feed, VERSIONS_2026_12_17).unwrap();
     fs::write(&blog, FEED_2026_12_16_17).unwrap();
     fs::write(&empty, "<html>not a feed</html>").unwrap();
+    let undated = tmp.0.join("undated.xml");
+    fs::write(
+        &undated,
+        FEED_2026_12_16_17.replace("<published>2026-12-1", "<published>someday 2026-12-1"),
+    )
+    .unwrap();
     let json = |extra: &[&str]| {
         let (up, fe) = (upstream.display().to_string(), feed.display().to_string());
         let mut args = vec!["--upstream", &up, "--feed-json", &fe, "--json"];
         args.extend_from_slice(extra);
         run(&args).1
     };
-    let (b, e) = (blog.display().to_string(), empty.display().to_string());
-    assert!(json(&["--blog-xml", &b]).contains("\"blog_entries\": 2"));
-    assert!(json(&["--blog-xml", &e]).contains("\"blog_entries\": 0"));
-    assert!(json(&[]).contains("\"blog_entries\": null"));
+    let (b, e, u) = (
+        blog.display().to_string(),
+        empty.display().to_string(),
+        undated.display().to_string(),
+    );
+    let read = json(&["--blog-xml", &b]);
+    assert!(
+        read.contains("\"blog_entries\": 2") && read.contains("\"blog_entries_dated\": 2"),
+        "{read}"
+    );
+    assert!(json(&["--blog-xml", &e]).contains("\"blog_entries_dated\": 0"));
+    let no_dates = json(&["--blog-xml", &u]);
+    assert!(
+        no_dates.contains("\"blog_entries\": 2") && no_dates.contains("\"blog_entries_dated\": 0"),
+        "{no_dates}"
+    );
+    assert!(json(&[]).contains("\"blog_entries_dated\": null"));
 }
 
 fn entry(published: &str, title: &str, link: &str, content: &str) -> String {
@@ -285,7 +304,7 @@ const PIN_POST: &str = "The Stable channel has been updated to 160.0.8195.44/.45
 const BLOG: &str = "https://chromereleases.googleblog.com/2026/12/post.html";
 
 #[test]
-fn test_one_run_opens_at_most_five_check_issues_newest_first() {
+fn test_every_older_major_update_is_listed_newest_first() {
     let mut feed = String::from("<feed>");
     feed += &entry(
         "2026-12-16T10:51:41.946-08:00",
@@ -305,6 +324,7 @@ fn test_one_run_opens_at_most_five_check_issues_newest_first() {
     feed += "</feed>";
     let report = older_of(&feed, "160.0.8195.45");
     let versions: Vec<String> = report.older_stable.iter().map(|o| o.version.format()).collect();
+    // The workflow opens at most 5 issues a run; the JSON lists them all.
     assert_eq!(
         versions,
         [
@@ -312,8 +332,50 @@ fn test_one_run_opens_at_most_five_check_issues_newest_first() {
             "159.0.8154.122",
             "159.0.8154.121",
             "159.0.8154.120",
-            "159.0.8154.119"
+            "159.0.8154.119",
+            "159.0.8154.118",
+            "159.0.8154.117"
         ]
+    );
+}
+
+#[test]
+fn test_fixes_table_stops_at_100_rows() {
+    let rows: String = (0..105)
+        .map(|n| format!(" [ {n} ] High CVE-2026-{:05}: Use after free in Media.", 20000 + n))
+        .collect();
+    let mut feed = String::from("<feed>");
+    feed += &entry(
+        "2026-12-16T10:51:41.946-08:00",
+        "Early Stable Update for Desktop",
+        BLOG,
+        PIN_POST,
+    );
+    feed += &entry(
+        "2026-12-17T10:00:00-08:00",
+        "Stable Channel Update for Desktop",
+        BLOG,
+        &format!("The Stable channel has been updated to 159.0.8154.112 for Windows.{rows}"),
+    );
+    feed += "</feed>";
+    let report = older_of(&feed, "160.0.8195.45");
+    assert_eq!(report.older_stable[0].fixes.len(), 105);
+    let md = chrome_watch::render_older_issue_body(&report, &report.older_stable[0]);
+    assert_eq!(md.lines().filter(|l| l.starts_with("| High |")).count(), 100, "{md}");
+    assert!(md.contains("and 5 more in the post"), "{md}");
+}
+
+#[test]
+fn test_security_release_issue_points_to_the_post_when_it_lists_no_cve() {
+    // An Early Stable post lists no CVE: the issue must not read as a release without security fixes.
+    let current = ChromeVersion::parse("160.0.8195.19").unwrap();
+    let versions = vec![ChromeVersion::parse("160.0.8195.45").unwrap()];
+    let report = chrome_watch::evaluate(current, &versions, Some(FEED_2026_12_16_17));
+    let md = chrome_watch::render_issue_body(&report);
+    assert!(md.contains("Early Stable Update for Desktop"), "{md}");
+    assert!(
+        md.contains("check https://chromereleases.googleblog.com/ for CVEs"),
+        "{md}"
     );
 }
 
@@ -372,6 +434,7 @@ fn test_hostile_feed_text_reaches_no_issue_and_a_post_without_cve_opens_nothing(
     }
     let unknown = chrome_watch::render_older_issue_body(&report, &report.older_stable[1]);
     assert!(unknown.contains("(day 0 if a fix is missing):** unknown"), "{unknown}");
+    assert!(!unknown.contains(", posted after"), "{unknown}");
 }
 
 #[test]
@@ -384,7 +447,7 @@ fn test_a_pin_post_date_that_does_not_parse_does_not_say_after() {
     assert_eq!(report.pin_published.as_deref(), Some("yesterday"));
     let md = chrome_watch::render_older_issue_body(&report, &report.older_stable[0]);
     assert!(
-        md.contains("cannot tell whether this update came before or after it"),
+        md.contains("cannot tell whether this update came before or after the Chromium build pinned"),
         "{md}"
     );
     assert!(!md.contains(", posted after"), "{md}");
@@ -432,10 +495,10 @@ fn test_pin_no_post_names_counts_every_older_major_update_in_the_feed() {
     let md = chrome_watch::render_older_issue_body(&report, &report.older_stable[0]);
     assert!(md.contains("no post in the feed names it"), "{md}");
     assert!(
-        md.contains("cannot tell whether this update came before or after it"),
+        md.contains("cannot tell whether this update came before or after the Chromium build pinned"),
         "{md}"
     );
-    assert!(!md.contains("after the Chromium build pinned"), "{md}");
+    assert!(!md.contains(", posted after"), "{md}");
 }
 
 #[test]
@@ -457,6 +520,28 @@ fn test_rss_feed_gives_the_same_check() {
     assert_eq!(report.pin_published.as_deref(), Some("Wed, 16 Dec 2026 18:51:41 +0000"));
     assert_eq!(report.older_stable.len(), 1);
     assert_eq!(report.older_stable[0].fixes.len(), 16);
+}
+
+#[test]
+fn test_rss_plain_link_reaches_both_issues() {
+    let item = |date: &str, title: &str, url: &str, text: &str| {
+        format!("<item><pubDate>{date}</pubDate><title>{title}</title><description>{text}</description><link>{url}</link></item>")
+    };
+    let pin_url = "https://chromereleases.googleblog.com/2026/12/early-stable-update-for-desktop_0238121502.html";
+    let old_url = "https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html";
+    let rss = format!(
+        "<rss><channel>{}{}</channel></rss>",
+        item("Thu, 17 Dec 2026 19:38:19 +0000", "Stable Channel Update for Desktop", old_url,
+            "The Stable channel has been updated to 159.0.8154.112/.113 for Windows. [ 576203568 ] High CVE-2026-155244: Incorrect authorization in Downloads."),
+        item("Wed, 16 Dec 2026 18:51:41 +0000", "Early Stable Update for Desktop", pin_url, PIN_POST),
+    );
+    let current = ChromeVersion::parse("160.0.8195.19").unwrap();
+    let versions = vec![ChromeVersion::parse("160.0.8195.45").unwrap()];
+    let main = chrome_watch::render_issue_body(&chrome_watch::evaluate(current, &versions, Some(&rss)));
+    assert!(main.contains(&format!("- **Announcement link:** {pin_url}")), "{main}");
+    let report = older_of(&rss, "160.0.8195.45");
+    let md = chrome_watch::render_older_issue_body(&report, &report.older_stable[0]);
+    assert!(md.contains(&format!("- **Announcement link:** {old_url}")), "{md}");
 }
 
 #[test]

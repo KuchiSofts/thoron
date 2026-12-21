@@ -1,5 +1,6 @@
 # Daily watch of Chrome Stable Desktop releases against source/UPSTREAM.json (ROADMAP S.9).
-# Actions are pinned to a full commit, no secret is used, and issues are deduplicated by Chromium version.
+# Actions are pinned to a full commit, no secret is used, and issues are deduplicated by title among those
+# with the updates label, which only the repository's own writers can set.
 name: Chrome Releases watch
 
 on:
@@ -39,13 +40,8 @@ jobs:
           args=(--upstream source/UPSTREAM.json --feed-json /tmp/chrome-versions.json --json --issue-body /tmp/issue-body.md)
           if [ -s /tmp/chrome-blog.xml ]; then
             args+=(--blog-xml /tmp/chrome-blog.xml)
-          else
-            echo "::warning::The Chrome Releases feed could not be fetched: no CVEs, no exploit note and no older major's update were checked"
           fi
           cargo run --locked --quiet -p thoron-audit -- chrome-watch "${args[@]}" | tee /tmp/watch.json
-          if [ "$(jq '.blog_entries' /tmp/watch.json)" = "0" ]; then
-            echo "::warning::The Chrome Releases feed holds no post the watch can read: no CVEs, no exploit note and no older major's update were checked"
-          fi
           update_available=$(jq -r .update_available /tmp/watch.json)
           issue_title=$(jq -r '.issue_title // ""' /tmp/watch.json)
           triage_class=$(jq -r .triage_class /tmp/watch.json)
@@ -61,29 +57,54 @@ jobs:
           ISSUE_TITLE: ${{ steps.watch.outputs.issue_title }}
         shell: bash
         run: |
-          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json title | jq --arg t "$ISSUE_TITLE" '[.[] | select(.title == $t)] | length')
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --label updates --state all --limit 200 --json title | jq --arg t "$ISSUE_TITLE" '[.[] | select(.title == $t)] | length')
           if [ "$existing" -gt 0 ]; then
             echo "Triage issue already exists for: $ISSUE_TITLE"
             exit 0
           fi
           gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label updates --body-file /tmp/issue-body.md
 
-      # A Stable security update of an older major after the pinned build: its fixes may not be in the pinned
-      # build yet (ROADMAP P2.39, issue #217). One deduplicated issue per older version asks for the check;
-      # thoron-audit lists at most 5, the newest first.
+      # A Stable security update of an older major posted after the pinned build's date (14 days before its
+      # first post): its fixes may not be in the pinned build yet (ROADMAP P2.39, issue #217). One deduplicated
+      # issue per older version asks for the check, the newest first, at most 5 created a run.
       - name: Open deduplicated check issues for Stable security updates of an older major
-        if: steps.watch.outputs.older_count != '0'
+        if: ${{ !cancelled() && steps.watch.outputs.older_count != '0' && steps.watch.outputs.older_count != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --json title)
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --label updates --state all --limit 200 --json title)
+          created=0
           for i in $(jq -r '.older_stable_updates | keys[]' /tmp/watch.json); do
             title=$(jq -r ".older_stable_updates[$i].issue_title" /tmp/watch.json)
             if [ "$(jq --arg t "$title" '[.[] | select(.title == $t)] | length' <<<"$existing")" -gt 0 ]; then
               echo "Check issue already exists for: $title"
               continue
             fi
+            if [ "$created" -ge 5 ]; then
+              echo "5 check issues opened; the rest are opened by the next run"
+              break
+            fi
             jq -r ".older_stable_updates[$i].issue_body" /tmp/watch.json > /tmp/older-issue-body.md
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label updates --body-file /tmp/older-issue-body.md
+            if gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label updates --body-file /tmp/older-issue-body.md; then
+              created=$((created + 1))
+            else
+              failed=1
+            fi
           done
+          exit "${failed:-0}"
+
+      # Without the feed the class A check and the older majors' check would be skipped without a sign.
+      - name: Fail when the Chrome Releases feed could not be read
+        if: always()
+        shell: bash
+        run: |
+          if [ ! -s /tmp/chrome-blog.xml ]; then
+            echo "::error::The Chrome Releases feed could not be fetched: no CVEs, no exploit note and no older major's update were checked"
+            exit 1
+          fi
+          dated=$(jq '.blog_entries_dated // 0' /tmp/watch.json 2>/dev/null || echo 0)
+          if [ "$dated" = "0" ]; then
+            echo "::error::The Chrome Releases feed holds no post with a date the watch can read: no CVEs, no exploit note and no older major's update were checked"
+            exit 1
+          fi

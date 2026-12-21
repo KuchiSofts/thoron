@@ -3,8 +3,9 @@
 
 //! `thoron-audit chrome-watch`: compares Chrome's current Stable Desktop version against `source/UPSTREAM.json`
 //! and classifies any update using the triage table of `docs/security/SECURITY_RELEASES.md` (ROADMAP S.9).
-//! It also lists the Stable security updates of an older major posted after the pinned build's post, whose
-//! fixes the pinned build may lack (ROADMAP P2.39, issue #217).
+//! It also lists the Stable security updates of an older major posted after the pinned build's date, taken as
+//! 14 days before its first post (`CUT_BEFORE_POST_SECONDS`), whose fixes the pinned build may lack (ROADMAP
+//! P2.39, issue #217).
 //! Read-only and offline: reads local files fetched by the caller or CI workflow.
 
 use std::collections::BTreeSet;
@@ -74,8 +75,9 @@ pub struct SecurityFix {
     pub what: String,
 }
 
-/// A "Stable Channel Update for Desktop" post of a major older than the pinned one, with security fixes,
-/// posted after the pinned build's post (or with no post of the pinned build in the feed).
+/// A "Stable Channel Update for Desktop" post of a major older than the pinned one that lists CVEs, posted
+/// after the pinned build's date (14 days before its first post), or with no dated post of the pinned build
+/// in the feed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OlderStableUpdate {
     pub version: ChromeVersion,
@@ -96,6 +98,8 @@ pub struct WatchReport {
     pub blog: Option<BlogMatch>,
     /// How many posts the feed held; `None` without a feed. Zero means the feed could not be read.
     pub blog_entries: Option<usize>,
+    /// How many of them have a date that can be read; zero fails the workflow's run.
+    pub blog_entries_dated: Option<usize>,
     /// The date of the oldest post in the feed that names the pinned version.
     pub pin_published: Option<String>,
     pub older_stable: Vec<OlderStableUpdate>,
@@ -362,11 +366,11 @@ fn security_fixes(text: &str) -> Vec<SecurityFix> {
 /// as this long before its first post.
 const CUT_BEFORE_POST_SECONDS: i64 = 14 * 86_400;
 
-/// At most this many check issues come from one run, the newest posts first.
-const MAX_CHECK_ISSUES: usize = 5;
+/// The fixes table of a check issue stops here, below GitHub's limit on an issue's length.
+const MAX_TABLE_ROWS: usize = 100;
 
 /// The pinned build's first post date and the Stable security updates of an older major posted after the
-/// pinned build's date (14 days before that post). When no post in the feed names the pinned version, or its
+/// pinned build's date (14 days before that post), the newest first; the workflow opens at most 5 a run. When no post in the feed names the pinned version, or its
 /// date cannot be read, every such update in the feed counts: the feed cannot tell whether it came before the
 /// pinned build (ROADMAP P2.39).
 pub fn find_older_stable_updates(xml_text: &str, current: ChromeVersion) -> (Option<String>, Vec<OlderStableUpdate>) {
@@ -406,7 +410,6 @@ pub fn find_older_stable_updates(xml_text: &str, current: ChromeVersion) -> (Opt
         });
     }
     found.sort_by_key(|f| std::cmp::Reverse(published_seconds(&f.post.published)));
-    found.truncate(MAX_CHECK_ISSUES);
     (pin_published, found)
 }
 
@@ -448,6 +451,11 @@ pub fn evaluate(current: ChromeVersion, versions: &[ChromeVersion], blog_xml: Op
         issue_title,
         blog,
         blog_entries: blog_xml.map(|xml| entries(xml).count()),
+        blog_entries_dated: blog_xml.map(|xml| {
+            entries(xml)
+                .filter(|b| published_seconds(&read_entry(b).published).is_some())
+                .count()
+        }),
         pin_published,
         older_stable,
     }
@@ -464,20 +472,23 @@ pub fn render_older_issue_body(report: &WatchReport, older: &OlderStableUpdate) 
         }
     };
     let pin = report.current.format();
-    let unknown_order = ". The feed gives no date for the Chromium build pinned in `source/UPSTREAM.json`, so the watch cannot tell whether this update came before or after it";
-    let (when, pin_post) = match report.pin_published.as_deref() {
-        Some(d) if published_seconds(d).is_some() => (
-            ", posted after the date taken for the Chromium build pinned in `source/UPSTREAM.json` (14 days before that build's first post, since a build is cut before Chrome posts it)".to_string(),
-            format!("posted {d}"),
-        ),
-        Some(_) => (
-            unknown_order.to_string(),
-            "the date of its post cannot be read, so every such update in the feed is listed".into(),
-        ),
-        None => (
-            unknown_order.to_string(),
-            "no post in the feed names it, so every such update in the feed is listed".into(),
-        ),
+    let pin_dated = report
+        .pin_published
+        .as_deref()
+        .filter(|d| published_seconds(d).is_some());
+    // "After" only when both dates were read; otherwise the post was listed because the order is unknown.
+    let when = if pin_dated.is_some() && published_seconds(&older.post.published).is_some() {
+        format!(
+            ", posted after the date taken for the Chromium build pinned in `source/UPSTREAM.json` ({} days before that build's first post, since a build is cut before Chrome posts it)",
+            CUT_BEFORE_POST_SECONDS / 86_400
+        )
+    } else {
+        ". From the feed the watch cannot tell whether this update came before or after the Chromium build pinned in `source/UPSTREAM.json`".into()
+    };
+    let pin_post = match (report.pin_published.as_deref(), pin_dated) {
+        (_, Some(d)) => format!("posted {d}"),
+        (Some(_), None) => "the date of its post cannot be read, so every such update in the feed is listed".into(),
+        (None, _) => "no post in the feed names it, so every such update in the feed is listed".into(),
     };
     let link = ["https://", "http://"]
         .iter()
@@ -514,11 +525,17 @@ pub fn render_older_issue_body(report: &WatchReport, older: &OlderStableUpdate) 
             "| Severity | CVE | Bug | Fix |".into(),
             "|---|---|---|---|".into(),
         ]);
-        for fix in &older.fixes {
+        for fix in older.fixes.iter().take(MAX_TABLE_ROWS) {
             lines.push(format!(
                 "| {} | {} | {} | {} |",
                 fix.severity, fix.cve, fix.bug, fix.what
             ));
+        }
+        if older.fixes.len() > MAX_TABLE_ROWS {
+            lines.extend([
+                String::new(),
+                format!("and {} more in the post", older.fixes.len() - MAX_TABLE_ROWS),
+            ]);
         }
     }
     lines.extend([
@@ -578,6 +595,9 @@ pub fn render_issue_body(report: &WatchReport) -> String {
                 blog.cves.len(),
                 blog.cves.join(", ")
             ));
+        } else {
+            // An Early Stable post lists none: the issue must not read as a release without security fixes.
+            lines.push("- **CVEs:** none in this post; check https://chromereleases.googleblog.com/ for CVEs and in-the-wild exploit notices".into());
         }
     } else {
         lines.push("- **Chrome Releases post:** check https://chromereleases.googleblog.com/ for CVEs and in-the-wild exploit notices".into());
@@ -638,6 +658,12 @@ pub fn to_json(report: &WatchReport) -> Value {
     map.insert(
         "blog_entries".into(),
         report.blog_entries.map_or(Value::Null, |n| Value::Int(n.to_string())),
+    );
+    map.insert(
+        "blog_entries_dated".into(),
+        report
+            .blog_entries_dated
+            .map_or(Value::Null, |n| Value::Int(n.to_string())),
     );
     map.insert(
         "pin_published".into(),

@@ -55,6 +55,9 @@ pub struct How {
     /// The release is kept as refused before (ROADMAP P3.47) with this reason, in the update folder's
     /// refused-release beside the program folder: the daily look downloads nothing.
     pub refused_before: Option<&'static str>,
+    /// After the run, the update folder's refused-release must name the release with this reason (ROADMAP P3.47),
+    /// which proves the write of the Setup built.
+    pub kept_after: Option<&'static str>,
 }
 
 /// One case: its name, how the release is made, its switches, the exit code wanted and words of the message.
@@ -193,8 +196,8 @@ pub fn cases() -> Vec<Case> {
             "installs it in its turn",
         ),
         // P3.47: a release its installer refused before (a copy for every user is there) is not downloaded by the
-        // daily look (the release has no installer to download); the runs by hand after it try it again, and the
-        // last one, which installs, ends the record
+        // daily look (the release has no installer to download), and Setup says so and why; the runs by hand after
+        // it try it again, and the last one, which installs, ends the record
         case(
             "scheduled refused before",
             How {
@@ -204,7 +207,7 @@ pub fn cases() -> Vec<Case> {
             },
             &["--scheduled", "--variant=win-x64-avx2"],
             16,
-            "installed for every user of this computer",
+            "was not downloaded again: its installer refused it before, because Thoron is installed for every user",
         ),
         // P3.47: a run by hand whose installer says why it installed nothing: Thoron is installed for every user
         // and it started that copy (3), a newer version is installed (4), the person pressed Cancel (125)
@@ -222,6 +225,8 @@ pub fn cases() -> Vec<Case> {
             "by hand newer installed",
             How {
                 ends_with: Some(4),
+                // the record said every_user_copy (the seed, then the run before): newer_installed is this run's write
+                kept_after: Some("newer_installed"),
                 ..program(&["158.0.8127.3010"])
             },
             &[],
@@ -445,6 +450,24 @@ pub fn run(setup: &Path, stand_in: &Path, installs: &Path, work: &Path, out: &mu
                 case.want,
                 thoron_common::python::repr(&said)
             ));
+        }
+        if let Some(reason) = case.how.kept_after {
+            let kept = std::fs::read_to_string(work.join("Update").join("refused-release")).unwrap_or_default();
+            let right = kept == format!("{VERSION}\n{reason}\n");
+            let _ = writeln!(
+                out,
+                "{}  {}: refused-release {}",
+                if right { "PASS" } else { "FAIL" },
+                case.name,
+                thoron_common::python::repr(&kept)
+            );
+            if !right {
+                problems.push(format!(
+                    "{}: refused-release is {}, not the release and {reason}",
+                    case.name,
+                    thoron_common::python::repr(&kept)
+                ));
+            }
         }
     }
     // P3.32: the daily looks' lines, written into the update folder beside their program folders

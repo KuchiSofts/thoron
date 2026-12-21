@@ -213,9 +213,11 @@ What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11)
   Setup says what happened in a message of its own and ends with 16 or 17. If you press Cancel in the
   installer's window, Setup says the install was cancelled and ends with 18. After 3 or 4 the copy keeps
   the release as refused in the file `refused-release` of its update folder: the daily task does not
-  download it again and ends with 16 or 17 (`refused_before` in `update.log`), and neither do the
-  browser's own looks, until a newer release comes; a run of ThoronSetup by hand, or **Check again** in
-  `auto`, tries it once more, and an install that works removes the file. The same version is installed
+  download it again, says so and why, and ends with 16 or 17 (`refused_before` in `update.log`), and
+  neither do the browser's own looks, until a newer release comes; a run of ThoronSetup by hand, or
+  **Check again** in `auto`, tries it once more, and an install that works, or going back to the version
+  before, removes the file. If the copy for every user is uninstalled later, the release stays refused
+  until one of those, and the app menu's badge shows meanwhile. The same version is installed
   again as a repair and counts as installed. A running Thoron keeps running, and the new version
 starts with its next start. On a metered connection it downloads nothing and tries again the next day.
 Each update registers the task again for the new version; if you switched the task off in Task

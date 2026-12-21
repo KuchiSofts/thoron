@@ -85,6 +85,9 @@ fn test_every_case_of_the_python_check() {
     assert_eq!(cases[15].how.refused_before, Some("every_user_copy"));
     assert!(cases[15].how.no_installer && cases[15].extra[0] == "--scheduled");
     assert!(cases.iter().filter(|c| c.how.refused_before.is_some()).count() == 1);
+    // and the run by hand whose installer ends with 4 writes the record over the seed's every_user_copy
+    assert_eq!(cases[17].how.kept_after, Some("newer_installed"));
+    assert!(cases.iter().filter(|c| c.how.kept_after.is_some()).count() == 1);
     assert!(cases
         .iter()
         .filter(|c| c.name != "scheduled waits its turn" && c.name != "scheduled refused before")

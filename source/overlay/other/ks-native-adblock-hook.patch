@@ -32207,10 +32207,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..a373201dea3eb56929af266ed05fd7438d649562
+index 0000000000000000000000000000000000000000..ac15a41553c53cb66924e62f89011c96f8543b7c
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,557 @@
+@@ -0,0 +1,562 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32469,19 +32469,24 @@ index 0000000000000000000000000000000000000000..a373201dea3eb56929af266ed05fd743
 +  update folder, beside `passed-over` (`refused-release`: the build version, then `every_user_copy` or
 +  `newer_installed`; `ReadRefusedRelease` in `setup_plan.h`, which takes nothing else and so fails open
 +  on a file cut short or changed). Whoever ran the installer and got 3 or 4 writes it: the browser, the
-+  daily task, a run of Setup by hand. An install that worked removes it, and a newer release, which it
-+  does not name, ends it. The browser reads it under the update folder's lock after the check for a
-+  release already in place (another browser, the daily task or the person may have installed it since),
-+  and only in a look that would install, so a copy for every user, which has no update folder, and the
-+  modes that only tell never honour it; such a look says why and downloads nothing. The daily task reads
-+  it under the same lock (`BeginScheduledInstall`, `kRefusedEveryUserCopy` and `kRefusedNewerInstalled`):
-+  nothing is downloaded and no installer runs, and it ends with 16 or 17 and the reason `refused_before`.
-+  The person's Check again in Automatic and a run of Setup by hand try the release once more (the copy
-+  for every user may be gone since), so the copy is never held back from that release for good; refused
-+  again, it is kept again. The menu's badge stays for `every_user_copy`, as for a copy for every user's
-+  own answer (P3.33), so a critical release is never silent; it is cleared for `newer_installed`. Any
-+  other code but 0 fails the install and writes `installer_failed exit=<code>`. The
-+  browser runs its installer silently, so 125 is a failure there. A
++  daily task, a run of Setup by hand. An install that worked and a way back (`RunWayBack`) remove it, and
++  a newer release, which it does not name, ends it. The browser reads it under the update folder's lock
++  after the check for a release already in place (another browser, the daily task or the person may have
++  installed it since), and only in a look of an installed copy that would install, so a copy for every
++  user, which has no update folder, a portable copy (every Linux copy is one), which has no installer to
++  refuse a release, and the modes that only tell never honour it; such a look says why and downloads
++  nothing. The daily task reads it under the same lock (`BeginScheduledInstall`, `kRefusedEveryUserCopy`
++  and `kRefusedNewerInstalled`): nothing is downloaded and no installer runs, and it ends with 16 or 17,
++  the reason `refused_before` and a sentence that says the release was not downloaded again and why
++  (`SetupRefusedBefore`). The person's Check again in Automatic and a run of Setup by hand try the
++  release once more (the copy for every user may be gone since), so the copy is never held back from that
++  release for good; refused again, it is kept again. Nothing else ends an `every_user_copy` record when
++  the copy for every user is uninstalled: the installer finds that copy in its registry state (the
++  product's Clients key under HKLM), not in a folder, and a retry on its own would make the daily task
++  start that copy again each time; the badge shows meanwhile. The menu's badge stays for
++  `every_user_copy`, as for a copy for every user's own answer (P3.33), so a critical release is never
++  silent; it is cleared for `newer_installed`. Any other code but 0 fails the install and writes
++  `installer_failed exit=<code>`. The browser runs its installer silently, so 125 is a failure there. A
 +  release older than Setup's own build (one named
 +  after a halted release) clears the records instead: written, `installed-release` would become
 +  `previous-release` at the next update over that release, and so the target of a way back, which only a
@@ -44443,10 +44448,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..431a3d97196296a251497969052b52e02ae754ef
+index 0000000000000000000000000000000000000000..72caf1719d1412aa0c1008e492d91dfa82e97e5a
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,1248 @@
+@@ -0,0 +1,1250 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44511,8 +44516,9 @@ index 0000000000000000000000000000000000000000..431a3d97196296a251497969052b52e0
 +// (installer=<code>), all in SetupInstallerEndingOf (setup_plan.h). After 3 or
 +// 4 the release is kept as refused in the copy's update folder
 +// (refused-release): the daily task does not download it again and ends with
-+// 16 or 17 and the reason refused_before, until a newer release comes; a run
-+// by hand tries it again, and an install that worked removes the record.
++// 16 or 17, the reason refused_before and a sentence that says so and why
++// (SetupRefusedBefore), until a newer release comes; a run by hand tries it
++// again, and an install that worked or a way back removes the record.
 +//
 +// The serial of the manifest Setup verified (update-serial in the program
 +// folder) is written before the download when the folder is there, whatever
@@ -45507,10 +45513,11 @@ index 0000000000000000000000000000000000000000..431a3d97196296a251497969052b52e0
 +      case thoron_update::ScheduledStart::kRefusedEveryUserCopy:
 +      case thoron_update::ScheduledStart::kRefusedNewerInstalled: {
 +        // P3.47: its installer refused it before; it would answer the same.
-+        const thoron_update::SetupInstallerEnding kept = thoron_update::SetupInstallerEndingOf(
-+            plan.thoron_version,
-+            start == thoron_update::ScheduledStart::kRefusedEveryUserCopy ? 3 : 4);
-+        return Finish(kept.exit_code, "refused_before", kept.message);
++        const thoron_update::SetupInstallerEnding kept = thoron_update::SetupRefusedBefore(
++            plan.thoron_version, start == thoron_update::ScheduledStart::kRefusedEveryUserCopy
++                                     ? thoron_update::InstallerEnd::kEveryUserCopy
++                                     : thoron_update::InstallerEnd::kNewerInstalled);
++        return Finish(kept.exit_code, kept.reason, kept.message);
 +      }
 +      case thoron_update::ScheduledStart::kInstall:
 +        break;
@@ -45697,10 +45704,10 @@ index 0000000000000000000000000000000000000000..431a3d97196296a251497969052b52e0
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e2b2dbbf70889551d268e53a26c58dfbc589a345
+index 0000000000000000000000000000000000000000..4543e6863e42595df63ca5144d4a73bcd7434beb
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,552 @@
+@@ -0,0 +1,561 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45903,6 +45910,15 @@ index 0000000000000000000000000000000000000000..e2b2dbbf70889551d268e53a26c58dfb
 +  return {kSetupInstallerFailed, "installer_failed",
 +          "The installer of Thoron stopped with code " + base::NumberToString(installer_code) +
 +              "."};
++}
++
++SetupInstallerEnding SetupRefusedBefore(const std::string& thoron_version, InstallerEnd kept) {
++  const bool every_user = kept == InstallerEnd::kEveryUserCopy;
++  return {every_user ? kSetupEveryUserCopy : kSetupNewerInstalled, "refused_before",
++          "Thoron " + thoron_version +
++              " was not downloaded again: its installer refused it before, because " +
++              (every_user ? "Thoron is installed for every user of this computer."
++                          : "a newer version of Thoron is already installed for you.")};
 +}
 +
 +std::optional<InstallerEnd> ReadRefusedRelease(const base::FilePath& update_folder,
@@ -46255,10 +46271,10 @@ index 0000000000000000000000000000000000000000..e2b2dbbf70889551d268e53a26c58dfb
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a86bbbfbd7e5f8549ead1566c15434b7104f43d4
+index 0000000000000000000000000000000000000000..cacaa20d74ff7788dd3ce3c501fe8d8fe8450cdb
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,343 @@
+@@ -0,0 +1,350 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46374,6 +46390,11 @@ index 0000000000000000000000000000000000000000..a86bbbfbd7e5f8549ead1566c15434b7
 +};
 +SetupInstallerEnding SetupInstallerEndingOf(const std::string& thoron_version,
 +                                            int installer_code);
++// P3.47: how the daily task ends when its look finds `thoron_version` refused
++// before with `kept` (kEveryUserCopy or kNewerInstalled, kRefusedReleaseFile):
++// the exit code of that refusal, the reason refused_before, and a sentence of
++// its own, as no installer ran in this look.
++SetupInstallerEnding SetupRefusedBefore(const std::string& thoron_version, InstallerEnd kept);
 +
 +// P3.47: the release whose installer installed nothing with 3 or 4, kept in
 +// the copy's update folder beside kPassedOverFile, so the copy's own looks
@@ -46382,8 +46403,10 @@ index 0000000000000000000000000000000000000000..a86bbbfbd7e5f8549ead1566c15434b7
 +// every user again. Two lines: the build version, then every_user_copy or
 +// newer_installed. Written by whoever ran the installer and got 3 or 4 (the
 +// browser, the daily task, a run of Setup by hand), removed by an install that
-+// worked, and ended by a newer release, which it does not name. A person's
-+// Check again in Automatic and a run of Setup by hand try the release again.
++// worked and by a way back, and ended by a newer release, which it does not
++// name. Only an installed copy reads it (a portable one has no installer to
++// refuse). A person's Check again in Automatic and a run of Setup by hand try
++// the release again.
 +inline constexpr char kRefusedReleaseFile[] = "refused-release";
 +// kEveryUserCopy or kNewerInstalled when the record names `release`. A file
 +// that is not exactly the two lines (cut short, too long, an unknown reason)
@@ -46604,10 +46627,10 @@ index 0000000000000000000000000000000000000000..a86bbbfbd7e5f8549ead1566c15434b7
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..947fabf501df7944586a4e1aaecb046fde986fc1
+index 0000000000000000000000000000000000000000..f6632ec6b8ede53fbd4550f74c03c60f7bbb90aa
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,1117 @@
+@@ -0,0 +1,1136 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46853,6 +46876,25 @@ index 0000000000000000000000000000000000000000..947fabf501df7944586a4e1aaecb046f
 +  }
 +}
 +
++// P3.47: the daily task that finds a release refused before runs no installer:
++// it ends with that refusal's exit code, and its sentence says the release was
++// not downloaded again, and why.
++TEST(ThoronUpdateSetupPlanTest, TheDailyTaskSaysWhyItDownloadedNothing) {
++  const SetupInstallerEnding every_user =
++      SetupRefusedBefore("0.1.2", InstallerEnd::kEveryUserCopy);
++  EXPECT_EQ(every_user.exit_code, kSetupEveryUserCopy);
++  EXPECT_EQ(every_user.reason, "refused_before");
++  EXPECT_EQ(every_user.message,
++            "Thoron 0.1.2 was not downloaded again: its installer refused it before, because "
++            "Thoron is installed for every user of this computer.");
++  const SetupInstallerEnding newer = SetupRefusedBefore("0.1.2", InstallerEnd::kNewerInstalled);
++  EXPECT_EQ(newer.exit_code, kSetupNewerInstalled);
++  EXPECT_EQ(newer.reason, "refused_before");
++  EXPECT_EQ(newer.message,
++            "Thoron 0.1.2 was not downloaded again: its installer refused it before, because a "
++            "newer version of Thoron is already installed for you.");
++}
++
 +// P3.47: the refused release's record is the two lines it is written with;
 +// anything else is no refusal, and the release is tried.
 +TEST(ThoronUpdateSetupPlanTest, ARefusedReleaseRecordIsReadStrictly) {
@@ -46874,7 +46916,7 @@ index 0000000000000000000000000000000000000000..947fabf501df7944586a4e1aaecb046f
 +  EXPECT_EQ(ReadRefusedRelease(folder, release), InstallerEnd::kNewerInstalled);
 +
 +  const base::FilePath path = folder.AppendASCII(kRefusedReleaseFile);
-+  for (const std::string text :
++  for (const std::string& text :
 +       {std::string(), std::string("160.0.8195.4500"), std::string("160.0.8195.4500\n"),
 +        std::string("160.0.8195.4500\nevery_user_copy"),
 +        std::string("160.0.8195.4500\nevery_user_copy\n\n"),
@@ -51650,10 +51692,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..500b76ddd7874c64ba373c4c4ae69a6c95f3eb82
+index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58fa9751697
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1379 @@
+@@ -0,0 +1,1381 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -52629,7 +52671,7 @@ index 0000000000000000000000000000000000000000..500b76ddd7874c64ba373c4c4ae69a6c
 +      base::BindOnce(
 +          [](const base::FilePath& dir, const std::vector<std::string>& keep,
 +             const base::RepeatingCallback<bool(const BuildVersion&)>& starts,
-+             const BuildVersion& release) {
++             const BuildVersion& release, bool installed) {
 +            DownloadDir ready;
 +            // The lock first (P3.36): another browser of this copy may be
 +            // downloading into the folder, and its parts are not old ones.
@@ -52640,7 +52682,9 @@ index 0000000000000000000000000000000000000000..500b76ddd7874c64ba373c4c4ae69a6c
 +            // P3.42: under the lock, so no install of another browser is
 +            // half done.
 +            ready.in_place = starts && starts.Run(release);
-+            if (!ready.in_place) {
++            // P3.47: only an installer refuses a release, so only an
++            // installed copy reads the record.
++            if (!ready.in_place && installed) {
 +              ready.refused = ReadRefusedRelease(dir, release);
 +            }
 +            // Parts of files this release does not name are of an older one.
@@ -52655,7 +52699,7 @@ index 0000000000000000000000000000000000000000..500b76ddd7874c64ba373c4c4ae69a6c
 +            return ready;
 +          },
 +          config_.download_dir, std::move(keep), config_.starts_version,
-+          decision_->manifest->version),
++          decision_->manifest->version, config_.kind == Kind::kInstalled),
 +      base::BindOnce(&UpdateClient::OnDownloadDirReady, weak_factory_.GetWeakPtr()));
 +}
 +
@@ -53770,10 +53814,10 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..f1adbef9360d08e2c8bcd4fbd33ceb47f6444f52
+index 0000000000000000000000000000000000000000..84a71d4a44cb2aea8640927c39b2e9a904336399
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,2133 @@
+@@ -0,0 +1,2143 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -55616,13 +55660,23 @@ index 0000000000000000000000000000000000000000..f1adbef9360d08e2c8bcd4fbd33ceb47
 +  EXPECT_NE(status.reason, "every_user_copy");
 +  EXPECT_TRUE(status.detail.empty());
 +
++  // Only an installer refuses a release: a portable copy (as every Linux copy)
++  // never reads the record, and installs.
++  config_.kind = Kind::kPortable;
++  network_.AddResponse(data::kPortableUrl, Bytes(data::kPortable));
++  EXPECT_EQ(Look(*Client(), /*install=*/true, /*asked=*/false).state, State::kReadyToRelaunch);
++  EXPECT_EQ(installed_.size(), 1u);
++  config_.kind = Kind::kInstalled;
++  ASSERT_TRUE(WriteRefusedRelease(config_.download_dir, *ParseBuildVersion(data::kNewest),
++                                  InstallerEnd::kEveryUserCopy));
++
 +  config_.install = UpdateClient::Installer();
 +  config_.by_hand = "this copy is installed for every user of this computer";
 +  status = Look(*Client(), /*install=*/true, /*asked=*/false);
 +  EXPECT_EQ(status.state, State::kAvailable);
 +  EXPECT_NE(status.reason, "every_user_copy");
 +  EXPECT_EQ(status.detail, config_.by_hand);
-+  EXPECT_TRUE(installed_.empty());
++  EXPECT_EQ(installed_.size(), 1u);
 +}
 +
 +// A record cut short in its write (no line end after the reason) is none.
@@ -56786,10 +56840,10 @@ index 0000000000000000000000000000000000000000..498e476a15f27a2a8ee53918d72b5a11
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.cc b/components/thoron_update/way_back.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e861705d0541b8c08f56b198ff8ea406599efdb7
+index 0000000000000000000000000000000000000000..1d3f8467377272bbc704a649b854fa79619ac3dc
 --- /dev/null
 +++ b/components/thoron_update/way_back.cc
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,293 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -57077,16 +57131,18 @@ index 0000000000000000000000000000000000000000..e861705d0541b8c08f56b198ff8ea406
 +      result.offer);
 +  // installed-release is the release gone back to; previous-release goes.
 +  RecordInstall(update_folder, offer.left.version, offer.target, allowed_hosts);
++  // P3.47: a release refused against the version left is tried again.
++  RemoveRefusedRelease(update_folder);
 +  return finish(WayBackEnd::kBack);
 +}
 +
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.h b/components/thoron_update/way_back.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4cf1f896e3cf473a6091209adaa63d13bfa5fb70
+index 0000000000000000000000000000000000000000..6370c3208ee562c3b25746f1ff3fdf5cc7864c5d
 --- /dev/null
 +++ b/components/thoron_update/way_back.h
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,198 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -57273,8 +57329,9 @@ index 0000000000000000000000000000000000000000..4cf1f896e3cf473a6091209adaa63d13
 +// the snapshot back into `user_data` (before the install, so no older version
 +// ever opens a profile a newer one changed), runs the installer, checks that it
 +// left the older release (WayBackInstalled), deletes DowngradeVersion, records
-+// the release gone back to (installed-release; previous-release goes), and
-+// removes the marker. Each step is a line in update.log.
++// the release gone back to (installed-release; previous-release goes), removes
++// a refused release's record (P3.47, kRefusedReleaseFile), and removes the
++// marker. Each step is a line in update.log.
 +WayBackResult RunWayBack(const base::FilePath& application,
 +                         const base::FilePath& user_data,
 +                         bool without_snapshot,
@@ -57286,10 +57343,10 @@ index 0000000000000000000000000000000000000000..4cf1f896e3cf473a6091209adaa63d13
 +#endif  // COMPONENTS_THORON_UPDATE_WAY_BACK_H_
 diff --git a/components/thoron_update/way_back_unittest.cc b/components/thoron_update/way_back_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..782194dfbb1c8f1d60b28b2359751394b37a2b83
+index 0000000000000000000000000000000000000000..fcdb6494829d1544b2e6eb04ee9e80702c5a9a78
 --- /dev/null
 +++ b/components/thoron_update/way_back_unittest.cc
-@@ -0,0 +1,624 @@
+@@ -0,0 +1,627 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -57681,6 +57738,8 @@ index 0000000000000000000000000000000000000000..782194dfbb1c8f1d60b28b2359751394
 +
 +// Call 6: the steps in their order, and what the copy is after them.
 +TEST_F(ThoronUpdateWayBackTest, AWayBackRunsItsStepsInOrderAndRecordsTheRelease) {
++  // P3.47: a release the installer refused while the newer version was there.
++  ASSERT_TRUE(WriteRefusedRelease(update_, V(kNewer), InstallerEnd::kNewerInstalled));
 +  Steps steps(this);
 +  WayBackAtStart start_meanwhile = WayBackAtStart::kNone;
 +  steps.wait_fn = [&] {
@@ -57706,6 +57765,7 @@ index 0000000000000000000000000000000000000000..782194dfbb1c8f1d60b28b2359751394
 +  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), Release(kOld, "0.1.11"));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kWayBackFile)));
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kRefusedReleaseFile)));
 +  const std::string log = Read(update_.AppendASCII(kUpdateLogFile));
 +  for (const char* step : {"step=started", "step=downloaded", "step=closed", "step=passed_over",
 +                           "step=installed", "step=downgrade_version_deleted",

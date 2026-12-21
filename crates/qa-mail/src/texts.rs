@@ -245,8 +245,9 @@ Exit status 0 only when every step passes.
 pub const ABOUT_UPDATER_STATES_DOC: &str = r#"Every state of the About page's update line, in a running Thoron (ROADMAP P3.9). Windows only.
 
 It needs a build that trusts the published TEST key (`thoron_update_public_key` set to the test key of
-`thoron-update-manifest vectors`, whose private half is in the repository; nothing shipped trusts it). That build runs as a portable copy (`thoron-release portable build`), so an update goes into the copy's
-own folder and never into this PC's own Thoron. github.com, where the updater looks, is mapped to a local HTTPS
+`thoron-update-manifest vectors`, whose private half is in the repository; nothing shipped trusts it). That build
+runs as a portable copy (`thoron-release portable build`), so an update goes into the copy's own folder and never
+into this PC's own Thoron. github.com, where the updater looks, is mapped to a local HTTPS
 server (`--host-resolver-rules`) with a certificate made for this run and trusted by this browser only
 (`--ignore-certificate-errors-spki-list`); every other name is unresolvable. The manifests are signed with the
 test key, as `thoron-release release` signs a release's.
@@ -337,11 +338,12 @@ Setup passes on. Then:
                 (ROADMAP P3.29, exit 11) and downloads nothing: that case's release has no installer, so a
                 download would end in exit 4; a release kept as refused before (refused-release in the update
                 folder names it with every_user_copy, ROADMAP P3.47) is not downloaded either (exit 16, its
-                release has no installer)
+                release has no installer), and Setup says it was not downloaded again and why
     by hand     (ROADMAP P3.45, P3.46, P3.47) a run without `--scheduled` of a copy installed for this user,
                 given a program folder: an installer that ends with 3 (a copy for every user is there, which
                 it started) ends Setup with 16, with 4 (a newer version is installed) with 17, and with 125
-                (Cancel) with 18, each with words of its own; the last ends with 0 and installs, so Setup says
+                (Cancel) with 18, each with words of its own, and after 4 the refusal kept in the update folder
+                names the release with newer_installed; the last ends with 0 and installs, so Setup says
                 the release is installed (exit 0), and the refusal the runs before it kept is gone from the
                 update folder
     update.log  (ROADMAP P3.32) the daily looks wrote one line each into the update folder beside their

@@ -785,6 +785,7 @@ impl System for FakeSystem {
     fn run_merged(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
         let line = args.join(" ");
         self.log(format!("{program} {line} 2>&1"));
+        self.act_on(&format!("{program} {line}"));
         if self.not_starting.iter().any(|p| p == program) {
             return Err(io::Error::from_raw_os_error(2));
         }

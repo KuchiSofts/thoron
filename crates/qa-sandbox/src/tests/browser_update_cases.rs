@@ -598,6 +598,8 @@ fn test_the_metered_steps_mark_the_network_and_stop_when_it_does_not_read_metere
     assert_eq!(found["cost"]["before"], json!(1));
     assert_eq!(found["cost"]["after"], json!(2));
     assert!(done(&s).iter().any(|l| l == "app menu of thoron"));
+    // metered at once: the adapters are left alone
+    assert!(!done(&s).iter().any(|l| l.contains("Disable-NetAdapter")));
     let wsb = wsb(std::path::Path::new(r"C:\work"), Case::Metered);
     assert!(wsb.contains("<Networking>Enable</Networking>") && !wsb.contains("<Networking>Disable"));
 
@@ -615,7 +617,8 @@ fn test_the_metered_steps_mark_the_network_and_stop_when_it_does_not_read_metere
     assert_eq!(found["task_off"], json!(1));
     assert!(starts_of(&s, "serve-github").is_empty() && starts_of(&s, r"Application\thoron.exe").is_empty());
 
-    // a network that never reads metered ends the steps before Thoron starts
+    // a network that never reads metered: what Windows shows is kept, the adapters go off and on, and the steps
+    // end before Thoron starts
     let s = sandbox(&app, Vec::new());
     assert_eq!(logon(&s, Some("metered"), &mut Vec::new()), 0);
     let found = results(&s);
@@ -625,6 +628,45 @@ fn test_the_metered_steps_mark_the_network_and_stop_when_it_does_not_read_metere
     );
     assert!(starts_of(&s, r"Application\thoron.exe").is_empty());
     assert_eq!(found["reached"], json!("metered"));
+    let cost = &found["cost"];
+    assert_eq!((&cost["after_service"], &cost["after"]), (&json!(1), &json!(1)));
+    for key in [
+        "kept_before",
+        "kept_after",
+        "network",
+        "adapters_again",
+        "network_again",
+    ] {
+        assert!(cost[key].is_string(), "{key}: {cost:?}");
+    }
+    let shell = |script: &str| step(&s, &format!("powershell.exe -NoProfile -Command {script} 2>&1"));
+    assert!(step(&s, "net.exe start DusmSvc") < shell(NETWORK_SHOWN) && shell(NETWORK_SHOWN) < shell(ADAPTERS_AGAIN));
+
+    // metered only once the adapters came up again: the steps go on to Thoron
+    let mut s = sandbox(
+        &app,
+        vec![("metered", json!({"last": METERED_LINE, "note": "", "switch": "auto"}))],
+    );
+    s.on_args
+        .push(("Disable-NetAdapter", Box::new(|s: &FakeSystem| s.cost.set(Some(2)))));
+    s.on_args
+        .push(("drive-metered", Box::new(|s: &FakeSystem| serve(s, MANIFEST))));
+    s.menu = (
+        vec!["Update".into()],
+        vec!["Thoron 0.1.2 is available".into()],
+        Vec::new(),
+    );
+    assert_eq!(logon(&s, Some("metered"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(
+        (&found["cost"]["after_service"], &found["cost"]["after"]),
+        (&json!(1), &json!(2))
+    );
+    assert_eq!(
+        problems(&found, Case::Metered, OLDER, NEWER),
+        Vec::<String>::new(),
+        "{found:?}"
+    );
 }
 
 #[test]

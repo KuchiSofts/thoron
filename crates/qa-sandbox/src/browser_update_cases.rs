@@ -450,6 +450,37 @@ fn cost_of(cost: Option<u32>) -> Ps {
     cost.map_or(Ps::Null, |cost| Ps::Int(i64::from(cost)))
 }
 
+/// What Windows shows of the Sandbox's network, kept as text when its cost does not read metered: the adapters, the
+/// connection profiles and the cost the Windows Runtime gives the internet profile.
+pub const NETWORK_SHOWN: &str = "Get-NetAdapter | Format-Table -AutoSize Name,InterfaceGuid,Status | Out-String -Width 200; \
+Get-NetConnectionProfile | Format-Table -AutoSize InterfaceAlias,NetworkCategory,IPv4Connectivity | Out-String -Width 200; \
+$null = [Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]; \
+$p = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile(); \
+if ($p) { \"runtime cost $($p.GetConnectionCost().NetworkCostType), profile $($p.ProfileName)\" } else { 'runtime: no internet profile' }";
+
+/// Each adapter that is up switched off and on again, so that Windows reads its cost as the network comes up.
+pub const ADAPTERS_AGAIN: &str = "Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object { \
+Disable-NetAdapter -Name $_.Name -Confirm:$false; Start-Sleep 3; Enable-NetAdapter -Name $_.Name -Confirm:$false }";
+
+/// A program's output and errors as text, or the words of what kept it from starting.
+fn output_of(system: &dyn System, program: &str, args: &[&str]) -> Ps {
+    Ps::Str(match system.run_merged(program, args) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).trim().to_string(),
+        Err(e) => logon::system_message(&e),
+    })
+}
+
+/// The cost Chromium reads, asked every 2 s for up to a minute until it reads metered.
+fn cost_within_a_minute(system: &dyn System) -> Option<u32> {
+    let end = system.now_ms() + 60_000;
+    let mut cost = system.network_cost();
+    while !metered(cost) && system.now_ms() < end {
+        system.sleep(2000);
+        cost = system.network_cost();
+    }
+    cost
+}
+
 /// The steps of `--metered` (ROADMAP P3.33): the Sandbox's network (on, for this case) marked metered and read
 /// back as Chromium reads it, before Thoron starts. Err: what threw, or a network that does not read as metered.
 fn metered_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
@@ -471,6 +502,8 @@ fn metered_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
 
     bu::mark(system, r, "metered");
     let before = system.network_cost();
+    let kept = |system: &dyn System| output_of(system, "reg.exe", &["query", COST_PROFILES, "/s"]);
+    let kept_before = kept(system);
     let profiles = set_metered(system)?;
     // the Data Usage service reads the costs when it starts
     let service = Ps::List(
@@ -479,21 +512,27 @@ fn metered_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
             .map(|args| system.run_quiet("net.exe", args).map_or(Ps::Null, Ps::Int))
             .collect(),
     );
-    let end = system.now_ms() + 60_000;
-    let mut cost = system.network_cost();
-    while !metered(cost) && system.now_ms() < end {
-        system.sleep(2000);
-        cost = system.network_cost();
+    let mut cost = cost_within_a_minute(system);
+    let mut found = vec![
+        ("before", cost_of(before)),
+        ("kept_before", kept_before),
+        ("profiles", profiles),
+        ("service", service),
+        ("after_service", cost_of(cost)),
+    ];
+    if !metered(cost) {
+        // what Windows shows, then the adapters off and on (in the Sandbox), in case the cost is read as they come up
+        let shell = |system: &dyn System, script: &str| {
+            output_of(system, "powershell.exe", &["-NoProfile", "-Command", script])
+        };
+        found.push(("kept_after", kept(system)));
+        found.push(("network", shell(system, NETWORK_SHOWN)));
+        found.push(("adapters_again", shell(system, ADAPTERS_AGAIN)));
+        cost = cost_within_a_minute(system);
+        found.push(("network_again", shell(system, NETWORK_SHOWN)));
     }
-    r.set(
-        "cost",
-        Ps::ordered([
-            ("before", cost_of(before)),
-            ("profiles", profiles),
-            ("service", service),
-            ("after", cost_of(cost)),
-        ]),
-    );
+    found.push(("after", cost_of(cost)));
+    r.set("cost", Ps::ordered(found));
     if !metered(cost) {
         let shown = cost.map_or("none".to_string(), |cost| cost.to_string());
         return Err(format!("the Sandbox's network does not read as metered (cost {shown})"));

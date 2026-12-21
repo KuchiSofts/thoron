@@ -599,11 +599,8 @@ fn combined_status(items: &[&str]) -> &'static str {
 }
 
 fn table_cells(line: &str) -> Option<Vec<&str>> {
-    let trimmed = strip(line);
-    if !trimmed.starts_with('|') || !trimmed.ends_with('|') {
-        return None;
-    }
-    let cells: Vec<&str> = trimmed[1..trimmed.len() - 1].split('|').map(strip).collect();
+    let row = strip(line).strip_prefix('|')?.strip_suffix('|')?;
+    let cells: Vec<&str> = row.split('|').map(strip).collect();
     if cells.is_empty()
         || cells
             .iter()
@@ -612,6 +609,44 @@ fn table_cells(line: &str) -> Option<Vec<&str>> {
         return None;
     }
     Some(cells)
+}
+
+/// One task or a range in the same track, such as P2b.4 - P2b.5.
+fn task_span(item: &str) -> Option<(&str, std::ops::RangeInclusive<u32>)> {
+    fn parts(id: &str) -> Option<(&str, u32)> {
+        let id = strip(id);
+        if any_task_id_re().find(id)?.as_str() != id {
+            return None;
+        }
+        let (track, number) = id.split_once('.')?;
+        let n = number.parse::<u32>().ok()?;
+        (number == n.to_string()).then_some((track, n))
+    }
+    let (first, last) = item.split_once('-').unwrap_or((item, item));
+    let (track, start) = parts(first)?;
+    let (other, end) = parts(last)?;
+    (track == other && start <= end).then_some((track, start..=end))
+}
+
+fn check_next_tasks(cell: &str, location: &str, statuses: &HashMap<String, &'static str>, problems: &mut Vec<String>) {
+    for item in cell.split(',') {
+        let Some((track, numbers)) = task_span(item) else {
+            problems.push(format!("{location}: Next needs a task ID or a range in one track"));
+            continue;
+        };
+        for number in numbers {
+            let id = format!("{track}.{number}");
+            match statuses.get(&id) {
+                Some(&"✅") => problems.push(format!("{location}: Next lists completed task {id}")),
+                None => {
+                    problems.push(format!("{location}: Next names unknown task {id}"));
+                    // Stop at the first gap so even a huge range costs at most one pass over the tasks.
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 fn check_roadmap_tables(
@@ -631,7 +666,13 @@ fn check_roadmap_tables(
         let Some(cells) = table_cells(line) else {
             continue;
         };
-        if section == "Phase summary" && cells.len() >= 3 {
+        if section == "Next" && cells.len() >= 3 {
+            // The work description can contain escaped pipes. Tasks are always in the last column.
+            let tasks = cells[cells.len() - 1];
+            if tasks != "Tasks" {
+                check_next_tasks(tasks, &format!("{name}:{number}"), statuses, problems);
+            }
+        } else if section == "Phase summary" && cells.len() >= 3 {
             if let Some(cap) = phase_link_re().captures(cells[0]) {
                 let phase = &cap[1];
                 let prefix = format!("{phase}.");

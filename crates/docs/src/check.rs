@@ -628,25 +628,44 @@ fn task_span(item: &str) -> Option<(&str, std::ops::RangeInclusive<u32>)> {
     (track == other && start <= end).then_some((track, start..=end))
 }
 
-fn check_next_tasks(cell: &str, location: &str, statuses: &HashMap<String, &'static str>, problems: &mut Vec<String>) {
+/// Checks the tasks of one row of Now, Next or Later: each item is a task ID or a range in one track, and every
+/// task it names exists and is open. Returns the statuses of its tasks when the row has no such problem.
+fn check_plan_tasks(
+    section: &str,
+    cell: &str,
+    location: &str,
+    statuses: &HashMap<String, &'static str>,
+    problems: &mut Vec<String>,
+) -> Option<Vec<&'static str>> {
+    let mut found = Vec::new();
+    let mut clean = true;
     for item in cell.split(',') {
         let Some((track, numbers)) = task_span(item) else {
-            problems.push(format!("{location}: Next needs a task ID or a range in one track"));
+            problems.push(format!(
+                "{location}: {section} needs a task ID or a range in one track, not '{}'",
+                strip(item)
+            ));
+            clean = false;
             continue;
         };
         for number in numbers {
             let id = format!("{track}.{number}");
             match statuses.get(&id) {
-                Some(&"✅") => problems.push(format!("{location}: Next lists completed task {id}")),
+                Some(&"\u{2705}") => {
+                    problems.push(format!("{location}: {section} lists completed task {id}"));
+                    clean = false;
+                }
+                Some(&status) => found.push(status),
                 None => {
-                    problems.push(format!("{location}: Next names unknown task {id}"));
+                    problems.push(format!("{location}: {section} names unknown task {id}"));
+                    clean = false;
                     // Stop at the first gap so even a huge range costs at most one pass over the tasks.
                     break;
                 }
-                _ => {}
             }
         }
     }
+    clean.then_some(found)
 }
 
 fn check_roadmap_tables(
@@ -666,11 +685,20 @@ fn check_roadmap_tables(
         let Some(cells) = table_cells(line) else {
             continue;
         };
-        if section == "Next" && cells.len() >= 3 {
+        if matches!(section, "Now" | "Next" | "Later") && cells.len() >= 3 {
             // The work description can contain escaped pipes. Tasks are always in the last column.
             let tasks = cells[cells.len() - 1];
             if tasks != "Tasks" {
-                check_next_tasks(tasks, &format!("{name}:{number}"), statuses, problems);
+                let location = format!("{name}:{number}");
+                if let Some(found) = check_plan_tasks(section, tasks, &location, statuses, problems) {
+                    let expected = combined_status(&found);
+                    if cells[0] != expected {
+                        problems.push(format!(
+                            "{location}: {section} status is {}, but its tasks are {expected}",
+                            cells[0]
+                        ));
+                    }
+                }
             }
         } else if section == "Phase summary" && cells.len() >= 3 {
             if let Some(cap) = phase_link_re().captures(cells[0]) {

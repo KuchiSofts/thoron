@@ -3022,12 +3022,12 @@ fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
     let help = crate::cli::parser().format_help_for(100);
     assert!(help.starts_with(
         "usage: thoron-update-manifest [-h]\n                              \
-         {example,validate,sign,renew,key-statement,check-key-statement,verify,vectors,halt}\n                              \
+         {example,validate,sign,renew,key-statement,check-key-statement,verify,vectors,client-test-data,halt}\n                              \
          ...\n\nThe update manifest, schema 1: build, check, sign and verify (ROADMAP P3.1, P3.2).\n\n"
     ));
     assert!(help.ends_with(
         "    thoron-update-manifest verify update.json --public-key <base64>\n\npositional arguments:\n  \
-         {example,validate,sign,renew,key-statement,check-key-statement,verify,vectors,halt}\n    \
+         {example,validate,sign,renew,key-statement,check-key-statement,verify,vectors,client-test-data,halt}\n    \
          example             print a valid manifest with made-up packages\n    \
          validate            list every problem of a manifest\n    \
          sign                write the detached signature of a valid manifest\n    \
@@ -3037,6 +3037,8 @@ fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
          say which key a statement introduces under a trusted key\n    \
          verify              check the signature, the manifest and its dates\n    \
          vectors             write the test vectors of the C++ updater, or check the ones in the patch\n    \
+         client-test-data    write the release the browser's update tests serve, or check the one in\n                        \
+         the patch\n    \
          halt                stop a bad release: the last good one, ready to sign with sign --halt\n\noptions:\n  \
          -h, --help            show this help message and exit\n"
     ));

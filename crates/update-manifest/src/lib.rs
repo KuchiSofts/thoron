@@ -14,6 +14,7 @@
 
 pub mod cases;
 pub mod cli;
+pub mod client_data;
 pub mod python;
 pub mod vectors;
 

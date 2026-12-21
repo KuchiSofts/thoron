@@ -4209,7 +4209,7 @@ index 0000000000000000000000000000000000000000..c8e776fbb1d43600054c939a16ccc413
 +}
 diff --git a/chrome/browser/thoron_update/args.gni b/chrome/browser/thoron_update/args.gni
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a52e89eaa320a0965c67a4fdb246ffea7907ef7
+index 0000000000000000000000000000000000000000..639c96e34e79c38f047b0bba2c72882658726787
 --- /dev/null
 +++ b/chrome/browser/thoron_update/args.gni
 @@ -0,0 +1,36 @@
@@ -4230,8 +4230,8 @@ index 0000000000000000000000000000000000000000..4a52e89eaa320a0965c67a4fdb246ffe
 +}
 +
 +# The public half of the published test key of the reference tool
-+# (components/thoron_update/make_test_vectors.py: its private half is in the
-+# repository). Only programs made for tests trust it; nothing shipped does.
++# (thoron-update-manifest vectors: its private half is in the repository).
++# Only programs made for tests trust it; nothing shipped does.
 +thoron_update_test_public_key = "9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM="
 +
 +# The variant this build is, as the manifest names it.
@@ -31991,7 +31991,7 @@ index 0000000000000000000000000000000000000000..a5d57bd2b6a8e9f90241f0ba04f34c4e
 +}
 diff --git a/components/thoron_update/BUILD.gn b/components/thoron_update/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..5884b337948b3b3b4a5c54666b69e520c359c6a6
+index 0000000000000000000000000000000000000000..bbcfe066d1f3d1caaf19f50b4517f79b7da9c102
 --- /dev/null
 +++ b/components/thoron_update/BUILD.gn
 @@ -0,0 +1,193 @@
@@ -32060,8 +32060,8 @@ index 0000000000000000000000000000000000000000..5884b337948b3b3b4a5c54666b69e520
 +  ]
 +}
 +
-+# The vectors are made by make_test_vectors.py from the reference tool; see
-+# README.md.
++# The vectors and the client's test data are made by the reference tool,
++# thoron-update-manifest (vectors, client-test-data); see README.md.
 +source_set("unit_tests") {
 +  testonly = true
 +  sources = [
@@ -32207,10 +32207,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac15a41553c53cb66924e62f89011c96f8543b7c
+index 0000000000000000000000000000000000000000..1d5993567832de4850b0e48d157805430dcf6dd3
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,562 @@
+@@ -0,0 +1,569 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32544,9 +32544,8 @@ index 0000000000000000000000000000000000000000..ac15a41553c53cb66924e62f89011c96
 +  step is a state for the About page (`chrome/browser/ui/webui/help/version_updater_thoron_win.cc`; the
 +  copy's values are in `chrome/browser/thoron_update/`). Without a key it asks nothing. Its tests serve a
 +  release through Chromium's fake network (`update_client_test_data.h`, made by
-+  `make_client_test_data.py` from the Python reference tool `tools/update/manifest.py`; the repository no
-+  longer has it, so the script cannot run until it is ported to `thoron-update-manifest`, and the header
-+  stays as it was made).
++  `thoron-update-manifest client-test-data` with the test keys of the vectors; the repository's checks see
++  that the header the overlay patch adds is what it makes, as for the vectors below).
 +- `update_log.h`: a look that fails is not silent (P3.32). Two small files in the update folder, beside
 +  `update.lock`, never in a profile. `update.log` gets one line for each look's start, a verified manifest
 +  (its version and serial), a finished download, and each look's end (up to date, update available,
@@ -32766,9 +32765,17 @@ index 0000000000000000000000000000000000000000..ac15a41553c53cb66924e62f89011c96
 +    thoron-update-manifest vectors --repo <Thoron's repository> --out manifest_test_vectors.h
 +    thoron-update-manifest vectors --repo <Thoron's repository> --check
 +
-+Run it again whenever the reference, its tests or the spec change. `make_test_vectors.py`, which made them
-+before, no longer runs: it needs the Python reference tool (`tools/update/manifest.py` and its tests) that
-+the repository no longer has, and the Python package `cryptography`.
++Run it again whenever the reference, its tests or the spec change. The release the browser's update tests
++serve (`update_client_test_data.h`: a signed manifest whose packages are small enough to download in a
++test, the same release signed by a second key, and the statement by which the test key introduces it) is
++made and checked the same way:
++
++    thoron-update-manifest client-test-data --repo <Thoron's repository> --out update_client_test_data.h
++    thoron-update-manifest client-test-data --repo <Thoron's repository> --check
++
++Nothing in either header is random (Ed25519 signs without chance), so both are made again byte for byte.
++The two Python scripts that made them before (`make_test_vectors.py`, `make_client_test_data.py`) are
++gone: they needed the Python reference tool the Rust one replaced.
 +
 +The key of the vectors is a test key. Its private half is the SHA-256 of a phrase in the tool, so it is no
 +secret and anyone gets the same vectors. It signs nothing else, and no build of Thoron trusts it. The vector
@@ -35119,10 +35126,10 @@ index 0000000000000000000000000000000000000000..60cdecd77468fee4fc7b78c9773be8a4
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/key_rotation_unittest.cc b/components/thoron_update/key_rotation_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8667f8436917d6b3795d0abc91e9f3b3f4b71fd3
+index 0000000000000000000000000000000000000000..5e859d6d6359945416ff7303a29071872ffbb7cb
 --- /dev/null
 +++ b/components/thoron_update/key_rotation_unittest.cc
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,105 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -35135,9 +35142,10 @@ index 0000000000000000000000000000000000000000..8667f8436917d6b3795d0abc91e9f3b3
 +#include "testing/gtest/include/gtest/gtest.h"
 +
 +// Key rotation (ROADMAP P4.7), checked against what the reference tool makes.
-+// The two keys are the test keys of make_test_vectors.py (no release key):
-+// "test" signs the statement that introduces "other", and the example manifest
-+// is signed with "other". Made with tools/update/manifest.py:
++// The two keys are the test keys of thoron-update-manifest vectors (no release
++// key): "test" signs the statement that introduces "other", and the example
++// manifest is signed with "other". Made with the reference tool
++// (crates/update-manifest of Thoron's repository):
 +//   sign_key_statement(sha256(TEST_KEY_PHRASE), public_key_of(sha256(OTHER_KEY_PHRASE)))
 +//   sign(example(), sha256(OTHER_KEY_PHRASE), ..., now=2026-12-01T13:00:00Z)
 +
@@ -35788,876 +35796,6 @@ index 0000000000000000000000000000000000000000..aac9e0cf9c292e7bb96923567b27c13f
 +  CloseHandle(process.hProcess);
 +  return kStarted;
 +}
-diff --git a/components/thoron_update/make_client_test_data.py b/components/thoron_update/make_client_test_data.py
-new file mode 100644
-index 0000000000000000000000000000000000000000..2b879c0c19330976d9616ba91cf1e6c159f0bc83
---- /dev/null
-+++ b/components/thoron_update/make_client_test_data.py
-@@ -0,0 +1,123 @@
-+#!/usr/bin/env python3
-+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the LICENSE file.
-+"""Writes update_client_test_data.h: what update_client_unittest.cc serves through a fake network.
-+
-+Made by the reference tool, tools/update/manifest.py of Thoron's repository, as manifest_test_vectors.h is: a
-+signed manifest whose packages are small enough to download in a test (an "installer" of 2048 bytes and a
-+smaller delta), the same release signed by a second key, and the key statement by which the test key
-+introduces that second key. The keys are the test keys of make_test_vectors.py, never a release key.
-+
-+    py -3 -I make_client_test_data.py --repo <Thoron's repository>            write the header next to this file
-+    py -3 -I make_client_test_data.py --repo <Thoron's repository> --check    exit 1 when the header differs
-+"""
-+import argparse
-+import hashlib
-+import sys
-+from pathlib import Path
-+
-+HERE = Path(__file__).resolve().parent
-+HEADER_NAME = "update_client_test_data.h"
-+TEST_KEY_PHRASE = b"thoron-update test vectors: a key for tests only, never a release key"
-+OTHER_KEY_PHRASE = b"thoron-update test vectors: another key for tests only"
-+URL = "https://github.com/KuchiSofts/thoron/releases/download/v0.1.2/"
-+
-+
-+def made(repo: Path) -> str:
-+    sys.path.insert(0, str(repo))
-+    from tools.update import manifest as mf
-+    from tools.update.tests import test_manifest as cases
-+
-+    private = hashlib.sha256(TEST_KEY_PHRASE).digest()
-+    public = mf.public_key_of(private)
-+    other_private = hashlib.sha256(OTHER_KEY_PHRASE).digest()
-+    other_public = mf.public_key_of(other_private)
-+    installer = bytes((i * 7 + 3) % 251 for i in range(2048))
-+    delta = bytes((i * 13 + 5) % 241 for i in range(512))
-+    portable = bytes((i * 11 + 1) % 239 for i in range(1024))
-+
-+    def entry(name: str, data: bytes) -> dict:
-+        return {"url": URL + name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-+
-+    new, old = cases.NEW, cases.OLD
-+    packages = {"win-x64-avx2": {
-+        "installed": {"full": entry(f"thoron-{new}-win-x64-avx2-installer.exe", installer),
-+                      "deltas": {old: entry(f"thoron-{old}-to-{new}-win-x64-avx2-installed.delta", delta)}},
-+        "portable": {"full": entry(f"thoron-{new}-win-x64-avx2-portable.zip", portable)},
-+    }}
-+    manifest = mf.build(channel="stable", version=new, thoron_version="0.1.2", critical=False,
-+                        min_updater_version=old, packages=packages, published=cases.PUBLISHED,
-+                        allowed_hosts=cases.HOSTS)
-+    signature = mf.sign(manifest, private, public, allowed_hosts=cases.HOSTS, now=cases.NOW)
-+    other_signature = mf.sign(manifest, other_private, other_public, allowed_hosts=cases.HOSTS, now=cases.NOW)
-+    statement = mf.sign_key_statement(private, other_public)
-+
-+    def array(name: str, data: bytes) -> list[str]:
-+        out = [f"inline constexpr uint8_t {name}[] = {{"]
-+        for i in range(0, len(data), 16):
-+            out.append("    " + " ".join(f"0x{b:02x}," for b in data[i:i + 16]))
-+        out.append("};")
-+        return out
-+
-+    def text(name: str, data: bytes) -> list[str]:
-+        assert all(32 <= b < 127 or b == 10 for b in data), name
-+        body = data.decode("ascii").replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-+        return [f'inline constexpr char {name}[] = "{body}";']
-+
-+    lines = [
-+        "// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be",
-+        "// found in the LICENSE file.",
-+        "",
-+        f"// Written by make_client_test_data.py from the reference tool; do not edit.",
-+        "",
-+        "#ifndef COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_",
-+        "#define COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_",
-+        "",
-+        "#include <stdint.h>",
-+        "",
-+        "namespace thoron_update::client_test {",
-+        "",
-+        f'inline constexpr char kInstalled[] = "{old}";',
-+        f'inline constexpr char kNewest[] = "{new}";',
-+        f"inline constexpr int64_t kNow = {cases.NOW};",
-+        f"inline constexpr int64_t kSerial = {cases.SERIAL};",
-+        f'inline constexpr char kManifestUrl[] = "{URL}update.json";',
-+        f'inline constexpr char kInstallerUrl[] = "{packages["win-x64-avx2"]["installed"]["full"]["url"]}";',
-+        f'inline constexpr char kDeltaUrl[] = "{packages["win-x64-avx2"]["installed"]["deltas"][old]["url"]}";',
-+        f'inline constexpr char kPortableUrl[] = "{packages["win-x64-avx2"]["portable"]["full"]["url"]}";',
-+        "",
-+        *text("kManifest", manifest),
-+        *array("kSignature", signature),
-+        *array("kOtherSignature", other_signature),
-+        *array("kPublicKey", public),
-+        *array("kOtherPublicKey", other_public),
-+        *array("kKeyStatement", statement),
-+        *array("kInstaller", installer),
-+        *array("kDelta", delta),
-+        *array("kPortable", portable),
-+        "",
-+        "}  // namespace thoron_update::client_test",
-+        "",
-+        "#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_",
-+        "",
-+    ]
-+    return "\n".join(lines)
-+
-+
-+def main(argv: list[str]) -> int:
-+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-+    p.add_argument("--repo", type=Path, required=True)
-+    p.add_argument("--check", action="store_true")
-+    a = p.parse_args(argv)
-+    text = made(a.repo)
-+    target = HERE / HEADER_NAME
-+    if a.check:
-+        same = target.is_file() and target.read_text(encoding="utf-8") == text
-+        print(f"client test data: {HEADER_NAME} is {'' if same else 'NOT '}what the reference gives")
-+        return 0 if same else 1
-+    target.write_text(text, encoding="utf-8", newline="\n")
-+    print(f"client test data: wrote {HEADER_NAME}, {len(text)} bytes")
-+    return 0
-+
-+
-+if __name__ == "__main__":
-+    sys.exit(main(sys.argv[1:]))
-diff --git a/components/thoron_update/make_test_vectors.py b/components/thoron_update/make_test_vectors.py
-new file mode 100644
-index 0000000000000000000000000000000000000000..2582f8ca3e279b2882611c579656d8710eb03ad1
---- /dev/null
-+++ b/components/thoron_update/make_test_vectors.py
-@@ -0,0 +1,735 @@
-+#!/usr/bin/env python3
-+# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
-+# found in the LICENSE file.
-+"""Makes manifest_test_vectors.h, the test vectors of manifest_unittest.cc (ROADMAP P3.3).
-+
-+Every vector is made by the reference tool, tools/update/manifest.py of Thoron's repository: the manifest
-+bytes, the signature, and what check_update() there makes of them. The cases are those of the tool's own
-+tests (tools/update/tests/test_manifest.py), so the C++ updater is held to the same answers.
-+
-+    py -3 -I make_test_vectors.py --repo <Thoron's repository>            write the header next to this file
-+    py -3 -I make_test_vectors.py --repo <Thoron's repository> --check    exit 1 when the header differs
-+
-+TEST KEY ONLY. The key these vectors are signed with is no secret and no release key: its private half is
-+the SHA-256 of TEST_KEY_PHRASE below, so anyone can make the same vectors again. No build of Thoron trusts
-+it. Needs the Python package cryptography.
-+"""
-+import argparse
-+import base64
-+import hashlib
-+import json
-+import random
-+import re
-+import sys
-+from pathlib import Path
-+
-+HEADER_NAME = "manifest_test_vectors.h"
-+TEST_KEY_PHRASE = b"thoron-update test vectors: a key for tests only, never a release key"
-+OTHER_KEY_PHRASE = b"thoron-update test vectors: another key for tests only"
-+ORDER = 2**252 + 27742317777372353535851937790883648493      # the order of the Ed25519 group
-+MIN_SHARED = 16     # a vector that shares less with the example is written out whole
-+
-+
-+class Vectors:
-+    def __init__(self, repo: Path):
-+        sys.path.insert(0, str(repo))
-+        from tools.update import manifest as mf
-+        from tools.update.tests import test_manifest as cases
-+        from cryptography.hazmat.primitives.asymmetric import ed25519
-+        self.mf, self.cases, self.ed25519 = mf, cases, ed25519
-+        self.spec = (repo / "docs" / "update" / "MANIFEST.md").read_text(encoding="utf-8")
-+        self.private = hashlib.sha256(TEST_KEY_PHRASE).digest()
-+        self.public = mf.public_key_of(self.private)
-+        self.other_private = hashlib.sha256(OTHER_KEY_PHRASE).digest()
-+        self.other_public = mf.public_key_of(self.other_private)
-+        self.example = mf.example()
-+        # The copy most vectors are checked for; a vector names only what it changes.
-+        self.copy = dict(channel="stable", installed=cases.OLD, updater=cases.OLD, variant="win-x64-avx2",
-+                         kind="installed", now=cases.NOW, last_serial=0)
-+        self.signature = mf.sign(self.example, self.private, self.public, allowed_hosts=cases.HOSTS,
-+                                 now=cases.NOW)
-+        assert self.signature == self.raw_signature(mf.signed_message(self.example))
-+        # Files that many vectors name: written once, under a name.
-+        packages = cases.sample()["packages"]
-+        self.known = {
-+            self.written(packages["win-x64-avx2"]["installed"]["full"]): "kExampleFull",
-+            self.written(packages["win-x64-avx2"]["installed"]["deltas"][cases.OLD]): "kExampleDelta",
-+            self.written(packages["win-x64-avx2"]["portable"]["full"]): "kExamplePortable",
-+            self.written(packages["win-x64-sse4"]["installed"]["full"]): "kExampleSse4",
-+            self.written(cases.ENTRY): "kPlainFile",
-+        }
-+        self.out: list[str] = []
-+        self.names: set[str] = set()
-+        self.count = 0
-+
-+    # --- signing ---------------------------------------------------------------------------------------
-+
-+    def raw_signature(self, message: bytes, private: bytes = None) -> bytes:
-+        """An Ed25519 signature of any bytes, as a careless or hostile holder of the key could make."""
-+        return self.ed25519.Ed25519PrivateKey.from_private_bytes(private or self.private).sign(message)
-+
-+    def signed(self, manifest: bytes) -> bytes:
-+        """The signature of these bytes as a manifest's, valid or not: prefix, then the bytes."""
-+        return self.raw_signature(self.mf.signed_message(manifest))
-+
-+    def fits(self, message: bytes, signature: bytes, key: bytes) -> bool:
-+        """The bare Ed25519 check, without the tool's look at the key."""
-+        from cryptography.exceptions import InvalidSignature
-+        try:
-+            self.ed25519.Ed25519PublicKey.from_public_bytes(key).verify(signature, message)
-+        except (InvalidSignature, ValueError):
-+            return False
-+        return True
-+
-+    # --- writing ---------------------------------------------------------------------------------------
-+
-+    def section(self, title: str) -> None:
-+        self.out.append(f"\n    // --- {title} ---\n")
-+
-+    def add(self, name: str, manifest: bytes = None, signature: bytes = None, key: bytes = None,
-+            hosts=None, expect=None, repeat: tuple = None, **state) -> str:
-+        """One vector: what the reference makes of these two files for this copy. `repeat` is (bytes,
-+        count) for a manifest of one stretch of bytes many times over."""
-+        mf, cases = self.mf, self.cases
-+        if repeat:
-+            manifest = repeat[0] * repeat[1]
-+        elif manifest is None:
-+            manifest = self.example
-+        if signature is None:
-+            signature = self.signature if manifest == self.example else self.signed(manifest)
-+        key = self.public if key is None else key
-+        hosts = cases.HOSTS if hosts is None else hosts
-+        copy = dict(self.copy)
-+        copy.update(state)
-+        try:
-+            decision = mf.check_update(manifest, signature, key, allowed_hosts=hosts, **copy)
-+            outcome = decision.outcome
-+        except ValueError:      # what the caller got wrong: the reference raises, the updater says so
-+            decision, outcome = None, "invalid_copy"
-+        if expect is not None and outcome not in ((expect,) if isinstance(expect, str) else expect):
-+            raise SystemExit(f"{name}: the reference says {outcome}, this script expected {expect}")
-+        if name in self.names or not re.fullmatch(r"[ -~]+", name) or '"' in name or "\\" in name:
-+            raise SystemExit(f"a vector needs a plain name of its own: {name!r}")
-+        self.names.add(name)
-+        self.count += 1
-+
-+        fields = [f'.name = "{name}"']
-+        if repeat:
-+            fields += [self.bytes_field(repeat[0]), f".repeat = {repeat[1]}"]
-+        else:
-+            front, back = self.shared(manifest)
-+            if front:
-+                fields.append(f".keep_front = {front}")
-+            middle = manifest[front:len(manifest) - back]
-+            if middle:
-+                fields.append(self.bytes_field(middle))
-+            if back:
-+                fields.append(f".keep_back = {back}")
-+        if signature != self.signature:
-+            fields.append(".signature = " + self.hex_literal(signature, 18))
-+        if key != self.public:
-+            fields.append(".public_key = " + self.hex_literal(key, 19))
-+        if tuple(hosts) != tuple(cases.HOSTS):
-+            fields.append(".hosts = " + self.text_literal(" ".join(hosts).encode("ascii"), 14))
-+        for field in ("channel", "installed", "updater", "variant", "kind"):
-+            if copy[field] != self.copy[field]:
-+                fields.append(f".{field} = " + self.text_literal(copy[field].encode("ascii"), 9 + len(field)))
-+        for field in ("now", "last_serial"):
-+            if copy[field] != self.copy[field]:
-+                fields.append(f".{field} = {self.number(copy[field])}")
-+        fields.append(f'.outcome = "{outcome}"')
-+        if decision is not None and decision.remember_serial is not None:
-+            fields.append(f".remember_serial = {decision.remember_serial}")
-+        for field in ("full", "delta"):
-+            entry = getattr(decision, field, None)
-+            if entry:
-+                written = self.written(entry)
-+                fields.append(f".{field} = " + (self.known.get(written) or
-+                                                 self.text_literal(written, 9 + len(field))))
-+        self.out.append("    {" + ",\n     ".join(fields) + "},\n")
-+        return outcome
-+
-+    def shared(self, manifest: bytes) -> tuple[int, int]:
-+        """How many bytes a manifest has in common with the example, at its start and at its end."""
-+        example, front = self.example, 0
-+        limit = min(len(manifest), len(example))
-+        while front < limit and manifest[front] == example[front]:
-+            front += 1
-+        back = 0
-+        while back < limit - front and manifest[-1 - back] == example[-1 - back]:
-+            back += 1
-+        return (front, back) if front + back >= MIN_SHARED else (0, 0)
-+
-+    @staticmethod
-+    def written(entry: dict) -> bytes:
-+        """A file as the vectors name it: its size, its SHA-256 and its address."""
-+        return f"{entry['size']} {entry['sha256']} {entry['url']}".encode("ascii")
-+
-+    def bytes_field(self, data: bytes) -> str:
-+        if re.fullmatch(rb"[\n -~]*", data):
-+            return ".changed = " + self.text_literal(data, 16)
-+        return ".changed_hex = " + self.hex_literal(data, 20)
-+
-+    @staticmethod
-+    def text_literal(data: bytes, column: int, width: int = 96) -> str:
-+        """Printable ASCII and LF as C++ string literals: one for each line of the text, cut when long."""
-+        assert re.fullmatch(rb"[\n -~]*", data), data
-+        pieces = []
-+        for line in data.decode("ascii").splitlines(keepends=True) or [""]:
-+            for at in range(0, max(len(line), 1), width):
-+                piece = line[at:at + width]
-+                pieces.append(piece.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n"))
-+        return ("\n" + " " * column).join(f'"{piece}"' for piece in pieces)
-+
-+    @staticmethod
-+    def hex_literal(data: bytes, column: int) -> str:
-+        text = data.hex()
-+        pieces = [text[at:at + 64] for at in range(0, len(text), 64)] or [""]
-+        return ("\n" + " " * column).join(f'"{piece}"' for piece in pieces)
-+
-+    @staticmethod
-+    def number(value: int) -> str:
-+        return {2**63 - 1: "INT64_MAX", -2**63: "INT64_MIN"}.get(value, str(value))
-+
-+    # --- the cases -------------------------------------------------------------------------------------
-+
-+    def decisions(self) -> None:
-+        mf, c = self.mf, self.cases
-+        new, old, serial, day = c.NEW, c.OLD, c.SERIAL, c.DAY
-+        skew = mf.CLOCK_SKEW_SECONDS
-+        self.section("the example, and what one copy after another makes of it (steps 7 to 14)")
-+        self.add("a newer version is an update, with the delta from the installed version", expect=mf.UPDATE)
-+        self.add("a portable copy gets the portable package and no delta", kind="portable", expect=mf.UPDATE)
-+        for installed in ("158.0.8127.2900", "158.0.8127.3001", "0.0.0.0"):
-+            self.add(f"no delta from {installed}: only from exactly the installed version",
-+                     installed=installed, updater=new, expect=mf.UPDATE)
-+        self.add("the installed version is up to date", installed=new, expect=mf.UP_TO_DATE)
-+        for installed in ("158.0.8127.4501", "158.0.8128.0", "159.0.0.0"):
-+            self.add(f"below the installed {installed}: a downgrade, still the channel's current word",
-+                     installed=installed, expect=mf.DOWNGRADE)
-+        self.add("a serial below one already accepted is a replay", last_serial=serial + 1, expect=mf.REPLAYED)
-+        self.add("the same serial again is accepted", last_serial=serial, expect=mf.UPDATE)
-+        self.add("a serial above the one accepted is accepted", last_serial=serial - 1, expect=mf.UPDATE)
-+        self.add("a replay is a replay even when it names the installed version", last_serial=serial + 1,
-+                 installed=new, expect=mf.REPLAYED)
-+        self.add("a stored serial above every serial there can be", last_serial=2**31, expect=mf.REPLAYED)
-+        self.add("a stored serial of 62 bits", last_serial=2**62, expect=mf.REPLAYED)
-+        self.add("24 hours after expires is still good", now=c.EXPIRES + skew, expect=mf.UPDATE)
-+        self.add("a second later it has expired", now=c.EXPIRES + skew + 1, expect=mf.EXPIRED)
-+        self.add("expired is never up to date", now=c.EXPIRES + skew + 1, installed=new, expect=mf.EXPIRED)
-+        self.add("expired a year ago, naming the installed version", now=c.EXPIRES + 365 * day, installed=new,
-+                 expect=mf.EXPIRED)
-+        self.add("24 hours before published is already good", now=c.PUBLISHED - skew, expect=mf.UPDATE)
-+        self.add("a second earlier it is not yet valid", now=c.PUBLISHED - skew - 1, expect=mf.NOT_YET_VALID)
-+        self.add("a clock at 1970, naming the installed version", now=0, installed=new,
-+                 expect=mf.NOT_YET_VALID)
-+        for now, outcome in ((10**15, mf.EXPIRED), (253402300800, mf.EXPIRED), (2**40, mf.EXPIRED),
-+                             (2**63 - 1, mf.EXPIRED), (-10**15, mf.NOT_YET_VALID), (-1, mf.NOT_YET_VALID),
-+                             (-2**63, mf.NOT_YET_VALID)):
-+            self.add(f"a clock outside the calendar is still an outcome: {self.number(now)}", now=now,
-+                     expect=outcome)
-+        self.add("a manifest of another channel", channel="beta", expect=mf.WRONG_CHANNEL)
-+        self.add("an updater below the minimum", updater="158.0.8127.2999", expect=mf.UPDATER_TOO_OLD)
-+        self.add("an old updater has nothing to apply when the copy is current", installed=new,
-+                 updater="1.0.0.0", expect=mf.UP_TO_DATE)
-+        for variant, kind in (("linux-x64-avx2", "installed"), ("win-arm64-armv8", "portable"),
-+                              ("win-x64-sse4", "portable")):
-+            self.add(f"no package for {variant} {kind}", variant=variant, kind=kind, expect=mf.NO_PACKAGE)
-+        self.add("the other variant of the example", variant="win-x64-sse4", expect=mf.UPDATE)
-+
-+        self.section("the checks come in one order: every check fails, then one is put right at a time")
-+        state = dict(channel="beta", last_serial=serial + 1, now=c.PUBLISHED - 2 * day, installed="159.0.0.0",
-+                     updater="1.0.0.0", variant="linux-x64-avx2")
-+        put_right = ({}, {"channel": "stable"}, {"last_serial": serial}, {"now": c.EXPIRES + 2 * day},
-+                     {"now": c.NOW}, {"installed": old}, {"updater": old}, {"variant": "win-x64-avx2"})
-+        for step, (outcome, change) in enumerate(zip(c.ORDER, put_right, strict=True), 7):
-+            state.update(change)
-+            self.add(f"order, step {step}: {outcome}", expect=outcome, **state)
-+        self.add("order: the version decides before the updater and the package", installed=new,
-+                 updater="1.0.0.0", variant="linux-x64-avx2", expect=mf.UP_TO_DATE)
-+
-+        self.section("the copies of MANIFEST.md, section 8, row by row")
-+        rows = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in self.spec.splitlines()
-+                if re.match(r"\| `[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+` \|", line)]
-+        rows = [row for row in rows if len(row) == 7]
-+        assert len(rows) >= 12, len(rows)
-+        for number, row in enumerate(rows, 1):
-+            installed, updater, variant, kind, clock, last = (cell.strip("`") for cell in row[:6])
-+            says = re.match(r"`([a-z_]+)`", row[6]).group(1)
-+            self.add(f"MANIFEST.md, copy {number}: {says}", installed=installed, updater=updater,
-+                     variant=variant, kind=kind, now=mf.parse_time(clock), last_serial=int(last), expect=says)
-+
-+    def copies(self) -> None:
-+        mf = self.mf
-+        junk = b"update\n"
-+        self.section("what a copy gets wrong about itself: the reference raises an error, whatever the files")
-+        wrong = (("a channel in upper case", {"channel": "Stable"}), ("no channel", {"channel": ""}),
-+                 ("a channel with a line end", {"channel": "stable\n"}),
-+                 ("a channel of 33 letters", {"channel": "s" * 33}),
-+                 ("a channel that starts with a digit", {"channel": "1stable"}),
-+                 ("a stored serial below zero", {"last_serial": -1}),
-+                 ("no allowed host", {"hosts": ()}),
-+                 ("an allowed host in upper case", {"hosts": ("GitHub.com",)}),
-+                 ("an allowed host of one label", {"hosts": ("github",)}),
-+                 ("an allowed host with a scheme", {"hosts": ("https://github.com",)}),
-+                 ("an allowed host with a line end", {"hosts": ("github.com\n",)}),
-+                 ("an allowed host with a dot at the end", {"hosts": ("github.com.",)}),
-+                 ("an allowed host with a label that starts with a hyphen", {"hosts": ("-a.example.org",)}),
-+                 ("an allowed host with a label of 64 letters", {"hosts": ("a" * 64 + ".example.org",)}),
-+                 ("one host of two that is none", {"hosts": ("github.com", "example")}))
-+        for name, state in wrong:
-+            self.add(name, expect="invalid_copy", **state)
-+        for name, state in (wrong[0], wrong[5], wrong[6]):
-+            self.add(name + ", and files that are none", manifest=junk, signature=b"", expect="invalid_copy",
-+                     **state)
-+        self.section("the allowed hosts are the caller's")
-+        self.add("a second allowed host changes nothing", hosts=("example.org", "github.com"), expect=mf.UPDATE)
-+        self.add("a host the updater does not allow is malformed even when signed", hosts=("example.org",),
-+                 expect=mf.MALFORMED)
-+        self.add("a label of 63 letters is a host", hosts=("a" * 63 + ".example.org", "github.com"),
-+                 expect=mf.UPDATE)
-+        self.add("a channel of 32 letters is a channel, and not this manifest's", channel="s" * 32,
-+                 expect=mf.WRONG_CHANNEL)
-+        self.add("a channel with digits and a hyphen", channel="beta-2", expect=mf.WRONG_CHANNEL)
-+
-+    def signatures(self) -> None:
-+        mf, c = self.mf, self.cases
-+        raw, signature = self.example, self.signature
-+        small = c.small()
-+        bad = mf.BAD_SIGNATURE
-+        self.section("the signature (step 2): 64 bytes, over the purpose prefix and the exact bytes")
-+        self.add("a small manifest of one package verifies too", manifest=small, expect=mf.UPDATE)
-+        self.add("a changed manifest", manifest=raw.replace(b"4500", b"4600", 1), signature=signature,
-+                 expect=bad)
-+        self.add("a signature back to front", signature=signature[::-1], expect=bad)
-+        self.add("no signature", signature=b"", expect=bad)
-+        self.add("the signature of another manifest", manifest=small, signature=signature, expect=bad)
-+        self.add("a manifest a byte short", manifest=raw[:-1], signature=signature, expect=bad)
-+        self.add("a manifest with one more line end", manifest=raw + b"\n", signature=signature, expect=bad)
-+        self.add("a manifest after a line end", manifest=b"\n" + raw, signature=signature, expect=bad)
-+        self.add("a signature a byte short", signature=signature[:-1], expect=bad)
-+        self.add("a signature a byte long", signature=signature + b"\x00", expect=bad)
-+        self.add("a signature in base64", signature=base64.b64encode(signature), expect=bad)
-+        self.add("a signature in hex", signature=signature.hex().encode("ascii"), expect=bad)
-+        self.add("a signature of zeros", signature=bytes(64), expect=bad)
-+        s = int.from_bytes(signature[32:], "little")
-+        assert s < ORDER
-+        times = [n for n in range(1, 16) if s + n * ORDER < 2**256]
-+        assert len(times) >= 7, times
-+        for n in (times[0], times[1], times[-1]):   # the same S plus the group order: equal on the curve
-+            self.add(f"a signature with S out of range: S plus {n} times the group order",
-+                     signature=signature[:32] + (s + n * ORDER).to_bytes(32, "little"), expect=bad)
-+        self.add("another key", key=self.other_public, expect=bad)
-+        self.add("another key, with its own signature", key=self.other_public,
-+                 signature=self.raw_signature(mf.signed_message(raw), self.other_private), expect=mf.UPDATE)
-+        self.add("a signature by another key", expect=bad,
-+                 signature=self.raw_signature(mf.signed_message(raw), self.other_private))
-+        for name, message in (("the bare bytes, no purpose", raw),
-+                              ("another schema's prefix", b"thoron-update-manifest-v2\n" + raw),
-+                              ("the prefix without its line end", b"thoron-update-manifest-v1" + raw),
-+                              ("the checksum of the manifest", hashlib.sha256(raw).digest()),
-+                              ("the checksum of the manifest in hex",
-+                               hashlib.sha256(raw).hexdigest().encode("ascii"))):
-+            self.add(f"a signature made for another purpose: {name}", signature=self.raw_signature(message),
-+                     expect=bad)
-+        from tools.release import adblock_resources as ar
-+        resources = json.dumps([{"name": "noop.js", "kind": {"mime": "application/javascript"},
-+                                 "content": base64.b64encode(b"(function() {})();").decode("ascii")}])
-+        made = ar.sign(resources, "2026120100", self.private)       # the same key, the other tool
-+        assert ar.verify(made, self.public) == "2026120100"
-+        theirs = base64.b64decode(made.split("\n")[2].removeprefix("signature: "))
-+        self.add("a signature of the ad blocker's resources", signature=theirs, expect=bad)
-+        self.add("the ad blocker's resources as a manifest, under their own signature",
-+                 manifest=ar.message("2026120100", resources), signature=theirs, expect=bad)
-+
-+        self.section("the vector of MANIFEST.md, section 8: the example under the key of the spec")
-+        found = re.search(r"public key \(32 bytes, hex\)\n([0-9a-f]{64})\n\nupdate\.json\.sig \(64 bytes, hex\)\n"
-+                          r"([0-9a-f]{64})\n([0-9a-f]{64})\n", self.spec)
-+        spec_key, spec_signature = bytes.fromhex(found.group(1)), bytes.fromhex(found.group(2) + found.group(3))
-+        self.add("MANIFEST.md: a signature to test against", key=spec_key, signature=spec_signature,
-+                 expect=mf.UPDATE)
-+        self.add("MANIFEST.md: its signature under the test key", signature=spec_signature, expect=bad)
-+
-+        self.section("what is no key (section 5): under it a signature anybody can write down would fit")
-+        made_up = bytes([1]) + bytes(63)      # R the neutral point and S zero
-+        for masked in sorted(mf.WEAK_KEYS):
-+            for key in (masked, masked[:31] + bytes([masked[31] | 0x80])):
-+                # A manifest that the made-up signature fits under the bare Ed25519 check, when one of
-+                # these has it: then only the look at the key refuses it.
-+                manifest, fits = raw, False
-+                for n in range(100):
-+                    candidate = mf.serialize(c.changed(c.put(("serial",), c.SERIAL + n)), allowed_hosts=c.HOSTS)
-+                    if self.fits(mf.signed_message(candidate), made_up, key):
-+                        manifest, fits = candidate, True
-+                        break
-+                self.add(f"no key: {key.hex()}, a made-up signature that " +
-+                         ("fits the bare check" if fits else "fits no serial of the day"),
-+                         manifest=manifest, signature=made_up, key=key, expect=bad)
-+        self.add("no key: all zero, under the signature of the test key", key=bytes(32), expect=bad)
-+        self.add("no key: all zero, the key itself as R", key=bytes(32), signature=bytes(64), expect=bad)
-+
-+    def written_bytes(self) -> None:
-+        mf, c = self.mf, self.cases
-+        raw, small = self.example, c.small()
-+        data = json.loads(small)        # the small manifest, where a vector is all of another form
-+        bad = mf.MALFORMED
-+        self.section("signed and still no manifest (steps 3, 4, 6): the bytes, the JSON, the one written form")
-+        dumps = json.dumps
-+        forms = {
-+            "one line": dumps(data, sort_keys=True).encode("ascii") + b"\n",
-+            "no spaces": dumps(data, sort_keys=True, separators=(",", ":")).encode("ascii") + b"\n",
-+            "four spaces a level": dumps(data, sort_keys=True, indent=4).encode("ascii") + b"\n",
-+            "keys in another order": dumps(dict(reversed(data.items())), indent=2).encode("ascii") + b"\n",
-+            "no line end at the end": raw[:-1],
-+            "two line ends at the end": raw + b"\n",
-+            "a space at the start": b" " + raw,
-+            "a space at the end of a line": raw.replace(b"{\n", b"{ \n", 1),
-+            "a space before a colon": raw.replace(b'"schema": 1', b'"schema" : 1'),
-+            "an escape for a plain letter": raw.replace(b'"stable"', b'"stabl\\u0065"'),
-+            "an escaped slash": raw.replace(b"https://", b"https:\\/\\/", 1),
-+            "a comma after the last member": raw.replace(b'4500"\n}', b'4500",\n}'),
-+            "a comment": raw.replace(b"{\n", b"{\n  // the newest release\n", 1),
-+            "a CR before the first LF": raw.replace(b"\n", b"\r\n", 1),
-+            "a tab for the first indent": raw.replace(b"  ", b"\t", 1),
-+            "a byte order mark": b"\xef\xbb\xbf" + raw,
-+            "a NUL at the end": raw + b"\x00",
-+            "a letter outside ASCII": raw.replace(b"stable", b"stabl\xc3\xa9"),
-+            "a DEL": raw.replace(b"stable", b"stabl\x7f"),
-+            "a repeated top-level key": raw.replace(b'  "schema": 1,\n', b'  "schema": 1,\n  "schema": 1,\n'),
-+            "a repeated key with another value": raw.replace(b'  "schema": 1,\n',
-+                                                              b'  "schema": 2,\n  "schema": 1,\n'),
-+            "a repeated key in a file": raw.replace(b'"size": 9437184,',
-+                                                    b'"size": 9437184,\n            "size": 1,'),
-+            "a number with a leading zero": raw.replace(b'"schema": 1', b'"schema": 01'),
-+            "a number of minus zero": raw.replace(b'"schema": 1', b'"schema": -0'),
-+            "a number with a plus sign": raw.replace(b'"schema": 1', b'"schema": +1'),
-+            "critical as null": raw.replace(b'"critical": true', b'"critical": null'),
-+            "critical in upper case": raw.replace(b'"critical": true', b'"critical": True'),
-+            "the first 200 bytes": raw[:200],
-+            "the example and then an empty object": raw + b"{}\n",
-+            "the small manifest twice": small + small,
-+            "a word": b"update\n",
-+            "an empty list": b"[]\n",
-+            "a string": b'"manifest"\n',
-+            "a number": b"1\n",
-+            "null": b"null\n",
-+            "an empty object": b"{}\n",
-+            "the small manifest in a list": b"[" + small[:-1] + b"]\n",
-+        }
-+        for name, manifest in forms.items():
-+            assert manifest != raw, name
-+            self.add(f"another written form: {name}", manifest=manifest, expect=bad)
-+        for number in (b"9437184.0", b"9437e3", b"1E2", b"NaN", b"Infinity", b"-Infinity", b"0.5",
-+                       b"09437184", b"0x900000", b"9437184e0"):
-+            self.add(f"a size written as {number.decode('ascii')}",
-+                     manifest=raw.replace(b'"size": 9437184', b'"size": ' + number), expect=bad)
-+
-+        self.section("the length (step 1) comes before the signature")
-+        limit = mf.MAX_MANIFEST_BYTES
-+        self.add("no manifest at all", manifest=b"", signature=self.signature, expect=bad)
-+        self.add("no manifest and no signature", manifest=b"", signature=b"", expect=bad)
-+        self.add("one byte too many, under a signature that fits", repeat=(b" ", limit + 1), expect=bad)
-+        self.add("one byte too many, with no signature", repeat=(b" ", limit + 1), signature=b"", expect=bad)
-+        self.add("the most bytes there can be, signed, and no JSON", repeat=(b" ", limit), expect=bad)
-+        self.add("the most bytes there can be, unsigned", repeat=(b" ", limit), signature=self.signature,
-+                 expect=mf.BAD_SIGNATURE)
-+        self.add("100000 opening brackets, signed", repeat=(b"[", 100000), expect=bad)
-+        self.add("20000 objects in each other, signed", repeat=(b'{"a":', 20000), expect=bad)
-+
-+    def schema(self) -> None:
-+        mf, c = self.mf, self.cases
-+        bad = mf.MALFORMED
-+        self.section("signed and against the schema (step 5): the invalid manifests of the reference's tests")
-+        for name, change, _message in c.INVALID:
-+            self.add(f"invalid: {name}", manifest=mf.canonical(c.changed(change)), expect=bad)
-+        for key in mf.TOP_KEYS:
-+            self.add(f"invalid: the key {key} left out", manifest=mf.canonical(c.changed(c.drop((key,)))), expect=bad)
-+        more = (
-+            ("a version part of six digits", c.put(("version",), "158.0.8127.123456")),
-+            ("a version of five numbers", c.put(("version",), "158.0.8127.4500.1")),
-+            ("a version with a dot at the end", c.put(("version",), "158.0.8127.4500.")),
-+            ("a version with a sign", c.put(("version",), "158.0.8127.+4500")),
-+            ("an empty version", c.put(("version",), "")),
-+            ("a Thoron version part of five digits", c.put(("thoron_version",), "0.1.10000")),
-+            ("a Thoron version of two numbers", c.put(("thoron_version",), "0.1")),
-+            ("published on 29 February of a year without one", c.put(("published",), "2027-02-29T12:00:00Z")),
-+            ("published on 31 April", c.put(("published",), "2026-04-31T12:00:00Z")),
-+            ("published on day 0", c.put(("published",), "2026-12-00T12:00:00Z")),
-+            ("published in month 0", c.put(("published",), "2026-00-01T12:00:00Z")),
-+            ("published at minute 60", c.put(("published",), "2026-12-01T12:60:00Z")),
-+            ("published at second 60", c.put(("published",), "2026-12-01T12:00:60Z")),
-+            ("published with a lower-case t", c.put(("published",), "2026-12-01t12:00:00Z")),
-+            ("published with a fraction", c.put(("published",), "2026-12-01T12:00:00.000Z")),
-+            ("published in the year 0", c.put(("published",), "0000-12-01T12:00:00Z")),
-+            ("a serial below zero", c.put(("serial",), -2026120100)),
-+            ("a serial with a fraction", c.put(("serial",), 2026120100.5)),
-+            ("a serial of the day before", c.put(("serial",), 2026113099)),
-+            ("schema 0", c.put(("schema",), 0)),
-+            ("a list where the manifest's packages are", c.put(("packages",), [{"win-x64-avx2": {}}])),
-+            ("null for a package", c.put(c.INSTALLED, None)),
-+            ("null for a file", c.put(c.FULL, None)),
-+            ("a variant in upper case", c.put(("packages", "WIN-X64-AVX2"), {"installed": {"full": c.ENTRY}})),
-+            ("a kind in upper case", c.put(c.AVX2 + ("Installed",), {"full": c.ENTRY})),
-+            ("an empty key", c.put(("",), 1)),
-+            ("a delta from a version of three numbers", c.put(c.DELTAS + ("158.0.8127",), c.ENTRY)),
-+        )
-+        for name, change in more:
-+            self.add(f"invalid: {name}", manifest=mf.canonical(c.changed(change)), expect=bad)
-+        # Manifests with one thing wrong and nothing else: without the one rule each would be taken.
-+        alone = (
-+            ("version 0.0.0.0, and all that follows from it right",
-+             (c.put(("version",), "0.0.0.0"), c.put(("chromium_version",), "0.0.0.0"),
-+              c.put(("min_updater_version",), "0.0.0.0"), c.drop(c.DELTAS))),
-+            ("a Chromium version one above", (c.put(("chromium_version",), "158.0.8127.46"),)),
-+            ("a Chromium version that is the build version", (c.put(("chromium_version",), c.NEW),)),
-+            ("the serial of the day after", (c.put(("serial",), c.SERIAL + 100),)),
-+            ("the serial of the day before", (c.put(("serial",), c.SERIAL - 1),)),
-+            ("a delta's hash of 63 digits", (c.put(c.DELTAS + (c.OLD, "sha256"), "a" * 63),)),
-+            ("a delta from a version part of 65536", (c.put(c.DELTAS + ("157.0.65536.0",), c.ENTRY),)),
-+            ("a delta from a version part of six digits", (c.put(c.DELTAS + ("157.0.0.100000",), c.ENTRY),)),
-+        )
-+        dates = (       # published, expires, serial: on the small manifest, whose dates lie closer
-+            ("published on 29 February 2100, which has none", "2100-02-29T12:00:00Z", "2100-03-10T12:00:00Z",
-+             2100022900),
-+            ("published on 30 February, with the serial of that day", "2026-02-30T12:00:00Z",
-+             "2026-03-10T12:00:00Z", 2026023000),
-+            ("published on 30 February of a leap year", "2028-02-30T12:00:00Z", "2028-03-10T12:00:00Z",
-+             2028023000),
-+            ("published on 31 April, with the serial of that day", "2026-04-31T12:00:00Z",
-+             "2026-05-10T12:00:00Z", 2026043100),
-+            ("published on day 0, with the serial of that day", "2026-12-00T12:00:00Z", "2026-12-10T12:00:00Z",
-+             2026120000),
-+            ("published in month 0, with the serial of that day", "2026-00-01T12:00:00Z",
-+             "2026-01-10T12:00:00Z", 2026000100),
-+            ("published in month 13, with the serial of that day", "2026-13-01T12:00:00Z",
-+             "2027-01-10T12:00:00Z", 2026130100),
-+            ("published in the last second of 1969", "1969-12-31T23:59:59Z", "1970-01-01T00:00:00Z", 1969123100),
-+            ("expires on 29 February of a year without one", "2027-02-20T12:00:00Z", "2027-02-29T12:00:00Z",
-+             2027022000),
-+        )
-+        cases = [(name, c.changed(*changes)) for name, changes in alone]
-+        for name, published, expires, serial in dates:
-+            data = json.loads(c.small())
-+            data.update(published=published, expires=expires, serial=serial)
-+            cases.append((name, data))
-+        for name, data in cases:
-+            found = mf.problems(data, c.HOSTS)
-+            if len(found) != 1:
-+                raise SystemExit(f"{name}: wanted one problem, the reference finds {found}")
-+            self.add(f"alone: {name}", manifest=mf.canonical(data), expect=bad)
-+
-+        self.section("download addresses: https, an allowed host as a whole name, one plain form")
-+        for name, url, _message in c.BAD_URLS:
-+            self.add(f"address: {name}", manifest=mf.canonical(c.changed(c.put(c.FULL + ("url",), url))),
-+                     expect=bad)
-+        self.add("address: http in a delta",
-+                 manifest=mf.canonical(c.changed(c.put(c.DELTAS + (c.OLD, "url"), "http://github.com/a.delta"))),
-+                 expect=bad)
-+
-+        self.section("valid manifests other than the example")
-+        full = {"full": c.ENTRY}
-+        valid = (
-+            ("another channel", c.put(("channel",), "beta-2"), {"channel": "beta-2"}),
-+            ("not critical", c.put(("critical",), False), {}),
-+            ("an updater version equal to the version", c.put(("min_updater_version",), c.NEW),
-+             {"updater": c.NEW}),
-+            ("an updater version of nothing installed", c.put(("min_updater_version",), "0.0.0.0"),
-+             {"updater": "0.0.0.0"}),
-+            ("good for exactly 90 days", c.put(("expires",), mf.format_time(c.PUBLISHED + 90 * c.DAY)), {}),
-+            ("good for one second", c.put(("expires",), mf.format_time(c.PUBLISHED + 1)), {}),
-+            ("the last serial of the day", c.put(("serial",), c.SERIAL + 99), {}),
-+            ("a portable package alone", c.put(c.AVX2, {"portable": full}), {"kind": "portable"}),
-+            ("every variant, installed and portable",
-+             c.put(("packages",), {v: {"installed": full, "portable": full} for v in mf.VARIANTS}),
-+             {"variant": "linux-arm64-armv8", "kind": "portable"}),
-+            ("eight deltas", c.put(c.DELTAS, {f"158.0.8127.{n}": c.ENTRY for n in range(2000, 2008)}),
-+             {"installed": "158.0.8127.2007"}),
-+            ("the largest size", c.put(c.FULL + ("size",), 2**31 - 1), {}),
-+            ("a path of every allowed character", c.put(c.FULL + ("url",), "https://github.com/A-z_0.9~+/x.tar.xz"),
-+             {}),
-+            ("an address of 1024 characters", c.put(c.FULL + ("url",), "https://github.com/" + "a" * 1005), {}),
-+        )
-+        for name, change, state in valid:
-+            self.add(f"valid: {name}", manifest=mf.serialize(c.changed(change), allowed_hosts=c.HOSTS),
-+                     expect=mf.UPDATE, **state)
-+        dated = (("published on 29 February, expires a second later", "2028-02-29T23:59:59Z",
-+                  "2028-03-01T00:00:00Z", 2028022900),
-+                 ("published in the first second of 1970", "1970-01-01T00:00:00Z", "1970-01-31T00:00:00Z",
-+                  1970010100),
-+                 ("the last day a serial can name", "2147-12-31T23:59:59Z", "2148-01-30T23:59:59Z", 2147123199),
-+                 ("published at the end of a year, expires in the next", "2027-12-31T23:59:59Z",
-+                  "2028-01-01T00:00:00Z", 2027123107),
-+                 ("published on 29 February 2000, a leap year of a century", "2000-02-29T12:00:00Z",
-+                  "2000-03-01T12:00:00Z", 2000022900),
-+                 ("published on 28 February 2100, expires on 1 March", "2100-02-28T12:00:00Z",
-+                  "2100-03-01T12:00:00Z", 2100022800))
-+        for name, published, expires, serial in dated:      # the small manifest: its dates lie far apart
-+            data = json.loads(c.small())
-+            data.update(published=published, expires=expires, serial=serial)
-+            self.add(f"valid: {name}", manifest=mf.serialize(data, allowed_hosts=c.HOSTS),
-+                     now=mf.parse_time(published), expect=mf.UPDATE)
-+
-+    def changes(self) -> None:
-+        mf = self.mf
-+        self.section("the example with one byte changed, dropped or added, signed as it then is")
-+        rng, raw = random.Random(20261116), self.example
-+        wanted = {True: 8, False: 8}        # read as a manifest, or refused
-+        for _ in range(20000):
-+            blob = bytearray(raw)
-+            at, action = rng.randrange(len(blob)), rng.random()
-+            if action < 0.4:
-+                blob[at] = rng.randrange(256)
-+                what = f"byte {at} set to {blob[at]:#04x}"
-+            elif action < 0.7:
-+                del blob[at]
-+                what = f"byte {at} dropped"
-+            else:
-+                added = rng.choice(b' \n\t"{}[],:0123456789abcdefxyz\\u.-')
-+                blob.insert(at, added)
-+                what = f"{added:#04x} added at {at}"
-+            blob = bytes(blob)
-+            if blob == raw:
-+                continue
-+            decision = mf.check_update(blob, self.signed(blob), self.public, allowed_hosts=self.cases.HOSTS,
-+                                       **self.copy)
-+            taken = decision.outcome != mf.MALFORMED
-+            if wanted[taken] and f"change: {what}" not in self.names:
-+                wanted[taken] -= 1
-+                self.add(f"change: {what}", manifest=blob)
-+            if not any(wanted.values()):
-+                return
-+        raise SystemExit("too few changes of the example are still a manifest")
-+
-+    # --- the file --------------------------------------------------------------------------------------
-+
-+    def header(self) -> str:
-+        for part in (self.decisions, self.copies, self.signatures, self.written_bytes, self.schema,
-+                     self.changes):
-+            part()
-+        mf, c = self.mf, self.cases
-+        example = self.text_literal(self.example, 4, width=200)
-+        known = "".join(f"inline constexpr std::string_view {name} =\n    {self.text_literal(written, 4)};\n"
-+                        for written, name in self.known.items())
-+        return f"""\
-+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
-+
-+// clang-format off
-+
-+// Test vectors for manifest_unittest.cc: {self.count} manifests and signatures, each
-+// with what the reference tool (tools/update/manifest.py of Thoron's
-+// repository) makes of it.
-+//
-+// MADE BY make_test_vectors.py. Do not edit: run the script again, or with
-+// --check to see that this file is what the reference gives.
-+//
-+// TEST KEY ONLY. The vectors are signed with a key made for these tests. Its
-+// private half is the SHA-256 of a phrase in the script, so it is no secret
-+// and anyone can make the vectors again. It is not a release key and no build
-+// of Thoron trusts it.
-+
-+#ifndef COMPONENTS_THORON_UPDATE_MANIFEST_TEST_VECTORS_H_
-+#define COMPONENTS_THORON_UPDATE_MANIFEST_TEST_VECTORS_H_
-+
-+#include <stddef.h>
-+#include <stdint.h>
-+
-+#include <string_view>
-+
-+namespace thoron_update::test_vectors {{
-+
-+// The public half of the test key, in hex.
-+inline constexpr std::string_view kTestPublicKey =
-+    "{self.public.hex()}";
-+
-+// The example of MANIFEST.md, section 8: {len(self.example)} bytes.
-+inline constexpr std::string_view kExample =
-+    {example};
-+
-+// update.json.sig of the example under the test key, in hex.
-+inline constexpr std::string_view kExampleSignature =
-+    {self.hex_literal(self.signature, 4)};
-+
-+// The copy most vectors are checked for, and its clock.
-+inline constexpr std::string_view kNewVersion = "{c.NEW}";
-+inline constexpr std::string_view kOldVersion = "{c.OLD}";
-+inline constexpr int64_t kPublished = {c.PUBLISHED};  // {mf.format_time(c.PUBLISHED)}
-+inline constexpr int64_t kExpires = {c.EXPIRES};  // {mf.format_time(c.EXPIRES)}
-+inline constexpr int64_t kNow = {c.NOW};  // {mf.format_time(c.NOW)}
-+inline constexpr int64_t kSerial = {c.SERIAL};
-+
-+// Files that many vectors name, each as "<size> <sha256> <url>": the four of
-+// the example, and the one that the other valid manifests use.
-+{known}
-+struct Vector {{
-+  std::string_view name;
-+
-+  // update.json: the first `keep_front` bytes of kExample, then `changed` (or
-+  // the bytes that `changed_hex` spells) `repeat` times, then the last
-+  // `keep_back` bytes of kExample.
-+  size_t keep_front = 0;
-+  std::string_view changed;
-+  std::string_view changed_hex;
-+  size_t repeat = 1;
-+  size_t keep_back = 0;
-+
-+  // update.json.sig and the public key, in hex.
-+  std::string_view signature = kExampleSignature;
-+  std::string_view public_key = kTestPublicKey;
-+
-+  // What the copy knows about itself. The hosts are separated by a space.
-+  std::string_view hosts = "{" ".join(c.HOSTS)}";
-+  std::string_view channel = "{self.copy["channel"]}";
-+  std::string_view installed = kOldVersion;
-+  std::string_view updater = kOldVersion;
-+  std::string_view variant = "{self.copy["variant"]}";
-+  std::string_view kind = "{self.copy["kind"]}";
-+  int64_t now = kNow;
-+  int64_t last_serial = 0;
-+
-+  // The answer of the reference: the outcome ("invalid_copy" where it raises
-+  // an error), the serial to store (0 for none) and, with an update, the full
-+  // package and the delta as "<size> <sha256> <url>".
-+  std::string_view outcome;
-+  int64_t remember_serial = 0;
-+  std::string_view full;
-+  std::string_view delta;
-+}};
-+
-+inline constexpr Vector kVectors[] = {{
-+{"".join(self.out).strip(chr(10))}
-+}};
-+
-+}}  // namespace thoron_update::test_vectors
-+
-+// clang-format on
-+
-+#endif  // COMPONENTS_THORON_UPDATE_MANIFEST_TEST_VECTORS_H_
-+"""
-+
-+
-+def main(argv: list[str]) -> int:
-+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-+    p.add_argument("--repo", required=True, type=Path, help="Thoron's repository: tools/update/manifest.py is "
-+                   "the reference")
-+    p.add_argument("--out", type=Path, default=Path(__file__).resolve().with_name(HEADER_NAME),
-+                   help=f"the header to write (default: {HEADER_NAME} next to this script)")
-+    p.add_argument("--check", action="store_true", help="write nothing; exit 1 when the header differs")
-+    a = p.parse_args(argv)
-+    if not (a.repo / "tools" / "update" / "manifest.py").is_file():
-+        print(f"vectors: {a.repo} is not Thoron's repository (no tools/update/manifest.py)", file=sys.stderr)
-+        return 2
-+    vectors = Vectors(a.repo.resolve())
-+    text = vectors.header().encode("ascii")
-+    if a.check:
-+        same = a.out.is_file() and a.out.read_bytes() == text
-+        print(f"vectors: {a.out.name} is " + ("what the reference gives" if same else "NOT what the reference "
-+              "gives: run this script without --check"))
-+        return 0 if same else 1
-+    a.out.write_bytes(text)
-+    print(f"vectors: wrote {vectors.count} vectors, {len(text)} bytes, to {a.out.name}")
-+    return 0
-+
-+
-+if __name__ == "__main__":
-+    sys.exit(main(sys.argv[1:]))
 diff --git a/components/thoron_update/manifest.cc b/components/thoron_update/manifest.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..89575bbb9b8e5b9bdbb3daa5d4caf0e8b951e64b
@@ -37469,7 +36607,7 @@ index 0000000000000000000000000000000000000000..89575bbb9b8e5b9bdbb3daa5d4caf0e8
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/manifest.h b/components/thoron_update/manifest.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4aafebd364da15464fc781353406b872291eb819
+index 0000000000000000000000000000000000000000..56aa73795c0b97980cac92f42b9616819d15e4c6
 --- /dev/null
 +++ b/components/thoron_update/manifest.h
 @@ -0,0 +1,243 @@
@@ -37495,9 +36633,9 @@ index 0000000000000000000000000000000000000000..4aafebd364da15464fc781353406b872
 +// the two files a release publishes, update.json and update.json.sig.
 +//
 +// The format, the order of the checks and the reason for each are in
-+// docs/update/MANIFEST.md of Thoron's repository. tools/update/manifest.py
-+// there is the reference: CheckUpdate() gives the answer its check_update()
-+// gives, for every input.
++// docs/update/MANIFEST.md of Thoron's repository. thoron-update-manifest
++// (crates/update-manifest) there is the reference: CheckUpdate() gives the
++// answer its check_update() gives, for every input.
 +//
 +// Nothing here touches the network or a file. The caller fetches the two
 +// files, keeps the highest serial it has accepted, and acts on the decision.
@@ -37688,7 +36826,7 @@ index 0000000000000000000000000000000000000000..4aafebd364da15464fc781353406b872
 +// (32 bytes) and the signature (64 bytes) of a key the copy trusts over the
 +// prefix "thoron-update-key-v1" and LF, then the new key. A copy that trusts the
 +// signing key then trusts the new one too, and keeps it. A statement no trusted
-+// key signed is ignored. tools/update/manifest.py is the reference here too.
++// key signed is ignored. thoron-update-manifest is the reference here too.
 +
 +inline constexpr size_t kKeyStatementBytes = 96;
 +inline constexpr size_t kMostKeyStatements = 8;
@@ -37718,7 +36856,7 @@ index 0000000000000000000000000000000000000000..4aafebd364da15464fc781353406b872
 +#endif  // COMPONENTS_THORON_UPDATE_MANIFEST_H_
 diff --git a/components/thoron_update/manifest_fuzzer.cc b/components/thoron_update/manifest_fuzzer.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b0a53319c186fb7b866987fc93a335649a262594
+index 0000000000000000000000000000000000000000..e57463324dbc40bca3e7756896e02d530302dea8
 --- /dev/null
 +++ b/components/thoron_update/manifest_fuzzer.cc
 @@ -0,0 +1,111 @@
@@ -37728,8 +36866,8 @@ index 0000000000000000000000000000000000000000..b0a53319c186fb7b866987fc93a33564
 +// Coverage-guided fuzzing of the manifest reader (ROADMAP S.2, U9). A copy
 +// reads a manifest only after its signature holds, so random bytes would never
 +// get past the signature: each input is signed here with the published test
-+// key (make_test_vectors.py), and the whole check runs as a copy runs it. The
-+// first byte of the input picks the copy (its kind, build, channel and
++// key (thoron-update-manifest vectors), and the whole check runs as a copy runs
++// it. The first byte of the input picks the copy (its kind, build, channel and
 +// versions); the rest is the manifest.
 +//
 +// Every input ends in a decision, and a decision to update keeps the promises
@@ -37896,7 +37034,7 @@ index 0000000000000000000000000000000000000000..8b9cf5967beb3c062a805a2abeea9375
 +kw54="-0"
 diff --git a/components/thoron_update/manifest_test_vectors.h b/components/thoron_update/manifest_test_vectors.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..088e36d9b9750bb6967fcc441469aeb800ce60ad
+index 0000000000000000000000000000000000000000..12f21a659f78b506011937b9df51ce93b27f8157
 --- /dev/null
 +++ b/components/thoron_update/manifest_test_vectors.h
 @@ -0,0 +1,3504 @@
@@ -37906,14 +37044,14 @@ index 0000000000000000000000000000000000000000..088e36d9b9750bb6967fcc441469aeb8
 +// clang-format off
 +
 +// Test vectors for manifest_unittest.cc: 390 manifests and signatures, each
-+// with what the reference tool (tools/update/manifest.py of Thoron's
-+// repository) makes of it.
++// with what the reference tool (thoron-update-manifest, crates/update-manifest
++// of Thoron's repository) makes of it.
 +//
-+// MADE BY make_test_vectors.py. Do not edit: run the script again, or with
++// MADE BY thoron-update-manifest vectors. Do not edit: run it again, or with
 +// --check to see that this file is what the reference gives.
 +//
 +// TEST KEY ONLY. The vectors are signed with a key made for these tests. Its
-+// private half is the SHA-256 of a phrase in the script, so it is no secret
++// private half is the SHA-256 of a phrase in the tool, so it is no secret
 +// and anyone can make the vectors again. It is not a release key and no build
 +// of Thoron trusts it.
 +
@@ -44398,10 +43536,10 @@ index 0000000000000000000000000000000000000000..745d0ca87feccd321d02b495bbfede11
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup/BUILD.gn b/components/thoron_update/setup/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf74785d8f9
+index 0000000000000000000000000000000000000000..c0d3378e76e75947e48d6d3c8c0523eb7f5e9d07
 --- /dev/null
 +++ b/components/thoron_update/setup/BUILD.gn
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,45 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -44438,7 +43576,8 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 +
 +# For tests only, never shipped: the published test key of the reference tool
-+# (make_test_vectors.py), and the seams the tests use (thoron_setup_win.cc).
++# (thoron-update-manifest vectors), and the seams the tests use
++# (thoron_setup_win.cc).
 +thoron_setup_executable("thoron_setup_for_tests") {
 +  defines = [
 +    "THORON_SETUP_FOR_TESTS",
@@ -53524,14 +52663,14 @@ index 0000000000000000000000000000000000000000..4bd187a766a779b314c97866567d8ac5
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_H_
 diff --git a/components/thoron_update/update_client_test_data.h b/components/thoron_update/update_client_test_data.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb6514241333f65b
+index 0000000000000000000000000000000000000000..6916462b08c6c710513038a5bc51287a9a3a26d7
 --- /dev/null
 +++ b/components/thoron_update/update_client_test_data.h
 @@ -0,0 +1,284 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
-+// Written by make_client_test_data.py from the reference tool; do not edit.
++// Written by thoron-update-manifest client-test-data; do not edit.
 +
 +#ifndef COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 +#define COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
@@ -53814,7 +52953,7 @@ index 0000000000000000000000000000000000000000..523d58db6e2a1b6f60e8f55bfb651424
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..84a71d4a44cb2aea8640927c39b2e9a904336399
+index 0000000000000000000000000000000000000000..1281c07a23824d832e5c3ddf579c239c01b4753c
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
 @@ -0,0 +1,2143 @@
@@ -53935,7 +53074,7 @@ index 0000000000000000000000000000000000000000..84a71d4a44cb2aea8640927c39b2e9a9
 +
 +  // The release as it is published, with its manifest changed by `edits`
 +  // (each text and what replaces it) and signed again with the test key of
-+  // make_client_test_data.py (published, for tests only).
++  // thoron-update-manifest client-test-data (published, for tests only).
 +  void PublishChanged(const std::vector<std::pair<std::string, std::string>>& edits) {
 +    std::string manifest(data::kManifest);
 +    for (const auto& [from, to] : edits) {

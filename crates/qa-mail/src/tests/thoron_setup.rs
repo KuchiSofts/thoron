@@ -60,6 +60,7 @@ fn test_every_case_of_the_python_check() {
             "scheduled keeps its build",
             "scheduled metered",
             "scheduled waits its turn",
+            "scheduled refused before",
             "by hand every user",
             "by hand newer installed",
             "by hand cancelled",
@@ -67,19 +68,26 @@ fn test_every_case_of_the_python_check() {
         ]
     );
     let wants: Vec<i64> = cases.iter().map(|c| c.want).collect();
-    assert_eq!(wants, [6, 5, 2, 2, 3, 3, 7, 6, 8, 8, 9, 9, 3, 10, 11, 16, 17, 18, 0]);
+    assert_eq!(
+        wants,
+        [6, 5, 2, 2, 3, 3, 7, 6, 8, 8, 9, 9, 3, 10, 11, 16, 16, 17, 18, 0]
+    );
     // P3.45, P3.47: the runs by hand tell the stand-in how to end, and only the last one installs
     let ends: Vec<Option<u8>> = cases.iter().map(|c| c.how.ends_with).collect();
-    assert_eq!(&ends[..15], &[None; 15]);
-    assert_eq!(&ends[15..], &[Some(3), Some(4), Some(125), Some(0)]);
-    assert!(cases[15..]
+    assert_eq!(&ends[..16], &[None; 16]);
+    assert_eq!(&ends[16..], &[Some(3), Some(4), Some(125), Some(0)]);
+    assert!(cases[16..]
         .iter()
         .all(|c| c.how.program.is_some() && c.extra.is_empty()));
     assert_eq!(cases[14].how.share, Some(1.0));
     assert!(cases[14].how.no_installer);
+    // P3.47: the daily look of a release refused before has nothing to download
+    assert_eq!(cases[15].how.refused_before, Some("every_user_copy"));
+    assert!(cases[15].how.no_installer && cases[15].extra[0] == "--scheduled");
+    assert!(cases.iter().filter(|c| c.how.refused_before.is_some()).count() == 1);
     assert!(cases
         .iter()
-        .filter(|c| c.name != "scheduled waits its turn")
+        .filter(|c| c.name != "scheduled waits its turn" && c.name != "scheduled refused before")
         .all(|c| !c.how.no_installer));
     assert!(cases
         .iter()
@@ -126,6 +134,7 @@ fn the_daily_looks_lines_are_read_from_update_log() {
         (9, "mode_off"),
         (10, "metered"),
         (11, "take_up"),
+        (16, "refused_before"),
     ] {
         log += &format!(
             "20261219T101500Z setup_ended scheduled=yes exit={exit} reason={reason} installed=158.0.8127.3010\n"

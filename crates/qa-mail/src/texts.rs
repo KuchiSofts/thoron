@@ -245,8 +245,7 @@ Exit status 0 only when every step passes.
 pub const ABOUT_UPDATER_STATES_DOC: &str = r#"Every state of the About page's update line, in a running Thoron (ROADMAP P3.9). Windows only.
 
 It needs a build that trusts the published TEST key (`thoron_update_public_key` set to the test key of
-components/thoron_update/make_test_vectors.py, whose private half is in the repository; nothing shipped trusts
-it). That build runs as a portable copy (`thoron-release portable build`), so an update goes into the copy's
+`thoron-update-manifest vectors`, whose private half is in the repository; nothing shipped trusts it). That build runs as a portable copy (`thoron-release portable build`), so an update goes into the copy's
 own folder and never into this PC's own Thoron. github.com, where the updater looks, is mapped to a local HTTPS
 server (`--host-resolver-rules`) with a certificate made for this run and trusted by this browser only
 (`--ignore-certificate-errors-spki-list`); every other name is unresolvable. The manifests are signed with the
@@ -336,15 +335,18 @@ Setup passes on. Then:
                 metered connection nothing is downloaded (exit 10); the take-up record in the update folder
                 beside the program folders holds a share of 0, and with a share of 1 the copy waits its turn
                 (ROADMAP P3.29, exit 11) and downloads nothing: that case's release has no installer, so a
-                download would end in exit 4
+                download would end in exit 4; a release kept as refused before (refused-release in the update
+                folder names it with every_user_copy, ROADMAP P3.47) is not downloaded either (exit 16, its
+                release has no installer)
     by hand     (ROADMAP P3.45, P3.46, P3.47) a run without `--scheduled` of a copy installed for this user,
                 given a program folder: an installer that ends with 3 (a copy for every user is there, which
                 it started) ends Setup with 16, with 4 (a newer version is installed) with 17, and with 125
                 (Cancel) with 18, each with words of its own; the last ends with 0 and installs, so Setup says
-                the release is installed (exit 0)
+                the release is installed (exit 0), and the refusal the runs before it kept is gone from the
+                update folder
     update.log  (ROADMAP P3.32) the daily looks wrote one line each into the update folder beside their
                 program folders (installer_failed with installer=1, up_to_date, mode_notify, mode_off,
-                metered, take_up), and the runs by hand one each (every_user_copy with installer=3,
+                metered, take_up, refused_before), and the runs by hand one each (every_user_copy with installer=3,
                 newer_installed with installer=4, cancelled with installer=125, installed with installer=0), with
                 codes
                 and numbers only, and the verified manifest renewed last-verified there. The build for tests keeps

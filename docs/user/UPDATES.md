@@ -130,7 +130,9 @@ from Thoron 0.1.11): in `auto` it installs what it finds, except on a metered co
 only says what is out; in `off` it does not look at all until you press **Check again**. The **Check
 again** button is you asking: in `auto` it installs, on a metered connection too. Every line below is
 covered by a unit test, and each was also seen in a running browser with a build that holds the key
-(ROADMAP P3.9, P3.20, P3.26).
+(ROADMAP P3.9, P3.20, P3.26), except the two rows of a release its installer refused (from Thoron 0.1.12):
+those rest on unit tests and on a stand-in installer until the next check in a running browser (ROADMAP
+P3.47).
 
 | The page shows | What it means |
 |---|---|
@@ -147,8 +149,8 @@ covered by a unit test, and each was also seen in a running browser with a build
 | A line that begins "Important security update." | The newer release is marked critical. Install it soon |
 | "Thoron `<version>` is available, but not yet for this type of computer." | The newer release has no package for your processor variant yet |
 | "Thoron `<version>` is available and needs its own installer. Download it from Thoron's releases page on GitHub." | This copy's updater is too old to apply that release. Install it with the release's installer |
-| "Thoron `<version>` is available: its installer starts the copy of Thoron installed for every user of this computer instead of updating this one." | Thoron is installed for every user of this PC too, and the installer started that copy instead of updating this one (its code 3). This copy's own looks do not download that release again; a newer release is tried as usual. **Check again** tries it once more, for example after the copy for every user was uninstalled |
-| "Thoron `<version>` is available: a newer version of Thoron is already installed for you, so this copy doesn't install it." | The installer found a newer version already installed (its code 4). This copy's own looks do not download that release again; a newer release is installed as usual. **Check again** tries it once more |
+| "Thoron `<version>` is available: its installer starts the copy of Thoron installed for every user of this computer instead of updating this one." | Thoron is installed for every user of this PC too, and the installer started that copy instead of updating this one (its code 3). This copy's own looks and its daily task do not download that release again; a newer release is tried as usual. In `auto`, **Check again** tries it once more, for example after the copy for every user was uninstalled. The menu's update badge stays, so a security release is not missed |
+| "Thoron `<version>` is available: a newer version of Thoron is already installed for you, so this copy doesn't install it." | The installer found a newer version already installed (its code 4). This copy's own looks and its daily task do not download that release again; a newer release is installed as usual. In `auto`, **Check again** tries it once more |
 | "Thoron couldn't verify the update information, so nothing was installed: `<why>` (`<code>`)." | Something about the release files did not check out. Nothing was installed |
 | A red line with a **Check again** button | The look or the download failed. Nothing was installed. The button looks once more |
 
@@ -209,7 +211,11 @@ What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11)
   instead of installing one for you (the installer's code 3), and when a newer version is installed it
   installs nothing (code 4). Both times the installer's own window shows an error with the code, and then
   Setup says what happened in a message of its own and ends with 16 or 17. If you press Cancel in the
-  installer's window, Setup says the install was cancelled and ends with 18. The same version is installed
+  installer's window, Setup says the install was cancelled and ends with 18. After 3 or 4 the copy keeps
+  the release as refused in the file `refused-release` of its update folder: the daily task does not
+  download it again and ends with 16 or 17 (`refused_before` in `update.log`), and neither do the
+  browser's own looks, until a newer release comes; a run of ThoronSetup by hand, or **Check again** in
+  `auto`, tries it once more, and an install that works removes the file. The same version is installed
   again as a repair and counts as installed. A running Thoron keeps running, and the new version
 starts with its next start. On a metered connection it downloads nothing and tries again the next day.
 Each update registers the task again for the new version; if you switched the task off in Task

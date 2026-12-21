@@ -52,6 +52,9 @@ pub struct How {
     /// The release's installer is thoron-installer-stand-in, which ends with this code (0 installs, ROADMAP P3.45;
     /// 3, 4 and 125 say why nothing was, P3.47); without one, the stand-in that ends with 1.
     pub ends_with: Option<u8>,
+    /// The release is kept as refused before (ROADMAP P3.47) with this reason, in the update folder's
+    /// refused-release beside the program folder: the daily look downloads nothing.
+    pub refused_before: Option<&'static str>,
 }
 
 /// One case: its name, how the release is made, its switches, the exit code wanted and words of the message.
@@ -189,6 +192,20 @@ pub fn cases() -> Vec<Case> {
             11,
             "installs it in its turn",
         ),
+        // P3.47: a release its installer refused before (a copy for every user is there) is not downloaded by the
+        // daily look (the release has no installer to download); the runs by hand after it try it again, and the
+        // last one, which installs, ends the record
+        case(
+            "scheduled refused before",
+            How {
+                refused_before: Some("every_user_copy"),
+                no_installer: true,
+                ..program(&["158.0.8127.3010"])
+            },
+            &["--scheduled", "--variant=win-x64-avx2"],
+            16,
+            "installed for every user of this computer",
+        ),
         // P3.47: a run by hand whose installer says why it installed nothing: Thoron is installed for every user
         // and it started that copy (3), a newer version is installed (4), the person pressed Cancel (125)
         case(
@@ -252,6 +269,7 @@ pub fn log_problems(update: &Path) -> Vec<String> {
         ("mode_off", true, None),
         ("metered", true, None),
         ("take_up", true, None),
+        ("refused_before", true, None),
         ("every_user_copy", false, Some("installer=3")),
         ("newer_installed", false, Some("installer=4")),
         ("cancelled", false, Some("installer=125")),
@@ -402,6 +420,13 @@ pub fn run(setup: &Path, stand_in: &Path, installs: &Path, work: &Path, out: &mu
             }
             // P3.29: the take-up record the daily looks share, in the update folder beside the program folders
             seed_take_up_share(&work.join("Update"), case.how.share.unwrap_or(0.0))?;
+            if let Some(reason) = case.how.refused_before {
+                // the record as Setup and the browser write it, with \n line ends (it is read strictly)
+                std::fs::write(
+                    work.join("Update").join("refused-release"),
+                    format!("{VERSION}\n{reason}\n"),
+                )?;
+            }
             extra.push(format!("--program-folder={}", program_folder.display()));
         }
         let (code, said) = run_setup(setup, &folder, &work.join("message.txt"), &extra, case.how.ends_with)?;
@@ -427,7 +452,11 @@ pub fn run(setup: &Path, stand_in: &Path, installs: &Path, work: &Path, out: &mu
     for line in log.lines() {
         let _ = writeln!(out, "      {line}");
     }
-    let found = log_problems(&work.join("Update"));
+    let mut found = log_problems(&work.join("Update"));
+    // P3.47: the last run by hand installed, which ends the refusals the runs before it kept
+    if work.join("Update").join("refused-release").exists() {
+        found.push("refused-release is left after an install".to_string());
+    }
     let _ = writeln!(
         out,
         "{}  update.log: {}",

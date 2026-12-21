@@ -121,6 +121,18 @@ pub struct FakeSystem {
     pub processes: RefCell<Vec<(String, bool)>>,
     /// How many times each process started was waited for.
     pub waited: RefCell<Vec<usize>>,
+    /// Files held open by a program that lets others only read them: a write, a move or a removal is refused with
+    /// a sharing violation.
+    pub held: RefCell<Vec<String>>,
+    /// The cost of the connection as Windows' network list gives it (None: it cannot be asked), and what it becomes
+    /// once the Data Usage service is started again.
+    pub cost: Cell<Option<u32>>,
+    pub cost_on_restart: Option<u32>,
+    /// What a read of the app menu finds: the buttons pressed, the items, the notes.
+    pub menu: (Vec<String>, Vec<String>, Vec<String>),
+    /// What happens when a program is started or run whose command line holds the text.
+    #[allow(clippy::type_complexity)]
+    pub on_args: Vec<(&'static str, Box<dyn Fn(&FakeSystem)>)>,
     /// Every step, in order.
     pub done: RefCell<Vec<String>>,
 }
@@ -192,6 +204,11 @@ impl FakeSystem {
             registry: RefCell::new(BTreeMap::new()),
             processes: RefCell::new(Vec::new()),
             waited: RefCell::new(Vec::new()),
+            held: RefCell::new(Vec::new()),
+            cost: Cell::new(Some(1)),
+            cost_on_restart: None,
+            menu: (Vec::new(), Vec::new(), Vec::new()),
+            on_args: Vec::new(),
             done: RefCell::new(Vec::new()),
         }
     }
@@ -219,8 +236,31 @@ impl FakeSystem {
         self.done.borrow_mut().push(line);
     }
 
+    /// The steps of [`FakeSystem::on_args`] for a command line.
+    fn act_on(&self, command: &str) {
+        for (part, act) in &self.on_args {
+            if command.contains(part) {
+                act(self);
+            }
+        }
+    }
+
     fn missing(path: &str) -> io::Error {
         io::Error::new(io::ErrorKind::NotFound, format!("no {path}"))
+    }
+
+    /// ERROR_SHARING_VIOLATION for a file another program holds.
+    fn refused(&self, path: &str) -> io::Result<()> {
+        // a folder that holds a held file cannot be renamed either
+        if self
+            .held
+            .borrow()
+            .iter()
+            .any(|h| h == path || h.starts_with(&format!("{path}\\")))
+        {
+            return Err(io::Error::from_raw_os_error(32));
+        }
+        Ok(())
     }
 }
 
@@ -305,8 +345,13 @@ impl System for FakeSystem {
 
     fn move_item(&self, from: &str, to: &str) -> io::Result<()> {
         self.log(format!("move {from} {to}"));
+        self.refused(from)?;
         let prefix = format!("{from}\\");
         let mut files = self.files.borrow_mut();
+        if let Some(bytes) = files.remove(from) {
+            files.insert(to.to_string(), bytes);
+            return Ok(());
+        }
         let moved: Vec<String> = files.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
         if moved.is_empty() {
             return Err(Self::missing(from));
@@ -386,7 +431,9 @@ impl System for FakeSystem {
 
     fn write_bytes(&self, path: &str, bytes: &[u8]) -> io::Result<()> {
         self.log(format!("write {path}"));
+        self.refused(path)?;
         self.put(path, bytes);
+        self.act_on(&format!("write {path}"));
         Ok(())
     }
 
@@ -464,6 +511,7 @@ impl System for FakeSystem {
         for (_, act) in self.on_start.iter().filter(|(s, _)| *s == start) {
             act(self);
         }
+        self.act_on(&format!("{program} {joined}"));
         let printed = self.printed_by_start.iter().find(|(s, _, _)| *s == start);
         if let Some(file) = &how.stdout {
             let command = format!("{program} {joined}");
@@ -620,7 +668,9 @@ impl System for FakeSystem {
 
     fn remove_file(&self, path: &str) {
         self.log(format!("Remove-Item {path}"));
-        self.files.borrow_mut().remove(path);
+        if self.refused(path).is_ok() {
+            self.files.borrow_mut().remove(path);
+        }
     }
 
     fn process_id(&self, process: usize) -> u32 {
@@ -735,6 +785,7 @@ impl System for FakeSystem {
     fn run_merged(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
         let line = args.join(" ");
         self.log(format!("{program} {line} 2>&1"));
+        self.act_on(&format!("{program} {line}"));
         if self.not_starting.iter().any(|p| p == program) {
             return Err(io::Error::from_raw_os_error(2));
         }
@@ -904,6 +955,10 @@ impl System for FakeSystem {
 
     fn run_quiet(&self, program: &str, args: &[&str]) -> io::Result<i64> {
         self.log(format!("{program} {}", args.join(" ")));
+        if let (Some(cost), ["start", "DusmSvc"]) = (self.cost_on_restart, args) {
+            self.cost.set(Some(cost));
+        }
+        self.act_on(&format!("{program} {}", args.join(" ")));
         if self.not_starting.iter().any(|p| p == program) {
             return Err(io::Error::from_raw_os_error(2));
         }
@@ -919,6 +974,36 @@ impl System for FakeSystem {
             .iter()
             .find(|(p, _)| *p == program)
             .map_or(1, |(_, code)| *code))
+    }
+
+    fn move_clock(&self, seconds: i64) -> io::Result<()> {
+        self.log(format!("Set-Date -Adjust {seconds}s"));
+        self.now.set(self.now.get() + seconds * 1000);
+        Ok(())
+    }
+
+    fn network_cost(&self) -> Option<u32> {
+        self.log("GetCost".into());
+        self.cost.get()
+    }
+
+    fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
+        self.log(format!("app menu of {name}"));
+        self.menu.clone()
+    }
+
+    fn hold(&self, path: &str) -> io::Result<()> {
+        self.log(format!("hold {path}"));
+        if !self.files.borrow().contains_key(path) {
+            return Err(Self::missing(path));
+        }
+        self.held.borrow_mut().push(path.to_string());
+        Ok(())
+    }
+
+    fn let_go(&self) {
+        self.log("let go".into());
+        self.held.borrow_mut().clear();
     }
 
     fn stop_computer(&self) {

@@ -245,6 +245,19 @@ pub trait System {
     /// `& program args 2>$null`: the program run and waited for; the bytes of its output (its errors thrown away).
     /// Err: it could not start.
     fn run_output(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>>;
+    /// `Set-Date -Adjust`: Windows' clock moved by `seconds` (SetSystemTime; ROADMAP P3.32). Only in the Sandbox.
+    fn move_clock(&self, seconds: i64) -> io::Result<()>;
+    /// The cost of the computer's connection as Windows' network list gives it to Chromium and ThoronSetup
+    /// (`INetworkCostManager::GetCost` with no address, NLM_CONNECTION_COST_* flags); None when it cannot be asked.
+    fn network_cost(&self) -> Option<u32>;
+    /// The app menu of the processes named `name` read by UI Automation, up to MENU_TRIES times, as a person
+    /// opens it (ROADMAP P3.33): the names of the buttons pressed to open it, its items, and what stopped a read.
+    fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>);
+    /// The file at `path` opened and kept open until [`System::let_go`], shared for reading only, so that nothing
+    /// can write, rename or delete it, nor the folder that holds it (ROADMAP P3.27).
+    fn hold(&self, path: &str) -> io::Result<()>;
+    /// Every file [`System::hold`] keeps open closed.
+    fn let_go(&self);
     /// `Stop-Computer -Force`: the PC shut down, programs that still run closed.
     fn stop_computer(&self);
 }
@@ -255,6 +268,8 @@ pub struct Real {
     processes: RefCell<Vec<Child>>,
     /// Set to stop the pages of `record_cookies`.
     pages_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// The files [`System::hold`] keeps open.
+    held: RefCell<Vec<fs::File>>,
 }
 
 impl System for Real {
@@ -697,6 +712,52 @@ impl System for Real {
             .stderr(Stdio::null())
             .status()?;
         Ok(status.code().map_or(-1, i64::from))
+    }
+
+    fn move_clock(&self, seconds: i64) -> io::Result<()> {
+        native::move_clock(seconds)
+    }
+
+    fn hold(&self, path: &str) -> io::Result<()> {
+        let mut open = fs::OpenOptions::new();
+        open.read(true);
+        // FILE_SHARE_READ only: no write, rename or delete while it is held
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut open, 1);
+        self.held.borrow_mut().push(open.open(path)?);
+        Ok(())
+    }
+
+    fn let_go(&self) {
+        self.held.borrow_mut().clear();
+    }
+
+    fn network_cost(&self) -> Option<u32> {
+        native::network_cost()
+    }
+
+    fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
+        use thoron_qa::about_updater_states_check::{app_menu, MENU_TRIES};
+        let (mut pressed_on, mut items, mut notes) = (Vec::new(), Vec::new(), Vec::new());
+        for attempt in 1..=MENU_TRIES {
+            let pids = self.pids(name);
+            for &pid in &pids {
+                if let Some(found) = app_menu(pid, &mut pressed_on, &mut notes) {
+                    items = found;
+                    break;
+                }
+            }
+            if !items.is_empty() {
+                break;
+            }
+            notes.push(format!("try {attempt}: {} process(es), no app menu read", pids.len()));
+            if attempt < MENU_TRIES {
+                self.sleep(5000);
+            }
+        }
+        // a button pressed on several tries is named once
+        pressed_on.dedup();
+        (pressed_on, items, notes)
     }
 
     fn stop_computer(&self) {
@@ -1792,6 +1853,51 @@ mod native {
         }
     }
 
+    /// Windows' clock moved by `seconds`: the time now (UTC) as a FILETIME, moved, set back as the system time.
+    /// SetSystemTime enables the right to set the clock itself (the Sandbox's account holds it).
+    pub fn move_clock(seconds: i64) -> std::io::Result<()> {
+        use windows::Win32::System::SystemInformation::{GetSystemTime, SetSystemTime};
+        use windows::Win32::System::Time::FileTimeToSystemTime;
+        // SAFETY: every structure is a local of this function, filled by Windows before it is read.
+        unsafe {
+            let now = GetSystemTime();
+            let mut file = FILETIME::default();
+            SystemTimeToFileTime(&now, &mut file).map_err(std::io::Error::other)?;
+            let ticks = ((u64::from(file.dwHighDateTime) << 32) | u64::from(file.dwLowDateTime)) as i64;
+            // FILETIME counts 100 ns steps
+            let moved = ticks.saturating_add(seconds.saturating_mul(10_000_000)) as u64;
+            let file = FILETIME {
+                dwLowDateTime: moved as u32,
+                dwHighDateTime: (moved >> 32) as u32,
+            };
+            let mut then = SYSTEMTIME::default();
+            FileTimeToSystemTime(&file, &mut then).map_err(std::io::Error::other)?;
+            SetSystemTime(&then).map_err(std::io::Error::other)
+        }
+    }
+
+    /// `INetworkCostManager::GetCost` with no address, as Chromium's NetworkCostChangeNotifierWin and ThoronSetup's
+    /// `Metered()` ask it; None when the network list cannot be asked.
+    pub fn network_cost() -> Option<u32> {
+        use windows::Win32::Networking::NetworkListManager::{INetworkCostManager, NetworkListManager};
+        use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+        // its own thread: the logon's thread may be in another apartment already
+        std::thread::spawn(|| {
+            // SAFETY: COM is started on this new thread before the network list is made; the cost is a local
+            // written by GetCost; the interface is released when it goes out of scope, on this thread.
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                let costs: INetworkCostManager = CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL).ok()?;
+                let mut cost = 0u32;
+                costs.GetCost(&mut cost, std::ptr::null()).ok()?;
+                Some(cost)
+            }
+        })
+        .join()
+        .ok()
+        .flatten()
+    }
+
     /// The shell's CopyHere of a zip's items into a folder, on a thread of its own in a single-threaded apartment
     /// (as PowerShell's), which then serves the shell's messages for `serve`: the shell may copy on after the call
     /// returned. Err: the words of what threw.
@@ -2411,6 +2517,14 @@ mod native {
 
     pub fn user_sid() -> String {
         String::new()
+    }
+
+    pub fn move_clock(_seconds: i64) -> std::io::Result<()> {
+        Err(std::io::Error::other("only on Windows"))
+    }
+
+    pub fn network_cost() -> Option<u32> {
+        None
     }
 
     pub fn shell_copy_here(_zip: &str, _folder: &str, _serve: std::time::Duration) -> Result<(), String> {

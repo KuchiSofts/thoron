@@ -13,6 +13,7 @@
 //! The installer check itself, and what every Sandbox check shares, are in thoron-qa (`sandbox_install_check`);
 //! what it runs inside the Sandbox is [`install_logon`].
 
+pub mod browser_update_cases;
 pub mod guide_click;
 pub mod guide_logon;
 pub mod guide_run;

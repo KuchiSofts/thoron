@@ -389,3 +389,18 @@ fn test_signed_makes_a_manifest_its_key_signs() {
     assert_eq!(data["thoron_version"], json!("0.1.1"));
     assert_eq!(data["critical"], json!(false));
 }
+
+// ROADMAP P3.32: the names a log may not hold are the ones given (the Sandbox's own account and computer, read
+// there), each as a whole word of the log; what was found is named, never quoted.
+#[test]
+fn a_log_holding_the_names_given_is_found_as_words_only() {
+    let log = "20261220T101500Z failed reason=network_error_105 installed=160.0.8195.4501\n";
+    assert!(log_problems_of(log, r"C:\copies\Thoron", "Someone", "PC-1").is_empty());
+    let named = "20261220T101500Z failed reason=someone installed=1\n20261220T101501Z pc reason=x\n";
+    assert_eq!(
+        log_problems_of(named, r"C:\copy", "Someone", "PC"),
+        ["the log holds the user's name", "the log holds the computer's name"]
+    );
+    // a name that is only a part of a word, and an empty name, are not found
+    assert!(log_problems_of("20261220T101500Z failed reason=someones\n", r"C:\copy", "Someone", "").is_empty());
+}

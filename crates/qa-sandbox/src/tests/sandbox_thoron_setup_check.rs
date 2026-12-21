@@ -28,7 +28,10 @@ fn passed() -> Value {
         "first": {"exit": "0", "said": "Thoron 0.1.1 is installed.", "folders": "159.0.8154.3400",
                   "temp_left": "0"},
         "profile": {"window": true, "closed": true, "profile_made": true, "marker": false},
-        "next": {"exit": "0", "said": "Thoron 0.1.2 is installed.", "folders": "159.0.8154.3401", "temp_left": "0"},
+        "next": {"exit": "0", "said": "Thoron 0.1.2 is installed.", "folders": "159.0.8154.3401", "temp_left": "0",
+                 "swap": {"launched_before": false, "write": "refused 32", "rename": "refused 32",
+                          "delete": "refused", "folder": "refused 5",
+                          "ran": {"from_download": true, "checked_file": true}}},
         "start": {"marker": "", "window": true, "closed": true, "snapshots": "", "marker_left": false,
                   "snapshot_log": ""},
         "changed": {"exit": "5", "said": "The download is not the installer Thoron's signed release names, so it \
@@ -158,7 +161,8 @@ fn test_each_wrong_outcome_is_named() {
     let mut bad = passed();
     bad["changed"] = json!({"exit": "0", "folders": "159.0.8154.3401,159.0.8154.3402", "said": "is installed",
                             "temp_left": "0"});
-    bad["next"] = json!({"exit": "4", "folders": "159.0.8154.3401", "said": "could not reach", "temp_left": "0"});
+    bad["next"]["exit"] = json!("4");
+    bad["next"]["said"] = json!("could not reach");
     bad["forged"]["said"] = json!("something else");
     let found = problems(&object(bad), &versions());
     assert_eq!(found.len(), 4, "{found:?}");
@@ -365,7 +369,12 @@ fn ps_of(value: &Value) -> Ps {
         Value::Bool(b) => Ps::Bool(*b),
         Value::Str(s) => Ps::Str(s.to_string_lossy()),
         Value::Map(map) => Ps::Ordered(map.iter().map(|(k, v)| (k.to_string_lossy(), ps_of(v))).collect()),
-        other => panic!("not written by the logon: {other:?}"),
+        Value::List(items) => Ps::List(items.iter().map(ps_of).collect()),
+        Value::Null => Ps::Null,
+        other => match other.as_i64() {
+            Some(n) => Ps::Int(n),
+            None => panic!("not written by the logon: {other:?}"),
+        },
     }
 }
 
@@ -376,6 +385,12 @@ fn found(exit: &str, said: &str, folders: &str, left: &str) -> Ps {
         ("folders", Ps::from(folders)),
         ("temp_left", Ps::from(left)),
     ])
+}
+
+/// A run of "next" where Setup ended before its download was seen: no swap was tried.
+fn untried(mut step: Ps) -> Ps {
+    step.set("swap", Ps::ordered([("tried", Ps::Bool(false))]));
+    step
 }
 
 fn thoron() -> String {
@@ -401,7 +416,11 @@ fn quick_step(step: &str, process: usize) -> Vec<String> {
         format!(
             r"start {}{scheduled} --from-folder=C:\ThoronTest\in\www\{step} --message-file=C:\ThoronTest\out\message-{step}.txt{}",
             setup(),
-            if step == "first" { " --fail-first-looks=2" } else { "" }
+            match step {
+                "first" => " --fail-first-looks=2".to_string(),
+                SCHEDULED => format!(r" --pause-before-launch={}\setup-ready", temp()),
+                _ => String::new(),
+            }
         ),
         format!("wait {process} 0"),
         format!("wait {process} 0"),
@@ -499,7 +518,7 @@ fn test_the_logon_runs_setup_for_each_step_and_records_what_it_left() {
                     ("marker", Ps::Bool(false)),
                 ])
             ),
-            ("next", found("0", "Thoron 0.1.2 is installed.", folders, "2")),
+            ("next", untried(found("0", "Thoron 0.1.2 is installed.", folders, "2"))),
             ("start", start_found("", "", false, "")),
             (
                 "changed",
@@ -588,10 +607,13 @@ fn test_what_the_logon_wrote_is_what_the_check_reads() {
         next: "159.0.8154.3401".into(),
         newer: "159.0.8154.3402".into(),
     };
-    // every step read as the check reads it: only forged's missing message is named
+    // every step read as the check reads it: only forged's missing message is named, and that no swap was tried
     assert_eq!(
         problems(&read, &versions),
-        ["forged: Setup's message does not say 'cannot verify the release (bad_signature)': ''"]
+        [
+            "forged: Setup's message does not say 'cannot verify the release (bad_signature)': ''",
+            "next: no swap was tried (the download was never seen at its full size before the launch)",
+        ]
     );
 }
 
@@ -905,7 +927,7 @@ fn test_a_sandbox_that_already_runs_is_not_touched() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     assert_eq!(main_with(&hooks, &args(), &mut out, &mut err), 2);
     assert_eq!(
-        run(&hooks, temp.path(), 1.0)["error"],
+        run(&hooks, temp.path(), 1.0, "")["error"],
         json!("a Windows Sandbox already runs; only one can, and this check closes its own at the end")
     );
     assert_eq!(calls.prepare.get(), 0);
@@ -993,9 +1015,554 @@ fn test_the_sandbox_starts_the_logon_command_of_the_program_inside() {
         start: &start,
         close: &close,
     };
-    run(&hooks, temp.path(), 0.0);
+    run(&hooks, temp.path(), 0.0, "");
     let config = started.borrow();
     let command = logon::logon_command(LOGON);
     assert!(config.contains(&format!("<Command>{command}</Command>")), "{config}");
     assert!(!config.contains("run.ps1"));
+}
+
+// --- P3.35: the swaps between the check and the launch ---------------------------------------------------------
+
+/// A Sandbox whose "next" Setup runs for nine polls with its checked download at full size in a folder of its own
+/// (`held`: Setup holds it, as `HoldVerifiedFile` does).
+fn swapped(held: bool) -> (FakeSystem, String) {
+    let folder = format!(r"{}\ThoronSetup4321_ab", temp());
+    let file = format!(r"{folder}\0123456789abcdef.exe");
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
+        s.put(&format!(r"C:\ThoronTest\in\www\next\{NEXT}"), b"MZ the installer of B");
+        s.ends_after = vec![("thoron_setup_for_tests.exe", 9)];
+        // the download is there only while "next" runs: its Setup is the third start
+        let download = file.clone();
+        s.on_start = vec![(
+            2,
+            Box::new(move |s: &FakeSystem| s.put(&download, b"MZ the installer of B")),
+        )];
+        if held {
+            s.held.borrow_mut().push(file.clone());
+        }
+        // let go on, Setup launches the download
+        let ready: &'static str = Box::leak(format!(r"write {}\{READY}", temp()).into_boxed_str());
+        let launched = file.clone();
+        s.on_args.push((
+            ready,
+            Box::new(move |s: &FakeSystem| s.listed.borrow_mut().push((4242, launched.clone()))),
+        ));
+    });
+    (system, file)
+}
+
+fn swap_of(system: &FakeSystem) -> Ps {
+    results(system)
+        .get("next")
+        .and_then(|n| n.get("swap"))
+        .cloned()
+        .unwrap()
+}
+
+#[test]
+fn test_the_checked_installer_cannot_be_swapped_before_its_launch() {
+    let (system, file) = swapped(true);
+    assert_eq!(
+        swap_of(&system),
+        Ps::ordered([
+            ("launched_before", Ps::Bool(false)),
+            ("write", Ps::from("refused 32")),
+            ("rename", Ps::from("refused 32")),
+            ("delete", Ps::from("refused")),
+            ("folder", Ps::from("refused 32")),
+            (
+                "ran",
+                Ps::ordered([("from_download", Ps::Bool(true)), ("checked_file", Ps::Bool(true))])
+            ),
+        ])
+    );
+    assert_eq!(system.text(&file).unwrap(), "MZ the installer of B");
+    // the swaps after three polls at full size, then Setup let go on
+    let done = system.done.borrow();
+    let write = done.iter().position(|l| *l == format!("write {file}")).unwrap();
+    let ready = done
+        .iter()
+        .position(|l| *l == format!(r"write {}\setup-ready", temp()))
+        .unwrap();
+    assert!(write < ready);
+    assert_eq!(done[..write].iter().filter(|l| *l == "wait 2 0").count(), 3);
+    let mut found = object(
+        thoron_common::pyjson::loads(&format!(
+            "{{\"next\": {{\"swap\": {}}}}}",
+            powershell::convert_to_json(&swap_of(&system), 5)
+        ))
+        .unwrap(),
+    );
+    assert_eq!(swap_problems(&found), Vec::<String>::new());
+    found.insert("next".into(), json!({"swap": {"tried": false}}));
+    assert_eq!(
+        swap_problems(&found),
+        ["next: no swap was tried (the download was never seen at its full size before the launch)"]
+    );
+}
+
+#[test]
+fn test_a_swap_that_gets_through_is_named() {
+    let (system, file) = swapped(false);
+    assert_eq!(
+        swap_of(&system),
+        Ps::ordered([
+            ("launched_before", Ps::Bool(false)),
+            ("write", Ps::from("done")),
+            ("rename", Ps::from("done")),
+            ("delete", Ps::from("done")),
+            ("folder", Ps::from("done")),
+            // what runs from the download's place is not the file Setup checked
+            (
+                "ran",
+                Ps::ordered([("from_download", Ps::Bool(true)), ("checked_file", Ps::Bool(false))])
+            ),
+        ])
+    );
+    assert!(system
+        .text(&format!(r"{}\ThoronSetup4321_ab-old\0123456789abcdef.exe.old", temp()))
+        .is_some());
+    assert!(system.text(&file).is_none());
+    let mut r = object(passed());
+    r.insert(
+        "next".into(),
+        json!({"swap": {"launched_before": true, "write": "done", "rename": "refused 32", "delete": "refused",
+                        "folder": "done"}}),
+    );
+    assert_eq!(
+        swap_problems(&r),
+        [
+            "next: the installer was already running when the swaps were tried",
+            "next: the write swap of the checked installer was not refused ('done')",
+            "next: the folder swap of the checked installer was not refused ('done')",
+            "next: the installer that ran after the swaps was never seen",
+        ]
+    );
+    let ran = |from: bool, same: bool| json!({"from_download": from, "checked_file": same});
+    for (seen, words) in [
+        (
+            ran(true, false),
+            "next: the installer that ran is not the file Setup checked (from the download True, same SHA-256 False)",
+        ),
+        (
+            ran(false, true),
+            "next: the installer that ran is not the file Setup checked (from the download False, same SHA-256 True)",
+        ),
+    ] {
+        let mut r = object(passed());
+        r.get_mut("next").unwrap()["swap"]["ran"] = seen;
+        assert_eq!(swap_problems(&r), [words]);
+    }
+}
+
+// --- P3.27: the way back ---------------------------------------------------------------------------------------
+
+const A: &str = "159.0.8154.3400";
+const B: &str = "159.0.8154.3401";
+
+/// A Sandbox where the way back does what it should. Starts: 0 Setup first, 1 A, 2 the snapshot before, 3 Setup
+/// next, 4 B, 5 changed, 6 forged, 7 the way back, 8 the daily task after it, 9 A, 10 the snapshot after, 11 the
+/// comparison.
+fn went_back(arg: &str, change: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
+    let update = format!(r"{}\Update", thoron());
+    let exe = format!(r"{}\Application\thoron.exe", thoron());
+    let (mut system, _) = (FakeSystem::sandbox(), ());
+    system.put(r"C:\ThoronTest\in\thoron_setup_for_tests.exe", b"MZ");
+    let app = format!(r"{}\Application", thoron());
+    system.dirs.borrow_mut().push(format!(r"{app}\{A}"));
+    system.put(&exe, b"MZ");
+    for (step, said) in [
+        ("first", "Thoron 0.1.1 is installed."),
+        ("next", "Thoron 0.1.2 is installed."),
+        (
+            "changed",
+            "The download is not the installer Thoron's signed release names.",
+        ),
+        ("forged", "Thoron Setup cannot verify the release (bad_signature)."),
+        (WAY_BACK, "Thoron 0.1.1 is installed again."),
+        (
+            PASSED,
+            "Thoron 0.1.2 was passed over on this computer; the next release is installed.",
+        ),
+    ] {
+        system.put(&format!(r"C:\ThoronTest\out\message-{step}.txt"), said.as_bytes());
+    }
+    system.put(&format!(r"{}\User Data\Local State", thoron()), b"{}");
+    system.exit_by_start = vec![(5, 5), (6, 2), (8, 8)];
+    system.window_programs = vec![r"Thoron\Application\thoron.exe"];
+    system.printed_by_start = vec![(11, b"same\r\n".to_vec(), Vec::new())];
+    // the installer's key, with the version it writes there
+    system
+        .registry
+        .borrow_mut()
+        .insert(DOWNGRADE_KEY.into(), vec![("pv".into(), 0)]);
+    // reg.exe puts DowngradeVersion there, as an older installer does
+    system.run_codes.push(("reg.exe", 0));
+    system.on_args.push((
+        "reg.exe add",
+        Box::new(|s: &FakeSystem| {
+            if let Some(values) = s.registry.borrow_mut().get_mut(DOWNGRADE_KEY) {
+                values.push((DOWNGRADE_VALUE.into(), 0));
+            }
+        }),
+    ));
+    let (records, back) = (update.clone(), (update, exe.clone(), app));
+    let b_runs = exe;
+    system.on_start = vec![
+        (
+            3,
+            Box::new(move |s: &FakeSystem| {
+                s.put(
+                    &format!(r"{records}\installed-release"),
+                    format!("{B} 0.1.2 1 ab normal https://x/b.exe\n").as_bytes(),
+                );
+                s.put(
+                    &format!(r"{records}\previous-release"),
+                    format!("{A} 0.1.1 1 cd normal https://x/a.exe\n").as_bytes(),
+                );
+                s.put(&format!(r"{records}\start-guard"), format!("{A} 0 ended\n").as_bytes());
+                s.versions.borrow_mut().push((b_runs.clone(), B.into()));
+            }),
+        ),
+        (
+            7,
+            Box::new(move |s: &FakeSystem| {
+                let (update, exe, _) = &back;
+                s.files.borrow_mut().remove(&format!(r"{update}\previous-release"));
+                s.put(
+                    &format!(r"{update}\installed-release"),
+                    format!("{A} 0.1.1 1 cd normal https://x/a.exe\n").as_bytes(),
+                );
+                s.put(&format!(r"{update}\passed-over"), format!("{B}\n").as_bytes());
+                s.versions.borrow_mut().push((exe.clone(), A.into()));
+                // A's installer and the way back delete DowngradeVersion
+                if let Some(values) = s.registry.borrow_mut().get_mut(DOWNGRADE_KEY) {
+                    values.retain(|(name, _)| name != DOWNGRADE_VALUE);
+                }
+                // the way back ends by starting A
+                s.windows.borrow_mut().push(700);
+                s.browsers.set(2);
+            }),
+        ),
+    ];
+    change(&mut system);
+    assert_eq!(logon_as(&system, arg, &mut Vec::new()), 0);
+    system
+}
+
+fn way_back_results(system: &FakeSystem) -> thoron_qa::sandbox_install_check::Results {
+    let text = system.text(RESULTS).unwrap();
+    object(thoron_common::pyjson::loads(text.trim_start_matches('\u{feff}').trim_end()).unwrap())
+}
+
+#[test]
+fn test_the_way_back_runs_setup_then_the_daily_task_then_a_with_its_profile() {
+    let system = went_back(WAY_BACK, |_| {});
+    let r = way_back_results(&system);
+    let versions = Versions {
+        first: A.into(),
+        next: B.into(),
+        newer: "159.0.8154.3402".into(),
+    };
+    assert_eq!(way_back_problems(&r, &versions), Vec::<String>::new(), "{r:?}");
+    let app = format!(r"{}\Application", thoron());
+    let setup_runs: Vec<String> = system
+        .done
+        .borrow()
+        .iter()
+        .filter(|l| l.starts_with(&format!("start {}", setup())))
+        .cloned()
+        .collect();
+    let www = r"C:\ThoronTest\in\www";
+    let message = |step: &str| format!(r"--message-file=C:\ThoronTest\out\message-{step}.txt");
+    // A's release recorded at its install; the way back downloads A again; the daily task is offered B again
+    assert_eq!(
+        setup_runs[0],
+        format!(
+            r"start {} --from-folder={www}\first {} --fail-first-looks=2 --program-folder={app}",
+            setup(),
+            message("first")
+        )
+    );
+    assert_eq!(
+        setup_runs[4],
+        format!(
+            r"start {} --way-back --program-folder={app} --from-folder={www}\first {}",
+            setup(),
+            message(WAY_BACK)
+        )
+    );
+    assert_eq!(
+        setup_runs[5],
+        format!(
+            r"start {} --scheduled --variant=win-x64-avx2 --program-folder={app} --from-folder={www}\next {}",
+            setup(),
+            message(PASSED)
+        )
+    );
+    assert_eq!(r[WENT_BACK]["route"], json!(ROUTE));
+    assert_eq!(
+        r["records_before"]["previous-release"],
+        json!(format!("{A} 0.1.1 1 cd normal https://x/a.exe"))
+    );
+    assert_eq!(r[WENT_BACK]["records"]["previous-release"], json!(""));
+    // the marker went into A's profile before B, and was there for A after the way back
+    let marker = format!(r"{}\{MARKER}", thoron());
+    let done = system.done.borrow();
+    assert!(
+        done.iter().position(|l| *l == format!("write {marker}")).unwrap()
+            < done.iter().position(|l| l.contains(&setup_runs[1])).unwrap()
+    );
+    assert_eq!(r[BACK_START]["compare"], json!("same"));
+    // A, started by the way back, was waited for and closed as a person closes it, before the daily task ran
+    assert_eq!(
+        (&r[WAY_BACK]["started"], &r[WAY_BACK]["closed"]),
+        (&json!(true), &json!(true))
+    );
+    let closed = done.iter().position(|l| l == "close 700").unwrap();
+    assert!(done.iter().position(|l| l.contains(&setup_runs[4])).unwrap() < closed);
+    assert!(closed < done.iter().position(|l| l.contains(&setup_runs[5])).unwrap());
+}
+
+#[test]
+fn test_the_way_back_puts_a_downgrade_value_there_first_and_finds_it_gone() {
+    let system = went_back(WAY_BACK, |_| {});
+    let r = way_back_results(&system);
+    // as an older release's installer writes it: the version gone back from
+    let plant = format!(r"reg.exe add HKCU\Software\Thoron /v {DOWNGRADE_VALUE} /t REG_SZ /d {B} /f");
+    let done = system.done.borrow();
+    let at = |line: &str| done.iter().position(|l| l.contains(line)).unwrap();
+    assert!(at(&plant) < at("--way-back --program-folder"));
+    drop(done);
+    assert_eq!(r[WENT_BACK]["downgrade_planted"], json!(0));
+    assert_eq!(r[WENT_BACK]["key_read"], json!("read"));
+    assert_eq!(r[WENT_BACK]["key_values"], json!(["pv"]));
+    assert_eq!(r[WENT_BACK]["downgrade_version"], json!(false));
+}
+
+#[test]
+fn test_a_downgrade_read_that_shows_nothing_fails() {
+    let versions = Versions {
+        first: A.into(),
+        next: B.into(),
+        newer: "159.0.8154.3402".into(),
+    };
+    let found = |change: Box<dyn FnOnce(&mut FakeSystem)>| {
+        way_back_problems(&way_back_results(&went_back(WAY_BACK, change)), &versions)
+    };
+    // the key cannot be read
+    let unread = found(Box::new(|s| {
+        s.registry.borrow_mut().clear();
+    }));
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert!(
+        unread[0].starts_with(r"went_back: HKCU:\Software\Thoron could not be read ("),
+        "{unread:?}"
+    );
+    // the key is not the installer's: no pv in it
+    let other = found(Box::new(|s| {
+        s.registry.borrow_mut().insert(DOWNGRADE_KEY.into(), Vec::new());
+    }));
+    assert_eq!(
+        other,
+        [r"went_back: HKCU:\Software\Thoron holds no pv, the version its installer writes ([])"]
+    );
+    // reg.exe could not put the value there
+    let refused = found(Box::new(|s| {
+        s.run_codes.retain(|(program, _)| *program != "reg.exe");
+        s.run_codes.push(("reg.exe", 1));
+    }));
+    assert_eq!(
+        refused,
+        ["went_back: DowngradeVersion could not be put there before the way back (reg.exe 1)"]
+    );
+}
+
+#[test]
+fn test_what_the_way_back_did_wrong_is_named() {
+    let system = went_back(WAY_BACK, |s| {
+        // the installer's downgrade value left, the marker lost after B, a way back folder left in %TEMP%
+        s.on_start.push((
+            7,
+            Box::new(|s: &FakeSystem| {
+                if let Some(values) = s.registry.borrow_mut().get_mut(DOWNGRADE_KEY) {
+                    values.push((DOWNGRADE_VALUE.into(), 0));
+                }
+            }),
+        ));
+        s.on_start.push((
+            4,
+            Box::new(|s: &FakeSystem| {
+                s.files.borrow_mut().remove(&format!(r"{}\{MARKER}", thoron()));
+            }),
+        ));
+        s.on_start.push((
+            7,
+            Box::new(|s: &FakeSystem| s.put(&format!(r"{}\ThoronWayBack1\ThoronSetup.exe", temp()), b"MZ")),
+        ));
+        s.exit_by_start.push((8, 0));
+        // A, started by the way back, never opened a window
+        s.on_start.push((
+            7,
+            Box::new(|s: &FakeSystem| {
+                s.windows.borrow_mut().clear();
+                s.browsers.set(0);
+            }),
+        ));
+        s.exit_by_start.retain(|(start, code)| *start != 8 || *code == 0);
+    });
+    let r = way_back_results(&system);
+    let versions = Versions {
+        first: A.into(),
+        next: B.into(),
+        newer: "159.0.8154.3402".into(),
+    };
+    let found = way_back_problems(&r, &versions);
+    assert!(
+        found
+            .iter()
+            .any(|f| f.starts_with("way-back: Setup left folders in %TEMP%")),
+        "{found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|f| f.starts_with("passed: Setup ended with '0', not 8")),
+        "{found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|f| f == "went_back: DowngradeVersion is still in the registry"),
+        "{found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|f| f.starts_with("back_start: A opened no window or lost the file")),
+        "{found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|f| f.starts_with("way-back: the Thoron Setup starts at its end opened no window")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn test_the_way_back_needs_the_profile_check_and_logs_on_with_its_steps() {
+    let temp = Temp::new("setup-back");
+    let sandbox = temp.path().join("WindowsSandbox.exe");
+    fs::write(&sandbox, b"").unwrap();
+    let calls = Calls::default();
+    let running = || false;
+    let prepare = |_: &Path, _: &Path, _: &Path, _: &Path, _: &Path| -> thoron_qa::Result<Versions> {
+        bump(&calls.prepare);
+        Ok(versions())
+    };
+    let start = |_: &Path| -> std::io::Result<()> {
+        bump(&calls.start);
+        Ok(())
+    };
+    let close = || {};
+    let hooks = Hooks {
+        sandbox,
+        sandbox_running: &running,
+        prepare: &prepare,
+        start: &start,
+        close: &close,
+    };
+    // tools without thoron-profile-check: refused before anything is prepared
+    fs::write(crate::shared::program(temp.path(), "thoron-qa-sandbox-inside"), b"MZ").unwrap();
+    let mut argv = args();
+    argv.extend([
+        "--way-back".to_string(),
+        "--tools".to_string(),
+        temp.path().display().to_string(),
+    ]);
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(main_with(&hooks, &argv, &mut out, &mut err), 2);
+    let said = String::from_utf8(out).unwrap();
+    assert!(
+        said.contains("refused") && said.contains("thoron-profile-check.exe"),
+        "{said}"
+    );
+    assert_eq!((calls.prepare.get(), calls.start.get()), (0, 0));
+    // the Sandbox of --way-back runs the logon with its steps
+    let config = wsb(temp.path(), WAY_BACK);
+    assert!(
+        config.contains(&format!("<Command>{} way-back</Command>", logon::logon_command(LOGON))),
+        "{config}"
+    );
+    assert!(!wsb(temp.path(), "").contains("way-back"));
+}
+
+#[test]
+fn test_a_way_back_with_b_s_folder_held_leaves_it_and_still_goes_back() {
+    let exe = format!(r"{}\Application\thoron.exe", thoron());
+    let held = format!(r"{}\Application\{B}\{HELD_FILE}", thoron());
+    let versions = Versions {
+        first: A.into(),
+        next: B.into(),
+        newer: "159.0.8154.3402".into(),
+    };
+    let b_before = exe.clone();
+    let system = went_back(WAY_BACK_HELD, move |s| {
+        s.versions.borrow_mut().push((b_before, B.into()))
+    });
+    let r = way_back_results(&system);
+    assert_eq!(r["held"], json!({"version": B, "holding": true, "folder_left": true}));
+    assert_eq!(way_back_problems(&r, &versions), Vec::<String>::new(), "{r:?}");
+    // held from before the way back's Setup started until it ended
+    let done = system.done.borrow();
+    let at = |line: &str| done.iter().position(|l| l.contains(line)).unwrap();
+    assert!(at(&format!("hold {held}")) < at("--way-back --program-folder"));
+    assert!(at("--way-back --program-folder") < at("let go"));
+    assert!(
+        at("let go") < at(r"--from-folder=C:\ThoronTest\in\www\next --message-file=C:\ThoronTest\out\message-passed")
+    );
+    drop(done);
+
+    // the installer removed B's folder anyway: the leftover case was not shown
+    let b_before = exe.clone();
+    let gone = format!(r"{}\Application\{B}", thoron());
+    let system = went_back(WAY_BACK_HELD, move |s| {
+        s.versions.borrow_mut().push((b_before, B.into()));
+        s.on_start.push((
+            7,
+            Box::new(move |s: &FakeSystem| crate::logon::System::remove_tree(s, &gone)),
+        ));
+    });
+    let found = way_back_problems(&way_back_results(&system), &versions);
+    assert_eq!(
+        found,
+        ["held: B's folder was not held and left through the way back (version '159.0.8154.3401', held True, left False)"]
+    );
+    // without --hold-newer nothing is held
+    assert!(way_back_results(&went_back(WAY_BACK, |_| {})).get("held").is_none());
+}
+
+#[test]
+fn test_hold_newer_needs_the_way_back() {
+    let running = || false;
+    let prepare = |_: &Path, _: &Path, _: &Path, _: &Path, _: &Path| -> thoron_qa::Result<Versions> { Ok(versions()) };
+    let start = |_: &Path| -> std::io::Result<()> { Ok(()) };
+    let close = || {};
+    let hooks = Hooks {
+        sandbox: std::path::PathBuf::from("missing.exe"),
+        sandbox_running: &running,
+        prepare: &prepare,
+        start: &start,
+        close: &close,
+    };
+    let mut argv = args();
+    argv.push("--hold-newer".into());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(main_with(&hooks, &argv, &mut out, &mut err), 2);
+    assert_eq!(
+        String::from_utf8(err).unwrap(),
+        "error: --hold-newer needs --way-back\n"
+    );
 }

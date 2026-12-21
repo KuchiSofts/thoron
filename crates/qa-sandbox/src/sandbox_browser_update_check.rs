@@ -53,6 +53,7 @@ use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::{folders, wsb as sandbox_wsb, Results, INSIDE as SANDBOX_INSIDE};
 use thoron_qa::{files, http, py};
 
+use crate::browser_update_cases::{self as cases, Case};
 use crate::logon::{self, Start, System};
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 use crate::update_checks as uc;
@@ -117,6 +118,36 @@ about 30 MB a second, so the two looks meet). Then:
                  the older one, no staging folder is left, the next version runs and its About page says it is
                  up to date
 
+In place of the update, one case of the installed copy (each needs --installer and --newer; the manifest offers
+the newer build as Thoron 0.1.2):
+
+    --modes      off written in Application\update-mode before the first start. Off: opening About says it
+                 did not look and asks the stand-in nothing; the daily task (schtasks /Run /I) logs
+                 `setup_ended ... exit=9 reason=mode_off`; Check again asks for the manifest only and says off
+                 does not install. Tell me, chosen on the page (the file says notify): the browser started
+                 again and About opened only tell, asking for the manifest only; the daily task logs
+                 reason=mode_notify. Off, chosen on the page: the file says off, and the next start's look asks
+                 nothing. Automatic, chosen on the page: the look installs and asks for a relaunch.
+                 Relaunched, the newer build says it is up to date with the date of its verified look. A start
+                 with every name refused then shows a look that couldn't check and still the date of the
+                 verified look, no notice. Then the Sandbox's time services are stopped and its clock moved
+                 20 days ahead (only there), and the same start shows the notice since that date; the lines
+                 update.log gained after the clock moved name network_error_105, and a read of it finds only
+                 codes and numbers, no path, address, or the Sandbox's user or computer name (ROADMAP P3.26,
+                 P3.32)
+    --metered    the Sandbox's network is on for this case, and the daily task is switched off. Every network
+                 interface is marked metered as Settings does it (UserCost 2 under DusmSvc\Profiles), the
+                 Data Usage service started again, and the cost read back with Windows' network list as
+                 Chromium reads it, before Thoron starts; a cost that does not read metered ends the steps.
+                 About says it downloads once on a network that isn't metered, the app menu's button says
+                 "Update" with the item "Thoron 0.1.2 is available", and nothing is downloaded (P3.33)
+    --every-user installed with --system-level into Program Files, offered a critical release: About says it
+                 is an important security update that an administrator installs, shows no mode switch, the
+                 menu item says "Important security update: Thoron 0.1.2", nothing is installed, and a blocked
+                 look, before and after the clock is moved 20 days, brings no notice and no update folder
+                 (neither in %LOCALAPPDATA%\Thoron nor in Program Files); a page read with errors fails
+                 (P3.33, P3.32)
+
 The build must trust the key the manifest is signed with: a release build holds Thoron's key, so give its private
 half with `--manifest-key` (the file the key ceremony unlocked; never printed); a build that trusts the published
 test key needs none.
@@ -130,6 +161,8 @@ default the folder of this program).
         [--tools <folder>]
     thoron-qa-sandbox sandbox-browser-update-check --portable <older thoron-*-portable.zip>
         --newer <newer thoron-*-portable.zip> --work <scratch dir> [--manifest-key <file>] [--tools <folder>]
+    thoron-qa-sandbox sandbox-browser-update-check --modes|--metered|--every-user --installer <older>
+        --newer <newer> --work <scratch dir> [--manifest-key <file>] [--tools <folder>]
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
 "#;
 
@@ -144,7 +177,7 @@ pub fn wsb(work: &Path, mode: &str) -> String {
 }
 
 /// A step's outcome: Err is the message of what threw.
-type Step<T> = std::result::Result<T, String>;
+pub(crate) type Step<T> = std::result::Result<T, String>;
 
 /// The way to the stand-in: github.com mapped to it, or every name refused and the sign-in proxy in front (each
 /// rule as one argument, quoted, as the script wrote it).
@@ -174,8 +207,9 @@ pub fn browser_flags(ntlm_proxy: bool) -> Vec<String> {
     flags
 }
 
-/// `browser-update-logon <direct|ntlm|portable>`, what the Sandbox runs at logon (run.ps1 was; `portable`: the
-/// steps of `--portable`). Otherwise: the older Thoron
+/// `browser-update-logon <direct|ntlm|portable|modes|metered|every-user>`, what the Sandbox runs at logon (run.ps1
+/// was; `portable`: the steps of `--portable`; the others: a case of [`crate::browser_update_cases`]). Otherwise:
+/// the older Thoron
 /// installed; the stand-in for github.com started; Thoron started and closed, the profile marked and its snapshot
 /// taken; the update driven from the About page (`drive update`), Thoron relaunched and read again (`drive
 /// after`); the profile compared. Each step is written to out\results.json as it is reached (its time to
@@ -185,17 +219,21 @@ pub fn logon(system: &dyn System, mode: Option<&str>, out: &mut dyn Write) -> u8
     if let Some(code) = logon::outside_sandbox(system, out) {
         return code;
     }
+    let case = mode.and_then(Case::of);
     let (ntlm_proxy, portable) = match mode {
         Some("direct") => (false, false),
         Some("ntlm") => (true, false),
         Some("portable") => (false, true),
+        _ if case.is_some() => (false, false),
         _ => {
-            eprintln!("usage: {INSIDE_PROGRAM} {LOGON} <direct|ntlm|portable>");
+            eprintln!("usage: {INSIDE_PROGRAM} {LOGON} <direct|ntlm|portable|modes|metered|every-user>");
             return 2;
         }
     };
     let mut r = Ps::Ordered(Vec::new());
-    let done = if portable {
+    let done = if let Some(case) = case {
+        cases::steps(system, case, &mut r)
+    } else if portable {
         portable_steps(system, &mut r)
     } else {
         steps(system, ntlm_proxy, &mut r)
@@ -217,21 +255,21 @@ fn logon_main(args: &[String]) -> u8 {
     )
 }
 
-fn out_path(name: &str) -> String {
+pub(crate) fn out_path(name: &str) -> String {
     logon::inside_path(&["out", name])
 }
 
 /// The script's `Save`: the findings so far, ConvertTo-Json -Depth 6.
-fn save(system: &dyn System, r: &Ps) {
+pub(crate) fn save(system: &dyn System, r: &Ps) {
     logon::save(system, &out_path("results.json"), r, 6);
 }
 
-fn trace(system: &dyn System, text: &str) {
+pub(crate) fn trace(system: &dyn System, text: &str) {
     logon::trace(system, &logon::inside_path(&["out"]), text);
 }
 
 /// The script's `Mark`: the step reached, saved and traced.
-fn mark(system: &dyn System, r: &mut Ps, step: &str) {
+pub(crate) fn mark(system: &dyn System, r: &mut Ps, step: &str) {
     r.set("reached", Ps::from(step));
     save(system, r);
     trace(system, &format!("step: {step}"));
@@ -239,7 +277,7 @@ fn mark(system: &dyn System, r: &mut Ps, step: &str) {
 
 /// `@($d.<key>)`: a list as itself, one value as a list of it, and a $null `$d` or a missing key as a list of
 /// one $null (measured).
-fn list_at(found: Option<&Ps>, key: &str) -> Vec<Ps> {
+pub(crate) fn list_at(found: Option<&Ps>, key: &str) -> Vec<Ps> {
     match found.and_then(|d| d.get(key)) {
         Some(Ps::List(items)) => items.clone(),
         Some(one) => vec![one.clone()],
@@ -254,7 +292,7 @@ fn running(system: &dyn System) -> bool {
 
 /// The script's `Start-Thoron`: Thoron started with the flags, then up to 90 s for a page of it in DevTools;
 /// whether there is one. Err: Start-Process threw.
-fn start_thoron(system: &dyn System, exe: &str, flags: &[String]) -> Step<bool> {
+pub(crate) fn start_thoron(system: &dyn System, exe: &str, flags: &[String]) -> Step<bool> {
     start_thoron_at(system, exe, flags, DEVTOOLS)
 }
 
@@ -273,17 +311,34 @@ fn start_thoron_at(system: &dyn System, exe: &str, flags: &[String], port: u16) 
 
 /// The script's `Drive`: `drive <what>` with a hard limit (its time and 60 s more); whatever it saw is in its
 /// JSON file, also when it had to be stopped. None: no file, or one that is not JSON. Err: it could not start.
-fn drive(system: &dyn System, what: &str, seconds: u64) -> Step<Option<Ps>> {
-    let p = start_drive(system, what, DEVTOOLS, what)?;
+pub(crate) fn drive(system: &dyn System, what: &str, seconds: u64) -> Step<Option<Ps>> {
+    drive_as(system, what, None, what, seconds)
+}
+
+/// [`drive`] with the argument `arg` of `what` (the words a look waits for, a mode to choose), what it sees going
+/// to `drive-<name>.json`.
+pub(crate) fn drive_as(
+    system: &dyn System,
+    what: &str,
+    arg: Option<&str>,
+    name: &str,
+    seconds: u64,
+) -> Step<Option<Ps>> {
+    let p = start_drive_with(system, what, arg, DEVTOOLS, name)?;
     if !system.wait(p, Some((seconds + 60) * 1000)) {
         trace(system, &format!("drive {what} stopped after {} s", seconds + 60));
         system.kill(p);
     }
-    Ok(drive_found(system, what))
+    Ok(drive_found(system, name))
 }
 
 /// `drive <what> <port>` started, what it sees going to `drive-<name>.json`: the process. Err: it could not start.
 fn start_drive(system: &dyn System, what: &str, port: u16, name: &str) -> Step<usize> {
+    start_drive_with(system, what, None, port, name)
+}
+
+/// [`start_drive`] with the argument of `what`, after the file.
+fn start_drive_with(system: &dyn System, what: &str, arg: Option<&str>, port: u16, name: &str) -> Step<usize> {
     let file = out_path(&format!("drive-{name}.json"));
     trace(system, &format!("drive {what}"));
     let how = Start {
@@ -291,12 +346,13 @@ fn start_drive(system: &dyn System, what: &str, port: u16, name: &str) -> Step<u
         stderr: Some(out_path(&format!("drive-{name}-err.txt"))),
         ..Start::default()
     };
-    let args = [
+    let mut args = vec![
         "drive".to_string(),
         what.to_string(),
         port.to_string(),
         format!("\"{file}\""),
     ];
+    args.extend(arg.map(String::from));
     system
         .start(&logon::inside_program(), &args, &how)
         .map_err(|e| logon::start_failed(&e))
@@ -310,7 +366,7 @@ fn drive_found(system: &dyn System, name: &str) -> Option<Ps> {
 
 /// The script's `Stop-Thoron`: a normal exit of the whole browser through DevTools, as from its menu (`drive
 /// close`), up to 90 s for it to end, then 5 s; whether it ended. Err: the drive could not start.
-fn stop_thoron(system: &dyn System) -> Step<bool> {
+pub(crate) fn stop_thoron(system: &dyn System) -> Step<bool> {
     drive(system, "close", 30)?;
     let end = system.now_ms() + 90_000;
     while running(system) && system.now_ms() < end {
@@ -323,7 +379,7 @@ fn stop_thoron(system: &dyn System) -> Step<bool> {
 
 /// thoron-profile-check with these arguments, its output and errors to these files in out: its exit code, or
 /// "timeout" when it had not ended after five minutes (then ended). Err: it could not start.
-fn profile_check(system: &dyn System, args: &[String], name: &str) -> Step<(usize, bool)> {
+pub(crate) fn profile_check(system: &dyn System, args: &[String], name: &str) -> Step<(usize, bool)> {
     let how = Start {
         no_new_window: true,
         stdout: Some(out_path(&format!("{name}.txt"))),
@@ -343,7 +399,7 @@ fn profile_check(system: &dyn System, args: &[String], name: &str) -> Step<(usiz
 
 /// The script's `Snapshot`: the profile's snapshot taken (thoron-profile-check snapshot); its exit code, or
 /// "timeout".
-fn snapshot(system: &dyn System, data: &str, name: &str) -> Step<Ps> {
+pub(crate) fn snapshot(system: &dyn System, data: &str, name: &str) -> Step<Ps> {
     let args = [
         "snapshot".to_string(),
         format!("\"{data}\""),
@@ -359,17 +415,17 @@ fn snapshot(system: &dyn System, data: &str, name: &str) -> Step<Ps> {
 }
 
 /// `$p.ExitCode`.
-fn exit_of(system: &dyn System, p: usize) -> Ps {
+pub(crate) fn exit_of(system: &dyn System, p: usize) -> Ps {
     system.exit_code(p).map_or(Ps::Null, Ps::Int)
 }
 
 /// `(Get-Item <exe>).VersionInfo.FileVersion`: $null for a program that is not there.
-fn version_of(system: &dyn System, exe: &str) -> Ps {
+pub(crate) fn version_of(system: &dyn System, exe: &str) -> Ps {
     system.file_version(exe).map_or(Ps::Null, Ps::Str)
 }
 
 /// `@(Get-ChildItem <app> -Directory | ForEach-Object { $_.Name })`.
-fn folders_in(system: &dyn System, app: &str) -> Ps {
+pub(crate) fn folders_in(system: &dyn System, app: &str) -> Ps {
     match system.list(app) {
         Ok(items) => Ps::List(
             items
@@ -387,7 +443,7 @@ fn folders_in(system: &dyn System, app: &str) -> Ps {
 
 /// The stand-in for github.com started; it makes its certificate and writes the hash of its public key, which
 /// the browser is told to trust: whether it serves, and that hash. Err: it could not start.
-fn stand_in(system: &dyn System, ntlm_proxy: bool) -> Step<(bool, String)> {
+pub(crate) fn stand_in(system: &dyn System, ntlm_proxy: bool) -> Step<(bool, String)> {
     let pin = logon::join(&system.env("TEMP"), "github-spki.txt");
     let how = Start {
         hidden: true,
@@ -530,25 +586,7 @@ fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
     // --ignore-certificate-errors-spki-list is added once the stand-in has made its certificate
     let mut flags = browser_flags(ntlm_proxy);
 
-    mark(system, r, "install");
-    let copy = logon::join(&system.env("TEMP"), "installer.exe");
-    let installer =
-        logon::first_named(system, &logon::inside_path(&["in", "install"]), ".exe").ok_or(logon::NULL_PATH)?;
-    if let Err(e) = system.copy(&installer, &copy) {
-        eprintln!("Copy-Item : {}", logon::system_message(&e));
-    }
-    let args = ["--silent", "--do-not-launch-chrome"].map(String::from);
-    let p = system
-        .start(&copy, &args, &Start::default())
-        .map_err(|e| logon::start_failed(&e))?;
-    system.wait(p, Some(300_000));
-    r.set("install_exit", exit_of(system, p));
-    let installed = if system.exists(&exe) {
-        version_of(system, &exe)
-    } else {
-        Ps::from("")
-    };
-    r.set("installed_version", installed);
+    install(system, r, &[], &exe)?;
 
     mark(system, r, "server");
     let (serving, spki) = stand_in(system, ntlm_proxy)?;
@@ -633,6 +671,32 @@ fn steps(system: &dyn System, ntlm_proxy: bool, r: &mut Ps) -> Step<()> {
         .map(|text| logon::lines_of(&text))
         .unwrap_or_default();
     r.set("proxy", Ps::List(proxy.into_iter().map(Ps::Str).collect()));
+    Ok(())
+}
+
+/// The older Thoron installed from in\install, silent, with `more` switches (`--system-level`): its exit code and
+/// the version of `exe` after it ("" when it is not there). Err: the installer could not start.
+pub(crate) fn install(system: &dyn System, r: &mut Ps, more: &[&str], exe: &str) -> Step<()> {
+    mark(system, r, "install");
+    let copy = logon::join(&system.env("TEMP"), "installer.exe");
+    let installer =
+        logon::first_named(system, &logon::inside_path(&["in", "install"]), ".exe").ok_or(logon::NULL_PATH)?;
+    if let Err(e) = system.copy(&installer, &copy) {
+        eprintln!("Copy-Item : {}", logon::system_message(&e));
+    }
+    let mut args = ["--silent", "--do-not-launch-chrome"].map(String::from).to_vec();
+    args.extend(more.iter().map(|a| a.to_string()));
+    let p = system
+        .start(&copy, &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    system.wait(p, Some(300_000));
+    r.set("install_exit", exit_of(system, p));
+    let installed = if system.exists(exe) {
+        version_of(system, exe)
+    } else {
+        Ps::from("")
+    };
+    r.set("installed_version", installed);
     Ok(())
 }
 
@@ -892,7 +956,7 @@ pub fn waited_its_turn(r: &Results) -> bool {
 
 /// The package entry of the manifest: the newer package, for a copy of `kind` (`installed`, `portable`) of the
 /// test variant.
-fn packages(package: &Path, variant: &str, kind: &str) -> Result<ManifestValue> {
+pub(crate) fn packages(package: &Path, variant: &str, kind: &str) -> Result<ManifestValue> {
     let name = package
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -1102,6 +1166,20 @@ pub fn prepare(
     Ok(())
 }
 
+/// The builds of the two installers (older, newer). ValueError: one has no version, or both the same.
+pub fn versions(installer: &Path, newer_installer: &Path) -> Result<(String, String)> {
+    let older = file_version(installer)?;
+    let newer = file_version(newer_installer)?;
+    if older.is_empty() || newer.is_empty() || older == newer {
+        return Err(Error::Value(format!(
+            "the two installers must be two builds ({}, {})",
+            thoron_common::python::repr(&older),
+            thoron_common::python::repr(&newer)
+        )));
+    }
+    Ok((older, newer))
+}
+
 /// The run in Windows Sandbox: its findings and the two builds (older, newer).
 pub fn run(
     installer: &Path,
@@ -1112,15 +1190,7 @@ pub fn run(
     ntlm_proxy: bool,
     tools: &Path,
 ) -> Result<(Results, String, String)> {
-    let older = file_version(installer)?;
-    let newer = file_version(newer_installer)?;
-    if older.is_empty() || newer.is_empty() || older == newer {
-        return Err(Error::Value(format!(
-            "the two installers must be two builds ({}, {})",
-            thoron_common::python::repr(&older),
-            thoron_common::python::repr(&newer)
-        )));
-    }
+    let (older, newer) = versions(installer, newer_installer)?;
     prepare(
         installer,
         newer_installer,
@@ -1190,6 +1260,19 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             "write the result for thoron-release release prepare --installed-update-check, with the SHA-256 of \
                  the chrome.dll it updated to (binary_sha256)",
         ),
+        Opt::new("--modes", Kind::Flag).help(
+            "in place of the update: the mode chosen on the About page and what the next look and the daily task do, \
+             then the notice once the update addresses are blocked and the Sandbox's clock is moved (ROADMAP P3.26, \
+             P3.32)",
+        ),
+        Opt::new("--metered", Kind::Flag).help(
+            "in place of the update: the Sandbox's network (on) marked metered; the look tells, the app menu shows \
+             the release, nothing downloads (ROADMAP P3.33)",
+        ),
+        Opt::new("--every-user", Kind::Flag).help(
+            "in place of the update: installed for every user and offered a critical release; it stands out, \
+             nothing installs, and the moved clock brings no notice (ROADMAP P3.33, P3.32)",
+        ),
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
@@ -1200,7 +1283,25 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(code) => return code,
     };
     let portable = a.get("--portable").map(PathBuf::from);
-    let refused = if portable.is_some() {
+    let chosen: Vec<Case> = Case::ALL.into_iter().filter(|case| a.flag(&case.option())).collect();
+    let refused = if let Some(case) = chosen.first() {
+        if chosen.len() > 1 {
+            Some(format!(
+                "give one of --modes, --metered and --every-user, not {}",
+                chosen.len()
+            ))
+        } else {
+            ["--portable", "--through-ntlm-proxy", "--report"]
+                .into_iter()
+                .find(|name| a.get(name).is_some() || a.flag(name))
+                .map(|name| format!("{} takes no {name}", case.option()))
+                .or_else(|| {
+                    a.get("--installer")
+                        .is_none()
+                        .then(|| format!("{} needs --installer", case.option()))
+                })
+        }
+    } else if portable.is_some() {
         ["--installer", "--through-ntlm-proxy", "--report"]
             .into_iter()
             .find(|name| a.get(name).is_some() || a.flag(name))
@@ -1243,6 +1344,25 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             ))
             .exit(err);
         }
+    }
+    if let Some(&case) = chosen.first() {
+        let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.get(name).unwrap_or_default()));
+        let timeout = a.float("--timeout").unwrap_or(3600.0);
+        return match cases::run(
+            case,
+            &resolve("--installer"),
+            &resolve("--newer"),
+            &resolve("--work"),
+            &key,
+            timeout,
+            &tools,
+        ) {
+            Ok((r, older, newer)) => cases::report(&r, case, &older, &newer, out),
+            Err(e) => {
+                let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: FAILED ({e})");
+                1
+            }
+        };
     }
     if let Some(package) = portable {
         let newer = PathBuf::from(a.get("--newer").unwrap_or_default());
@@ -1878,7 +1998,9 @@ fn tunnel(a: TcpStream, b: TcpStream, idle: Duration) {
 /// it saw to the JSON file it is given.
 pub fn drive_main(args: &[String]) -> u8 {
     let (Some(what), Some(port), Some(file)) = (args.first(), args.get(1).and_then(|p| py::int(p)), args.get(2)) else {
-        eprintln!("usage: {INSIDE_PROGRAM} drive <update|again|after|close> <port> <file>");
+        eprintln!(
+            "usage: {INSIDE_PROGRAM} drive <update|again|after|close|look|press|mode> <port> <file> [<words|mode>]"
+        );
         return 2;
     };
     let read = match files::read_text_py(Path::new(&format!("{SANDBOX_INSIDE}\\in\\read_status.js"))) {
@@ -1898,7 +2020,11 @@ pub fn drive_main(args: &[String]) -> u8 {
         served: out_file("served.txt"),
         found: Map::new(),
     };
-    match drive.run(what) {
+    let done = match args.get(3) {
+        Some(arg) => drive.run_with(what, arg),
+        None => drive.run(what),
+    };
+    match done {
         Ok(()) => 0,
         // the last save() raised: the script ended with its traceback
         Err(e) => {
@@ -1942,6 +2068,55 @@ fn socket_url(target: &Value) -> Result<String> {
 }
 
 impl Drive {
+    /// A drive with an argument (ROADMAP P3.26, P3.32, P3.33), `look <words>`: About opened and its line read until
+    /// it says [`cases::words_of`] (up to two minutes, an install fifteen); `press <words>`: Check again pressed, then the same; `mode
+    /// <mode>`: the mode chosen on the page, then the line read once. Each keeps the last line, the line under it
+    /// (`note`) and the mode switch's value (`switch`); what it saw is saved at the end, whatever happened.
+    pub fn run_with(&mut self, what: &str, arg: &str) -> Result<()> {
+        self.found = Map::new();
+        for key in ["texts", "beats", "errors"] {
+            self.found.insert(key.into(), json!([]));
+        }
+        let done = match what {
+            "look" => self.open_about().and_then(|()| self.look(arg)),
+            "press" => self.press_check_again().and_then(|pressed| {
+                self.found.insert("pressed".into(), json!(pressed));
+                self.look(arg)
+            }),
+            "mode" => self.evaluate(&st::js_set_mode(arg)).and_then(|set| {
+                self.found.insert("set".into(), json!(set));
+                py::sleep(3.0);
+                let line = self.line()?;
+                self.found.insert("last".into(), json!(line));
+                self.read_below()
+            }),
+            _ => Ok(()),
+        };
+        if let Err(e) = done {
+            let text = format!("{what}: {}", kind_and_text(&e));
+            list_of(&mut self.found, "errors").push(json!(text));
+        }
+        self.save()
+    }
+
+    /// The line read until it says the words of `key`: the last line, the note under it and the switch kept. An
+    /// install (`relaunch`) is waited for as long as `update` waits for it.
+    fn look(&mut self, key: &str) -> Result<()> {
+        let seconds = if key == "relaunch" { 900.0 } else { 120.0 };
+        let last = self.wait(seconds, &|t| cases::words_of(key, t))?;
+        self.found.insert("last".into(), json!(last));
+        self.read_below()
+    }
+
+    /// The line under the status (`note`, ROADMAP P3.32) and the mode switch's value (`switch`, "" without one).
+    fn read_below(&mut self) -> Result<()> {
+        let note = self.evaluate(&st::js_note())?;
+        self.found.insert("note".into(), json!(note));
+        let switch = self.evaluate(&st::js_switch())?;
+        self.found.insert("switch".into(), json!(switch));
+        Ok(())
+    }
+
     /// The whole drive: what it saw is saved at the end, whatever happened; Err is what that last save raised.
     pub fn run(&mut self, what: &str) -> Result<()> {
         self.found = Map::new();
@@ -2072,13 +2247,18 @@ impl Drive {
 
     /// The About page's Check again button pressed (`js_press_check_again`): "pressed", or "hidden".
     fn press_check_again(&mut self) -> Result<String> {
+        self.evaluate(&st::js_press_check_again())
+    }
+
+    /// A script's value as text on the settings page ("no About page" when none is open).
+    fn evaluate(&mut self, expression: &str) -> Result<String> {
         let Some(tab) = self.settings_tab()? else {
             return Ok("no About page".into());
         };
         let mut ws = WebSocket::with_timeout(&socket_url(&tab)?, 20.0)?;
         let reply = ws.call(
             "Runtime.evaluate",
-            json!({"expression": st::js_press_check_again(), "returnByValue": true}),
+            json!({"expression": expression, "returnByValue": true}),
         );
         ws.close();
         let reply = reply?;

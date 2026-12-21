@@ -53,8 +53,10 @@ in a real window, for every page of a fixed list, in each browser given.
               was shown. Going back is measured from the back to the page shown again, from the back-forward
               cache or loaded again. The result names the mode ("navigation": "follow-link") and counts the
               pages prerendered, prefetched and restored, and the reasons the cache was not used. In a replay
-              every name is made unreachable, so a prefetch (which DevTools never sees) fails instead of
-              reaching the site: measure prefetch with --online. The release gate takes no such run.
+              every name is made unreachable, so a prefetch, and a prerender that starts from one (DevTools sees
+              neither), fails instead of reaching the site: measure them with --online. A next page that is
+              not the one listed (an error page, or another page in a replay) is not measured. The release gate
+              and compare take no such run yet.
     compare   the release gate's rule for two runs of one's own: exit 1 when the new run's median largest
               contentful paint of cold loads is more than --limit percent slower than the previous run's, both
               taken over the pages the previous run measured, or when the new run did not measure one of them,
@@ -397,35 +399,60 @@ pub fn link_pages(pairs: &[(String, String)]) -> Vec<String> {
 }
 
 /// The pages of a follow-link list: each line holds a page and the page it links to, separated by white space;
-/// empty lines and lines that start with # are left out. Errors name the line.
+/// empty lines and lines that start with # are left out. The next page keeps no fragment; a first page that was
+/// already on an earlier line, and a line whose two pages are one address, are refused. Errors name the line.
 pub fn read_links(text: &str) -> std::result::Result<Vec<(String, String)>, String> {
     let mut links = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
     for (index, line) in text.lines().enumerate() {
+        let number = index + 1;
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.len() != 2 {
-            return Err(format!("line {}: write a page and the page it links to", index + 1));
+            return Err(format!("line {number}: write a page and the page it links to"));
         }
-        links.push((parts[0].to_string(), parts[1].to_string()));
+        let page = parts[0].to_string();
+        let next = without_fragment(parts[1]).to_string();
+        if without_fragment(&page) == next {
+            return Err(format!(
+                "line {number}: the page and the page it links to are the same address"
+            ));
+        }
+        if seen.iter().any(|address| address == without_fragment(&page)) {
+            return Err(format!("line {number}: {page} is on an earlier line already"));
+        }
+        seen.push(without_fragment(&page).to_string());
+        links.push((page, next));
     }
     Ok(links)
+}
+
+/// The first next page of `links` that `titles` does not hold: one a replay cannot follow.
+pub fn unrecorded_next<'a>(links: &'a [(String, String)], titles: &BTreeMap<String, String>) -> Option<&'a str> {
+    links
+        .iter()
+        .map(|(_, next)| next.as_str())
+        .find(|next| !titles.contains_key(*next))
 }
 
 /// How long the pointer rests on the link before the click.
 pub const HOVER_SECONDS: f64 = 0.5;
 
 /// The script that finds the first visible link to `next`, scrolls it to the middle of the window, and returns
-/// JSON text `{x, y}` of its middle, or `""` when there is no such link.
+/// JSON text `{x, y}` of its middle, `{"newTab": true}` when the only links to it open a new tab, or `""` when
+/// there is no such link.
 pub fn link_target(next: &str) -> String {
     let address = py::dumps(&json!(next));
     format!(
-        "(() => {{ for (const a of document.querySelectorAll('a[href]')) {{ const r = \
-         a.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) continue; if (a.href.split('#')[0] !== \
-         {address}) continue; a.scrollIntoView({{block: 'center'}}); const b = a.getBoundingClientRect(); return \
-         JSON.stringify({{x: b.left + b.width / 2, y: b.top + b.height / 2}}); }} return ''; }})()"
+        "(() => {{ let newTab = false; for (const a of document.querySelectorAll('a[href]')) {{ if (!(a instanceof \
+         HTMLAnchorElement)) continue; const r = a.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) \
+         continue; if (a.href.split('#')[0] !== {address}) continue; const target = (a.target || '').toLowerCase(); \
+         if (target && target !== '_self') {{ newTab = true; continue; }} a.scrollIntoView({{block: 'center', \
+         behavior: 'instant'}}); const b = a.getBoundingClientRect(); return JSON.stringify({{x: b.left + b.width \
+         / 2, y: b.top + b.height / 2}}); }} if (newTab) return JSON.stringify({{newTab: true}}); return ''; }})()"
     )
 }
 
@@ -439,16 +466,23 @@ PerformanceObserver(() => {}); o.observe({type: 'largest-contentful-paint', buff
 o.takeRecords(); if (es.length) lcp = es[es.length - 1].startTime; o.disconnect(); } catch (e) {} return \
 JSON.stringify({origin: performance.timeOrigin, activation: n.activationStart || 0, fcp: p ? p.startTime : 0, \
 lcp: lcp, load: n.loadEventEnd || 0, delivery: n.deliveryType || '', hidden: document.visibilityState !== \
-'visible' ? 1 : 0}); })()";
+'visible' ? 1 : 0, href: location.href, title: document.title}); })()";
 
 /// What the next page measured from the click: paints and load event in milliseconds.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Next {
     pub fcp: f64,
     pub lcp: f64,
     pub load: f64,
     pub prerendered: bool,
     pub prefetched: bool,
+    pub href: String,
+    pub title: String,
+}
+
+/// Whether `href` is the page at `wanted`, compared without its fragment.
+pub fn is_page(href: &str, wanted: &str) -> bool {
+    without_fragment(href) == without_fragment(wanted)
 }
 
 /// The measurement the next page gave (`NEXT_READ`'s JSON text) from the time of the click, in milliseconds.
@@ -467,12 +501,16 @@ pub fn next_of(clicked_at: f64, text: &str) -> Option<Next> {
         }
     };
     let delivery = value.get("delivery").and_then(Value::as_str).unwrap_or("");
+    let href = value.get("href").and_then(Value::as_str).unwrap_or("").to_string();
+    let title = value.get("title").and_then(Value::as_str).unwrap_or("").to_string();
     Some(Next {
         fcp: since(get("fcp")),
         lcp: since(get("lcp")),
         load: since(get("load")),
         prerendered: activation > 0.0,
         prefetched: delivery == "navigational-prefetch",
+        href,
+        title,
     })
 }
 
@@ -569,27 +607,23 @@ pub fn shown_page(targets: &Value, url: Option<&str>) -> Option<String> {
     None
 }
 
-/// The target of the page now showing `url`: type `page`, no subtype, same address without its fragment.
-pub fn page_target(targets: &Value, url: &str) -> Option<String> {
-    shown_page(targets, Some(url))
-}
-
-/// The `(targetId, sessionId)` pairs of the targets still attached, in the order they were attached.
-pub fn attached(events: &[Value]) -> Vec<(String, String)> {
-    let mut live: Vec<(String, String)> = Vec::new();
+/// The `(targetId, sessionId, type)` of the targets still attached, in the order they were attached.
+pub fn attached(events: &[Value]) -> Vec<(String, String, String)> {
+    let mut live: Vec<(String, String, String)> = Vec::new();
     for event in events {
         match event.get("method").and_then(Value::as_str) {
             Some("Target.attachedToTarget") => {
                 let Some(params) = event.get("params") else {
                     continue;
                 };
-                let target = params
-                    .get("targetInfo")
-                    .and_then(|info| info.get("targetId"))
-                    .and_then(Value::as_str);
+                let Some(info) = params.get("targetInfo") else {
+                    continue;
+                };
+                let target = info.get("targetId").and_then(Value::as_str);
+                let kind = info.get("type").and_then(Value::as_str);
                 let session = params.get("sessionId").and_then(Value::as_str);
-                if let (Some(target), Some(session)) = (target, session) {
-                    live.push((target.to_string(), session.to_string()));
+                if let (Some(target), Some(session), Some(kind)) = (target, session, kind) {
+                    live.push((target.to_string(), session.to_string(), kind.to_string()));
                 }
             }
             Some("Target.detachedFromTarget") => {
@@ -598,7 +632,7 @@ pub fn attached(events: &[Value]) -> Vec<(String, String)> {
                     .and_then(|params| params.get("sessionId"))
                     .and_then(Value::as_str);
                 if let Some(session) = session {
-                    live.retain(|(_, kept)| kept != session);
+                    live.retain(|(_, kept, _)| kept != session);
                 }
             }
             _ => {}
@@ -908,6 +942,15 @@ fn page_said(ws: &mut WebSocket) -> (String, i64) {
     (title, status)
 }
 
+/// What a replay's page shows when its title is not the recorded one; None when it is the recorded page.
+fn replay_page(ws: &mut WebSocket, archive: &Option<Arc<Mutex<Archive>>>, url: &str) -> Option<String> {
+    let recorded = archive
+        .as_ref()
+        .and_then(|kept| kept.lock().ok())
+        .and_then(|kept| kept.titles.get(url).cloned());
+    other_page(recorded.as_deref(), &page_said(ws).0)
+}
+
 /// The browser's own DevTools connection (not a tab's): its Fetch domain sees every frame's and worker's requests.
 fn browser_connection(port: u16) -> Result<WebSocket> {
     let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
@@ -920,40 +963,6 @@ fn root_call(ws: &mut WebSocket, method: &str, params: Value) -> Result<Value> {
     let answer = ws.call(method, params);
     ws.session = session;
     answer
-}
-
-/// The session of the first page target attached to the tab, if it is still attached.
-fn attached_page(events: &[Value]) -> Option<String> {
-    let mut pages: Vec<(String, String)> = Vec::new();
-    for event in events {
-        match event.get("method").and_then(Value::as_str) {
-            Some("Target.attachedToTarget") => {
-                let Some(params) = event.get("params") else {
-                    continue;
-                };
-                let Some(info) = params.get("targetInfo") else {
-                    continue;
-                };
-                if info.get("type").and_then(Value::as_str) == Some("page") {
-                    let target = info.get("targetId").and_then(Value::as_str).unwrap_or("");
-                    if let Some(session) = params.get("sessionId").and_then(Value::as_str) {
-                        pages.push((target.to_string(), session.to_string()));
-                    }
-                }
-            }
-            Some("Target.detachedFromTarget") => {
-                if let Some(session) = event
-                    .get("params")
-                    .and_then(|p| p.get("sessionId"))
-                    .and_then(Value::as_str)
-                {
-                    pages.retain(|(_, kept)| kept != session);
-                }
-            }
-            _ => {}
-        }
-    }
-    pages.first().map(|(_, session)| session.clone())
 }
 
 /// The connection that follows links: attached to the tab so prerendering is allowed, with the session of the
@@ -986,7 +995,11 @@ fn follow_connection(port: u16) -> Result<WebSocket> {
     )?;
     let end = py::monotonic() + 10.0;
     loop {
-        if let Some(session) = attached_page(&ws.events) {
+        let page = attached(&ws.events)
+            .into_iter()
+            .find(|(_, _, kind)| kind == "page")
+            .map(|(_, session, _)| session);
+        if let Some(session) = page {
             ws.session = Some(session);
             return Ok(ws);
         }
@@ -998,28 +1011,16 @@ fn follow_connection(port: u16) -> Result<WebSocket> {
     }
 }
 
-/// The session of the page target now showing `url`, found through the root connection.
-fn session_at(ws: &mut WebSocket, url: &str) -> Result<Option<String>> {
+/// The session of the page target now showing `url`, or of any page target when no address is given.
+fn session_at(ws: &mut WebSocket, url: Option<&str>) -> Result<Option<String>> {
     let targets = root_call(ws, "Target.getTargets", json!({}))?;
-    let Some(target_id) = page_target(&targets, url) else {
+    let Some(target_id) = shown_page(&targets, url) else {
         return Ok(None);
     };
     Ok(attached(&ws.events)
         .into_iter()
-        .find(|(target, _)| *target == target_id)
-        .map(|(_, session)| session))
-}
-
-/// The session of the browser's page target now, whatever address it shows.
-fn current_page(ws: &mut WebSocket) -> Result<Option<String>> {
-    let targets = root_call(ws, "Target.getTargets", json!({}))?;
-    let Some(target_id) = shown_page(&targets, None) else {
-        return Ok(None);
-    };
-    Ok(attached(&ws.events)
-        .into_iter()
-        .find(|(target, _)| *target == target_id)
-        .map(|(_, session)| session))
+        .find(|(target, _, _)| *target == target_id)
+        .map(|(_, session, _)| session))
 }
 
 /// The command line of a browser of a page-load run, before its setting.
@@ -1319,20 +1320,20 @@ fn page_number(ws: &mut WebSocket, expression: &str) -> Result<f64> {
     number(&value).ok_or_else(|| Error::Runtime("the page gave no number".into()))
 }
 
-/// Whether a session has not had the page observer set up yet.
-pub fn needs_setup(ready: &HashSet<String>, session: &str) -> bool {
-    !ready.contains(session)
-}
-
 /// Makes `session` the target of calls, setting up the page observer the first time the session is used.
 fn ready_session(ws: &mut WebSocket, session: String, ready: &mut HashSet<String>) -> Result<()> {
     ws.session = Some(session.clone());
-    if needs_setup(ready, &session) {
+    if ready.insert(session) {
         ws.call("Page.enable", json!({}))?;
         ws.call("Page.addScriptToEvaluateOnNewDocument", json!({"source": OBSERVER}))?;
-        ready.insert(session);
     }
     Ok(())
+}
+
+/// What one click of a follow-link step gave: its measurements, or a page that is not the recorded one.
+enum FollowOutcome {
+    Measured(Next, Back, Vec<String>),
+    OtherPage(String),
 }
 
 /// Clicks the link to `next` on the page showing `url`, waits for the next page, goes back, and measures both
@@ -1342,13 +1343,23 @@ fn follow_link(
     url: &str,
     next: &str,
     ready: &mut HashSet<String>,
-) -> Result<(Next, Back, Vec<String>)> {
+    recorded_next: Option<&str>,
+) -> Result<FollowOutcome> {
+    ws.events.retain(|event| {
+        matches!(
+            event.get("method").and_then(Value::as_str),
+            Some("Target.attachedToTarget" | "Target.detachedFromTarget")
+        )
+    });
     let Some(target) = page_text(ws, &link_target(next))
         .filter(|text| !text.is_empty())
         .and_then(|text| pyjson::loads(&text).ok())
     else {
         return Err(Error::Runtime(format!("no link to {next} on {url}")));
     };
+    if target.get("newTab") == Some(&Value::Bool(true)) {
+        return Err(Error::Runtime(format!("the link to {next} on {url} opens a new tab")));
+    }
     let (Some(x), Some(y)) = (target.get("x").and_then(number), target.get("y").and_then(number)) else {
         return Err(Error::Runtime(format!("no link to {next} on {url}")));
     };
@@ -1370,18 +1381,28 @@ fn follow_link(
     let mut loaded_at = None;
     let mut seen = None;
     let mut session = None;
+    let mut last_href = String::new();
     while py::monotonic() < end {
         py::sleep(0.25);
-        let Some(found) = session_at(ws, next)? else {
+        let Some(found) = session_at(ws, None)? else {
             continue;
         };
         ready_session(ws, found.clone(), ready)?;
         let Some(text) = page_text(ws, NEXT_READ) else {
             continue;
         };
+        if let Some(href) = pyjson::loads(&text)
+            .ok()
+            .and_then(|value| value.get("href").and_then(Value::as_str).map(str::to_string))
+        {
+            last_href = href;
+        }
         let Some(measured) = next_of(clicked_at, &text) else {
             continue;
         };
+        if !is_page(&measured.href, next) {
+            continue;
+        }
         let at = *loaded_at.get_or_insert_with(py::monotonic);
         if py::monotonic() - at >= 2.0 {
             seen = Some(measured);
@@ -1391,18 +1412,22 @@ fn follow_link(
     }
     let (Some(next_load), Some(session)) = (seen, session) else {
         return Err(Error::Runtime(format!(
-            "{next} did not finish loading in {LOAD_SECONDS} seconds"
+            "{next} was not shown in {LOAD_SECONDS} seconds (the tab showed {last_href})"
         )));
     };
+    if let Some(recorded) = recorded_next {
+        if let Some(why) = other_page(Some(recorded), &next_load.title) {
+            return Ok(FollowOutcome::OtherPage(why));
+        }
+    }
     ready_session(ws, session, ready)?;
-    ws.call("Page.enable", json!({}))?;
     let events_before = ws.events.len();
     let back_at = page_number(ws, BACK_GO)?;
     let end = py::monotonic() + LOAD_SECONDS;
     let mut back = None;
     while py::monotonic() < end {
         py::sleep(0.1);
-        let Some(found) = session_at(ws, url)? else {
+        let Some(found) = session_at(ws, Some(url))? else {
             continue;
         };
         ready_session(ws, found, ready)?;
@@ -1420,7 +1445,7 @@ fn follow_link(
         )));
     };
     let reasons = not_restored(ws.events.get(events_before..).unwrap_or(&[]));
-    Ok((next_load, back, reasons))
+    Ok(FollowOutcome::Measured(next_load, back, reasons))
 }
 
 /// `run`: every page --runs times, cold and then again, in each browser.
@@ -1451,6 +1476,19 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         },
         None => None,
     };
+    if let (Some(next_pages), Some(archive)) = (&a.next_pages, &archive) {
+        let links: Vec<(String, String)> = a.sites.iter().cloned().zip(next_pages.iter().cloned()).collect();
+        let titles = match archive.lock() {
+            Ok(kept) => kept.titles.clone(),
+            Err(_) => return util::complain(err, &Error::Runtime("the archive is broken".into())),
+        };
+        if let Some(next) = unrecorded_next(&links, &titles) {
+            let e = Error::Runtime(format!(
+                "{next} was not recorded in the archive: record the pages with page-load record --follow-link"
+            ));
+            return util::complain(err, &e);
+        }
+    }
     let mut browsers = Map::new();
     for (label, program) in &a.browsers {
         let missing = Arc::new(AtomicUsize::new(0));
@@ -1470,9 +1508,21 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                     let (mut prerendered, mut prefetched, mut restored, mut failed) = (0, 0, 0, 0);
                     let mut reasons: Vec<String> = Vec::new();
                     let mut look = archive.is_some();
+                    let mut redirect_said = false;
+                    let recorded_next = archive
+                        .as_ref()
+                        .and_then(|kept| kept.lock().ok())
+                        .and_then(|kept| kept.titles.get(next).cloned());
                     'runs: for _ in 0..a.runs {
-                        if let Some(session) = current_page(ws)? {
+                        if let Some(session) = session_at(ws, None)? {
                             ready_session(ws, session, &mut ready)?;
+                        }
+                        let page_origin = origin_of(url);
+                        if let Some(next_origin) = origin_of(next).filter(|origin| Some(*origin) != page_origin) {
+                            ws.call(
+                                "Storage.clearDataForOrigin",
+                                json!({"origin": next_origin, "storageTypes": "all"}),
+                            )?;
                         }
                         let load = match load_page(ws, url, true) {
                             Ok(load) => load,
@@ -1485,17 +1535,18 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                         };
                         if look {
                             look = false;
-                            let recorded = archive
-                                .as_ref()
-                                .and_then(|kept| kept.lock().ok())
-                                .and_then(|kept| kept.titles.get(url).cloned());
-                            other = other_page(recorded.as_deref(), &page_said(ws).0);
+                            other = replay_page(ws, &archive, url);
                             if other.is_some() {
                                 break 'runs;
                             }
                         }
-                        match follow_link(ws, url, next, &mut ready) {
-                            Ok((next_load, back, why)) => {
+                        let shown = page_text(ws, "location.href").unwrap_or_else(|| url.clone());
+                        if shown != *url && !redirect_said {
+                            let _ = writeln!(err, "{label}: {url} is shown as {shown}");
+                            redirect_said = true;
+                        }
+                        match follow_link(ws, &shown, next, &mut ready, recorded_next.as_deref()) {
+                            Ok(FollowOutcome::Measured(next_load, back, why)) => {
                                 cold.push(load);
                                 next_loads.push(Load {
                                     fcp: next_load.fcp,
@@ -1518,6 +1569,10 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                                         reasons.push(reason);
                                     }
                                 }
+                            }
+                            Ok(FollowOutcome::OtherPage(why)) => {
+                                other = Some(why);
+                                break 'runs;
                             }
                             Err(Error::Runtime(text)) => {
                                 failed += 1;
@@ -1562,11 +1617,7 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                                 Ok(load) => {
                                     if look {
                                         look = false;
-                                        let recorded = archive
-                                            .as_ref()
-                                            .and_then(|kept| kept.lock().ok())
-                                            .and_then(|kept| kept.titles.get(url).cloned());
-                                        other = other_page(recorded.as_deref(), &page_said(ws).0);
+                                        other = replay_page(ws, &archive, url);
                                         if other.is_some() {
                                             break 'loads;
                                         }

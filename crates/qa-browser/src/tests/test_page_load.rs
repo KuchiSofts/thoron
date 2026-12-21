@@ -454,7 +454,7 @@ fn test_a_setting_under_test_is_named_and_never_taken_for_the_build() {
 fn test_a_follow_link_list_has_a_page_and_its_next_page_on_each_line() {
     let links = pl::read_links(
         "# pages\nhttps://a.example/ https://a.example/next\n\n  https://b.example/  https://b.example/2  \n\
-         # https://c.example/ https://c.example/2\n",
+         https://d.example/ https://d.example/next#top\n# https://c.example/ https://c.example/2\n",
     )
     .unwrap();
     assert_eq!(
@@ -462,6 +462,7 @@ fn test_a_follow_link_list_has_a_page_and_its_next_page_on_each_line() {
         vec![
             ("https://a.example/".to_string(), "https://a.example/next".to_string()),
             ("https://b.example/".to_string(), "https://b.example/2".to_string()),
+            ("https://d.example/".to_string(), "https://d.example/next".to_string()),
         ]
     );
     let one = pl::read_links(concat!(
@@ -473,6 +474,26 @@ fn test_a_follow_link_list_has_a_page_and_its_next_page_on_each_line() {
     assert_eq!(one, "line 3: write a page and the page it links to");
     let three = pl::read_links("https://a.example/ https://a.example/next extra\n").unwrap_err();
     assert_eq!(three, "line 1: write a page and the page it links to");
+    let same = pl::read_links("https://same.example/ https://same.example/#top\n").unwrap_err();
+    assert_eq!(same, "line 1: the page and the page it links to are the same address");
+    let again = pl::read_links("https://a.example/ https://a.example/next\nhttps://a.example/ https://c.example/\n")
+        .unwrap_err();
+    assert_eq!(again, "line 2: https://a.example/ is on an earlier line already");
+    // a page that is the next page of one line may be the first page of another
+    let chain = pl::read_links("https://a.example/ https://b.example/\nhttps://b.example/ https://c.example/\n");
+    assert_eq!(chain.map(|links| links.len()), Ok(2));
+}
+
+#[test]
+fn test_a_replay_refuses_a_next_page_that_was_not_recorded() {
+    let links = [("A".to_string(), "B".to_string()), ("C".to_string(), "D".to_string())];
+    let mut titles = std::collections::BTreeMap::new();
+    titles.insert("A".to_string(), "A page".to_string());
+    titles.insert("B".to_string(), "B page".to_string());
+    titles.insert("C".to_string(), "C page".to_string());
+    assert_eq!(pl::unrecorded_next(&links, &titles), Some("D"));
+    titles.insert("D".to_string(), "D page".to_string());
+    assert_eq!(pl::unrecorded_next(&links, &titles), None);
 }
 
 #[test]
@@ -516,26 +537,36 @@ fn test_a_follow_link_replay_makes_every_name_unreachable() {
 }
 
 #[test]
-fn test_a_session_needs_setup_once() {
-    let mut ready = std::collections::HashSet::new();
-    assert!(pl::needs_setup(&ready, "S1"));
-    ready.insert("S1".to_string());
-    assert!(!pl::needs_setup(&ready, "S1"));
-    assert!(pl::needs_setup(&ready, "S2"));
-}
-
-#[test]
 fn test_the_link_target_script_holds_the_address_and_scrolls_it_into_view() {
     let address = "https://example.com/a?x=1#top";
     let script = pl::link_target(address);
     assert!(script.contains(&thoron_qa::py::dumps(&json!(address))), "{script}");
-    assert!(script.contains("scrollIntoView({block: 'center'})"), "{script}");
+    assert!(script.contains("HTMLAnchorElement"), "{script}");
+    assert!(
+        script.contains("if (target && target !== '_self') { newTab = true; continue; }"),
+        "{script}"
+    );
+    assert!(
+        script.contains("if (newTab) return JSON.stringify({newTab: true});"),
+        "{script}"
+    );
+    assert!(
+        script.contains("scrollIntoView({block: 'center', behavior: 'instant'})"),
+        "{script}"
+    );
+}
+
+#[test]
+fn test_a_reading_is_the_page_wanted() {
+    assert!(pl::is_page("https://a.example/next#top", "https://a.example/next"));
+    assert!(!pl::is_page("https://a.example/other", "https://a.example/next"));
+    assert!(!pl::is_page("chrome-error://chromewebdata/", "https://a.example/next"));
 }
 
 #[test]
 fn test_the_next_page_is_measured_from_the_click() {
     let normal = r#"{"origin": 5000, "activation": 0, "fcp": 100, "lcp": 200, "load": 300,
-                     "delivery": "", "hidden": 0}"#;
+                     "delivery": "", "hidden": 0, "href": "https://next.example/", "title": "Next page"}"#;
     assert_eq!(
         pl::next_of(1000.0, normal),
         Some(pl::Next {
@@ -544,6 +575,8 @@ fn test_the_next_page_is_measured_from_the_click() {
             load: 4300.0,
             prerendered: false,
             prefetched: false,
+            href: "https://next.example/".to_string(),
+            title: "Next page".to_string(),
         })
     );
     let prerendered =
@@ -556,6 +589,8 @@ fn test_the_next_page_is_measured_from_the_click() {
             load: 200.0,
             prerendered: true,
             prefetched: false,
+            href: String::new(),
+            title: String::new(),
         })
     );
     let prefetched = r#"{"origin": 5000, "activation": 0, "fcp": 100, "lcp": 200, "load": 300,
@@ -631,10 +666,10 @@ fn test_the_page_target_is_the_one_without_a_subtype_or_fragment() {
         {"targetId": "A", "type": "page", "url": "https://a.example/next#top"}
     ]});
     assert_eq!(
-        pl::page_target(&targets, "https://a.example/next#other"),
+        pl::shown_page(&targets, Some("https://a.example/next#other")),
         Some("A".into())
     );
-    assert_eq!(pl::page_target(&targets, "https://missing.example/"), None);
+    assert_eq!(pl::shown_page(&targets, Some("https://missing.example/")), None);
 }
 
 #[test]
@@ -661,8 +696,8 @@ fn test_the_attached_sessions_leave_out_the_detached_one() {
     assert_eq!(
         pl::attached(&events),
         vec![
-            ("T1".to_string(), "S1".to_string()),
-            ("T3".to_string(), "S3".to_string())
+            ("T1".to_string(), "S1".to_string(), "page".to_string()),
+            ("T3".to_string(), "S3".to_string(), "page".to_string())
         ]
     );
 }
@@ -673,6 +708,25 @@ fn test_the_result_names_the_follow_link_mode() {
     assert!(plain.get("navigation").is_none());
     let follow = pl::results_of(true, 1, 1, Map::new(), Some(pl::FOLLOW_LINK));
     assert_eq!(follow.get("navigation").and_then(Value::as_str), Some("follow-link"));
+}
+
+#[test]
+fn test_compare_refuses_a_follow_link_run_on_either_side() {
+    let plain = run_with("Thoron", &[100.0]);
+    let mut sites = Map::new();
+    sites.insert("https://0.example/".into(), Value::Map(follow_site(1, 0, 1)));
+    let mut browsers = Map::new();
+    browsers.insert(
+        "Thoron".into(),
+        Value::Map(pl::browser_entry("160.0.8195.1901", sites, 0)),
+    );
+    let follow = written_and_read(&pl::results_of(true, 1, 1, browsers, Some(pl::FOLLOW_LINK)));
+    let refused = "page-load compare does not judge follow-link runs yet: it compares the first page's cold LCP \
+                   only; compare plain page-load runs";
+    assert_eq!(pl::compare(&follow, &plain, None, 5.0), vec![refused.to_string()]);
+    assert_eq!(pl::compare(&plain, &follow, None, 5.0), vec![refused.to_string()]);
+    assert_eq!(pl::compare(&follow, &follow, None, 5.0), vec![refused.to_string()]);
+    assert!(pl::compare(&plain, &plain, None, 5.0).is_empty());
 }
 
 /// The page of a follow-link run, as `run` writes it.

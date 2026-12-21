@@ -1020,23 +1020,11 @@ mod page_load_tests {
             ]
         );
         assert_eq!(gate::unlike(&follow, &follow).len(), 2);
-        assert_eq!(
-            gate::compare(&follow, &plain, None, 5.0),
-            vec![
-                "the new run was measured following a link and going back and the previous one with plain page \
-                 loads: compare a mode only with itself"
-                    .to_string(),
-            ]
-        );
-        assert_eq!(
-            gate::compare(&plain, &follow, None, 5.0),
-            vec![
-                "the new run was measured with plain page loads and the previous one following a link and going \
-                 back: compare a mode only with itself"
-                    .to_string(),
-            ]
-        );
-        assert!(gate::compare(&follow, &follow, None, 5.0).is_empty());
+        let refused = "page-load compare does not judge follow-link runs yet: it compares the first page's cold \
+                        LCP only; compare plain page-load runs";
+        assert_eq!(gate::compare(&follow, &plain, None, 5.0), vec![refused.to_string()]);
+        assert_eq!(gate::compare(&plain, &follow, None, 5.0), vec![refused.to_string()]);
+        assert_eq!(gate::compare(&follow, &follow, None, 5.0), vec![refused.to_string()]);
     }
 
     #[test]

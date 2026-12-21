@@ -163,20 +163,12 @@ pub fn setting(results: &Value, label: Option<&str>) -> Option<String> {
 /// measured with the same setting under test, the new run did not measure a page the previous run measured, or it
 /// is slower by more than the limit.
 pub fn compare(new: &Value, previous: &Value, label: Option<&str>, limit_pct: f64) -> Vec<String> {
-    let navigation = |run: &Value| run.get("navigation").and_then(Value::as_str).map(str::to_string);
-    if navigation(new) != navigation(previous) {
-        let said = |run: &Value| {
-            if run.get("navigation").is_some() {
-                "following a link and going back"
-            } else {
-                "with plain page loads"
-            }
-        };
-        return vec![format!(
-            "the new run was measured {} and the previous one {}: compare a mode only with itself",
-            said(new),
-            said(previous)
-        )];
+    if new.get("navigation").is_some() || previous.get("navigation").is_some() {
+        return vec![
+            "page-load compare does not judge follow-link runs yet: it compares the first page's cold LCP \
+             only; compare plain page-load runs"
+                .to_string(),
+        ];
     }
     // the whole record: two sets of --switch are both named "switches"
     let record = |run: &Value| browser(run, label).and_then(|b| b.get("setting")).cloned();

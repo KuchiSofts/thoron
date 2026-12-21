@@ -260,6 +260,8 @@ against it, so Thoron finds the published releases by itself. To update by hand 
 - Update a portable copy by hand, as above.
 - Update an installed Thoron by closing it, copying `%LOCALAPPDATA%\Thoron\User Data` somewhere as a backup,
   and running the newer installer. It replaces the program and keeps your profile.
+- ThoronSetup run by hand while Thoron or its daily task updates the same copy says so and stops, with exit
+  code 15 (from 0.1.12); start it again once that update has finished.
 
 ## On Linux
 

@@ -76,7 +76,8 @@ pub fn cases() -> Vec<Case> {
     };
     let expired = format!("--now={}", py::time().floor() as i64 + 200 * 86400);
     vec![
-        case("good", none(), &[], 0, "is installed"),
+        // the stand-in ends with 1, the mini installer's GENERIC_ERROR: run, and no install (ROADMAP P3.45)
+        case("good", none(), &[], 6, "stopped with code 1"),
         case(
             "changed",
             How {
@@ -121,8 +122,8 @@ pub fn cases() -> Vec<Case> {
             "scheduled newer",
             program(&["158.0.8127.3010"]),
             &["--scheduled", "--variant=win-x64-avx2"],
-            0,
-            "is installed",
+            6,
+            "stopped with code 1",
         ),
         case(
             "scheduled same",
@@ -196,18 +197,22 @@ pub fn log_problems(update: &Path) -> Vec<String> {
         .into_iter()
         .map(|p| format!("update.log: {p}"))
         .collect();
-    for reason in [
-        "installed",
-        "up_to_date",
-        "mode_notify",
-        "mode_off",
-        "metered",
-        "take_up",
+    // P3.45: the look that ran the stand-in names its exit code
+    for (reason, also) in [
+        ("installer_failed", Some("installer=1")),
+        ("up_to_date", None),
+        ("mode_notify", None),
+        ("mode_off", None),
+        ("metered", None),
+        ("take_up", None),
     ] {
         let wanted = format!("reason={reason}");
         let found = log.lines().any(|line| {
             let words: Vec<&str> = line.split(' ').collect();
-            words.get(1) == Some(&"setup_ended") && words.contains(&"scheduled=yes") && words.contains(&wanted.as_str())
+            words.get(1) == Some(&"setup_ended")
+                && words.contains(&"scheduled=yes")
+                && words.contains(&wanted.as_str())
+                && also.is_none_or(|word| words.contains(&word))
         });
         if !found {
             problems.push(format!("update.log: no daily look ended with {reason}"));
@@ -318,8 +323,10 @@ pub fn run(setup: &Path, stand_in: &Path, work: &Path, out: &mut dyn Write) -> R
         let mut extra = case.extra.clone();
         if let Some(versions) = case.how.program {
             let program_folder = work.join(format!("{}-program", case.name.replace(' ', "-")));
+            // a whole version folder, as the installer leaves it: Setup reads only those (ROADMAP P3.43)
             for version in versions {
                 std::fs::create_dir_all(program_folder.join(version))?;
+                std::fs::write(program_folder.join(version).join("chrome.dll"), b"x")?;
             }
             if let Some(mode) = case.how.mode {
                 files::write_text(&program_folder.join("update-mode"), &format!("{mode}\n"))?;

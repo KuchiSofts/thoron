@@ -402,8 +402,9 @@ The calls:
    0.1.12 not when the copy starts that release already, which another browser of the copy or Setup
    installed and recorded, `installed-release` naming it, so an install stopped before its end does not
    count: the browser then runs no installer, whose repair in place the exit code
-   would not tell from an update, and writes neither record nor `pending-snapshot` marker, P3.42), and ThoronSetup's when the installer's exit code says so (installed, repaired,
-   updated, or updated while in use); ThoronSetup clears both instead when the release is older than its own build, so a
+   would not tell from an update, and writes neither record nor `pending-snapshot` marker, P3.42), and ThoronSetup's when the installer's exit code says so (0, the code Chromium's
+   `setup.exe` ends every install that worked with; from 0.1.12 any other code, the mini installer's
+   GENERIC_ERROR 1 included, installed nothing, for the browser too, P3.45); ThoronSetup clears both instead when the release is older than its own build, so a
    release named after a halted one never becomes a target (written, `installed-release` would become
    `previous-release` at the next update over it); after such an install while Thoron runs, the next
    daily look, by that release's own ThoronSetup, installs it once more and records it. Keeping the file was weighed and set aside:
@@ -421,7 +422,10 @@ The calls:
    is written to `passed-over`. The daily task honours `passed-over` (it ends as up to date when the
    release on offer is the one passed over) and takes the update lock, like the browser, before it
    reads the installed version and to the end of the install (when another holds it, or it cannot
-   be made, Setup ends with 12 and installs nothing); both have unit tests. A person's run of ThoronSetup takes neither: it is the person's choice. After a way back, `previous-release` is cleared and `installed-release` is the release
+   be made, Setup ends with 12 and installs nothing); both have unit tests. A person's run of ThoronSetup does not honour `passed-over`: it is the person's choice. From 0.1.12 it
+   takes the update lock, from before its download to the end of the install, and ends with 15 when
+   another update of the copy holds it (P3.46); one that cannot be made does not stop it, as none of the
+   others installs then. After a way back, `previous-release` is cleared and `installed-release` is the release
    gone back to. The invariant: only releases that carry call 1 write records, so every target of a
    way back carries it too; call 1 and the records ship in one release.
 5. **The person goes back from the About page.** "Go back to Thoron `<version>`" is shown when

@@ -63,7 +63,7 @@ fn test_every_case_of_the_python_check() {
         ]
     );
     let wants: Vec<i64> = cases.iter().map(|c| c.want).collect();
-    assert_eq!(wants, [0, 5, 2, 2, 3, 3, 7, 0, 8, 8, 9, 9, 3, 10, 11]);
+    assert_eq!(wants, [6, 5, 2, 2, 3, 3, 7, 6, 8, 8, 9, 9, 3, 10, 11]);
     assert_eq!(cases[14].how.share, Some(1.0));
     assert!(cases[14].how.no_installer);
     assert!(cases
@@ -109,7 +109,7 @@ fn the_daily_looks_lines_are_read_from_update_log() {
     std::fs::create_dir_all(&update).unwrap();
     let mut log = String::new();
     for (exit, reason) in [
-        (0, "installed"),
+        (6, "installer_failed installer=1"),
         (8, "up_to_date"),
         (9, "mode_notify"),
         (9, "mode_off"),
@@ -132,6 +132,12 @@ fn the_daily_looks_lines_are_read_from_update_log() {
     assert!(
         found.contains(&"update.log: no daily look ended with metered".to_string()),
         "{found:?}"
+    );
+    // ROADMAP P3.45: the installer's own exit code is named
+    std::fs::write(update.join("update.log"), log.replace(" installer=1", "")).unwrap();
+    assert_eq!(
+        log_problems(&update),
+        ["update.log: no daily look ended with installer_failed"]
     );
     assert!(
         found.contains(&"update.log: the log holds an address".to_string()),

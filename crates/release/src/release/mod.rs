@@ -158,14 +158,15 @@ pub const UNBRANDED_STRINGS: [&[u8]; 3] = [b"About Chromium", b"Chromium is up t
 pub const MISNAMED_BASE: [&[u8]; 2] = [b"Based on Thoron", b"Based on Thorium"];
 /// The public half of the published test key of the updater: only builds for tests trust it.
 pub const TEST_UPDATE_KEY: &[u8] = b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=";
-/// What only the build of ThoronSetup for tests holds: its switches and the published test key.
+/// What only the build of ThoronSetup for tests holds: its switches and the published test key. Not
+/// `program-folder`: the released Setup takes it with `--way-back` since P3.27.
 pub const SETUP_TEST_MARKS: [&[u8]; 7] = [
     b"from-folder",
     b"assume-cpu",
     b"message-file",
-    b"program-folder",
     b"assume-metered",
     b"fail-first-looks",
+    b"pause-before-launch",
     b"9i/S9Os0cVBrrPIeJJEiTNqJucILUa97MBNquyuERHM=",
 ];
 

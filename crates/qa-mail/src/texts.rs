@@ -338,8 +338,8 @@ program (any program that ends by itself; thoron_update.exe prints its usage). T
                 its serial only in the folder --program-folder names, and update.log, last-verified and take-up
                 only in the Update folder beside it (<program folder>\..\Update); without --program-folder it
                 keeps nothing
-    shipped     (with --shipped) the ThoronSetup.exe that ships holds none of the test build's switches and
-                not the test key (thoron-release release checks it the same way)
+    shipped     (with --shipped) the ThoronSetup.exe that ships holds none of the switches only the build
+                for tests takes, and not the test key (thoron-release release checks it the same way)
 
     thoron-qa-mail thoron-setup-check --setup <out>\thoron_setup_for_tests.exe
         --stand-in <out>\thoron_update.exe --work <scratch dir> [--shipped <out>\ThoronSetup.exe]

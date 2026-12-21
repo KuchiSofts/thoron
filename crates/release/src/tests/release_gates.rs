@@ -2807,6 +2807,9 @@ mod setup_release_tests {
         let program = |tail: &[u8]| [&b"MZ"[..], &[0u8; 100], tail].concat();
         fs::write(&shipped, program(b"a program")).unwrap();
         assert_eq!(rel::setup_problems(&shipped), Vec::<String>::new());
+        // The released Setup's way back takes --program-folder (P3.27): it is no mark of the build for tests.
+        fs::write(&shipped, program(b"--way-back --program-folder")).unwrap();
+        assert_eq!(rel::setup_problems(&shipped), Vec::<String>::new());
         for mark in rel::SETUP_TEST_MARKS {
             fs::write(&shipped, program(mark)).unwrap();
             assert_eq!(rel::setup_problems(&shipped).len(), 1, "{mark:?}");

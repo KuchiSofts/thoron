@@ -714,6 +714,12 @@ fn test_the_metered_steps_mark_the_network_and_stop_when_it_does_not_read_metere
     assert!(task < first && first < second && step(&s, "net.exe stop DusmSvc /y") < restart && restart < start);
     assert_eq!(found["cost"]["before"], json!(1));
     assert_eq!(found["cost"]["after"], json!(2));
+    assert_eq!(found["cost"]["metered_by"], json!("user cost"));
+    let cost = found["cost"].as_object().unwrap();
+    assert!(
+        !cost.contains_key("after_wcm") && !cost.contains_key("after_media_cost"),
+        "{cost:?}"
+    );
     assert!(done(&s).iter().any(|l| l == "app menu of thoron"));
     // metered at once: the adapters are left alone
     assert!(!done(&s).iter().any(|l| l.contains("Disable-NetAdapter")));
@@ -756,8 +762,19 @@ fn test_the_metered_steps_mark_the_network_and_stop_when_it_does_not_read_metere
     ] {
         assert!(cost[key].is_string(), "{key}: {cost:?}");
     }
+    let cost_map = cost.as_object().unwrap();
+    for key in ["wcm", "after_wcm", "media_cost", "media_cost_wcm", "after_media_cost"] {
+        assert!(cost_map.contains_key(key), "{key}: {cost:?}");
+    }
+    assert_eq!(cost["metered_by"], json!(null));
     let shell = |script: &str| step(&s, &format!("powershell.exe -NoProfile -Command {script} 2>&1"));
     assert!(step(&s, "net.exe start DusmSvc") < shell(NETWORK_SHOWN) && shell(NETWORK_SHOWN) < shell(ADAPTERS_AGAIN));
+    let script = crate::logon::join(&s.env("TEMP"), MEDIA_COST_FILE);
+    let media_cost_step = step(
+        &s,
+        &format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {script} 2>&1"),
+    );
+    assert!(media_cost_step < shell(ADAPTERS_AGAIN));
 
     // metered only once the adapters came up again: the steps go on to Thoron
     let mut s = sandbox(
@@ -779,11 +796,173 @@ fn test_the_metered_steps_mark_the_network_and_stop_when_it_does_not_read_metere
         (&found["cost"]["after_service"], &found["cost"]["after"]),
         (&json!(1), &json!(2))
     );
+    assert_eq!(found["cost"]["metered_by"], json!("adapters"));
     assert_eq!(
         problems(&found, Case::Metered, OLDER, NEWER),
         Vec::<String>::new(),
         "{found:?}"
     );
+}
+
+#[test]
+fn test_the_metered_steps_ask_the_connection_manager_again() {
+    let local = FakeSystem::sandbox().env("LOCALAPPDATA");
+    let app = format!(r"{local}\Thoron\Application");
+    let mut s = sandbox(
+        &app,
+        vec![("metered", json!({"last": METERED_LINE, "note": "", "switch": "auto"}))],
+    );
+    s.menu = (
+        vec!["Update".into()],
+        vec!["Thoron 0.1.2 is available".into()],
+        Vec::new(),
+    );
+    s.on_args
+        .push(("drive-metered", Box::new(|s: &FakeSystem| serve(s, MANIFEST))));
+    s.on_args
+        .push(("net.exe start Wcmsvc", Box::new(|s: &FakeSystem| s.cost.set(Some(2)))));
+    assert_eq!(logon(&s, Some("metered"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(
+        problems(&found, Case::Metered, OLDER, NEWER),
+        Vec::<String>::new(),
+        "{found:?}"
+    );
+    assert_eq!(found["cost"]["after_service"], json!(1));
+    assert_eq!(found["cost"]["after_wcm"], json!(2));
+    assert_eq!(found["cost"]["metered_by"], json!("connection manager"));
+    let cost = found["cost"].as_object().unwrap();
+    assert!(
+        !cost.contains_key("media_cost") && !cost.contains_key("after_media_cost"),
+        "{cost:?}"
+    );
+    let dusm = step(&s, "net.exe start DusmSvc");
+    let stop = step(&s, "net.exe stop Wcmsvc /y");
+    let start = step(&s, "net.exe start Wcmsvc");
+    assert!(dusm < stop && stop < start);
+    let script = crate::logon::join(&s.env("TEMP"), MEDIA_COST_FILE);
+    assert!(!done(&s).iter().any(|l| l.contains(MEDIA_COST_FILE)), "{:?}", done(&s));
+    assert!(s.text(&script).is_none());
+    assert!(!done(&s).iter().any(|l| l.contains("Disable-NetAdapter")));
+    assert!(!starts_of(&s, r"Application\thoron.exe").is_empty());
+}
+
+#[test]
+fn test_the_metered_steps_set_the_cost_of_every_ethernet_network() {
+    let local = FakeSystem::sandbox().env("LOCALAPPDATA");
+    let app = format!(r"{local}\Thoron\Application");
+    let mut s = sandbox(
+        &app,
+        vec![("metered", json!({"last": METERED_LINE, "note": "", "switch": "auto"}))],
+    );
+    s.menu = (
+        vec!["Update".into()],
+        vec!["Thoron 0.1.2 is available".into()],
+        Vec::new(),
+    );
+    s.on_args
+        .push(("drive-metered", Box::new(|s: &FakeSystem| serve(s, MANIFEST))));
+    s.on_args
+        .push((MEDIA_COST_FILE, Box::new(|s: &FakeSystem| s.cost.set(Some(2)))));
+    assert_eq!(logon(&s, Some("metered"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(
+        problems(&found, Case::Metered, OLDER, NEWER),
+        Vec::<String>::new(),
+        "{found:?}"
+    );
+    let script = crate::logon::join(&s.env("TEMP"), MEDIA_COST_FILE);
+    let written = s.text(&script).unwrap();
+    // Set-Content writes a CRLF after the text; the script's own line end must stay as it is
+    assert_eq!(
+        written.trim_start_matches('\u{feff}'),
+        format!("{MEDIA_COST_SCRIPT}\r\n")
+    );
+    assert_eq!(found["cost"]["after_service"], json!(1));
+    assert_eq!(found["cost"]["after_wcm"], json!(1));
+    assert!(found["cost"]["media_cost"].is_string(), "{:?}", found["cost"]);
+    assert_eq!(found["cost"]["after_media_cost"], json!(2));
+    assert_eq!(found["cost"]["metered_by"], json!("media cost"));
+    let dusm = step(&s, "net.exe start DusmSvc");
+    let starts: Vec<usize> = done(&s)
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| *line == "net.exe start Wcmsvc")
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(starts.len(), 2, "{:?}", done(&s));
+    let script_step = step(
+        &s,
+        &format!("powershell.exe -NoProfile -ExecutionPolicy Bypass -File {script} 2>&1"),
+    );
+    assert!(dusm < starts[0] && starts[0] < script_step && script_step < starts[1]);
+    assert!(!done(&s).iter().any(|l| l.contains("Disable-NetAdapter")));
+}
+
+#[test]
+fn test_a_metered_problem_names_the_steps_tried() {
+    let mut r = metered_found();
+    r.insert(
+        "cost".into(),
+        json!({"before": 1, "after_service": 1, "adapters_again": "", "after": 1}),
+    );
+    let found = problems(&r, Case::Metered, OLDER, NEWER);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0],
+        "metered: the Sandbox's network did not read as metered (cost Some(1)); tried user cost, adapters"
+    );
+    let mut r = metered_found();
+    r.insert(
+        "cost".into(),
+        json!({
+            "before": 1,
+            "after_service": 1,
+            "wcm": [1, 1],
+            "after_wcm": 1,
+            "media_cost": "",
+            "media_cost_wcm": [1, 1],
+            "after_media_cost": 1,
+            "adapters_again": "",
+            "metered_by": null,
+            "after": 1
+        }),
+    );
+    let found = problems(&r, Case::Metered, OLDER, NEWER);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0],
+        "metered: the Sandbox's network did not read as metered (cost Some(1)); \
+         tried user cost, connection manager, media cost, adapters"
+    );
+    let mut r = metered_found();
+    r.insert("cost".into(), json!({"before": 1, "after": 1}));
+    let found = problems(&r, Case::Metered, OLDER, NEWER);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0],
+        "metered: the Sandbox's network did not read as metered (cost Some(1)); tried none"
+    );
+}
+
+#[test]
+fn test_the_media_cost_script_sets_ethernet_and_prints_the_key() {
+    for words in [
+        "DefaultMediaCost",
+        "-Name Ethernet -Value 2",
+        "RtlAdjustPrivilege",
+        "S-1-5-32-544",
+    ] {
+        assert!(MEDIA_COST_SCRIPT.contains(words), "{words}: {MEDIA_COST_SCRIPT}");
+    }
+    assert!(MEDIA_COST_SCRIPT.is_ascii(), "{MEDIA_COST_SCRIPT}");
+    assert!(
+        !MEDIA_COST_SCRIPT.contains('\u{2013}') && !MEDIA_COST_SCRIPT.contains('\u{2014}'),
+        "{MEDIA_COST_SCRIPT}"
+    );
+    for line in MEDIA_COST_SCRIPT.lines() {
+        assert!(line.chars().count() <= 120, "{}: {line}", line.chars().count());
+    }
 }
 
 fn every_user_sandbox() -> FakeSystem {

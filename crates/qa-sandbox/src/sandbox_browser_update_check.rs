@@ -138,9 +138,13 @@ the newer build as Thoron 0.1.2):
     --metered    the Sandbox's network is on for this case, and the daily task is switched off. Every network
                  interface is marked metered as Settings does it (UserCost 2 under DusmSvc\Profiles), the
                  Data Usage service started again, and the cost read back with Windows' network list as
-                 Chromium reads it, before Thoron starts; a cost that does not read metered ends the steps.
-                 About says it downloads once on a network that isn't metered, the app menu's button says
-                 "Update" with the item "Thoron 0.1.2 is available", and nothing is downloaded (P3.33)
+                 Chromium reads it, before Thoron starts. When the cost still does not read metered, the steps
+                 go on, in turn, to a new start of the Windows Connection Manager (Wcmsvc), the cost of every
+                 Ethernet network in DefaultMediaCost (the key taken over inside the Sandbox only), and the
+                 adapters off and on; the cost is recorded after each, and the result names the way that worked
+                 (metered_by). A cost that does not read metered at the end ends the steps. About says it
+                 downloads once on a network that isn't metered, the app menu's button says "Update" with the
+                 item "Thoron 0.1.2 is available", and nothing is downloaded (P3.33)
     --every-user installed with --system-level into Program Files, offered a critical release: About says it
                  is an important security update that an administrator installs, shows no mode switch, the
                  menu item says "Important security update: Thoron 0.1.2", nothing is installed, and a blocked

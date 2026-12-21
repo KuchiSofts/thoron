@@ -25,21 +25,27 @@ fix must not break is in the [threat model](THREAT_MODEL.md).
 Automated watch: `.github/workflows/chrome-watch.yml` runs daily (and on manual dispatch) with no
 secrets. It fetches Chrome's public Stable Desktop version feed
 (`https://versionhistory.googleapis.com/v1/chrome/platforms/win64/channels/stable/versions`) and the
-Chrome Releases Atom feed (`https://chromereleases.googleblog.com/feeds/posts/default?alt=rss`), runs
+Chrome Releases feed over HTTPS only
+(`https://chromereleases.googleblog.com/feeds/posts/default?alt=rss&redirect=false`; without
+`redirect=false` the feed answers with a redirect to plain HTTP, which `curl --proto =https` refuses), runs
 `thoron-audit chrome-watch` against `source/UPSTREAM.json` to classify updates (Class A when an exploit
 in the wild is noted, Class B for a new major version, Class C/D for a same-major point release) and
 extract listed CVEs, and opens a single deduplicated `"Security release: Chromium <new version>"` issue
-when Chrome Stable moves ahead of the pinned version. It also reads the feed for a "Stable Channel Update
-for Desktop" post of an older major than the pinned one that lists security fixes and was posted after the
-oldest post that names the pinned version (ROADMAP **P2.39**): while the pin is an early stable build of
-a new major, such an update can fix bugs the pinned build does not have yet, though Chrome Stable's newest
-version is not ahead of the pin (issue #217). For each such update it opens one deduplicated
+when Chrome Stable moves ahead of the pinned version. The post of the new version is found also when it
+names the version only in Chrome's short form (`160.0.8195.44/.45`). The run warns when the feed could not
+be fetched or holds no post it can read. It also reads the feed for a "Stable Channel Update for Desktop"
+post of an older major than the pinned one that lists CVEs and was posted after the pinned build's date
+(ROADMAP **P2.39**): while the pin is an early stable build of a new major, such an update can fix bugs the
+pinned build does not have yet, though Chrome Stable's newest version is not ahead of the pin (issue #217).
+The feed does not give the date a build was cut, so the pinned build's date is taken as 14 days before the
+oldest post that names the pinned version: 159.0.8154.107 was posted on 2026-12-15, the day before
+160.0.8195.45's first post. For each such update it opens one deduplicated
 `"Security check: Chrome <older version> fixes against Chromium <pinned version>"` issue that lists the
 post's fixes (severity, CVE, bug number and component, without the reporters' credits) and asks for the
-check of section 2. When no post in the feed names the pinned version (a tag Chrome never posted, or a post
-older than the feed's 25 entries), every such update in the feed is listed, since the feed cannot tell
-whether it came before the pinned build. You can also run `thoron-audit chrome-watch` locally offline on
-saved feed files.
+check of section 2; one run opens at most 5, the newest posts first. When no post in the feed names the
+pinned version (a tag Chrome never posted, or a post older than the feed's 25 entries), or its date cannot
+be read, every such update in the feed is listed, since the feed cannot tell whether it came before the
+pinned build. You can also run `thoron-audit chrome-watch` locally offline on saved feed files.
 
 ## 2. Triage
 

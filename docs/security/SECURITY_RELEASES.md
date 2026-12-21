@@ -249,8 +249,13 @@ Commands are run from the repository root in the build window of
     folder cannot become the portable package, when `CREDITS.md` or `NOTICE` are not current, when
     `CHANGELOG.md` is not in its short form or lists no change for the release, and when the wiki pages
     fail the linter or do not name the version. It asks for a soak of this build of at least 1 hour
-    (`--soak`; no option leaves it out; run it as `thoron-qa-browser soak --duration 1h --interval 2m`, since
-    a run is judged on 20 settled samples and the default of one each 5 minutes gives an hour too few), and it stops while the release before, or any release below this
+    (`--soak`; no option leaves it out; run it as `thoron-qa-browser soak --duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>`, since
+    a run is judged on 20 settled samples and the default of one each 5 minutes gives an hour too few, and
+    running beside the previous release's package of the same variant (its `Chrome-bin\thoron.exe`) judges the
+    new build on the difference beyond the noise of both while never passing a solo leak unless the baseline
+    fails solo too, ROADMAP Q.17; `prepare --soak` checks `Baseline build` and `baseline_binary_sha256` against
+    the newest earlier follow-up record's `build` and `binaries[<variant>]`, still accepts a solo report when no
+    previous release exists, and keeps the 8 hour follow-up soak as a solo run without `--baseline`), and it stops while the release before, or any release below this
     one that has a record in `docs/perf/follow-up/`, still owes one of its long measurements (section 4.3).
     It also refuses evidence that did not run the build's own browser binary, a launcher or an updater that
     is older than the version, a `ThoronSetup.exe` of another version, and an installer or a browser folder
@@ -443,7 +448,7 @@ stopped without a new build:
 | Credits (ROADMAP **L.3**) | `thoron-release release prepare` | The contributor list in `CREDITS.md` is the one made now; every origin and licence of the patch inventory is in `CREDITS.md` and `NOTICE` |
 | Changelog and wiki (ROADMAP **D.10**, **D.9**) | `thoron-release release prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |
 | The build starts, the sandbox is in force, nothing crashes | `thoron-browser-checks smoke` | `SMOKE: PASSED` |
-| Memory, the short soak (ROADMAP **Q.4**) | `thoron-qa-browser soak` on the build for at least 1 hour, given to `thoron-release release prepare --soak` | `SOAK: PASSED`, of this build, at least 1 hour, without a setting under test (`--setting`); no option of `prepare` leaves it out. The full soak follows the release (section 4.3) |
+| Memory, the short soak (ROADMAP **Q.4**, **Q.17**) | `thoron-qa-browser soak --duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>` on the build for at least 1 hour, given to `thoron-release release prepare --soak` | `SOAK: PASSED`, of this build, at least 1 hour, without a setting under test (`--setting`), with `Baseline build` and `baseline_binary_sha256` matching the newest earlier follow-up record's `build` and `binaries[<variant>]` (a solo report is still accepted when no previous release exists); no option of `prepare` leaves it out. The full 8 hour soak follows the release as a solo run (section 4.3) |
 | The release before owes nothing (section 4.3) | `thoron-release follow-up check --repo .` (also run by `thoron-release release prepare` for the newest release tag and for every record of a version below the one it prepares) | Its record in `docs/perf/follow-up/` has no owed item and no failed item without a note |
 | The evidence is of this build, by its binary (ROADMAP **Q.16**) | `thoron-release release prepare` | Every evidence file names the SHA-256 of the build's own browser binary (`binary_sha256`); `ThoronSetup.exe` holds the version of `chrome/VERSION`; the launcher and the updater are newer than `chrome/VERSION` |
 | No file of another version | `thoron-release release prepare`, for the browser folder and the installer's `chrome.7z` | One version folder, the build's, and no `<four numbers>.manifest` of another version |
@@ -584,7 +589,7 @@ and the cause becomes a roadmap task.
 [ ] thoron-qa-portable profile-rehearsal on a copy of a real profile: everything kept
 [ ] thoron-release follow-up check --repo .: the release before owes nothing
 [ ] Every report given to prepare was taken after the build was last made (a build made again: run them again)
-[ ] thoron-qa-browser soak on this build, 1 h or more (--duration 1h --interval 2m): SOAK: PASSED, given to prepare --soak
+[ ] thoron-qa-browser soak on this build, 1 h or more (--duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>; solo still accepted when no previous release exists): SOAK: PASSED, given to prepare --soak
 [ ] thoron-qa bench (offline) compared with the last release, given to prepare --bench, or owed afterwards
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
 [ ] thoron-release release prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first

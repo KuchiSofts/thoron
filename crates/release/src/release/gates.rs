@@ -980,25 +980,69 @@ fn report_text_os(path: &Path) -> Result<Result<String, &'static str>, Error> {
     }
 }
 
+/// Context needed to verify a paired 1 h soak's baseline against the newest earlier follow-up record (ROADMAP Q.17).
+struct PairedContext<'a> {
+    repo: &'a Path,
+    tags: &'a [String],
+    preparing: Option<&'a str>,
+    variant: &'a str,
+}
+
 /// Why the full soak test of a build is not one (ROADMAP Q.4): there is none, it is of another build, shorter than
-/// 8 hours, ran with a setting under test (ROADMAP Q.13), or it did not pass (`thoron-qa-browser soak`: memory growing by more than its limit, a crash, an exit).
+/// 8 hours, paired (the 8 h soak is a solo run, ROADMAP Q.17), ran with a setting under test (ROADMAP Q.13), or it
+/// did not pass (`thoron-qa-browser soak`: memory growing by more than its limit, a crash, an exit).
 /// A release owes it after it is published (`follow_up`), and the next release waits for it.
 pub fn soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, Error> {
-    soak_problems_of(soak, version, SOAK_HOURS)
+    soak_problems_of(soak, version, SOAK_HOURS, None)
 }
 
 /// Why the release's soak test forbids publishing it: the same checks as the full soak's, for a run of at least
-/// `SHORT_SOAK_HOURS`. No option leaves it out.
-pub fn short_soak_problems(soak: Option<&Path>, version: &str) -> Result<Vec<String>, Error> {
-    soak_problems_of(soak, version, SHORT_SOAK_HOURS)
+/// `SHORT_SOAK_HOURS`. Accepts either a solo soak report (including when no previous release exists) or a paired
+/// soak report (`--baseline`, ROADMAP Q.17) whose baseline also ran for at least `SHORT_SOAK_HOURS`, does not name
+/// this build, and matches `build` and `binaries[variant]` of the newest earlier follow-up record. No option leaves
+/// it out.
+pub fn short_soak_problems(
+    soak: Option<&Path>,
+    version: &str,
+    repo: &Path,
+    tags: &[String],
+    preparing: Option<&str>,
+    variant: &str,
+) -> Result<Vec<String>, Error> {
+    soak_problems_of(
+        soak,
+        version,
+        SHORT_SOAK_HOURS,
+        Some(PairedContext {
+            repo,
+            tags,
+            preparing,
+            variant,
+        }),
+    )
+}
+
+fn hours_long_enough(ran: Option<&str>, least: f64) -> bool {
+    // the report gives its hours to two places: a run may end 0.01 h (36 seconds) short of its length, no more
+    ran.and_then(thoron_common::python::float)
+        .is_some_and(|h| (h * 100.0).round() >= (least * 100.0).round() - 1.0)
 }
 
 /// The soak gate for a run of at least `least` hours.
-fn soak_problems_of(soak: Option<&Path>, version: &str, least: f64) -> Result<Vec<String>, Error> {
+fn soak_problems_of(
+    soak: Option<&Path>,
+    version: &str,
+    least: f64,
+    paired_ctx: Option<PairedContext<'_>>,
+) -> Result<Vec<String>, Error> {
     static HOURS: OnceLock<Regex> = OnceLock::new();
     static BUILD: OnceLock<Regex> = OnceLock::new();
     static PASSED: OnceLock<Regex> = OnceLock::new();
     static SETTING: OnceLock<Regex> = OnceLock::new();
+    static PAIRED_SOAK: OnceLock<Regex> = OnceLock::new();
+    static BASE_HOURS: OnceLock<Regex> = OnceLock::new();
+    static BASE_BUILD: OnceLock<Regex> = OnceLock::new();
+    static BASE_BINARY: OnceLock<Regex> = OnceLock::new();
     let Some(soak) = soak else {
         return Ok(vec![format!(
             "no soak test of this build: run thoron-qa-browser soak on it for {} h and give --soak",
@@ -1012,12 +1056,7 @@ fn soak_problems_of(soak: Option<&Path>, version: &str, least: f64) -> Result<Ve
     let mut out = Vec::new();
     let hours = search(&HOURS, r"(?m)^Soak: (\d+(?:\.\d+)?) h,", &text);
     let ran = hours.as_ref().map(|c| c[1].to_string());
-    // the report gives its hours to two places: a run may end 0.01 h (36 seconds) short of its length, no more
-    let long_enough = ran
-        .as_deref()
-        .and_then(thoron_common::python::float)
-        .is_some_and(|h| (h * 100.0).round() >= (least * 100.0).round() - 1.0);
-    if !long_enough {
+    if !hours_long_enough(ran.as_deref(), least) {
         out.push(format!(
             "the soak test ran {} h, not {}",
             ran.as_deref().unwrap_or("an unknown time"),
@@ -1039,6 +1078,76 @@ fn soak_problems_of(soak: Option<&Path>, version: &str, least: f64) -> Result<Ve
             "the soak test ran with a setting under test ({}): soak the build as it ships, without --setting",
             said[1].trim_end()
         ));
+    }
+    let base_binary_lines = text
+        .lines()
+        .filter(|line| line.starts_with("baseline_binary_sha256:"))
+        .count();
+    let is_paired = found(&PAIRED_SOAK, r"(?m)^Soak: .*\(paired\)\r?$", &text)
+        || text.lines().any(|line| {
+            line.starts_with("Baseline soak:")
+                || line.starts_with("Baseline build:")
+                || line.starts_with("baseline_binary_sha256:")
+        });
+    if is_paired {
+        let Some(ctx) = paired_ctx else {
+            out.push("the 8 h soak must be a solo run without --baseline".into());
+            return Ok(out);
+        };
+        let base_ran = search(&BASE_HOURS, r"(?m)^Baseline soak: (\d+(?:\.\d+)?) h,", &text).map(|c| c[1].to_string());
+        if !hours_long_enough(base_ran.as_deref(), least) {
+            out.push(format!(
+                "the baseline soak ran {} h, not {}",
+                base_ran.as_deref().unwrap_or("an unknown time"),
+                hours_text(least)
+            ));
+        }
+        let base_build = search(&BASE_BUILD, r"(?m)^Baseline build: (\S+)", &text).map(|c| c[1].to_string());
+        let same_build = base_build.as_deref() == Some(version);
+        if base_build.as_deref().is_none_or(|b| b == "unknown") {
+            out.push("the paired soak names no baseline build".into());
+        } else if same_build {
+            out.push(format!("the paired soak names this build ({version}) as its baseline"));
+        }
+        let base_hash = if base_binary_lines == 1 {
+            search(&BASE_BINARY, r"(?m)^baseline_binary_sha256: (\S*)\r?$", &text)
+                .map(|c| c[1].to_string())
+                .filter(|h| follow_up::is_sha256(h))
+        } else {
+            None
+        };
+        let same_binary = base_hash
+            .as_deref()
+            .is_some_and(|hash| evidence_binary(&text).as_deref() == Some(hash));
+        if base_hash.is_none() {
+            out.push("the paired soak names no valid baseline_binary_sha256".into());
+        } else if same_binary {
+            out.push("the paired soak ran the same binary as both new build and baseline".into());
+        }
+        match follow_up::previous_baseline(ctx.repo, ctx.tags, ctx.preparing, ctx.variant) {
+            Err(why) => out.push(why),
+            Ok(expected) => {
+                let record = follow_up::record_name(&expected.thoron);
+                if let Some(ref b) = base_build {
+                    if b != "unknown" && !same_build && b != &expected.build {
+                        out.push(format!(
+                            "the paired soak's baseline build is {b}, not {} (Thoron {} in {record})",
+                            expected.build, expected.thoron
+                        ));
+                    }
+                }
+                if let Some(ref hash) = base_hash {
+                    if !same_binary && hash != &expected.binary {
+                        out.push(format!(
+                            "the paired soak's baseline_binary_sha256 is not Thoron {}'s {} binary ({} in \
+                             {record}): run --baseline against that release's Chrome-bin\\thoron.exe of the same \
+                             variant",
+                            expected.thoron, ctx.variant, expected.build
+                        ));
+                    }
+                }
+            }
+        }
     }
     Ok(out)
 }

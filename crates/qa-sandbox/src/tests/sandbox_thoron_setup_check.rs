@@ -32,6 +32,14 @@ fn passed() -> Value {
                  "swap": {"launched_before": false, "write": "refused 32", "rename": "refused 32",
                           "delete": "refused", "folder": "refused 5",
                           "ran": {"from_download": true, "checked_file": true}}},
+        "locked": {"exit": "15",
+                   "said": "Another update of this Thoron is running. Start Thoron Setup again once it has finished.",
+                   "temp_added": "0",
+                   "log": "setup_ended scheduled=no exit=15 reason=busy version=159.0.8154.3401"},
+        "locked_free": {"exit": "4",
+                        "said": "Thoron Setup could not download Thoron 0.1.2. Check the connection and try again.",
+                        "temp_added": "0",
+                        "log": "setup_ended scheduled=no exit=4 reason=download_failed version=159.0.8154.3401"},
         "start": {"marker": "", "window": true, "closed": true, "snapshots": "", "marker_left": false,
                   "snapshot_log": ""},
         "changed": {"exit": "5", "said": "The download is not the installer Thoron's signed release names, so it \
@@ -213,6 +221,8 @@ fn major() -> (Value, Versions) {
     for step in ["next", "changed", "forged"] {
         r[step]["folders"] = json!("160.0.8195.4500");
     }
+    r["locked"]["log"] = json!("setup_ended scheduled=no exit=15 reason=busy version=160.0.8195.4500");
+    r["locked_free"]["log"] = json!("setup_ended scheduled=no exit=4 reason=download_failed version=160.0.8195.4500");
     r["start"] = json!({"marker": "159.0.8154.3400", "window": true, "closed": true,
         "snapshots": "before-160.0.8195.4500", "marker_left": false,
         "snapshot_log": "snapshot_taken profiles=1 files=9"});
@@ -519,6 +529,8 @@ fn test_the_logon_runs_setup_for_each_step_and_records_what_it_left() {
                 ])
             ),
             ("next", untried(found("0", "Thoron 0.1.2 is installed.", folders, "2"))),
+            ("locked", Ps::ordered([("tried", Ps::Bool(false))])),
+            ("locked_free", Ps::ordered([("tried", Ps::Bool(false))])),
             ("start", start_found("", "", false, "")),
             (
                 "changed",
@@ -607,12 +619,15 @@ fn test_what_the_logon_wrote_is_what_the_check_reads() {
         next: "159.0.8154.3401".into(),
         newer: "159.0.8154.3402".into(),
     };
-    // every step read as the check reads it: only forged's missing message is named, and that no swap was tried
+    // every step read as the check reads it: only forged's missing message is named, and that no swap or locked
+    // hand run was tried
     assert_eq!(
         problems(&read, &versions),
         [
             "forged: Setup's message does not say 'cannot verify the release (bad_signature)': ''",
             "next: no swap was tried (the download was never seen at its full size before the launch)",
+            "locked: hand run while the update lock was held was not tried (next's download was never seen at its \
+             full size before the launch)",
         ]
     );
 }
@@ -1565,4 +1580,293 @@ fn test_hold_newer_needs_the_way_back() {
         String::from_utf8(err).unwrap(),
         "error: --hold-newer needs --way-back\n"
     );
+}
+
+// --- P3.46: hand run while another update holds the update lock -----------------------------------------------
+
+#[test]
+fn test_prepare_makes_locked_release_without_its_installer() {
+    let p = Prepared::new("setup-locked-www");
+    p.prepare(FIRST, NEXT).unwrap();
+    let www = p.work().join("in").join("www");
+    let locked = www.join(LOCKED);
+    let mut names: Vec<String> = fs::read_dir(&locked)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, vec![mf::MANIFEST_NAME, mf::SIGNATURE_NAME]);
+    for name in [mf::MANIFEST_NAME, mf::SIGNATURE_NAME] {
+        assert_eq!(
+            fs::read(locked.join(name)).unwrap(),
+            fs::read(www.join(SCHEDULED).join(name)).unwrap()
+        );
+    }
+}
+
+#[test]
+fn test_a_hand_run_while_next_holds_the_lock_ends_busy_and_logs_it() {
+    let folder = format!(r"{}\ThoronSetup4321_ab", temp());
+    let file = format!(r"{folder}\0123456789abcdef.exe");
+    let update = format!(r"{}\Update", thoron());
+    let log_path = format!(r"{update}\update.log");
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
+        s.put(&format!(r"C:\ThoronTest\in\www\next\{NEXT}"), b"MZ the installer of B");
+        // earlier line in update.log: only lines added by the locked hand run belong to its log field
+        s.put(
+            &log_path,
+            b"20261221T000000Z setup_ended scheduled=no exit=0 reason=installed\n",
+        );
+        s.ends_after = vec![("thoron_setup_for_tests.exe", 9)];
+        let download = file.clone();
+        let locked_log = log_path.clone();
+        let free_log = log_path.clone();
+        s.on_start = vec![
+            (
+                2,
+                Box::new(move |s: &FakeSystem| s.put(&download, b"MZ the installer of B")),
+            ),
+            // start 3 is the locked hand run inside Swap::poll (while `next`, start 2, holds the lock)
+            (
+                3,
+                Box::new(move |s: &FakeSystem| {
+                    s.put(
+                        r"C:\ThoronTest\out\message-locked.txt",
+                        b"\xef\xbb\xbfAnother update of this Thoron is running. Start Thoron Setup again once it \
+                          has finished.\r\n",
+                    );
+                    let mut existing = s.text(&locked_log).unwrap_or_default();
+                    existing.push_str(
+                        "20261221T000005Z setup_ended scheduled=no exit=15 reason=busy version=159.0.8154.3401\n",
+                    );
+                    s.put(&locked_log, existing.as_bytes());
+                }),
+            ),
+            // start 4 is the follow-up hand run after `next` returns (before first_start): the lock is free, so
+            // Setup gets past the lock and fails to download the missing installer from www\locked (exit 4)
+            (
+                4,
+                Box::new(move |s: &FakeSystem| {
+                    s.put(
+                        r"C:\ThoronTest\out\message-locked_free.txt",
+                        b"\xef\xbb\xbfThoron Setup could not download Thoron 0.1.2. Check the connection and try \
+                          again.\r\n",
+                    );
+                    let mut existing = s.text(&free_log).unwrap_or_default();
+                    existing.push_str(
+                        "20261221T000010Z setup_ended scheduled=no exit=4 reason=download_failed version=159.0.8154.3401\n",
+                    );
+                    s.put(&free_log, existing.as_bytes());
+                }),
+            ),
+        ];
+        // exit codes: locked (start 3) exits 15, locked_free (start 4) exits 4; changed (6) and forged (7) shift
+        s.exit_by_start = vec![(3, 15), (4, 4), (6, 5), (7, 2)];
+        s.held.borrow_mut().push(file.clone());
+    });
+    assert_eq!(
+        results(&system).get(LOCKED),
+        Some(&Ps::ordered([
+            ("exit", Ps::from("15")),
+            (
+                "said",
+                Ps::from("Another update of this Thoron is running. Start Thoron Setup again once it has finished.")
+            ),
+            ("temp_added", Ps::from("0")),
+            (
+                "log",
+                Ps::from("setup_ended scheduled=no exit=15 reason=busy version=159.0.8154.3401")
+            ),
+        ]))
+    );
+    assert_eq!(
+        results(&system).get(LOCKED_FREE),
+        Some(&Ps::ordered([
+            ("exit", Ps::from("4")),
+            (
+                "said",
+                Ps::from("Thoron Setup could not download Thoron 0.1.2. Check the connection and try again.")
+            ),
+            ("temp_added", Ps::from("0")),
+            (
+                "log",
+                Ps::from("setup_ended scheduled=no exit=4 reason=download_failed version=159.0.8154.3401")
+            ),
+        ]))
+    );
+    // the locked hand run starts with --program-folder and www\locked after the swaps and before setup-ready lets
+    // `next` go on; the locked_free hand run starts after `next` finishes and before B's first start
+    let app = format!(r"{}\Application", thoron());
+    let hand_start = format!(
+        r"start {} --program-folder={app} --from-folder=C:\ThoronTest\in\www\{LOCKED} --message-file=C:\ThoronTest\out\message-{LOCKED}.txt",
+        setup()
+    );
+    let free_start = format!(
+        r"start {} --program-folder={app} --from-folder=C:\ThoronTest\in\www\{LOCKED} --message-file=C:\ThoronTest\out\message-{LOCKED_FREE}.txt",
+        setup()
+    );
+    let done = system.done.borrow();
+    let write = done.iter().position(|l| *l == format!("write {file}")).unwrap();
+    let hand = done.iter().position(|l| *l == hand_start).unwrap();
+    let ready = done
+        .iter()
+        .position(|l| *l == format!(r"write {}\{READY}", temp()))
+        .unwrap();
+    let free = done.iter().position(|l| *l == free_start).unwrap();
+    let first_start = done.iter().rposition(|l| *l == browser_start()).unwrap();
+    assert!(
+        write < hand && hand < ready && ready < free && free < first_start,
+        "write={write} hand={hand} ready={ready} free={free} first_start={first_start}"
+    );
+    drop(done);
+    let r = way_back_results(&system);
+    assert_eq!(locked_problems(&r, &versions()), Vec::<String>::new());
+}
+
+#[test]
+fn test_a_hand_run_that_misses_the_lock_or_skips_the_log_is_named() {
+    // untried
+    let mut r = object(passed());
+    r.insert(LOCKED.into(), json!({"tried": false}));
+    assert_eq!(
+        locked_problems(&r, &versions()),
+        [
+            "locked: hand run while the update lock was held was not tried (next's download was never seen at its \
+             full size before the launch)"
+        ]
+    );
+
+    // wrong exit code (missed the lock and failed to download from www\locked), extra download folder, wrong log
+    let mut bad = object(passed());
+    bad.insert(
+        LOCKED.into(),
+        json!({
+            "exit": "4",
+            "said": "Thoron Setup could not download Thoron 0.1.2.",
+            "temp_added": "1",
+            "log": "setup_ended scheduled=no exit=4 reason=download_failed version=159.0.8154.3401",
+        }),
+    );
+    assert_eq!(
+        locked_problems(&bad, &versions()),
+        [
+            "locked: Setup ended with '4', not 15 (Thoron Setup could not download Thoron 0.1.2.)",
+            "locked: Setup left download folders (ThoronSetup*) after it ('1' added)",
+            "locked: update.log has no busy hand run (setup_ended scheduled=no exit=15 reason=busy \
+             version=159.0.8154.3401): 'setup_ended scheduled=no exit=4 reason=download_failed version=159.0.8154.3401'",
+        ]
+    );
+
+    // right exit 15, wrong message
+    let mut wrong_msg = object(passed());
+    wrong_msg.insert(
+        LOCKED.into(),
+        json!({
+            "exit": "15",
+            "said": "something else",
+            "temp_added": "0",
+            "log": "setup_ended scheduled=no exit=15 reason=busy version=159.0.8154.3401",
+        }),
+    );
+    assert_eq!(
+        locked_problems(&wrong_msg, &versions()),
+        ["locked: Setup's message does not say 'Another update of this Thoron is running': 'something else'"]
+    );
+
+    // four lines, each with exactly one bad token: each must produce the update.log problem
+    for bad_log in [
+        "setup_ended scheduled=yes exit=15 reason=busy version=159.0.8154.3401",
+        "setup_ended scheduled=no exit=150 reason=busy version=159.0.8154.3401",
+        "setup_ended scheduled=no exit=15 reason=busy version=159.0.8154.3400",
+        "setup_ended scheduled=no exit=15 reason=busy version=159.0.8154.3401 installer=6",
+    ] {
+        let mut one_bad = object(passed());
+        one_bad.insert(
+            LOCKED.into(),
+            json!({
+                "exit": "15",
+                "said": "Another update of this Thoron is running. Start Thoron Setup again once it has finished.",
+                "temp_added": "0",
+                "log": bad_log,
+            }),
+        );
+        assert_eq!(
+            locked_problems(&one_bad, &versions()),
+            [format!(
+                "locked: update.log has no busy hand run (setup_ended scheduled=no exit=15 reason=busy \
+                 version=159.0.8154.3401): '{bad_log}'"
+            )],
+            "bad_log={bad_log}"
+        );
+    }
+
+    // locked_free untried
+    let mut free_untried = object(passed());
+    free_untried.insert(LOCKED_FREE.into(), json!({"tried": false}));
+    assert_eq!(
+        locked_problems(&free_untried, &versions()),
+        ["locked_free: hand run after next finished was not tried"]
+    );
+
+    // locked_free still blocked by a stuck lock (exit 15, busy log)
+    let mut still_locked = object(passed());
+    still_locked.insert(
+        LOCKED_FREE.into(),
+        json!({
+            "exit": "15",
+            "said": "Another update of this Thoron is running.",
+            "temp_added": "0",
+            "log": "setup_ended scheduled=no exit=15 reason=busy version=159.0.8154.3401",
+        }),
+    );
+    assert_eq!(
+        locked_problems(&still_locked, &versions()),
+        [
+            "locked_free: Setup ended with '15', not 4 (Another update of this Thoron is running.)",
+            "locked_free: update.log has no download_failed hand run without busy (setup_ended scheduled=no exit=4 \
+             reason=download_failed version=159.0.8154.3401): 'setup_ended scheduled=no exit=15 reason=busy \
+             version=159.0.8154.3401'",
+        ]
+    );
+
+    // locked_free with exit 4 and download_failed, but a stray reason=busy line in its log must still fail
+    let mut stray_busy = object(passed());
+    stray_busy.insert(
+        LOCKED_FREE.into(),
+        json!({
+            "exit": "4",
+            "said": "Thoron Setup could not download Thoron 0.1.2.",
+            "temp_added": "0",
+            "log": "setup_ended scheduled=no exit=15 reason=busy version=159.0.8154.3401; setup_ended scheduled=no \
+                    exit=4 reason=download_failed version=159.0.8154.3401",
+        }),
+    );
+    assert_eq!(locked_problems(&stray_busy, &versions()).len(), 1);
+    assert!(locked_problems(&stray_busy, &versions())[0].starts_with("locked_free: update.log"));
+}
+
+#[test]
+fn test_a_hand_run_that_hangs_is_killed_before_next_goes_on() {
+    let folder = format!(r"{}\ThoronSetup4321_ab", temp());
+    let file = format!(r"{folder}\0123456789abcdef.exe");
+    let (system, _) = logged_on(&FakeSystem::sandbox, |s| {
+        s.put(&format!(r"C:\ThoronTest\in\www\next\{NEXT}"), b"MZ the installer of B");
+        s.ends_after = vec![("thoron_setup_for_tests.exe", 9)];
+        let download = file.clone();
+        s.on_start = vec![(
+            2,
+            Box::new(move |s: &FakeSystem| s.put(&download, b"MZ the installer of B")),
+        )];
+        // make the hand run (start 3) hang so LOCKED_LIMIT must kill it and still write setup-ready
+        s.running_starts.push(3);
+    });
+    let r = way_back_results(&system);
+    assert_eq!(r[LOCKED]["exit"], json!("timeout"));
+    let done = system.done.borrow();
+    let killed = done.iter().position(|l| l == "kill 3").unwrap();
+    let ready = done
+        .iter()
+        .position(|l| *l == format!(r"write {}\{READY}", temp()))
+        .unwrap();
+    assert!(killed < ready);
 }

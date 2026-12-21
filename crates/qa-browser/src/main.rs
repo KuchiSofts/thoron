@@ -11,8 +11,8 @@ use std::process::ExitCode;
 use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa_browser::{
     codec_check, cookie_persistence_check, credits_check, glic_check, internal_scheme_check, language_detect_check,
-    online_bench, page_load, password_check, rust_readers_check, safe_browsing_check, sandbox_check, site_crash_check,
-    soak, update_perf, video_check,
+    online_bench, page_load, password_check, restored_tab_check, rust_readers_check, safe_browsing_check,
+    sandbox_check, site_crash_check, soak, update_perf, video_check,
 };
 
 const PROGRAM: &str = "thoron-qa-browser";
@@ -33,6 +33,7 @@ Thoron's checks of browser features and performance (tools/qa), 1:1 with the Pyt
     glic-check                Chromium's Gemini plumbing is not loaded or shown
     language-detect-check     a page's language is found without a download
     cookie-persistence-check  sign-ins survive restarts and updates
+    restored-tab-check        a discarded tab comes back with its scroll and form input
     site-crash-check          does a site crash the browser's page, online
     password-check            passwords are saved, kept and filled in again
     rust-readers-check        the Rust JPEG, ICO and Brotli readers match the C++ ones
@@ -590,6 +591,23 @@ fn cookie_persistence_check_main(argv: &[String]) -> ExitCode {
     ))
 }
 
+fn restored_tab_check_main(argv: &[String]) -> ExitCode {
+    let opts = [
+        Opt::new("--browser", Kind::Text).required(),
+        Opt::new("--work", Kind::Text)
+            .required()
+            .help("scratch folder for the throwaway profile"),
+        Opt::new("--report", Kind::Text).help("write the Markdown report here"),
+    ];
+    let a = parse!("restored-tab-check", restored_tab_check::DOC, opts, argv);
+    let options = restored_tab_check::Options {
+        browser: path(&a, "--browser"),
+        work: path(&a, "--work"),
+        report: a.get("--report").map(PathBuf::from),
+    };
+    finish(restored_tab_check::main(&options, &mut io::stdout(), &mut io::stderr()))
+}
+
 fn site_crash_check_main(argv: &[String]) -> ExitCode {
     let opts = [
         Opt::new("--browser", Kind::Text).required(),
@@ -753,6 +771,7 @@ fn main() -> ExitCode {
         "glic-check" => glic_check_main(rest),
         "language-detect-check" => language_detect_check_main(rest),
         "cookie-persistence-check" => cookie_persistence_check_main(rest),
+        "restored-tab-check" => restored_tab_check_main(rest),
         "site-crash-check" => site_crash_check_main(rest),
         "password-check" => password_check_main(rest),
         "rust-readers-check" => rust_readers_check_main(rest),

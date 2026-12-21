@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 84% complete
 
-`█████████████████░░░` **237 of 283** tasks done · 34 in progress · updated 2026-12-21
+`█████████████████░░░` **238 of 284** tasks done · 34 in progress · updated 2026-12-21
 
 #### Phases
 
@@ -233,7 +233,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
-| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 90% | 35 / 39 |
+| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 90% | 36 / 40 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 69% | 29 / 42 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
@@ -262,7 +262,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 #### Up next
 
 - ⬜ **P2.38** Chromium 160.0.8195.80 for the security release 0.1.12 (issue #217, class C, 14 days from 2026-12-17)
-- ⬜ **P2.39** The Chrome watch sees fixes the pinned build lacks when it is ahead of Chrome Stable
+- ⬜ **P2.40** The Chrome watch reads the post of a version Chrome writes in short form, and fetches the feed over HTTPS only
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
 
 #### Every task
@@ -301,7 +301,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P2 · First release</b> · 35 / 39</summary>
+<summary>🔄 <b>P2 · First release</b> · 36 / 40</summary>
 
 - ✅ **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
 - ✅ **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
@@ -341,7 +341,8 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.37** Two of Chromium 160's Linux packaging changes the ported installer patch does not take yet: the second desktop file (named by the app ID) is a full, visible copy of the package's own (160 drops its `MimeType` and `StartupWMClass`; the patch's template has no `@@EXTRA_DESKTOP_ENTRIES@@`, so `NoDisplay=true` never reaches it, as in 159), and `enable_snap_package` follows the Snap runtime's checkout where 159 had it false, though the patch's packaging builds no snap
 - ✅ **P2.36** The Linux checks wait for dpkg's lock: a fresh test machine with networking on can run Ubuntu's unattended upgrades while a check installs, and `apt-get` then stops at once ("Could not get lock /var/lib/dpkg/lock-frontend")
 - ⬜ **P2.38** Chromium 160.0.8195.80 for the security release 0.1.12 (issue #217, class C, 14 days from 2026-12-17): Chrome's stable update of 2026-12-17 (159.0.8154.112) fixed 16 bugs, and four High ones that apply to Windows and Linux (CVE-2026-155244 Downloads, CVE-2026-155246 WebUI, CVE-2026-155250 Storage, CVE-2026-155251 Interstitials) reached Chromium's 160 branch only after 160.0.8195.45, the build of 0.1.11; tag 160.0.8195.80 holds all four. A newer 160 build is taken instead if Chrome Stable ships one before the 0.1.12 build starts
-- ⬜ **P2.39** The Chrome watch sees fixes the pinned build lacks when it is ahead of Chrome Stable: `thoron-audit chrome-watch` compares the pinned version with the newest Stable version only, so while the pin is an early stable build of a newer major (160.0.8195.45) it stayed quiet on 2026-12-17 to 2026-12-20, when Stable's update of the older major (159.0.8154.112) fixed bugs the pinned build did not have yet (issue #217)
+- ✅ **P2.39** The Chrome watch sees fixes the pinned build lacks when it is ahead of Chrome Stable: `thoron-audit chrome-watch` compares the pinned version with the newest Stable version only, so while the pin is an early stable build of a newer major (160.0.8195.45) it stayed quiet on 2026-12-17 to 2026-12-20, when Stable's update of the older major (159.0.8154.112) fixed bugs the pinned build did not have yet (issue #217)
+- ⬜ **P2.40** The Chrome watch reads the post of a version Chrome writes in short form, and fetches the feed over HTTPS only: `parse_blog_match` looks for the newest Stable version as written, but Chrome's posts name two builds as `160.0.8195.44/.45`, so the post of the newest Windows build (`.45`, `.113`) is not found, and the "Security release" issue lists no CVEs and cannot see an exploit in the wild (class A); issue #160 shows it. The feed address the workflow fetches answers with a redirect to `http://feeds.feedburner.com/GoogleChromeReleases`, so the feed comes over plain HTTP; with `&redirect=false` the same 25 posts come over HTTPS with no redirect
 
 </details>
 <details>

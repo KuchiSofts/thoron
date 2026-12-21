@@ -29,8 +29,17 @@ Chrome Releases Atom feed (`https://chromereleases.googleblog.com/feeds/posts/de
 `thoron-audit chrome-watch` against `source/UPSTREAM.json` to classify updates (Class A when an exploit
 in the wild is noted, Class B for a new major version, Class C/D for a same-major point release) and
 extract listed CVEs, and opens a single deduplicated `"Security release: Chromium <new version>"` issue
-when Chrome Stable moves ahead of the pinned version. You can also run `thoron-audit chrome-watch`
-locally offline on saved feed files.
+when Chrome Stable moves ahead of the pinned version. It also reads the feed for a "Stable Channel Update
+for Desktop" post of an older major than the pinned one that lists security fixes and was posted after the
+oldest post that names the pinned version (ROADMAP **P2.39**): while the pin is an early stable build of
+a new major, such an update can fix bugs the pinned build does not have yet, though Chrome Stable's newest
+version is not ahead of the pin (issue #217). For each such update it opens one deduplicated
+`"Security check: Chrome <older version> fixes against Chromium <pinned version>"` issue that lists the
+post's fixes (severity, CVE, bug number and component, without the reporters' credits) and asks for the
+check of section 2. When no post in the feed names the pinned version (a tag Chrome never posted, or a post
+older than the feed's 25 entries), every such update in the feed is listed, since the feed cannot tell
+whether it came before the pinned build. You can also run `thoron-audit chrome-watch` locally offline on
+saved feed files.
 
 ## 2. Triage
 
@@ -56,6 +65,20 @@ Questions that decide the class:
 Record: one issue per security release ("Security release: Chromium `<new version>`") with the class,
 the CVEs, the date of the Chrome post (day 0) and the decision. Class E and F stay inside the private
 advisory until the release is published.
+
+The check of a Stable update of an older major (issue #217): the pinned build can be of a newer major
+than Chrome Stable's update and still lack some of its fixes, when they reached the newer major's branch
+after the pinned build. The watch opens a "Security check" issue for such an update (section 1). For each
+fix of the post, search the pinned version's history for the bug number the post gives, in a Chromium
+checkout with the pinned tag: `git log --oneline --grep=<bug> <pinned version>`. A fix found there is in
+the pinned build. A fix not found is searched on the branch after it
+(`git log --oneline --grep=<bug> <pinned version>..branch-heads/<branch>`, the branch being the third
+number of the version), and the first release tag that contains its commit is the version that holds it
+(`git tag --contains <commit>`). A fix only for a platform or a part Thoron does not ship does not apply
+(question 1). Write the result in the issue: all in the pinned build closes it; a fix it lacks makes a
+security release of the class above, with the date of the older major's post as day 0 (issue #217 is the
+example: four High fixes reached Chromium's 160 branch only after 160.0.8195.45, and 160.0.8195.80 holds
+them).
 
 ## 3. Fast track
 

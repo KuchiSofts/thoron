@@ -51,7 +51,11 @@ folder), or `thoron_update.exe` runs while the browser updates, the second one l
 About page shows no update line and looks again later, and `thoron_update.exe` says that another update
 of this copy is running and exits with code 19. From Thoron 0.1.12 the daily task of an installed copy
 takes the lock too, before it looks at the installed version: while the browser updates, it leaves the
-update to the browser and ends with code 12. The lock goes with the program that held it,
+update to the browser and ends with code 12. A ThoronSetup you start yourself takes the lock too (from
+Thoron 0.1.12), before it downloads, and holds it until the installer's window is closed: while another
+update of the copy runs, it says "Another update of this Thoron is running. Start Thoron Setup again once
+it has finished." and ends with code 15. A first install, and a copy installed for every user, take no
+lock. The lock goes with the program that held it,
 also when that program is closed or crashes, so it never needs to be deleted by hand. From Thoron 0.1.12
 the second browser does not download the update again once the first has put it in place: its About page
 offers the relaunch right away. On Linux, the updater the browser starts ends when the browser ends, as
@@ -61,7 +65,9 @@ on Windows, so no update goes on after the lock is let go.
 the update folder: the time (UTC), what happened (looked, found a release, downloaded, installed, or why it
 failed, as a short code such as `network_error_105`) and version numbers. The looks on the browser's own
 schedule write theirs as the About page's do (`look_started asked=no`), and so does the daily task of a
-Thoron installed for one user (`setup_ended scheduled=yes` with its exit code). It holds no address, path,
+Thoron installed for one user (`setup_ended scheduled=yes` with its exit code). From Thoron 0.1.12 an install
+that failed names the installer's own exit code: `installer_failed exit=<code>` from the browser,
+`installer=<code>` in ThoronSetup's line. Only 0 means the installer installed. It holds no address, path,
 user or computer name. It keeps its newest 64 KiB. The time of the last look that verified a signed manifest
 is kept beside it in `last-verified`. The About page says it under the update line ("Update information last
 verified on December 19, 2026"), also in the mode `off`; after 14 days without one it says instead that
@@ -194,8 +200,12 @@ What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11)
 - the installer is written to disk in pieces, in a new folder with a random name under your temporary
   folder, checked against the size and SHA-256 the signed manifest names, and held open from that check
   until it has run, so that nothing can change it in between; the folder is deleted afterwards;
-- when you run it by hand and this version, or a newer one, is already installed, it says so instead of
-  "is installed". A running Thoron keeps running, and the new version
+- when you run it by hand on a PC where Thoron is installed for every user, the installer starts that copy
+  instead of installing one for you (the installer's code 3), and when a newer version is installed it
+  installs nothing (code 4). Both times the installer's own window shows an error with the code, and Setup
+  adds no message. The same version is installed again as a repair and counts as installed. If you press
+  Cancel in the installer's window, Setup says that the installer stopped with code 125. A running Thoron
+  keeps running, and the new version
 starts with its next start. On a metered connection it downloads nothing and tries again the next day.
 Each update registers the task again for the new version; if you switched the task off in Task
 Scheduler, it stays off. Uninstalling Thoron removes the task. A Thoron installed for every user of the PC

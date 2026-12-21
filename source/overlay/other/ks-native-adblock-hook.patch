@@ -4843,10 +4843,10 @@ index 0000000000000000000000000000000000000000..90f2e0c0a59204407c3b740c4592809d
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..489da755b82ba49db1528e5e5f35d32b79e61901
+index 0000000000000000000000000000000000000000..3dc6f4f59f9c74ed6661725911c4f6efae77c84c
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,570 @@
+@@ -0,0 +1,557 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4915,11 +4915,6 @@ index 0000000000000000000000000000000000000000..489da755b82ba49db1528e5e5f35d32b
 +std::vector<std::string> ReleaseHosts() {
 +  return {"github.com"};
 +}
-+
-+// The installer's exit codes that mean it installed
-+// (chrome/installer/util/util_constants.h): FIRST_INSTALL_SUCCESS,
-+// INSTALL_REPAIRED, NEW_VERSION_UPDATED, IN_USE_UPDATED.
-+constexpr int kInstalledCodes[] = {0, 1, 2, 30};
 +
 +// The program folder of this copy: the one with the version folders. An
 +// installed copy has thoron.exe in it; a portable one (launcher/) has the
@@ -5055,15 +5050,6 @@ index 0000000000000000000000000000000000000000..489da755b82ba49db1528e5e5f35d32b
 +
 +}  // namespace
 +
-+bool InstallerSucceeded(int exit_code) {
-+  for (int code : kInstalledCodes) {
-+    if (exit_code == code) {
-+      return true;
-+    }
-+  }
-+  return false;
-+}
-+
 +thoron_update::InstallResult RunPortableUpdate(const base::FilePath& package,
 +                                               bool delta,
 +                                               const std::string& version) {
@@ -5136,8 +5122,9 @@ index 0000000000000000000000000000000000000000..489da755b82ba49db1528e5e5f35d32b
 +  if (!staged.empty()) {
 +    base::DeletePathRecursively(staged);
 +  }
-+  return exit_code && InstallerSucceeded(*exit_code) ? thoron_update::InstallResult::kInstalled
-+                                                     : thoron_update::InstallResult::kFailed;
++  // P3.45: only 0 installed; any other code is named in update.log.
++  return exit_code ? thoron_update::InstallerResultOf(*exit_code, package.DirName())
++                   : thoron_update::InstallResult::kFailed;
 +}
 +
 +thoron_update::UpdateClient::Config ConfigForThisCopy() {
@@ -5419,10 +5406,10 @@ index 0000000000000000000000000000000000000000..489da755b82ba49db1528e5e5f35d32b
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a3bf935ad8a8bcba06028355c39fce0bda891078
+index 0000000000000000000000000000000000000000..eed232fd53d51edb262fe0d6261ec7bb330bab49
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,141 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5544,9 +5531,10 @@ index 0000000000000000000000000000000000000000..a3bf935ad8a8bcba06028355c39fce0b
 +
 +
 +// Runs a checked installer of an installed copy and waits for it: installed
-+// when it installed (a new version, or the same one repaired). Never with a
-+// profile: the installer gets no profile path and Thoron's installer opens
-+// none.
++// when it ended with 0, the code of every install that worked (a new version,
++// or the same one repaired); any other code failed, and update.log names it
++// (P3.45, InstallerResultOf). Never with a profile: the installer gets no
++// profile path and Thoron's installer opens none.
 +thoron_update::InstallResult RunInstaller(const base::FilePath& package,
 +                                          bool delta,
 +                                          const std::string& version);
@@ -5559,9 +5547,6 @@ index 0000000000000000000000000000000000000000..a3bf935ad8a8bcba06028355c39fce0b
 +thoron_update::InstallResult RunPortableUpdate(const base::FilePath& package,
 +                                               bool delta,
 +                                               const std::string& version);
-+
-+// Whether the installer's exit code means it installed.
-+bool InstallerSucceeded(int exit_code);
 +
 +}  // namespace thoron_update_win
 +
@@ -32219,10 +32204,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..d2d01d1a594ee3dd01d3854a4dee0c0d01742e9a
+index 0000000000000000000000000000000000000000..ee4692b0ad5b7d9a27fa044d43d0eb7c6fd3ca55
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,502 @@
+@@ -0,0 +1,524 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32305,7 +32290,12 @@ index 0000000000000000000000000000000000000000..d2d01d1a594ee3dd01d3854a4dee0c0d
 +  takes its name back (in the cleanup, or after a copy that failed), the `.try` is rewritten to its one
 +  line, so a kill before it goes, or a `.try` that cannot be removed, leaves a later start nothing to
 +  remove; when it cannot be rewritten (another program holds it), it is removed instead, and when it can be
-+  neither, the one set aside keeps its `-older` name until a later start can. Nothing is put back while the
++  neither, the one set aside keeps its `-older` name until a later start can. One case no later start can
++  mend: an attempt that could not write its version into the `.try` takes no copy, and when its `.try` can
++  then be neither rewritten nor removed, that `.try` still holds only the marker's line and names no label,
++  so the one set aside stays `-older`. It is not lost (it stays on the disk, and the oldest are removed as
++  any snapshot), but a rollback does not find it under its version's name until a later snapshot of that
++  version sets it aside again. Nothing is put back while the
 +  folder under the label is still there (a file of the half copy held open: a move onto a folder would put
 +  the one set aside inside it): the `.try` then keeps naming the label and a later start tries again
 +  (`held`; a marker Setup left since waits, with this start noted as for a marker that cannot be read), and
@@ -32455,8 +32445,16 @@ index 0000000000000000000000000000000000000000..d2d01d1a594ee3dd01d3854a4dee0c0d
 +  install of the next one, before the installer looks whether `thoron.exe` is in use, the next one finds
 +  no marker. A marker it cannot write leaves `snapshot_mark_failed` in `update.log`. Setup runs the
 +  installer through `RunSetupInstall` (`setup_plan.h`), which leaves the marker with
-+  `InstallWithSnapshotMarker` and, when the installer's exit code says it installed (0, 1, 2 or 30),
-+  writes the release's record (`release_record.h`); a release older than Setup's own build (one named
++  `InstallWithSnapshotMarker` and, when the installer's exit code says it installed, writes the release's
++  record (`release_record.h`). Only 0 says that (`SetupInstallerInstalled`, P3.45): Chromium's
++  `setup.exe` ends every install that worked with 0 (a first install, a repair, an update, an update while
++  Thoron runs: `InstallUtil::GetInstallReturnCode`), and the mini installer ends with `setup.exe`'s code.
++  Any other code installed nothing (1 is the mini installer's `GENERIC_ERROR`, 3 a copy installed for
++  every user is there, 4 a newer version is installed): no record, no marker left again after the
++  installer, and `setup_ended` in `update.log` names it (`installer=<code>`, as Windows has it, unsigned).
++  The browser reads its installer's code the same way (`InstallerResultOf`): any code but 0 fails the
++  install, with no relaunch asked, no record and no marker, and writes `installer_failed exit=<code>`. A
++  release older than Setup's own build (one named
 +  after a halted release) clears the records instead: written, `installed-release` would become
 +  `previous-release` at the next update over that release, and so the target of a way back, which only a
 +  release with the way back's handling may be. The cost, when such a release is installed while Thoron
@@ -32468,15 +32466,22 @@ index 0000000000000000000000000000000000000000..d2d01d1a594ee3dd01d3854a4dee0c0d
 +  when the lock cannot be made, and nothing is installed, as in the browser), and when the release
 +  on offer is the one this copy passed over (`passed-over`), it ends as up to date (8, `passed_over`) and
 +  takes the next release (P3.36, design doc 7.6a call 4); a folder that holds no Thoron is up to date
-+  with no lock taken and no `Update` folder made. A person's run of Setup takes neither. It finds
-+  the copy with `SetupCopyFolder`
++  with no lock taken and no `Update` folder made. A person's run of Setup reads neither, but takes the
++  same lock before it downloads (`BeginHandInstall`, P3.46) and holds it to the end of the install, the
++  installer's own window (its Install and OK buttons) included: when another update of the copy holds it,
++  Setup says so and ends with 15 (`busy`). A first install and a copy installed for every user take none,
++  and an `Update` folder or lock file that cannot be made does not stop it: the browser and the daily task
++  install nothing then, so none runs beside it, and a person's run is how a broken copy is installed
++  again. It finds the copy with `SetupCopyFolder`
 +  and `SetupUserCopy` (the per-user install under the local app data folder for a person's run of a
 +  downloaded Setup; none under Program Files); their unit tests hold the order, the folders and a
 +  person's run. That `wWinMain` calls them rests on reading the code and on the Sandbox check, which runs
-+  the build for tests with `--program-folder`. The same file serves every release. Its build for
++  the build for tests with `--program-folder`; a run by hand while another update holds the lock is not in
++  that check yet (P3.46). The same file serves every release. Its build for
 +  tests (`thoron_setup_for_tests`, never shipped) trusts only the published test key and takes the release
-+  from a folder; `tools/qa/thoron_setup_check.py` runs it, and `release.py` ships `ThoronSetup.exe` only when
-+  it holds none of the test build's switches. With `--way-back --program-folder <Application>
++  from a folder; `thoron-qa-mail thoron-setup-check` runs it, and `thoron-release` ships `ThoronSetup.exe`
++  only when it holds neither a switch that only the build for tests takes nor the test key (the shipped
++  Setup takes `--program-folder` too, with `--way-back`, since P3.27). With `--way-back --program-folder <Application>
 +  [--without-snapshot]` (the About page starts it from a copy in a new temporary folder) it takes that
 +  copy back to the release before with `RunWayBack`, for a copy installed for this user only; it reads no
 +  manifest, downloads in every update mode, says each step in its window (closing it while it downloads
@@ -32511,7 +32516,8 @@ index 0000000000000000000000000000000000000000..d2d01d1a594ee3dd01d3854a4dee0c0d
 +  `update.lock`, never in a profile. `update.log` gets one line for each look's start, a verified manifest
 +  (its version and serial), a finished download, and each look's end (up to date, update available,
 +  installed, busy, or failed with a fixed reason code such as `timeout`, `server_status_503`,
-+  `network_error_105` (the network error's number), `install_failed` or an outcome name), the
++  `network_error_105` (the network error's number), `install_failed` or an outcome name; an installer
++  that ended with a code but 0 first gets `installer_failed exit=<code>`, P3.45), the
 +  snapshot at the first start of a new major version (`snapshot_taken`, `snapshot_failed`,
 +  `snapshot_dropped`, counts only), and `thoron_update` adds one for
 +  each apply and each `--rollback --confirm` with its result; the updater handed an apply writes none, its
@@ -32605,7 +32611,8 @@ index 0000000000000000000000000000000000000000..d2d01d1a594ee3dd01d3854a4dee0c0d
 +**One update at a time (P3.36).** The lock file `update.lock` in the copy's update folder (`Update` in the
 +program folder of a portable copy, `Update` beside `Application` of an installed one) is held by whoever
 +downloads into the folder or changes the copy's versions: the browser's update client from before it
-+touches the first download to the end of the install, and this command for `--apply`, `--apply-package`,
++touches the first download to the end of the install, ThoronSetup's daily task and a person's run of it
++from before the download to the end of the install (P3.36, P3.46), and this command for `--apply`, `--apply-package`,
 +`--apply-delta`, `--apply-installed-delta` and `--rollback --confirm` (`TakeUpdateLock` in `package.h`). It
 +is a lock the system keeps on the open file (`LockFileEx` on Windows, `flock` on Linux, its handle not
 +passed on to programs it starts) and never waits, so a holder that exits or crashes lets go of it, and the
@@ -44393,10 +44400,10 @@ index 0000000000000000000000000000000000000000..e69eed4d193b0aa2d09670e12715daf7
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a99635b4927e2f890f889e5a9416a6c6f7270ad6
+index 0000000000000000000000000000000000000000..9a22c55b73c1023823317d945cbf6ffe833a917a
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,1190 @@
+@@ -0,0 +1,1215 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44418,7 +44425,9 @@ index 0000000000000000000000000000000000000000..a99635b4927e2f890f889e5a9416a6c6
 +// come (ROADMAP P3.29); 12 (with --scheduled or --way-back) another update of
 +// the copy holds its update folder's lock, or the lock cannot be made (P3.36);
 +// 13 (with --way-back) nothing was changed; 14 (with --way-back) the profile
-+// could not be put back whole, so nothing was installed.
++// could not be put back whole, so nothing was installed; 15 (a run by hand)
++// another update of the copy holds its update folder's lock, so nothing was
++// done (P3.46).
 +//
 +// Each run ends with one line in the update folder's update.log, and a
 +// manifest it verified renews the record of the last verified look there
@@ -44439,6 +44448,18 @@ index 0000000000000000000000000000000000000000..a99635b4927e2f890f889e5a9416a6c6
 +// folder's lock before it looks at the copy's version and holds it to the end
 +// of the install (12 when another holds it or it cannot be made), and it leaves the release passed
 +// over (start_guard.h, passed-over) as it is: up to date (8) (P3.27, P3.36).
++//
++// A person's run (no --scheduled) takes the same lock of the copy installed
++// for this user before it downloads, and holds it to the end of the install,
++// the installer's own window included (ROADMAP P3.46): when another update of
++// the copy holds it, Setup says so and ends with 15. A first install and a copy
++// installed for every user take none (setup_plan.h, BeginHandInstall).
++//
++// The installer installed only when it ended with 0 (ROADMAP P3.45). 3 (a
++// copy installed for every user is there) and 4 (a newer version is
++// installed) end Setup with 0 and a sentence of their own, recording nothing
++// and leaving no marker again; any other code is a failure (6). update.log
++// names the code (installer=<code>).
 +//
 +// When its installer put a version in place, Setup records that release's
 +// installer in the copy's update folder (installed-release, and the one before
@@ -44563,6 +44584,7 @@ index 0000000000000000000000000000000000000000..a99635b4927e2f890f889e5a9416a6c6
 +  kBusy = 12,
 +  kNotWentBack = 13,
 +  kProfileNotBack = 14,
++  kHandRunBusy = 15,
 +};
 +
 +enum class DownloadResult {
@@ -44590,6 +44612,8 @@ index 0000000000000000000000000000000000000000..a99635b4927e2f890f889e5a9416a6c6
 +  std::string reason = "network_error";
 +  std::string version;
 +  std::string installed;
++  // P3.45: the installer's exit code, once it ran.
++  std::optional<int> installer;
 +  bool verified = false;
 +};
 +State g_state;
@@ -45041,7 +45065,7 @@ index 0000000000000000000000000000000000000000..a99635b4927e2f890f889e5a9416a6c6
 +  }
 +  thoron_update::AppendUpdateLog(
 +      folder, thoron_update::SetupLogLine(now, Scheduled(), g_state.exit_code, g_state.reason,
-+                                          g_state.version, g_state.installed));
++                                          g_state.version, g_state.installed, g_state.installer));
 +}
 +
 +// --- the way back (P3.27) -------------------------------------------------------
@@ -45388,8 +45412,15 @@ index 0000000000000000000000000000000000000000..a99635b4927e2f890f889e5a9416a6c6
 +  }
 +  const std::optional<thoron_update::BuildVersion> release =
 +      thoron_update::ParseBuildVersion(plan.version);
-+  // P3.36: held from here to the end of the install, as the browser holds it.
++  // P3.36, P3.46: held from here to the end of the install, as the browser
++  // holds it; a person's run takes it too.
 +  base::File update_lock;
++  if (!Scheduled() &&
++      !thoron_update::BeginHandInstall(SerialFolder(), EveryUserRoots(), &update_lock)) {
++    return Finish(kHandRunBusy, "busy",
++                  "Another update of this Thoron is running. Start Thoron Setup again once it "
++                  "has finished.");
++  }
 +  if (Scheduled()) {
 +    switch (release ? thoron_update::BeginScheduledInstall(ProgramFolder(), *release, hosts,
 +                                                           &update_lock)
@@ -45493,6 +45524,7 @@ index 0000000000000000000000000000000000000000..a99635b4927e2f890f889e5a9416a6c6
 +        base::DeletePathRecursively(folder);
 +        return ran ? std::optional<int>(exit_code) : std::nullopt;
 +      });
++  g_state.installer = code;
 +  if (!code) {
 +    return Finish(kInstallerFailed, "installer_not_started",
 +                  "The installer of Thoron could not be started.");
@@ -45589,10 +45621,10 @@ index 0000000000000000000000000000000000000000..a99635b4927e2f890f889e5a9416a6c6
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..965db9f23a49db9bc43d3f1fac7b68e6bf28706e
+index 0000000000000000000000000000000000000000..da9fab2ada30621e084c577fd9b05669b4cfa716
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,457 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45630,14 +45662,18 @@ index 0000000000000000000000000000000000000000..965db9f23a49db9bc43d3f1fac7b68e6
 +// A serial is at most ten digits; the extra room allows a line end or spaces.
 +constexpr size_t kMostSerialBytes = 32;
 +
-+// The installer's exit codes (chrome/installer/util/util_constants.h), as the
-+// success list in the Setup program names them.
-+constexpr int kInstallerFirstInstall = 0;
-+constexpr int kInstallerRepaired = 1;
-+constexpr int kInstallerUpdated = 2;
-+constexpr int kInstallerSameVersion = 3;
++// The installer's exit codes (SetupInstallerInstalled): every install that
++// worked, and two statuses setup.exe ends with as they are
++// (chrome/installer/util/util_constants.h).
++constexpr int kInstallerInstalled = 0;
++constexpr int kInstallerExistingVersionLaunched = 3;
 +constexpr int kInstallerNewerVersion = 4;
-+constexpr int kInstallerInUseUpdated = 30;
++
++// An installer's exit code as Windows has it: a crash's code is past INT_MAX,
++// and update.log keeps only digits.
++std::string InstallerCodeText(int installer_code) {
++  return base::NumberToString(static_cast<uint32_t>(installer_code));
++}
 +
 +}  // namespace
 +
@@ -45749,12 +45785,9 @@ index 0000000000000000000000000000000000000000..965db9f23a49db9bc43d3f1fac7b68e6
 +std::string SetupInstallerMessage(const std::string& thoron_version,
 +                                  int installer_code) {
 +  switch (installer_code) {
-+    case kInstallerFirstInstall:
-+    case kInstallerRepaired:
-+    case kInstallerUpdated:
-+    case kInstallerInUseUpdated:
++    case kInstallerInstalled:
 +      return "Thoron " + thoron_version + " is installed.";
-+    case kInstallerSameVersion:
++    case kInstallerExistingVersionLaunched:
 +      return "Thoron " + thoron_version + " is already installed.";
 +    case kInstallerNewerVersion:
 +      return "A newer version of Thoron is already installed.";
@@ -45768,12 +45801,16 @@ index 0000000000000000000000000000000000000000..965db9f23a49db9bc43d3f1fac7b68e6
 +                         int exit_code,
 +                         std::string_view reason,
 +                         std::string_view version,
-+                         std::string_view installed) {
++                         std::string_view installed,
++                         std::optional<int> installer_code) {
 +  const std::string exit_text = base::NumberToString(exit_code);
++  const std::string installer_text =
++      installer_code ? InstallerCodeText(*installer_code) : std::string();
 +  return UpdateLogLine(when, "setup_ended",
 +                       {{"scheduled", scheduled ? "yes" : "no", UpdateLogKind::kCode},
 +                        {"exit", exit_text, UpdateLogKind::kNumber},
 +                        {"reason", reason, UpdateLogKind::kCode},
++                        {"installer", installer_text, UpdateLogKind::kNumber},
 +                        {"version", version, UpdateLogKind::kNumber},
 +                        {"installed", installed, UpdateLogKind::kNumber}});
 +}
@@ -45886,8 +45923,17 @@ index 0000000000000000000000000000000000000000..965db9f23a49db9bc43d3f1fac7b68e6
 +}
 +
 +bool SetupInstallerInstalled(int installer_code) {
-+  return installer_code == kInstallerFirstInstall || installer_code == kInstallerRepaired ||
-+         installer_code == kInstallerUpdated || installer_code == kInstallerInUseUpdated;
++  return installer_code == kInstallerInstalled;
++}
++
++InstallResult InstallerResultOf(int installer_code, const base::FilePath& update_folder) {
++  if (SetupInstallerInstalled(installer_code)) {
++    return InstallResult::kInstalled;
++  }
++  AppendUpdateLog(update_folder,
++                  UpdateLogLine(base::Time::Now(), "installer_failed",
++                                {{"exit", InstallerCodeText(installer_code), UpdateLogKind::kNumber}}));
++  return InstallResult::kFailed;
 +}
 +
 +ScheduledStart BeginScheduledInstall(const base::FilePath& application,
@@ -45930,6 +45976,18 @@ index 0000000000000000000000000000000000000000..965db9f23a49db9bc43d3f1fac7b68e6
 +  return ScheduledStart::kInstall;
 +}
 +
++bool BeginHandInstall(const base::FilePath& copy,
++                      const std::vector<base::FilePath>& every_user_roots,
++                      base::File* lock) {
++  const base::FilePath application = SetupUserCopy(copy, every_user_roots);
++  if (application.empty()) {
++    return true;
++  }
++  UpdateLock taken = UpdateLock::kNoFolder;
++  *lock = TakeUpdateLock(SetupUpdateFolder(application), &taken);
++  return taken != UpdateLock::kBusy;
++}
++
 +std::optional<int> RunSetupInstall(const base::FilePath& copy,
 +                                   const std::vector<base::FilePath>& every_user_roots,
 +                                   const ReleaseRecord& release,
@@ -45955,7 +46013,7 @@ index 0000000000000000000000000000000000000000..965db9f23a49db9bc43d3f1fac7b68e6
 +  std::optional<int> code;
 +  InstallWithSnapshotMarker(before, ToString(release.version), allowed_hosts, [&] {
 +    code = install();
-+    return code && !SetupInstallerMessage(release.thoron_version, *code).empty();
++    return code && SetupInstallerInstalled(*code);
 +  });
 +  // A first install makes the copy, so it is looked for again.
 +  const base::FilePath after = SetupUserCopy(copy, every_user_roots);
@@ -46026,10 +46084,10 @@ index 0000000000000000000000000000000000000000..965db9f23a49db9bc43d3f1fac7b68e6
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..95575fcdff0f1175912f59a315bc8104932dfaee
+index 0000000000000000000000000000000000000000..76a55dcc87e092a02721db8ce8648ae33450a620
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,281 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46050,6 +46108,7 @@ index 0000000000000000000000000000000000000000..95575fcdff0f1175912f59a315bc8104
 +#include "base/process/launch.h"
 +#include "base/time/time.h"
 +#include "build/build_config.h"
++#include "components/thoron_update/cli.h"
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/package.h"
 +#include "components/thoron_update/release_record.h"
@@ -46106,21 +46165,24 @@ index 0000000000000000000000000000000000000000..95575fcdff0f1175912f59a315bc8104
 +// and nothing written, when the folder is missing or the write fails.
 +bool WriteSetupSerial(const base::FilePath& root, int64_t serial);
 +
-+// A sentence for the installer's exit code: installed, this version already
-+// installed, or a newer version already installed. Empty for other codes.
++// A sentence for the installer's exit code: installed (0 only,
++// SetupInstallerInstalled), a copy is already installed (3), or a newer version
++// is already installed (4). Empty for other codes: the install failed.
 +std::string SetupInstallerMessage(const std::string& thoron_version,
 +                                  int installer_code);
 +
 +// P3.32: the line Setup writes to update.log (update_log.h) at the end of a
 +// run: whether the daily task ran it, its exit status, a fixed reason, the
-+// release's build version and the installed copy's. Written through
-+// UpdateLogLine, so only numbers and fixed codes reach the file.
++// release's build version and the installed copy's, and the installer's exit
++// code when it ran (P3.45). Written through UpdateLogLine, so only numbers and
++// fixed codes reach the file.
 +std::string SetupLogLine(base::Time when,
 +                         bool scheduled,
 +                         int exit_code,
 +                         std::string_view reason,
 +                         std::string_view version,
-+                         std::string_view installed);
++                         std::string_view installed,
++                         std::optional<int> installer_code = std::nullopt);
 +
 +// P3.40: the Application folder of the copy that a run of the released Setup
 +// works on: the one above Setup's own version folder when it holds thoron.exe
@@ -46187,10 +46249,23 @@ index 0000000000000000000000000000000000000000..95575fcdff0f1175912f59a315bc8104
 +                               const std::vector<std::string>& allowed_hosts,
 +                               base::FunctionRef<bool()> install);
 +
-+// P3.27: the installer's exit code says it put a version in place: a first
-+// install, a repair, an update, or an update while Thoron runs. "Already
-+// installed" and "a newer version is installed" did not.
++// P3.27, P3.45: the installer's exit code says it put a version in place: 0
++// only. setup.exe ends every install that worked with 0 (a first install, a
++// repair, an update, an update while Thoron runs, a downgrade:
++// InstallUtil::GetInstallReturnCode), and the mini installer ends with
++// setup.exe's code. Any other code installed nothing: 1 is the mini installer's
++// GENERIC_ERROR, 3 a copy installed for every user is there, 4 a newer version
++// is installed, 7 the install failed (chrome/installer/util/util_constants.h,
++// chrome/installer/mini_installer/exit_code.h). Setup and the browser both
++// read the code here.
 +bool SetupInstallerInstalled(int installer_code);
++
++// P3.45: what the browser makes of the exit code of the installer it ran
++// (thoron_update_win.cc): kInstalled when SetupInstallerInstalled; any other
++// code failed, and update.log in `update_folder` gets the line installer_failed
++// with the code (as Windows has it, unsigned), the only line that names it.
++// May block.
++InstallResult InstallerResultOf(int installer_code, const base::FilePath& update_folder);
 +
 +// P3.27, P3.36: how the daily task's install of the release `release` (a build
 +// version) over the copy installed for this user in `application` starts,
@@ -46227,6 +46302,20 @@ index 0000000000000000000000000000000000000000..95575fcdff0f1175912f59a315bc8104
 +                                     const BuildVersion& release,
 +                                     const std::vector<std::string>& allowed_hosts,
 +                                     base::File* lock);
++
++// P3.46: a person's run of Setup (neither --scheduled nor --way-back) takes the
++// update folder's lock of the copy installed for this user in `copy`
++// (SetupUserCopy), as the daily task and the browser take it, before anything
++// is downloaded; `lock` holds it until the install has ended. False when
++// another update of the copy holds it: nothing is done. A first install and a
++// copy installed for every user take none, and no update folder is made. A
++// folder or lock file that cannot be made does not stop the run: the browser
++// and the daily task install nothing then, so none runs beside it, and a
++// person's run is how a broken copy is installed again. Nor does a file system
++// that keeps no locks, as for the others.
++bool BeginHandInstall(const base::FilePath& copy,
++                      const std::vector<base::FilePath>& every_user_roots,
++                      base::File* lock);
 +
 +// P3.27, P3.39, P3.40: Setup's run of `install`, the installer of `release`
 +// (its record, from the manifest Setup verified), over the copy whose
@@ -46282,10 +46371,10 @@ index 0000000000000000000000000000000000000000..95575fcdff0f1175912f59a315bc8104
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb80dc14bc4
+index 0000000000000000000000000000000000000000..2561d50ae13099181725a615e6f49d949d591e69
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,889 @@
+@@ -0,0 +1,1000 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46304,6 +46393,7 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/start_guard.h"
 +#include "components/thoron_update/update_client_test_data.h"
++#include "components/thoron_update/update_log.h"
 +#include "testing/gtest/include/gtest/gtest.h"
 +
 +#if BUILDFLAG(IS_WIN)
@@ -46500,15 +46590,17 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +
 +TEST(ThoronUpdateSetupPlanTest,
 +     TheInstallerSaysWhenThisVersionOrANewerOneIsAlreadyThere) {
-+  for (int code : {0, 1, 2, 30}) {
-+    EXPECT_EQ(SetupInstallerMessage("0.1.2", code),
-+              "Thoron 0.1.2 is installed.");
-+  }
++  EXPECT_EQ(SetupInstallerMessage("0.1.2", 0),
++            "Thoron 0.1.2 is installed.");
 +  EXPECT_EQ(SetupInstallerMessage("0.1.2", 3),
 +            "Thoron 0.1.2 is already installed.");
 +  EXPECT_EQ(SetupInstallerMessage("0.1.2", 4),
 +            "A newer version of Thoron is already installed.");
-+  EXPECT_TRUE(SetupInstallerMessage("0.1.2", 5).empty());
++  // P3.45: 1 is the mini installer's GENERIC_ERROR, and setup.exe never ends
++  // an install that worked with 2 or 30: each is a failure.
++  for (int code : {1, 2, 5, 30}) {
++    EXPECT_TRUE(SetupInstallerMessage("0.1.2", code).empty()) << code;
++  }
 +}
 +
 +// P3.32: a plan says whether its manifest counts as a verified look, as the
@@ -46542,6 +46634,13 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +  EXPECT_EQ(bad.find('\\'), std::string::npos) << bad;
 +  EXPECT_NE(bad.find("reason=invalid version=invalid installed=invalid\n"), std::string::npos)
 +      << bad;
++  // P3.45: the installer's exit code once it ran, as Windows has it.
++  EXPECT_EQ(SetupLogLine(when, false, 6, "installer_failed", data::kNewest, "", 1).substr(15),
++            "Z setup_ended scheduled=no exit=6 reason=installer_failed installer=1 version=" +
++                std::string(data::kNewest) + "\n");
++  EXPECT_NE(SetupLogLine(when, false, 6, "installer_failed", "", "", static_cast<int>(0xC0000005))
++                .find(" installer=3221225477\n"),
++            std::string::npos);
 +}
 +
 +// P3.39, P3.40: Setup's installer run over a copy installed for one user, laid
@@ -46790,11 +46889,34 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +}
 +
 +TEST(ThoronUpdateSetupPlanTest, OnlyTheCodesOfAnInstallAreAnInstall) {
-+  for (const int code : {0, 1, 2, 30}) {
-+    EXPECT_TRUE(SetupInstallerInstalled(code)) << code;
-+  }
-+  for (const int code : {-1, 3, 4, 5, 19, 31}) {
++  EXPECT_TRUE(SetupInstallerInstalled(0));
++  // P3.45: setup.exe ends every install that worked with 0
++  // (InstallUtil::GetInstallReturnCode), so 2 (NEW_VERSION_UPDATED) and 30
++  // (IN_USE_UPDATED) never come from one; 1 is the mini installer's
++  // GENERIC_ERROR, 7 INSTALL_FAILED, 125 INSTALL_CANCELLED.
++  for (const int code : {-1, 1, 2, 3, 4, 5, 7, 19, 30, 31, 125}) {
 +    EXPECT_FALSE(SetupInstallerInstalled(code)) << code;
++  }
++}
++
++// P3.45: the browser's reading of the exit code of its installer: only 0
++// installed; any other code failed, and update.log names it.
++TEST(ThoronUpdateSetupPlanTest, TheBrowserCountsOnlyExitZeroAndLogsAnyOtherCode) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath update = dir.GetPath().AppendASCII("Update");
++  EXPECT_EQ(InstallerResultOf(0, update), InstallResult::kInstalled);
++  EXPECT_FALSE(base::PathExists(update.AppendASCII(kUpdateLogFile)));
++  for (const int code : {1, 2, 30}) {
++    EXPECT_EQ(InstallerResultOf(code, update), InstallResult::kFailed) << code;
++  }
++  // A crash of the installer (STATUS_ACCESS_VIOLATION).
++  EXPECT_EQ(InstallerResultOf(static_cast<int>(0xC0000005), update), InstallResult::kFailed);
++  std::string log;
++  ASSERT_TRUE(base::ReadFileToString(update.AppendASCII(kUpdateLogFile), &log));
++  for (const char* code : {"1", "2", "30", "3221225477"}) {
++    EXPECT_NE(log.find(std::string("Z installer_failed exit=") + code + "\n"), std::string::npos)
++        << log;
 +  }
 +}
 +
@@ -46811,9 +46933,9 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +                        // The marker is left around the installer as before.
 +                        EXPECT_EQ(Marker(), kOld);
 +                        Install(/*in_use=*/true);
-+                        return 30;
++                        return 0;
 +                      });
-+  EXPECT_EQ(code, 30);
++  EXPECT_EQ(code, 0);
 +  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), release);
 +  EXPECT_EQ(ReadReleaseRecord(update_, kPreviousReleaseFile, Hosts()), old_release);
 +
@@ -46825,9 +46947,9 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +                            [&]() -> std::optional<int> {
 +                              EXPECT_TRUE(
 +                                  MakeVersion("160.0.8195.4600"));
-+                              return 30;
++                              return 0;
 +                            }),
-+            30);
++            0);
 +  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), newer);
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
 +}
@@ -46841,20 +46963,20 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +    return RunSetupInstall(application_, {}, SetupRelease(version, thoron),
 +                           *ParseBuildVersion(kNew), Hosts(), [&]() -> std::optional<int> {
 +                             EXPECT_TRUE(MakeVersion(version));
-+                             return 2;
++                             return 0;
 +                           });
 +  };
-+  EXPECT_EQ(install(kNew, "0.1.9"), 2);
++  EXPECT_EQ(install(kNew, "0.1.9"), 0);
 +  EXPECT_EQ(ReadReleaseRecord(update_, kPreviousReleaseFile, Hosts()),
 +            SetupRelease(kOld, "0.1.5"));
 +  // The next one comes before kNew ever started.
-+  EXPECT_EQ(install("160.0.8195.4600", "0.1.10"), 2);
++  EXPECT_EQ(install("160.0.8195.4600", "0.1.10"), 0);
 +  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()),
 +            SetupRelease("160.0.8195.4600", "0.1.10"));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
 +  // It starts, and the next install keeps it as the version before.
 +  Started("160.0.8195.4600");
-+  EXPECT_EQ(install("160.0.8195.4700", "0.1.11"), 2);
++  EXPECT_EQ(install("160.0.8195.4700", "0.1.11"), 0);
 +  EXPECT_EQ(ReadReleaseRecord(update_, kPreviousReleaseFile, Hosts()),
 +            SetupRelease("160.0.8195.4600", "0.1.10"));
 +}
@@ -46874,9 +46996,9 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +    EXPECT_EQ(RunSetupInstall(application_, {}, SetupRelease(kNew, "0.1.9"),
 +                              *ParseBuildVersion(kNew), Hosts(), [&]() -> std::optional<int> {
 +                                EXPECT_TRUE(MakeVersion(kNew));
-+                                return 2;
++                                return 0;
 +                              }),
-+              2);
++              0);
 +  };
 +  install_over(kCrashedStartsBeforeFallBack, StartGuardRecord::Phase::kNoWayBack);
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
@@ -46917,7 +47039,7 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +  const ReleaseRecord old_release = SetupRelease(kOld, "0.1.5");
 +  ASSERT_TRUE(RecordInstall(update_, std::nullopt, old_release, Hosts()));
 +  const ReleaseRecord release = SetupRelease(kNew, "0.1.9");
-+  for (const int code : {3, 4, 6}) {
++  for (const int code : {1, 2, 3, 4, 6, 30}) {
 +    EXPECT_EQ(RunSetupInstall(application_, {}, release, *ParseBuildVersion(kNew), Hosts(),
 +                              [&]() -> std::optional<int> { return code; }),
 +              code);
@@ -46926,19 +47048,97 @@ index 0000000000000000000000000000000000000000..90184dd560532d3ca674da6f1508ffb8
 +                               [&]() -> std::optional<int> { return std::nullopt; }));
 +  // A copy installed for every user.
 +  EXPECT_EQ(RunSetupInstall(application_, {copy_}, release, *ParseBuildVersion(kNew), Hosts(),
-+                            [&]() -> std::optional<int> { return 2; }),
-+            2);
++                            [&]() -> std::optional<int> { return 0; }),
++            0);
 +  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), old_release);
 +
 +  // Setup of 0.1.10 installs 0.1.9, which a halted release named.
 +  EXPECT_EQ(RunSetupInstall(application_, {}, release, *ParseBuildVersion("160.0.8195.4600"),
 +                            Hosts(), [&]() -> std::optional<int> {
 +                              Install(/*in_use=*/false);
-+                              return 2;
++                              return 0;
 +                            }),
-+            2);
++            0);
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kInstalledReleaseFile)));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPreviousReleaseFile)));
++}
++
++// P3.45: an installer that ended with any code but 0 installed nothing, even
++// with the new version's files in place (3 and 4 say a copy for every user or
++// a newer version is there): Setup neither records the release nor leaves the
++// marker again for a new version that waits for a relaunch, which an older
++// version of 0.1.11 or before removed during the install.
++TEST_F(ThoronUpdateSetupInstallTest, OnlyExitZeroRecordsTheReleaseOrLeavesTheMarkerAgain) {
++  const ReleaseRecord old_release = SetupRelease(kOld, "0.1.5");
++  ASSERT_TRUE(RecordInstall(update_, std::nullopt, old_release, Hosts()));
++  const ReleaseRecord release = SetupRelease(kNew, "0.1.9");
++  const auto install = [&](int code) {
++    EXPECT_TRUE(base::DeletePathRecursively(application_.AppendASCII(kNew)));
++    EXPECT_TRUE(base::DeleteFile(application_.AppendASCII("new_thoron.exe")));
++    return RunSetupInstall(application_, {}, release, *ParseBuildVersion(kNew), Hosts(),
++                           [&]() -> std::optional<int> {
++                             EXPECT_EQ(Marker(), kOld);
++                             base::DeleteFile(update_.AppendASCII(kPendingSnapshotFile));
++                             Install(/*in_use=*/true);
++                             return code;
++                           });
++  };
++  for (const int code : {1, 2, 3, 4, 30}) {
++    EXPECT_EQ(install(code), code);
++    EXPECT_EQ(Marker(), "") << code;
++    EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), old_release) << code;
++  }
++  EXPECT_EQ(install(0), 0);
++  EXPECT_EQ(Marker(), kOld);
++  EXPECT_EQ(ReadReleaseRecord(update_, kInstalledReleaseFile, Hosts()), release);
++}
++
++// P3.46: a person's run of Setup takes the update folder's lock the browser,
++// the daily task and the way back take, and stops while another holds it.
++TEST_F(ThoronUpdateSetupInstallTest, ARunByHandTakesTheUpdateLock) {
++  // A copy installed for every user, and a first install (no copy yet): no
++  // lock, and no update folder made.
++  base::File lock;
++  EXPECT_TRUE(BeginHandInstall(application_, {copy_}, &lock));
++  EXPECT_FALSE(lock.IsValid());
++  const base::FilePath none = dir_.GetPath().AppendASCII("None").AppendASCII("Application");
++  EXPECT_TRUE(BeginHandInstall(none, {}, &lock));
++  EXPECT_FALSE(lock.IsValid());
++  EXPECT_FALSE(base::PathExists(update_));
++  EXPECT_FALSE(base::PathExists(none.DirName()));
++
++  EXPECT_TRUE(BeginHandInstall(application_, {}, &lock));
++  EXPECT_TRUE(lock.IsValid());
++  // Held: a browser of the copy, the daily task or a way back finds it busy.
++  UpdateLock other = UpdateLock::kHeld;
++  EXPECT_FALSE(TakeUpdateLock(update_, &other).IsValid());
++  EXPECT_EQ(other, UpdateLock::kBusy);
++  base::File daily;
++  EXPECT_EQ(BeginScheduledInstall(application_, *ParseBuildVersion(kNew), Hosts(), &daily),
++            ScheduledStart::kBusy);
++  // And a second run by hand stops.
++  base::File second;
++  EXPECT_FALSE(BeginHandInstall(application_, {}, &second));
++  EXPECT_FALSE(second.IsValid());
++  lock.Close();
++
++  // A browser's install holds it: a run by hand stops, and goes once it ends.
++  base::File browser = TakeUpdateLock(update_, &other);
++  ASSERT_EQ(other, UpdateLock::kHeld);
++  EXPECT_FALSE(BeginHandInstall(application_, {}, &lock));
++  EXPECT_FALSE(lock.IsValid());
++  browser.Close();
++  EXPECT_TRUE(BeginHandInstall(application_, {}, &lock));
++  EXPECT_TRUE(lock.IsValid());
++  lock.Close();
++
++  // An update folder that cannot be made (here a file has its name): no other
++  // update of the copy runs then, and the run by hand goes on without a lock.
++  const base::FilePath blocked = dir_.GetPath().AppendASCII("Blocked").AppendASCII("Application");
++  ASSERT_TRUE(base::CreateDirectory(blocked));
++  ASSERT_TRUE(base::WriteFile(blocked.DirName().AppendASCII("Update"), "x"));
++  EXPECT_TRUE(BeginHandInstall(blocked, {}, &lock));
++  EXPECT_FALSE(lock.IsValid());
 +}
 +
 +// P3.43: a way back that could not remove the newer version's folder (a file

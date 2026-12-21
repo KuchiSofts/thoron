@@ -7,10 +7,16 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
+default-run = "thoron-qa-mail"
 
 [[bin]]
 name = "thoron-qa-mail"
 path = "src/main.rs"
+
+# the installer that installs in thoron-setup-check: it ends with 0 (ROADMAP P3.45)
+[[bin]]
+name = "thoron-installer-stand-in"
+path = "src/bin/installer_stand_in.rs"
 
 [dependencies]
 regex = "1"

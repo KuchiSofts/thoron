@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 84% complete
 
-`█████████████████░░░` **246 of 293** tasks done · 35 in progress · updated 2026-12-22
+`█████████████████░░░` **247 of 293** tasks done · 35 in progress · updated 2026-12-22
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 92% | 37 / 40 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 70% | 35 / 50 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████░░░░░░` 72% | 36 / 50 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 91% | 83 / 91 |
 
@@ -356,7 +356,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 35 / 50</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 36 / 50</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -407,7 +407,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P3.47** ThoronSetup and the browser take the installer's codes 3 and 4 for something else: 3 is Chromium's EXISTING_VERSION_LAUNCHED (a copy installed for every user is there, and the installer started it instead of installing one for this user) and 4 HIGHER_VERSION_EXISTS (a newer version is installed). Setup ends both with 0 and `reason=installed` in `update.log` and keeps the manifest's serial, and its own words for them (for 3 "Thoron <version> is already installed", as if that version were there) are never shown: Setup shows a message only for an exit other than 0, so the person sees only the installer's own window, which shows both as an error with the code, and for 3 starts the copy installed for every user. Cancel in the installer's window ends it with 125 (INSTALL_CANCELLED), which Setup shows as a warning, "The installer of Thoron stopped with code 125.", and ends with 6 (`installer_failed`). The browser counts 3 and 4 as a failed install, says only that the update couldn't be installed, and may download the same release again at its next look
 - ✅ **P3.48** What P3.46 left: ThoronSetup waits for the mini installer only (it starts it in no job), so a process the installer's `setup.exe` starts that outlives the mini installer (its `--delete-old-versions` retry, for one) also outlives the update lock; and a run by hand of the ThoronSetup in a version folder of a copy installed for every user takes no lock (`SetupCopyFolder` picks that copy, and `SetupUserCopy` gives none for a copy under Program Files), while its installer, run as this user, can update this user's own copy
 - ⬜ **P3.49** The copy's serial as the replay floor for installs: each part of a copy refuses a replayed manifest only against its own serial (the browser's in `Local State`, ThoronSetup's in the program folder), so a manifest one part refuses can still be acted on by another: shown, downloaded or installed, or noted in the take-up record. P3.44 made the copy's `update-serial` (the highest serial any part accepted, in the update folder) the floor for renewing `last-verified` only
-- ⬜ **P3.50** Chromium's `DeleteOldVersions` looks for `old_chrome*.exe`, while Thoron's installer renames `thoron.exe` to `old_thoron.exe` at an in-use update (`kChromeOldExe`): the older version's folder is then deleted as a stray one, without the check that none of its programs or libraries is in use, and `old_thoron.exe` stays until the next install
+- ✅ **P3.50** Chromium's `DeleteOldVersions` looks for `old_chrome*.exe`, while Thoron's installer renames `thoron.exe` to `old_thoron.exe` at an in-use update (`kChromeOldExe`): the older version's folder is then deleted as a stray one, without the check that none of its programs or libraries is in use, and `old_thoron.exe` stays until the next install
 
 </details>
 <details>

@@ -16979,10 +16979,10 @@ index 223feac31da442cc250596ab3741780de05dd4b9..29228e5c2b8a8dadf54ef131550f5c5b
  TEST(SetupUtilTest, ContainsUnsupportedSwitch) {
 diff --git a/chrome/installer/setup/thoron_old_versions_unittest.cc b/chrome/installer/setup/thoron_old_versions_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0994822476b30a2508e89fff39d7bc14de31cf94
+index 0000000000000000000000000000000000000000..94c3711e2d39697d38d5a96bae6e803f1fef2164
 --- /dev/null
 +++ b/chrome/installer/setup/thoron_old_versions_unittest.cc
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,194 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -17144,6 +17144,38 @@ index 0000000000000000000000000000000000000000..0994822476b30a2508e89fff39d7bc14
 +  EXPECT_TRUE(
 +      thoron_update::WayBackInstalled(application_, *target, &thoron_update::ProgramVersion));
 +  EXPECT_EQ(thoron_update::InstalledVersion(application_, {}), target);
++}
++
++// ROADMAP P3.50: an update of a copy that runs renames thoron.exe to
++// old_thoron.exe and chrome_proxy.exe to old_chrome_proxy.exe
++// (setup_main.cc, RenameChromeExecutables). While either is in use, the older
++// version's folder stays whole; once neither is, it goes with both programs.
++TEST_F(ThoronOldVersionsTest, TheVersionOfARenamedProgramStaysWhileItIsInUse) {
++  const std::string older = MakeProgram(installer::kChromeOldExe, upgrade_test::PREVIOUS_VERSION);
++  ASSERT_FALSE(older.empty());
++  ASSERT_EQ(MakeProgram(installer::kChromeProxyOldExe, upgrade_test::PREVIOUS_VERSION), older);
++  const std::string running = MakeProgram(installer::kChromeExe, upgrade_test::NEXT_VERSION);
++  ASSERT_FALSE(running.empty());
++  ASSERT_TRUE(MakeVersionFolder(application_, older));
++  ASSERT_TRUE(MakeVersionFolder(application_, running));
++  const std::map<base::FilePath, std::string> before = Contents(application_);
++
++  for (const wchar_t* name : {installer::kChromeOldExe, installer::kChromeProxyOldExe}) {
++    SCOPED_TRACE(name);
++    base::File in_use(application_.Append(name), base::File::FLAG_OPEN | base::File::FLAG_READ);
++    ASSERT_TRUE(in_use.IsValid());
++    installer::DeleteOldVersions(application_);
++    EXPECT_EQ(Contents(application_), before);
++  }
++
++  installer::DeleteOldVersions(application_);
++
++  EXPECT_FALSE(base::PathExists(application_.Append(installer::kChromeOldExe)));
++  EXPECT_FALSE(base::PathExists(application_.Append(installer::kChromeProxyOldExe)));
++  EXPECT_FALSE(base::PathExists(application_.AppendASCII(older)));
++  EXPECT_TRUE(base::PathExists(application_.Append(installer::kChromeExe)));
++  EXPECT_TRUE(base::PathExists(
++      application_.AppendASCII(running).AppendASCII(thoron_update::kVersionLibrary)));
 +}
 diff --git a/chrome/installer/setup/thoron_update_task.cc b/chrome/installer/setup/thoron_update_task.cc
 new file mode 100644
@@ -17499,6 +17531,36 @@ index bbcfeb15c0fb1a9a86916bcb1cf43b1d5c2ebd7e..849e14fec97aa34a4eb3fe2c0c3f4250
    const REGSAM kAccess = KEY_WOW64_32KEY | KEY_QUERY_VALUE | KEY_SET_VALUE;
    base::win::RegKey key;
  
+diff --git a/chrome/installer/util/delete_old_versions.cc b/chrome/installer/util/delete_old_versions.cc
+index 0ce9e9b6b1e9d69f123611feba83a09dc2db28e8..d8b91a2a5516ce9793f9e31bcda82a26b8687a10 100644
+--- a/chrome/installer/util/delete_old_versions.cc
++++ b/chrome/installer/util/delete_old_versions.cc
+@@ -65,15 +65,18 @@ DirectorySet GetOldVersionDirectories(const base::FilePath& install_dir) {
+ }
+ 
+ // Returns a map where the keys are version directory names and values are paths
+-// of old_chrome*.exe executables found in |install_dir|.
++// of old_thoron*.exe and old_chrome*.exe executables found in |install_dir|:
++// an update renames thoron.exe to kChromeOldExe and chrome_proxy.exe to
++// kChromeProxyOldExe.
+ ExecutableMap GetOldExecutables(const base::FilePath& install_dir) {
+   ExecutableMap executables;
+-  base::FileEnumerator enum_executables(install_dir, false,
+-                                        base::FileEnumerator::FILES,
+-                                        FILE_PATH_LITERAL("old_chrome*.exe"));
+-  for (base::FilePath exe_path = enum_executables.Next(); !exe_path.empty();
+-       exe_path = enum_executables.Next()) {
+-    executables[GetExecutableVersionDirName(exe_path)].push_back(exe_path);
++  for (const wchar_t* pattern : {L"old_thoron*.exe", L"old_chrome*.exe"}) {
++    base::FileEnumerator enum_executables(
++        install_dir, false, base::FileEnumerator::FILES, pattern);
++    for (base::FilePath exe_path = enum_executables.Next(); !exe_path.empty();
++         exe_path = enum_executables.Next()) {
++      executables[GetExecutableVersionDirName(exe_path)].push_back(exe_path);
++    }
+   }
+   return executables;
+ }
 diff --git a/chrome/installer/util/google_update_settings_win.cc b/chrome/installer/util/google_update_settings_win.cc
 index c680e755113d3c2e2df69f610531be0d0e8373bb..0e4a50115cb2272a52126965e3c065e1cd57b6b3 100644
 --- a/chrome/installer/util/google_update_settings_win.cc
@@ -17534,6 +17596,19 @@ index c680e755113d3c2e2df69f610531be0d0e8373bb..0e4a50115cb2272a52126965e3c065e1
    // Attempt a best-effort at backing |client_info| in the registry (but don't
    // handle/report failures).
    WriteUserGoogleUpdateStrKey(google_update::kRegMetricsId,
+diff --git a/chrome/installer/util/isolation_support_unittest.cc b/chrome/installer/util/isolation_support_unittest.cc
+index 47388f8fe6f4bd63a4bbf2234649c15085934d50..d6d942037318ff07f05d790c225b9bf0bc45b21a 100644
+--- a/chrome/installer/util/isolation_support_unittest.cc
++++ b/chrome/installer/util/isolation_support_unittest.cc
+@@ -20,7 +20,7 @@ TEST(IsolationSupportTest, ExpectedValue) {
+   static constexpr const wchar_t* expected =
+       L"GOOGLECHROMEFORTESTING://ISOLATION";
+ #else
+-  static constexpr const wchar_t* expected = L"CHROMIUM://ISOLATION";
++  static constexpr const wchar_t* expected = L"THORON://ISOLATION";
+ #endif
+ 
+   EXPECT_THAT(GetIsolationAttributeName(), ::testing::StrCaseEq(expected));
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
 index 82b19e97e4cbc4ddbc1daa8b435445eacf087592..4ff2c393c27adcc259c1c369e5adbb26bd404886 100644
 --- a/chrome/renderer/BUILD.gn

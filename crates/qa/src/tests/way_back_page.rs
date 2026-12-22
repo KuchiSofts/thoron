@@ -13,7 +13,7 @@ use thoron_common::pyjson::{json, Value};
 
 use super::Temp;
 use crate::py;
-use crate::way_back_page::{drive, js_way_back, problems, Act, Expected, Waits};
+use crate::way_back_page::{as_wanted, copy_problems, drive, js_way_back, problems, Act, Expected, Left, Waits};
 
 const NEW: &str = "161.0.8300.4501";
 const OLD: &str = "160.0.8195.4505";
@@ -425,5 +425,188 @@ fn the_page_s_script_reads_through_the_shadow_roots() {
         "thoronWayBackConfirm",
     ] {
         assert!(script.contains(part), "{part}");
+    }
+}
+
+/// A copy as a run that went well leaves it.
+fn left(want: &Expected) -> Left {
+    let put_back = want.major && want.act == Act::GoBack;
+    let stays = want.act == Act::CalledOff;
+    let mut log = format!("20261222T100000Z start_good running={NEW} crashed=0\n");
+    if !stays {
+        let reason = if put_back { "put_back" } else { "keep" };
+        log += &format!("20261222T100001Z went_back_as_asked running={NEW} crashed=0 back={OLD} reason={reason}\n");
+    }
+    if put_back {
+        log += &format!("20261222T100002Z local_state_put_back running={NEW} crashed=0\n");
+    }
+    let (first, second) = if stays { (NEW, OLD) } else { (OLD, NEW) };
+    let of = if put_back { "before" } else { "after" };
+    Left {
+        current: vec![first.into(), second.into()],
+        running: vec![first.into()],
+        passed_over: Some(if stays { "" } else { NEW }.into()),
+        log: Some(log),
+        bookmarks: Some(format!(r#"{{"url": "https://example.com/{of}"}}"#)),
+        local_state: Some(
+            if put_back {
+                "{}"
+            } else {
+                r#"{"thoron_check_after_update": true}"#
+            }
+            .into(),
+        ),
+    }
+}
+
+/// One thing wrong in what is left of the copy is one sentence.
+#[test]
+fn each_part_of_what_is_left_is_judged() {
+    let kept = expected(Act::GoBack, false, false);
+    let restored = expected(Act::GoBack, true, false);
+    let anyway = expected(Act::GoBackAnyway, true, true);
+    let stayed = expected(Act::CalledOff, true, false);
+    for want in [&kept, &restored, &anyway, &stayed] {
+        assert_eq!(problems(&as_wanted(want), want), Vec::<String>::new());
+        assert_eq!(copy_problems(&left(want), want), Vec::<String>::new(), "{:?}", want.act);
+    }
+    let asked = |reason: &str| format!("went_back_as_asked running={NEW} crashed=0 back={OLD} reason={reason}");
+    let (keep, put_back) = (asked("keep"), asked("put_back"));
+    let state = format!("local_state_put_back running={NEW} crashed=0");
+    let log = |events: &[&str]| {
+        Some(
+            events
+                .iter()
+                .map(|e| format!("20261222T100000Z {e}\n"))
+                .collect::<String>(),
+        )
+    };
+    let list = |versions: &[&str]| versions.iter().map(|v| v.to_string()).collect::<Vec<_>>();
+    type Change<'a> = &'a dyn Fn(&mut Left);
+    let cases: &[(&Expected, Change, String)] = &[
+        (
+            &kept,
+            &|l| l.current = list(&[NEW, OLD]),
+            format!("current names [{NEW:?}, {OLD:?}], not {OLD} first"),
+        ),
+        (
+            &anyway,
+            &|l| l.current.clear(),
+            format!("current names [], not {OLD} first"),
+        ),
+        (
+            &stayed,
+            &|l| l.current = list(&[OLD]),
+            format!("current names [{OLD:?}], not {NEW} first"),
+        ),
+        (
+            &kept,
+            &|l| l.running = list(&[NEW, OLD]),
+            format!("[{NEW:?}, {OLD:?}] runs, not {OLD} alone"),
+        ),
+        (&restored, &|l| l.running.clear(), format!("[] runs, not {OLD} alone")),
+        (
+            &stayed,
+            &|l| l.running = list(&[OLD]),
+            format!("[{OLD:?}] runs, not {NEW} alone"),
+        ),
+        (
+            &kept,
+            &|l| l.passed_over = Some("".into()),
+            format!("passed-over is Some(\"\"), not {NEW:?}"),
+        ),
+        (
+            &kept,
+            &|l| l.passed_over = None,
+            format!("passed-over is None, not {NEW:?}"),
+        ),
+        (
+            &stayed,
+            &|l| l.passed_over = Some(NEW.into()),
+            format!("passed-over is Some({NEW:?}), not \"\""),
+        ),
+        (&stayed, &|l| l.log = None, "update.log could not be read".into()),
+        (
+            &kept,
+            &|l| l.log = log(&[]),
+            format!("update.log has [], not [{keep:?}]"),
+        ),
+        (
+            &kept,
+            &|l| l.log = log(&[&keep, &keep]),
+            format!("update.log has [{keep:?}, {keep:?}], not [{keep:?}]"),
+        ),
+        (
+            &anyway,
+            &|l| l.log = log(&[&put_back]),
+            format!("update.log has [{put_back:?}], not [{keep:?}]"),
+        ),
+        (
+            &restored,
+            &|l| l.log = log(&[&put_back]),
+            format!("update.log has [], not [{state:?}]"),
+        ),
+        (
+            &kept,
+            &|l| l.log = log(&[&keep, &state]),
+            format!("update.log has [{state:?}], not []"),
+        ),
+        (
+            &stayed,
+            &|l| l.log = log(&[&keep]),
+            format!("update.log has [{keep:?}], not []"),
+        ),
+        (
+            &stayed,
+            &|l| l.log = log(&["go_back_failed a"]),
+            "update.log has [\"go_back_failed a\"], not []".into(),
+        ),
+        (
+            &stayed,
+            &|l| l.log = log(&["start_crashed a"]),
+            "update.log has [\"start_crashed a\"], not []".into(),
+        ),
+        (
+            &stayed,
+            &|l| l.log = log(&["start_fell_back a"]),
+            "update.log has [\"start_fell_back a\"], not []".into(),
+        ),
+        (
+            &stayed,
+            &|l| l.log = log(&["start_asked a"]),
+            "update.log has [\"start_asked a\"], not []".into(),
+        ),
+        (&kept, &|l| l.bookmarks = None, "Bookmarks could not be read".into()),
+        (
+            &kept,
+            &|l| l.bookmarks = Some("".into()),
+            "Bookmarks does not hold https://example.com/after".into(),
+        ),
+        (
+            &restored,
+            &|l| l.bookmarks = Some("".into()),
+            "Bookmarks does not hold https://example.com/before".into(),
+        ),
+        (
+            &restored,
+            &|l| l.bookmarks = Some("https://example.com/before https://example.com/after".into()),
+            "Bookmarks holds https://example.com/after".into(),
+        ),
+        (&kept, &|l| l.local_state = None, "Local State could not be read".into()),
+        (
+            &kept,
+            &|l| l.local_state = Some("{}".into()),
+            "Local State does not hold thoron_check_after_update".into(),
+        ),
+        (
+            &restored,
+            &|l| l.local_state = Some("thoron_check_after_update".into()),
+            "Local State holds thoron_check_after_update".into(),
+        ),
+    ];
+    for (want, change, said) in cases {
+        let mut left = left(want);
+        change(&mut left);
+        assert_eq!(copy_problems(&left, want), std::slice::from_ref(said));
     }
 }

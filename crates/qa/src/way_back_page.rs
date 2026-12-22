@@ -3,7 +3,7 @@
 
 //! The About page's way back of a copy that keeps the version before (ROADMAP P3.27), pressed through DevTools as
 //! a person presses it. The checks of such a copy run [`main`] beside its browser, in Windows Sandbox and on a
-//! Linux test machine, and judge what it saw with [`problems`].
+//! Linux test machine, and judge what it saw with [`problems`] and what became of the copy with [`copy_problems`].
 
 use std::path::Path;
 
@@ -281,20 +281,10 @@ pub struct Expected<'a> {
     pub no_copy: bool,
 }
 
-/// What is wrong with what [`main`] saw (its JSON file), one sentence each; nothing when all is as `want` says.
-pub fn problems(seen: &Value, want: &Expected) -> Vec<String> {
+/// What the page shows at each step (step, key, text) when all is as `want` says.
+fn shown(want: &Expected) -> Vec<(&'static str, &'static str, String)> {
     let (new, old) = (want.new, want.old);
     let mut out = Vec::new();
-    if let Some(error) = seen.get("error") {
-        out.push(format!("the page's run stopped: {}", py::str(error)));
-    }
-    let empty = json!({});
-    let mut is = |step: &str, key: &str, expected: &str| {
-        let got = text_of(seen.get(step).unwrap_or(&empty), key);
-        if got != expected {
-            out.push(format!("{step}: {key} is {got:?}, not {expected:?}"));
-        }
-    };
     let label = format!("Go back to Thoron {old}");
     let help = format!(
         "The version this copy ran before Thoron {new}. It is still in this copy's folder, so nothing is downloaded."
@@ -311,16 +301,19 @@ pub fn problems(seen: &Value, want: &Expected) -> Vec<String> {
     let mut offers = vec!["page", "cancelled"];
     if want.act == Act::CalledOff {
         offers.extend(["page_stayed", "page_after"]);
+    } else {
+        // it has no version before of its own, and never offers the newer one
+        out.push(("page_after", "label", String::new()));
     }
     for step in offers {
-        is(step, "label", &label);
-        is(step, "help", &help);
-        is(step, "no_copy", &no_copy);
-        is(step, "failed", "");
-        is(step, "title", "");
+        out.push((step, "label", label.clone()));
+        out.push((step, "help", help.clone()));
+        out.push((step, "no_copy", no_copy.clone()));
+        out.push((step, "failed", String::new()));
+        out.push((step, "title", String::new()));
     }
-    is("warning", "title", &format!("Go back to Thoron {old}?"));
-    is("warning", "confirm", "Go back");
+    out.push(("warning", "title", format!("Go back to Thoron {old}?")));
+    out.push(("warning", "confirm", "Go back".into()));
     let profile = if want.major && !want.no_copy {
         format!(
             "Your bookmarks, settings, saved passwords, history, cookies, autofill data, address bar suggestions, most \
@@ -330,40 +323,71 @@ pub fn problems(seen: &Value, want: &Expected) -> Vec<String> {
     } else {
         String::new()
     };
-    is(
+    out.push((
         "warning",
         "body",
-        &format!(
+        format!(
             "Thoron closes and starts again as Thoron {old}. Thoron {new} is skipped until a newer release comes out. \
              {profile}Thoron {old} lacks the fixes of Thoron {new}."
         ),
-    );
+    ));
     if want.act == Act::GoBackAnyway {
-        is("second_warning", "title", "Go back without a snapshot?");
-        is("second_warning", "confirm", "Go back anyway");
-        is(
+        out.push(("second_warning", "title", "Go back without a snapshot?".into()));
+        out.push(("second_warning", "confirm", "Go back anyway".into()));
+        out.push((
             "second_warning",
             "body",
-            &format!(
+            format!(
                 "No snapshot of your profile from before Thoron {new} can be verified, so the profile cannot be put \
                  back. If you go back anyway, Thoron {old} keeps your profile as it is, but erases what the newer \
                  version moved ahead in some of its databases: autofill data, site icons and top sites. Everything \
                  else is kept."
             ),
-        );
+        ));
     }
-    let stays = want.act == Act::CalledOff;
-    if !stays {
-        // it has no version before of its own, and never offers the newer one
-        is("page_after", "label", "");
+    out
+}
+
+/// The version the browser tells before and after all is done.
+fn versions<'a>(want: &Expected<'a>) -> [(&'static str, &'a str); 2] {
+    let after = if want.act == Act::CalledOff { want.new } else { want.old };
+    [("version", want.new), ("after", after)]
+}
+
+/// What [`main`] writes when all goes as `want` says: the tests of the checks start from it.
+pub fn as_wanted(want: &Expected) -> Value {
+    let mut seen = json!({"stayed": want.act == Act::CalledOff, "tabs": [OPEN_PAGE, ABOUT]});
+    for (key, version) in versions(want) {
+        seen.set(key, json!(version));
     }
-    for (key, expected) in [("version", new), ("after", if stays { new } else { old })] {
+    for (step, key, text) in shown(want) {
+        let mut part = seen.get(step).cloned().unwrap_or_else(|| json!({}));
+        part.set(key, json!(text));
+        seen.set(step, part);
+    }
+    seen
+}
+
+/// What is wrong with what [`main`] saw (its JSON file), one sentence each; nothing when all is as `want` says.
+pub fn problems(seen: &Value, want: &Expected) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(error) = seen.get("error") {
+        out.push(format!("the page's run stopped: {}", py::str(error)));
+    }
+    let empty = json!({});
+    for (step, key, expected) in shown(want) {
+        let got = text_of(seen.get(step).unwrap_or(&empty), key);
+        if got != expected {
+            out.push(format!("{step}: {key} is {got:?}, not {expected:?}"));
+        }
+    }
+    for (key, expected) in versions(want) {
         let got = text_of(seen, key);
         if got != expected {
             out.push(format!("{key}: the browser tells version {got:?}, not {expected:?}"));
         }
     }
-    if stays && seen.get("stayed") != Some(&json!(true)) {
+    if want.act == Act::CalledOff && seen.get("stayed") != Some(&json!(true)) {
         out.push("the browser did not stay open after the answer to stay".into());
     }
     // the profile put back has the tabs of its own time
@@ -378,5 +402,86 @@ pub fn problems(seen: &Value, want: &Expected) -> Vec<String> {
             }
         }
     }
+    out
+}
+
+/// What a run left in the copy; None is what could not be read.
+#[derive(Clone, Default)]
+pub struct Left {
+    /// The lines of `Application/current`.
+    pub current: Vec<String>,
+    /// The versions whose programs run, each once.
+    pub running: Vec<String>,
+    /// The file `passed-over`, "" when there is none.
+    pub passed_over: Option<String>,
+    pub log: Option<String>,
+    pub bookmarks: Option<String>,
+    pub local_state: Option<String>,
+}
+
+/// What is wrong with what is left of a copy whose profile holds, since the update, `https://example.com/after` in
+/// place of `https://example.com/before` in its bookmarks and `thoron_check_after_update` in its Local State.
+pub fn copy_problems(left: &Left, want: &Expected) -> Vec<String> {
+    let mut out = Vec::new();
+    let (new, old) = (want.new, want.old);
+    let stays = want.act == Act::CalledOff;
+    let put_back = want.major && want.act == Act::GoBack;
+    let (runs, passed_over) = if stays { (new, "") } else { (old, new) };
+    if left.current.first().map(String::as_str) != Some(runs) {
+        out.push(format!("current names {:?}, not {runs} first", left.current));
+    }
+    if left.running != [runs] {
+        out.push(format!("{:?} runs, not {runs} alone", left.running));
+    }
+    let found = left.passed_over.as_deref().map(str::trim);
+    if found != Some(passed_over) {
+        out.push(format!("passed-over is {found:?}, not {passed_over:?}"));
+    }
+
+    let reason = if put_back { "put_back" } else { "keep" };
+    let asked = format!("went_back_as_asked running={new} crashed=0 back={old} reason={reason}");
+    let restored = format!("local_state_put_back running={new} crashed=0");
+    match &left.log {
+        None => out.push("update.log could not be read".into()),
+        Some(log) => {
+            // each line has its time first
+            let events: Vec<&str> = log
+                .lines()
+                .filter_map(|l| l.trim().split_once(' '))
+                .map(|(_, e)| e)
+                .collect();
+            for (event, wanted) in [
+                ("went_back_as_asked", (!stays).then_some(asked.as_str())),
+                ("local_state_put_back", put_back.then_some(restored.as_str())),
+                ("go_back_failed", None),
+                ("start_crashed", None),
+                ("start_fell_back", None),
+                ("start_asked", None),
+            ] {
+                let wanted = Vec::from_iter(wanted);
+                let found = events.iter().copied().filter(|e| e.split(' ').next() == Some(event));
+                let found: Vec<&str> = found.collect();
+                if found != wanted {
+                    out.push(format!("update.log has {found:?}, not {wanted:?}"));
+                }
+            }
+        }
+    }
+
+    for (name, text, mark, there) in [
+        ("Bookmarks", &left.bookmarks, "https://example.com/before", put_back),
+        ("Bookmarks", &left.bookmarks, "https://example.com/after", !put_back),
+        ("Local State", &left.local_state, "thoron_check_after_update", !put_back),
+    ] {
+        let has = text.as_ref().map(|text| text.contains(mark));
+        if has != Some(there) {
+            out.push(match has {
+                None => format!("{name} could not be read"),
+                Some(true) => format!("{name} holds {mark}"),
+                Some(false) => format!("{name} does not hold {mark}"),
+            });
+        }
+    }
+    out.dedup();
     out
 }

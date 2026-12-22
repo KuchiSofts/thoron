@@ -101,6 +101,9 @@ the browser never goes back by itself across two:
               update.log must count start_crashed 1, 2 and 3 and then say start_handed_off, and Setup must say
               that Thoron did not start three times in a row; the way back then passes every check above. A removes
               the copy of Setup at a start, once that runs no more, so one may be left until A's last start.
+    after     with --after, release C, newer than B: the daily task's run with C on offer, once A has started: exit
+              0, "is installed", C's folder there, and thoron.exe, started as a person starts it, is C and opens a
+              window. Only the release that crashed is passed over
 
 What --crashed-starts does not show: the shipped Setup's own download from github.com, and the Setup of B's folder
 with the window that tells the person, as the build for tests runs in its place and writes its words to a file.
@@ -127,7 +130,7 @@ Sandbox neither a hosts file entry nor Windows' proxy setting reached its HTTP c
 
     thoron-qa-sandbox sandbox-thoron-setup-check --setup <out>\thoron_setup_for_tests.exe
         --first <installer of release A> --next <installer of release B> --work <scratch dir>
-        [--way-back [--hold-newer | --crashed-starts]] [--tools <target>\release]
+        [--way-back [--hold-newer | --crashed-starts [--after <installer of release C>]]] [--tools <target>\release]
 Exit status 0 only when every step passes.
 "#;
 
@@ -224,6 +227,10 @@ pub const HANDED: &str = "handed-off.txt";
 pub const HANDED_EXIT: &str = "handed-off-exit.txt";
 pub const CRASHED_ROUTE: &str = "the browser's hand-off, its Setup replaced by thoron_setup_for_tests";
 pub const CRASHED_WORDS: &str = "did not start three times in a row";
+/// `--after` (ROADMAP P3.30): the daily task's run with the release after B on offer, once the copy has gone back
+/// from B, and the start after it.
+pub const AFTER: &str = "after";
+pub const AFTER_START: &str = "after_start";
 /// The file put into B's version folder and held.
 pub const HELD_FILE: &str = "way-back-held.txt";
 pub const PASSED: &str = "passed";
@@ -621,7 +628,7 @@ fn run_setup(
     if step == WAY_BACK {
         args.extend(["--way-back".to_string(), format!("--program-folder={app}")]);
     }
-    if step == SCHEDULED || step == PASSED {
+    if [SCHEDULED, PASSED, AFTER].contains(&step) {
         // P3.29: a share of 0, so the daily task installs at once and does not wait its turn
         let update = logon::join(thoron, "Update");
         system
@@ -966,6 +973,21 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, arg: &str) -> std::res
     );
     logon::save(system, &results, r, 5);
     logon::trace(system, &out, &format!("way back: marker kept {marker_kept}"));
+    if system.exists(&logon::inside_path(&["in", "www", AFTER])) {
+        run_setup(system, AFTER, thoron, r, true)?;
+        uc::start(system, &exe, &uc::quiet_flags())?;
+        let window = uc::wait_window(system, 90);
+        let running = system.file_version(&exe).map_or(Ps::Null, Ps::Str);
+        r.set(
+            AFTER_START,
+            Ps::ordered([
+                ("running", running),
+                ("window", Ps::Bool(window)),
+                ("closed", Ps::Bool(uc::close_browser(system))),
+            ]),
+        );
+        logon::save(system, &results, r, 5);
+    }
     Ok(())
 }
 
@@ -1177,6 +1199,23 @@ pub fn step_folder(www: &Path, release: &Release, key: &[u8; 32]) -> Result<()> 
     fs::write(folder.join(mf::MANIFEST_NAME), &raw)?;
     fs::write(folder.join(mf::SIGNATURE_NAME), &sig)?;
     Ok(())
+}
+
+/// `--after`: the release after B in the Sandbox's input, beside those of [`prepare`].
+fn prepare_after(work: &Path, installer: &Path, versions: &Versions, key: &[u8; 32]) -> Result<String> {
+    let version = installer_version(installer)?;
+    let release = Release {
+        step: AFTER,
+        version: &version,
+        thoron: "0.1.3",
+        installer: &fs::read(installer)?,
+        name: &name_of(installer),
+        min_updater: &versions.first,
+        named: None,
+        forge: false,
+    };
+    step_folder(&work.join("in").join("www"), &release, key)?;
+    Ok(version)
 }
 
 /// The manifest changed after it was signed: its first `"stable"` made `"stablE"`, or a space added.
@@ -1686,12 +1725,49 @@ fn major(version: &str) -> Option<u64> {
     version.split('.').next()?.parse().ok()
 }
 
+/// `--after` (ROADMAP P3.30): the daily task installed the release after the one that crashed, and it runs.
+pub fn after_problems(r: &Results, version: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let repr = thoron_common::python::repr;
+    let (exit, said) = (uc::text(r, AFTER, "exit"), uc::text(r, AFTER, "said"));
+    if exit != "0" || !said.contains("is installed") {
+        out.push(format!(
+            "{AFTER}: the daily task did not install {version} (exit {}, {})",
+            repr(&exit),
+            repr(&said)
+        ));
+    }
+    if !folders(r, AFTER).iter().any(|folder| folder == version) {
+        out.push(format!(
+            "{AFTER}: {version} is not there ({})",
+            list(&folders(r, AFTER))
+        ));
+    }
+    let running = uc::text(r, AFTER_START, "running");
+    if running != version || !uc::yes(r, AFTER_START, "window") || !uc::yes(r, AFTER_START, "closed") {
+        out.push(format!(
+            "{AFTER_START}: thoron.exe is {}, not {version}, or it opened no window or did not close",
+            repr(&running)
+        ));
+    }
+    out
+}
+
 /// Why --crashed-starts does not run with these two installers: across a major version the browser never goes back
 /// by itself. A name without a version is left to [`prepare`], which refuses it.
 fn across_major(first: &Path, next: &Path) -> Option<String> {
     let (a, b) = (installer_version(first).ok()?, installer_version(next).ok()?);
     (major(&a) != major(&b))
         .then(|| format!("--crashed-starts needs two releases of one major version, not {a} and {b}"))
+}
+
+/// Why --after does not run: C is not newer than B, or a name says no version.
+fn not_after(next: &Path, after: &Path) -> Option<String> {
+    match (installer_version(next), installer_version(after)) {
+        (Ok(b), Ok(c)) if sb::version(&c) > sb::version(&b) => None,
+        (Ok(b), Ok(c)) => Some(format!("--after ({c}) is not newer than --next ({b})")),
+        (Err(e), _) | (_, Err(e)) => Some(e.to_string()),
+    }
 }
 
 /// P3.39: what the daily task left for the new version's first start, and what that start took: for a higher
@@ -1942,6 +2018,10 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
             "with --way-back: B itself goes back after three starts that crash (ROADMAP P3.30); --next must be a \
              build made for tests, which crashes with --thoron-test-crash",
         ),
+        Opt::new("--after", Kind::Text).help(
+            "with --crashed-starts: the installer of release C, newer than --next, which the daily task must install \
+             after the way back",
+        ),
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
@@ -1968,6 +2048,11 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
             return 2;
         }
     };
+    let after = a.get("--after").map(|_| resolve("--after"));
+    if after.is_some() && logon_arg != CRASHED_STARTS {
+        let _ = writeln!(err, "error: --after needs --way-back --crashed-starts");
+        return 2;
+    }
     let timeout = a.float("--timeout").unwrap_or(if way_back { 3600.0 } else { 2400.0 });
     let mut versions = None;
     let mut refused = sandbox_refusal(hooks);
@@ -1976,8 +2061,10 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         refused = shared::check_tools(&tools, &WAY_BACK_PROGRAMS).err().map(|e| e.0);
     }
     if refused.is_none() && logon_arg == CRASHED_STARTS {
-        refused = across_major(&resolve("--first"), &resolve("--next"));
+        refused = across_major(&resolve("--first"), &resolve("--next"))
+            .or_else(|| after.as_deref().and_then(|after| not_after(&resolve("--next"), after)));
     }
+    let mut last = None;
     if refused.is_none() {
         match (hooks.prepare)(
             &work,
@@ -1991,6 +2078,15 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
                     if let Err(e) = shared::copy_tools(&tools, &WAY_BACK_PROGRAMS, &work.join("in").join("tools")) {
                         let _ = writeln!(err, "{}", e.0);
                         return 1;
+                    }
+                }
+                if let Some(after) = &after {
+                    match prepare_after(&work, after, &v, &st::test_key()) {
+                        Ok(version) => last = Some(version),
+                        Err(e) => {
+                            let _ = writeln!(err, "{}: {e}", e.kind());
+                            return 1;
+                        }
                     }
                 }
                 versions = Some(v)
@@ -2017,6 +2113,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     if logon_arg == CRASHED_STARTS {
         keys.push(CRASHED);
     }
+    if last.is_some() {
+        keys.extend([AFTER, AFTER_START]);
+    }
     let shown: Map = keys
         .iter()
         .map(|k| (k.to_string(), found.get(*k).cloned().unwrap_or(Value::Null)))
@@ -2033,6 +2132,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     }
     if logon_arg == CRASHED_STARTS {
         issues.extend(crashed_problems(&found, &versions));
+    }
+    if let Some(version) = &last {
+        issues.extend(after_problems(&found, version));
     }
     for issue in &issues {
         let _ = writeln!(out, "FAIL  {issue}");

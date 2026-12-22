@@ -1600,6 +1600,10 @@ enum Wrong {
 /// next, 4 changed, 5 forged, 6 to 8 B crashing, 9 B handing off, 10 the daily task after it, 11 A, 12 the
 /// snapshot after, 13 the comparison.
 fn crashed(wrong: Wrong) -> FakeSystem {
+    crashed_with(wrong, |_| {})
+}
+
+fn crashed_with(wrong: Wrong, more: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
     let app = format!(r"{}\Application", thoron());
     went_back(CRASHED_STARTS, move |s| {
         s.put(&logon::inside_program(), b"MZ inside");
@@ -1668,6 +1672,28 @@ fn crashed(wrong: Wrong) -> FakeSystem {
                 Box::new(|s: &FakeSystem| s.dirs.borrow_mut().retain(|d| !d.contains("ThoronWayBack"))),
             ));
         }
+        more(s);
+    })
+}
+
+const C: &str = "159.0.8154.3403";
+
+/// `--after`: [`crashed`], then C on offer. Starts: 14 the daily task, which installs C or does nothing, 15 the start
+/// after it.
+fn crashed_then_c(installs: bool) -> FakeSystem {
+    crashed_with(Wrong::Nothing, move |s| {
+        s.put(r"C:\ThoronTest\in\www\after\update.json", b"{}");
+        s.put(r"C:\ThoronTest\out\message-after.txt", b"Thoron 0.1.3 is installed.");
+        s.on_start.push((
+            14,
+            Box::new(move |s: &FakeSystem| {
+                if installs {
+                    let app = format!(r"{}\Application", thoron());
+                    s.dirs.borrow_mut().push(format!(r"{app}\{C}"));
+                    s.versions.borrow_mut().push((format!(r"{app}\thoron.exe"), C.into()));
+                }
+            }),
+        ));
     })
 }
 
@@ -1699,6 +1725,36 @@ fn test_three_crashed_starts_of_b_hand_off_and_a_runs_again() {
         .collect();
     // A, B three times with the switch, the start that hands off as a person starts it, A
     assert_eq!(starts, [false, true, true, true, false, false]);
+}
+
+#[test]
+fn test_the_release_after_the_one_that_crashed_installs() {
+    let system = crashed_then_c(true);
+    let r = way_back_results(&system);
+    assert_eq!(way_back_problems(&r, &a_and_b()), Vec::<String>::new(), "{r:?}");
+    assert_eq!(after_problems(&r, C), Vec::<String>::new(), "{r:?}");
+    // the daily task is offered C, once A has started
+    let done = system.done.borrow();
+    let at = |text: &str| done.iter().rposition(|l| l.contains(text)).unwrap();
+    let daily = at(r"--from-folder=C:\ThoronTest\in\www\after ");
+    assert!(
+        done[daily].contains(" --scheduled --variant=win-x64-avx2 "),
+        "{}",
+        done[daily]
+    );
+    assert!(at("profile-compare") < daily && daily < at(r"\Application\thoron.exe"));
+
+    // one that is passed over too: neither its folder nor the version that runs is C
+    let r = way_back_results(&crashed_then_c(false));
+    let found = after_problems(&r, C);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].starts_with(&format!("after: {C} is not there (")));
+    assert!(found[1].starts_with(&format!("after_start: thoron.exe is '{A}', not {C}")));
+    let mut r = way_back_results(&crashed_then_c(true));
+    r.get_mut(AFTER).unwrap()["exit"] = json!("8");
+    assert_eq!(after_problems(&r, C).len(), 1);
+    // without --after there is no such step
+    assert!(way_back_results(&crashed(Wrong::Nothing)).get(AFTER).is_none());
 }
 
 #[test]
@@ -1783,13 +1839,14 @@ fn test_a_run_with_crashed_starts_is_judged_by_their_rules() {
         fs::write(tools.join(format!("{name}.exe")), b"MZ").unwrap();
     }
     let prepared = std::cell::Cell::new(0);
-    let run_with = |wrong: Wrong, next: &str| {
-        let results = crashed(wrong).text(RESULTS).unwrap();
+    let run_with = |system: FakeSystem, next: &str, after: Option<&str>| {
+        let results = system.text(RESULTS).unwrap();
         let hooks = Hooks {
             sandbox: sandbox.clone(),
             sandbox_running: &|| false,
             prepare: &|_: &Path, _: &Path, _: &Path, _: &Path, _: &Path| {
                 prepared.set(prepared.get() + 1);
+                let _ = fs::remove_dir_all(work.join("in"));
                 Ok(a_and_b())
             },
             start: &|_: &Path| fs::write(work.join("out").join("results.json"), &results),
@@ -1802,21 +1859,42 @@ fn test_a_run_with_crashed_starts_is_judged_by_their_rules() {
         argv.extend(["--work".into(), work.display().to_string()]);
         argv.extend(["--tools".into(), tools.display().to_string()]);
         argv.extend(["--way-back", "--crashed-starts"].map(String::from));
+        if let Some(after) = after {
+            let installer = temp.path().join(named(after));
+            fs::write(&installer, b"MZ c").unwrap();
+            argv.extend(["--after".into(), installer.display().to_string()]);
+        }
         let mut out = Vec::new();
         let code = main_with(&hooks, &argv, &mut out, &mut Vec::new());
         (code, String::from_utf8(out).unwrap())
     };
-    let (_, good) = run_with(Wrong::Nothing, B);
+    let (_, good) = run_with(crashed(Wrong::Nothing), B, None);
     assert!(!good.contains("FAIL  crashed: "), "{good}");
-    let (code, bad) = run_with(Wrong::NoReport, B);
+    let (code, bad) = run_with(crashed(Wrong::NoReport), B, None);
     assert_eq!(code, 1);
     assert!(bad.contains("FAIL  crashed: not every one of the 3 starts"), "{bad}");
     // the browser never goes back by itself across a major version: refused before `prepare` empties the work folder
     assert_eq!(prepared.get(), 2);
-    let (code, refused) = run_with(Wrong::Nothing, "999.0.8195.4500");
+    let (code, refused) = run_with(crashed(Wrong::Nothing), "999.0.8195.4500", None);
     assert_eq!((code, prepared.get()), (2, 2));
     assert!(
         refused.contains("refused (--crashed-starts needs two releases of one major version"),
+        "{refused}"
+    );
+    // --after: C's signed release is in the Sandbox's input, and what the daily task did with it is judged
+    let (_, good) = run_with(crashed_then_c(true), B, Some(C));
+    assert!(!good.contains("FAIL  after"), "{good}");
+    let (raw, _, _) = load(&work.join("in").join("www"), AFTER);
+    assert_eq!(thoron_qa::py::loads_bytes(&raw).unwrap()["version"], json!(C));
+    let (code, bad) = run_with(crashed_then_c(false), B, Some(C));
+    assert_eq!(code, 1);
+    assert!(bad.contains("FAIL  after_start: thoron.exe is "), "{bad}");
+    // one that is not newer than B is refused before `prepare` empties the work folder
+    assert_eq!(prepared.get(), 4);
+    let (code, refused) = run_with(crashed_then_c(true), B, Some(B));
+    assert_eq!((code, prepared.get()), (2, 4));
+    assert!(
+        refused.contains(&format!("refused (--after ({B}) is not newer than --next ({B}))")),
         "{refused}"
     );
 }
@@ -1861,6 +1939,10 @@ fn test_crashed_starts_needs_the_way_back_and_is_a_run_of_its_own() {
         (
             vec!["--way-back", "--hold-newer", "--crashed-starts"],
             "error: --hold-newer and --crashed-starts are two runs\n",
+        ),
+        (
+            vec!["--way-back", "--after", "c.exe"],
+            "error: --after needs --way-back --crashed-starts\n",
         ),
     ] {
         let mut argv = args();

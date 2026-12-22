@@ -25,6 +25,7 @@ fn test_every_ported_option_has_a_picture() {
             "message-click",
             "message-find",
             "message-then-find",
+            "message-bubble",
             "message-side-panel",
             "message-narrow",
             "message-full-screen",

@@ -16,8 +16,11 @@ use thoron_qa::http;
 
 use crate::texts::UI_LOOK_PAGE as PAGE;
 
+/// Why a case failed whose message ended before the check had read it.
+const CLOSED_EARLY: &str = "the message closed before it was looked at";
+
 /// Each configuration: its name and the switches it adds.
-pub const CONFIGS: [(&str, &[&str]); 18] = [
+pub const CONFIGS: [(&str, &[&str]); 19] = [
     ("default", &[]),
     (
         "combo-left",
@@ -34,6 +37,7 @@ pub const CONFIGS: [(&str, &[&str]); 18] = [
     ("message-click", &["--test-type"]),
     ("message-find", &["--test-type"]),
     ("message-then-find", &["--test-type"]),
+    ("message-bubble", &["--test-type"]),
     ("message-side-panel", &["--test-type"]),
     ("message-narrow", &["--test-type", "--window-size=500,640"]),
     ("message-full-screen", &["--test-type", "--start-fullscreen"]),
@@ -143,6 +147,7 @@ mod windows {
     use crate::common;
 
     /// Commands of the browser's own menus (chrome/app/chrome_command_ids.h).
+    const IDC_BOOKMARK_THIS_TAB: u16 = 35000;
     const IDC_FIND: u16 = 37000;
     const IDC_CLOSE_FIND_OR_STOP: u16 = 37003;
     const IDC_READING_LIST_MENU_ADD_TAB: u16 = 40271;
@@ -185,7 +190,7 @@ mod windows {
         if win::is_visible(message) {
             Ok(place)
         } else {
-            Err(Error::Value("the message closed before it was looked at".into()))
+            Err(Error::Value(super::CLOSED_EARLY.into()))
         }
     }
 
@@ -201,7 +206,7 @@ mod windows {
     }
 
     /// What a configuration does before its picture: the link's menu opened, or the tab added to the reading list,
-    /// which shows a short message (ROADMAP P2.43), with the find bar or the side panel open first. Gives the
+    /// which shows a short message (ROADMAP P2.43), with the find bar, a bubble or the side panel open first. Gives the
     /// message, which the picture must still show.
     fn prepare(port: u16, pid: u32, name: &str) -> Result<Option<Hwnd>> {
         let before = windows(pid);
@@ -216,6 +221,8 @@ mod windows {
         }
         let first = match name {
             "message-find" => Some(IDC_FIND),
+            // a bubble of the address bar, which opens at the same side
+            "message-bubble" => Some(IDC_BOOKMARK_THIS_TAB),
             "message-side-panel" | "message-full-screen-panel" => Some(IDC_SHOW_BOOKMARK_SIDE_PANEL),
             _ => None,
         };
@@ -480,7 +487,12 @@ pub fn run(
     let mut made = Vec::new();
     for (browser, label) in browsers {
         for (name, extra) in CONFIGS {
-            let (picture, shown) = match one(browser, label, name, extra, &url, out, work, rules) {
+            let mut done = one(browser, label, name, extra, &url, out, work, rules);
+            // a message shows for a few seconds only: a busy computer gets a second try
+            if matches!(&done, Err(Error::Value(why)) if why == CLOSED_EARLY) {
+                done = one(browser, label, name, extra, &url, out, work, rules);
+            }
+            let (picture, shown) = match done {
                 Ok(Some(picture)) => (
                     Some(picture),
                     crate::common::join(out_text, &format!("{label}-{name}.png")),

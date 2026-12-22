@@ -326,3 +326,12 @@ fn test_parameters_bind_as_powershell_binds_them() {
     assert_eq!(int_param("Seconds", " 90 "), Ok(90));
     assert!(int_param("Seconds", "").is_err());
 }
+
+#[test]
+fn test_a_search_by_process_is_taken_apart_for_a_desktop_that_names_no_process() {
+    let (mine, items) = (Condition::ProcessId(PID), Condition::ControlType(MENU_ITEM));
+    assert_eq!(mine.of_process(), Some((PID, Condition::True)));
+    assert_eq!(Condition::And(&mine, &items).of_process(), Some((PID, items)));
+    assert_eq!(items.of_process(), None);
+    assert_eq!(Condition::True.of_process(), None);
+}

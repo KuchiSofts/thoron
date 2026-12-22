@@ -46,6 +46,17 @@ pub enum Condition<'a> {
     And(&'a Condition<'a>, &'a Condition<'a>),
 }
 
+impl<'a> Condition<'a> {
+    /// The process a search is limited to, and what else it asks for.
+    pub fn of_process(self) -> Option<(u32, Condition<'a>)> {
+        match self {
+            Condition::ProcessId(pid) => Some((pid, Condition::True)),
+            Condition::And(Condition::ProcessId(pid), rest) => Some((*pid, *rest)),
+            _ => None,
+        }
+    }
+}
+
 /// A call that failed: the .NET method that threw, its number of arguments and its exception's message, as
 /// PowerShell names them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -757,6 +768,28 @@ pub mod com {
     }
 
     impl ComElement {
+        /// UI Automation's own search.
+        fn search(&self, scope: Scope, condition: Condition) -> Result<Vec<ComElement>, Failure> {
+            let fail = |e: windows::core::Error| Failure::new("FindAll", 2, words(&e));
+            let condition = self.uia.condition(condition).map_err(fail)?;
+            // SAFETY: a plain call of an element UI Automation gave, with a condition and a cache request it made.
+            match unsafe {
+                self.element
+                    .FindAllBuildCache(tree_scope(scope), &condition, &self.uia.cache)
+            } {
+                Ok(found) => self.elements(&found).map_err(fail),
+                Err(e) if nothing(&e) => Ok(Vec::new()),
+                Err(e) => Err(fail(e)),
+            }
+        }
+
+        /// The process of the element's own window, as Windows gives it; none for an element without a window.
+        fn window_pid(&self) -> Option<u32> {
+            // SAFETY: a plain property read of an element UI Automation gave.
+            let window = unsafe { self.element.CurrentNativeWindowHandle() }.ok()?;
+            (!window.is_invalid()).then(|| crate::win::window_pid(window.0 as isize))
+        }
+
         fn wrap(&self, element: IUIAutomationElement) -> ComElement {
             ComElement {
                 element,
@@ -806,6 +839,9 @@ pub mod com {
 
     impl super::Element for ComElement {
         fn find_first(&self, scope: Scope, condition: Condition) -> Result<Option<ComElement>, Failure> {
+            if condition.of_process().is_some() {
+                return Ok(self.find_all(scope, condition)?.into_iter().next());
+            }
             let fail = |e: windows::core::Error| Failure::new("FindFirst", 2, words(&e));
             let condition = self.uia.condition(condition).map_err(fail)?;
             // SAFETY: a plain call of an element UI Automation gave, with a condition and a cache request it made.
@@ -819,24 +855,35 @@ pub mod com {
             }
         }
 
+        /// Where UI Automation names no process (every element's is 0, as in Windows Sandbox on some versions of
+        /// Windows), a search by process looks under the windows Windows itself says are the process's.
         fn find_all(&self, scope: Scope, condition: Condition) -> Result<Vec<ComElement>, Failure> {
-            let fail = |e: windows::core::Error| Failure::new("FindAll", 2, words(&e));
-            let condition = self.uia.condition(condition).map_err(fail)?;
-            // SAFETY: a plain call of an element UI Automation gave, with a condition and a cache request it made.
-            match unsafe {
-                self.element
-                    .FindAllBuildCache(tree_scope(scope), &condition, &self.uia.cache)
-            } {
-                Ok(found) => self.elements(&found).map_err(fail),
-                Err(e) if nothing(&e) => Ok(Vec::new()),
-                Err(e) => Err(fail(e)),
+            let found = self.search(scope, condition)?;
+            let Some((pid, rest)) = condition.of_process() else {
+                return Ok(found);
+            };
+            if !found.is_empty() || scope != Scope::Descendants {
+                return Ok(found);
             }
+            if self.window_pid() == Some(pid) {
+                return self.search(scope, rest);
+            }
+            let mut found = Vec::new();
+            for window in self.search(Scope::Children, Condition::True)? {
+                if window.window_pid() == Some(pid) {
+                    found.extend(window.search(scope, rest)?);
+                }
+            }
+            Ok(found)
         }
 
         fn process_id(&self) -> Result<u32, Failure> {
             // SAFETY: a plain property read of an element UI Automation gave.
             unsafe { self.element.CurrentProcessId() }
-                .map(|pid| pid as u32)
+                .map(|pid| match pid as u32 {
+                    0 => self.window_pid().unwrap_or(0),
+                    pid => pid,
+                })
                 .map_err(|e| Failure::new("get_ProcessId", 0, words(&e)))
         }
 

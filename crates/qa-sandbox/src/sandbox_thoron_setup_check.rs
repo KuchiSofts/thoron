@@ -88,16 +88,18 @@ With --hold-newer as well, a file of our own in B's version folder is held open 
 installer cannot remove that folder: it must be left, and the way back must still pass every check above.
 
 With --crashed-starts as well (ROADMAP P3.30), "start" is left out, since a version that started well is not
-watched any more, and "way-back" is not run by the check but by B itself:
+watched any more, and "way-back" is not run by the check but by B itself. A and B are of one major version, as
+the browser never goes back by itself across two:
 
     crashed   B, a build made for tests that ends in a crash with --thoron-test-crash (a local edit, in no release
               and not in source/), is started three times with it; each start must leave a new crash report and no
               process. ThoronSetup.exe in B's folder is replaced by a stand-in first. The fourth start, without the
-              switch, must hand off: the stand-in gets the browser's own switches (--way-back --program-folder
-              --without-snapshot --crashed-starts) and runs the build for tests with them on A's release.
+              switch, must hand off: the stand-in, copied into the temporary folder as Setup is, gets the
+              browser's own switches (--way-back --program-folder --without-snapshot --crashed-starts) and runs
+              the build for tests with them on A's release.
               update.log must count start_crashed 1, 2 and 3 and then say start_handed_off, and Setup must say
-              that Thoron did not start three times in a row; the way back then passes every check above. The copy
-              of Setup B started stays in %TEMP% until the next way back.
+              that Thoron did not start three times in a row; the way back then passes every check above. A removes
+              the copy of Setup at a start, once that runs no more, so one may be left until A's last start.
 
 What --crashed-starts does not show: the shipped Setup's own download from github.com.
 
@@ -214,7 +216,8 @@ pub const CRASH_LIMIT: i64 = 90_000;
 /// The program of B's folder the browser copies and starts for the way back; the program inside takes its place
 /// under this name ([`stand_in`]).
 pub const STAND_IN: &str = "ThoronSetup.exe";
-/// What the stand-in leaves in out: the switches it got, one a line, then the exit status of the Setup it ran.
+/// What the stand-in leaves in out: its own path and the switches it got, one a line; the exit status of the Setup
+/// it ran.
 pub const HANDED: &str = "handed-off.txt";
 pub const HANDED_EXIT: &str = "handed-off-exit.txt";
 pub const CRASHED_ROUTE: &str = "the browser's hand-off, its Setup replaced by thoron_setup_for_tests";
@@ -930,6 +933,12 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, arg: &str) -> std::res
     uc::start(system, &exe, &uc::quiet_flags())?;
     let window = uc::wait_window(system, 90);
     system.sleep(10_000);
+    // the copy of Setup that B ran goes in the background of a start (RemoveWayBackCopies)
+    let end = system.now_ms() + CRASH_LIMIT;
+    while downloads_left(system) > 0 && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    let temp_left = downloads_left(system);
     let closed = uc::close_browser(system);
     let marker_kept = system.exists(&logon::join(thoron, MARKER));
     let snapshot = bu::snapshot(system, &logon::join(thoron, "User Data"), "after")?;
@@ -945,6 +954,7 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, arg: &str) -> std::res
         Ps::ordered([
             ("running", system.file_version(&exe).map_or(Ps::Null, Ps::Str)),
             ("window", Ps::Bool(window)),
+            ("temp_left", Ps::Str(temp_left.to_string())),
             ("closed", Ps::Bool(closed)),
             ("marker_kept", Ps::Bool(marker_kept)),
             ("snapshot_after", snapshot),
@@ -1040,10 +1050,10 @@ fn crash(system: &dyn System, thoron: &str, newer: &str, r: &mut Ps) -> std::res
     Ok(())
 }
 
-/// The program inside when it runs as [`STAND_IN`]: the switches the browser gave its Setup written to
-/// [`HANDED`], the build for tests run with them on A's release (the shipped Setup reaches only the real
-/// github.com, which the Sandbox does not), and its exit status written to [`HANDED_EXIT`].
-pub fn stand_in(system: &dyn System, args: &[String], out: &mut dyn Write) -> u8 {
+/// The program inside when it runs as [`STAND_IN`]: `own`, the path it runs from, and the switches the browser gave
+/// its Setup written to [`HANDED`], the build for tests run with them on A's release (the shipped Setup reaches only
+/// the real github.com, which the Sandbox does not), and its exit status written to [`HANDED_EXIT`].
+pub fn stand_in(system: &dyn System, own: &str, args: &[String], out: &mut dyn Write) -> u8 {
     if let Some(code) = logon::outside_sandbox(system, out) {
         return code;
     }
@@ -1053,7 +1063,7 @@ pub fn stand_in(system: &dyn System, args: &[String], out: &mut dyn Write) -> u8
             logon::trace(system, &folder, &format!("{name}: {}", logon::system_message(&e)));
         }
     };
-    write(HANDED, &args.join("\n"));
+    write(HANDED, &format!("{own}\n{}", args.join("\n")));
     let mut args = args.to_vec();
     args.extend([
         format!("--from-folder={}", logon::inside_path(&["in", "www", "first"])),
@@ -1569,12 +1579,11 @@ pub fn way_back_problems(r: &Results, versions: &Versions) -> Vec<String> {
                 thoron_common::python::repr(&said)
             ));
         }
-        // the copy of Setup a crashed start runs stays until the next way back (RemoveWayBackCopies)
-        let left = if r.contains_key(CRASHED) { "1" } else { "0" };
-        if field(step, "temp_left") != left {
+        // the copy of Setup that B ran stays while it runs; a later start of A removes it (RemoveWayBackCopies)
+        let left = field(step, "temp_left");
+        if left != "0" && !(left == "1" && r.contains_key(CRASHED)) {
             out.push(format!(
-                "{step}: Setup left folders in %TEMP% (ThoronSetup*, ThoronWayBack*: {})",
-                field(step, "temp_left")
+                "{step}: Setup left folders in %TEMP% (ThoronSetup*, ThoronWayBack*: {left})"
             ));
         }
     }
@@ -1653,6 +1662,12 @@ pub fn way_back_problems(r: &Results, versions: &Versions) -> Vec<String> {
     if !uc::yes(r, BACK_START, "window") || !uc::yes(r, BACK_START, "marker_kept") {
         out.push(format!(
             "{BACK_START}: A opened no window or lost the file put into its profile before B"
+        ));
+    }
+    if field(BACK_START, "temp_left") != "0" {
+        out.push(format!(
+            "{BACK_START}: Setup's folders are still in %TEMP% after A's start (ThoronSetup*, ThoronWayBack*: {})",
+            field(BACK_START, "temp_left")
         ));
     }
     if field(BACK_START, "snapshot_after") != "0" || field(BACK_START, "compare_exit") != "0" {
@@ -1760,7 +1775,8 @@ pub struct Hooks<'a> {
 }
 
 /// `--crashed-starts` (ROADMAP P3.30): three crashed starts of B, each with its report, counted one by one; the
-/// fourth start handed off with the browser's own switches; and Setup's words say why it went back.
+/// fourth start handed off to a copy of Setup in the temporary folder with the browser's own switches; and Setup's
+/// words say why it went back.
 pub fn crashed_problems(r: &Results, versions: &Versions) -> Vec<String> {
     let mut out = Vec::new();
     let repr = thoron_common::python::repr;
@@ -1803,13 +1819,14 @@ pub fn crashed_problems(r: &Results, versions: &Versions) -> Vec<String> {
     }
     let handed = uc::text(r, CRASHED, "handed");
     let mut switches: Vec<&str> = handed.lines().collect();
+    let copy = !switches.is_empty() && switches.remove(0).contains(r"\ThoronWayBack");
     let folder = switches
         .iter()
         .position(|s| s.starts_with("--program-folder=") && s.ends_with(r"\Thoron\Application"))
         .map(|at| switches.remove(at));
-    if folder.is_none() || switches != ["--way-back", "--without-snapshot", "--crashed-starts"] {
+    if !copy || folder.is_none() || switches != ["--way-back", "--without-snapshot", "--crashed-starts"] {
         out.push(format!(
-            "{CRASHED}: the browser gave its Setup other switches ({})",
+            "{CRASHED}: the browser did not start a copy of its Setup with the way back's switches ({})",
             repr(&handed)
         ));
     }
@@ -1979,6 +1996,14 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
             return 2;
         }
     };
+    if logon_arg == CRASHED_STARTS && major(&versions.first) != major(&versions.next) {
+        let _ = writeln!(
+            out,
+            "THORON SETUP CHECK: refused (--crashed-starts needs two releases of one major version, not {} and {})",
+            versions.first, versions.next
+        );
+        return 2;
+    }
     let found = run(hooks, &work, timeout, logon_arg);
     let mut keys = vec!["first", PROFILE, SCHEDULED, LOCKED, START, "changed", "forged"];
     if way_back {

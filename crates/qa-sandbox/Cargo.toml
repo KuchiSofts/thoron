@@ -31,7 +31,7 @@ thoron-release = { path = "../release" }
 thoron-update-manifest = { path = "../update-manifest" }
 
 # UI Automation (the guide's clicks and Windows' password question), the download, the clock and the registry of
-# the logon commands, and the connection's cost as Windows' network list gives it
+# the logon commands
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = [
     "Wdk_System_Threading",

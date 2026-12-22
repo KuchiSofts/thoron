@@ -111,9 +111,10 @@ about 30 MB a second, so the two looks meet). Then:
                  version's thoron.exe with a profile of its own (9336), and both About pages are opened at once,
                  so both look to install. One holds the update folder's lock, downloads, installs and asks for a
                  relaunch; the other finds the update busy (update.log: `busy`), which ends its look without a
-                 line. Its tab then leaves the About page and opens it again (`drive again`), a new look: it
-                 downloads again, the install answers that the version is already current, and its line asks
-                 for a relaunch too, not that the update couldn't be installed
+                 line. Its tab then leaves the About page and opens it again (`drive again`), a new look: its
+                 line asks for a relaunch too, not that the update couldn't be installed, and update.log holds
+                 one `download_done` (ROADMAP P3.42). A copy of Thoron 0.1.11 or older downloads the release
+                 again there, and its install answers that the version is already current
     relaunch     both are closed and the launcher starts the copy again: `current` names the next version, then
                  the older one, no staging folder is left, the next version runs and its About page says it is
                  up to date

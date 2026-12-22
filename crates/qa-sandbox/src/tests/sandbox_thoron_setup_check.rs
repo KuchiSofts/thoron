@@ -1592,6 +1592,8 @@ enum Wrong {
     NoReport,
     /// The fourth start opens B's own window and hands nothing off.
     NoHandOff,
+    /// A does not remove the copy of Setup that B ran.
+    CopyStays,
 }
 
 /// A Sandbox where B crashes three times and hands off. Starts: 0 Setup first, 1 A, 2 the snapshot before, 3 Setup
@@ -1639,6 +1641,7 @@ fn crashed(wrong: Wrong) -> FakeSystem {
                 s.dirs.borrow_mut().push(copy);
                 let out = r"C:\ThoronTest\out";
                 let args = [
+                    &format!(r"{}\ThoronWayBack12\{STAND_IN}", temp()),
                     "--way-back",
                     &format!("--program-folder={app}"),
                     "--without-snapshot",
@@ -1659,6 +1662,12 @@ fn crashed(wrong: Wrong) -> FakeSystem {
                 }
             }),
         ));
+        if wrong != Wrong::CopyStays {
+            s.on_start.push((
+                11,
+                Box::new(|s: &FakeSystem| s.dirs.borrow_mut().retain(|d| !d.contains("ThoronWayBack"))),
+            ));
+        }
     })
 }
 
@@ -1702,7 +1711,9 @@ fn test_what_the_crashed_starts_did_wrong_is_named() {
     let none = found(Wrong::NoHandOff);
     assert_eq!(none.len(), 3, "{none:?}");
     assert!(none[0].starts_with("crashed: update.log's start lines of B are"));
-    assert!(none[1].starts_with("crashed: the browser gave its Setup other switches ("));
+    assert!(
+        none[1].starts_with("crashed: the browser did not start a copy of its Setup with the way back's switches (")
+    );
     assert!(none[2].starts_with("way-back: Setup's message does not say 'did not start three times in a row'"));
 
     let good = way_back_results(&crashed(Wrong::Nothing));
@@ -1713,13 +1724,25 @@ fn test_what_the_crashed_starts_did_wrong_is_named() {
         log.insert(0, json!(format!("{line} running={B} crashed=0")));
         assert_eq!(crashed_problems(&r, &a_and_b()).len(), 1, "{line}");
     }
-    // a way back that asks for the snapshot
+    // a way back that asks for the snapshot, one that names no copy of Thoron, and Setup run from B's own folder
+    let folder = format!("--program-folder={}\\Application\n", thoron());
+    for (was, is) in [
+        ("--without-snapshot\n", ""),
+        (folder.as_str(), ""),
+        ("ThoronWayBack12", B),
+    ] {
+        let mut r = good.clone();
+        let handed = r[CRASHED]["handed"].as_str().unwrap().to_string();
+        assert!(handed.contains(was), "{handed}");
+        r.get_mut(CRASHED).unwrap()["handed"] = json!(handed.replace(was, is));
+        assert_eq!(crashed_problems(&r, &a_and_b()).len(), 1, "{was}");
+    }
+    // a start that did not end, and one start too few
     let mut r = good.clone();
-    let handed = r[CRASHED]["handed"]
-        .as_str()
-        .unwrap()
-        .replace("--without-snapshot\n", "");
-    r.get_mut(CRASHED).unwrap()["handed"] = json!(handed);
+    r.get_mut(CRASHED).unwrap()["starts"][1]["ended"] = json!(false);
+    assert_eq!(crashed_problems(&r, &a_and_b()).len(), 1);
+    let mut r = good.clone();
+    r.get_mut(CRASHED).unwrap()["starts"].as_array_mut().unwrap().pop();
     assert_eq!(crashed_problems(&r, &a_and_b()).len(), 1);
     // B's folder had no Setup to replace
     let mut r = good.clone();
@@ -1731,10 +1754,78 @@ fn test_what_the_crashed_starts_did_wrong_is_named() {
 }
 
 #[test]
+fn test_the_copy_of_setup_may_stay_until_the_last_start_of_a() {
+    let r = way_back_results(&crashed(Wrong::CopyStays));
+    let found = way_back_problems(&r, &a_and_b());
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].starts_with("back_start: Setup's folders are still in %TEMP% after A's start"));
+    // gone already at the start that ends the way back, or still there after it: both are right; a second folder is
+    // one of Setup's own
+    let good = way_back_results(&crashed(Wrong::Nothing));
+    for (left, problems) in [("0", 0), ("1", 0), ("2", 2)] {
+        let mut r = good.clone();
+        for step in [WAY_BACK, PASSED] {
+            r.get_mut(step).unwrap()["temp_left"] = json!(left);
+        }
+        assert_eq!(way_back_problems(&r, &a_and_b()).len(), problems, "{left}");
+    }
+}
+
+#[test]
+fn test_a_run_with_crashed_starts_is_judged_by_their_rules() {
+    let temp = Temp::new("setup-crashed-run");
+    let sandbox = temp.path().join("WindowsSandbox.exe");
+    fs::write(&sandbox, b"").unwrap();
+    let (tools, work) = (temp.path().join("tools"), temp.path().join("w"));
+    fs::create_dir_all(&tools).unwrap();
+    fs::create_dir_all(work.join("out")).unwrap();
+    for (name, _) in WAY_BACK_PROGRAMS {
+        fs::write(tools.join(format!("{name}.exe")), b"MZ").unwrap();
+    }
+    let run_with = |wrong: Wrong, next: &str| {
+        let results = crashed(wrong).text(RESULTS).unwrap();
+        let hooks = Hooks {
+            sandbox: sandbox.clone(),
+            sandbox_running: &|| false,
+            prepare: &|_: &Path, _: &Path, _: &Path, _: &Path, _: &Path| {
+                Ok(Versions {
+                    next: next.into(),
+                    ..a_and_b()
+                })
+            },
+            start: &|_: &Path| fs::write(work.join("out").join("results.json"), &results),
+            close: &|| {},
+        };
+        let mut argv: Vec<String> = ["--setup", "s", "--first", "a", "--next", "b"]
+            .map(String::from)
+            .to_vec();
+        argv.extend(["--work".into(), work.display().to_string()]);
+        argv.extend(["--tools".into(), tools.display().to_string()]);
+        argv.extend(["--way-back", "--crashed-starts"].map(String::from));
+        let mut out = Vec::new();
+        let code = main_with(&hooks, &argv, &mut out, &mut Vec::new());
+        (code, String::from_utf8(out).unwrap())
+    };
+    let (_, good) = run_with(Wrong::Nothing, B);
+    assert!(!good.contains("FAIL  crashed: "), "{good}");
+    let (code, bad) = run_with(Wrong::NoReport, B);
+    assert_eq!(code, 1);
+    assert!(bad.contains("FAIL  crashed: not every one of the 3 starts"), "{bad}");
+    // the browser never goes back by itself across a major version
+    let (code, refused) = run_with(Wrong::Nothing, "160.0.8195.4500");
+    assert_eq!(code, 2);
+    assert!(
+        refused.contains("refused (--crashed-starts needs two releases of one major version"),
+        "{refused}"
+    );
+}
+
+#[test]
 fn test_the_stand_in_runs_the_build_for_tests_with_the_browsers_switches() {
+    let own = r"C:\Temp\ThoronWayBack12\ThoronSetup.exe";
     let args = ["--way-back", "--crashed-starts"].map(String::from);
     let system = FakeSystem::sandbox();
-    assert_eq!(stand_in(&system, &args, &mut Vec::new()), 0);
+    assert_eq!(stand_in(&system, own, &args, &mut Vec::new()), 0);
     assert_eq!(
         system.done.borrow().iter().find(|l| l.starts_with("start ")).unwrap(),
         r"start C:\ThoronTest\in\thoron_setup_for_tests.exe --way-back --crashed-starts --from-folder=C:\ThoronTest\in\www\first --message-file=C:\ThoronTest\out\message-way-back.txt"
@@ -1742,16 +1833,16 @@ fn test_the_stand_in_runs_the_build_for_tests_with_the_browsers_switches() {
     let out = |name: &str| system.text(&format!(r"C:\ThoronTest\out\{name}")).unwrap();
     assert_eq!(
         (out(HANDED), out(HANDED_EXIT)),
-        ("--way-back\n--crashed-starts".into(), "0".into())
+        (format!("{own}\n--way-back\n--crashed-starts"), "0".into())
     );
     // Setup's own exit status is kept, and one that could not start is no success
     let mut system = FakeSystem::sandbox();
     system.exit_by_start = vec![(0, 9)];
-    assert_eq!(stand_in(&system, &args, &mut Vec::new()), 1);
+    assert_eq!(stand_in(&system, own, &args, &mut Vec::new()), 1);
     assert_eq!(system.text(&format!(r"C:\ThoronTest\out\{HANDED_EXIT}")).unwrap(), "9");
     // never on a PC
     let system = FakeSystem::elsewhere();
-    assert_eq!(stand_in(&system, &args, &mut Vec::new()), 2);
+    assert_eq!(stand_in(&system, own, &args, &mut Vec::new()), 2);
     assert!(system.done.borrow().is_empty());
 }
 

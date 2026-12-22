@@ -428,7 +428,14 @@ The calls:
    be made, Setup ends with 12 and installs nothing); both have unit tests. A person's run of ThoronSetup does not honour `passed-over`: it is the person's choice. From 0.1.12 it
    takes the update lock, from before its download to the end of the install, and ends with 15 when
    another update of the copy holds it (P3.46); one that cannot be made does not stop it, as none of the
-   others installs then. After a way back, `previous-release` is cleared and `installed-release` is the release
+   others installs then. Run from a version folder of a copy installed for every user, it takes the lock of this
+   user's copy, the one its installer changes as this user (P3.48); the path is compared without regard to
+   case, a short (8.3) one made long first. It does not wait for what the
+   installer's `setup.exe` may leave running: the `--delete-old-versions` retry leaves any job, deletes only
+   version folders that `thoron.exe` and `new_thoron.exe` do not name, and writes nothing in `Update`. It
+   never runs beside an installer (`SetupSingleton`): between its attempts it stops when one starts, and an
+   installer that starts during an attempt waits up to 5 seconds for it, else ends with 60 and installs
+   nothing. So the lock guards none of it (P3.48). After a way back, `previous-release` is cleared and `installed-release` is the release
    gone back to. The invariant: only releases that carry call 1 write records, so every target of a
    way back carries it too; call 1 and the records ship in one release.
 5. **The person goes back from the About page.** "Go back to Thoron `<version>`" is shown when
@@ -477,7 +484,7 @@ The calls:
    process of the program folder runs, after every end but a wait the person stopped (`kStopped`):
    there Thoron still runs. A version's `Installer\setup.exe` does not count, there and in the wait
    before the install: Chromium's installer leaves it running with `--delete-old-versions` after a
-   rename or a folder it could not delete, for minutes, and it gives way to the next install itself.
+   rename or a folder it could not delete, for minutes, and between its attempts it gives way to the next install itself.
    It waits 60 seconds at most for the browser to end; a Thoron still running then is left as it is.
    The marker counts only while the way back holds both the lock and the marker open (a file held
    open cannot be deleted on Windows): a stale marker found while another update holds the lock is

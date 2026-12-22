@@ -2,7 +2,8 @@
 // LICENSE file.
 
 //! Two cases of `thoron-qa-linux linux-browser-update-check`: `--badge`, the app menu's badge of a `.deb` copy, which
-//! only tells (ROADMAP P3.33), and `--two-at-once`, two browsers of one portable copy updating it at once (P3.36).
+//! only tells (ROADMAP P3.33), and `--two-at-once`, two browsers of one portable copy updating it at once (P3.36)
+//! with one download (P3.42).
 //! What runs inside the machine is the scripts of [`crate::texts`] and the `drive` of [`crate::browser_update`];
 //! the badge is read here: the button through UI DevTools (its label, and a click as a person gives it), the open
 //! menu from the browser window's accessibility tree on chrome://accessibility, since UI DevTools does not give a
@@ -13,7 +14,7 @@ use std::io;
 use std::path::Path;
 
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::about_updater_states_check::{asks_relaunch, checking};
+use thoron_qa::about_updater_states_check::{asks_relaunch, checking, downloads_problem, says_update, MENU_LABEL};
 use thoron_qa::cdp::{self, WebSocket};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::py;
@@ -23,8 +24,6 @@ use crate::dark_mode::named;
 use crate::machine::{list_repr, repr, tail, Read as ReadFn};
 use crate::texts::{BROWSER_UPDATE_AX_NATIVE_JS as AX_NATIVE_JS, BROWSER_UPDATE_AX_TREE_JS as AX_TREE_JS};
 
-/// The app menu button's short label for a release out and not installed (P3.33).
-pub const MENU_LABEL: &str = "Update";
 /// The class of the app menu button in the browser window.
 pub const APP_MENU_BUTTON: &str = "BrowserAppMenuButton";
 /// How often the app menu is pressed and read before the check says it found none.
@@ -269,9 +268,9 @@ pub fn badge_problems(read: ReadFn) -> Vec<String> {
         ));
     }
     let name = drive["button_name"].as_str().unwrap_or_default();
-    if name != MENU_LABEL {
+    if !says_update(name) {
         out.push(format!(
-            "badge: the app menu button's accessible name is {}, not {} ({errors})",
+            "badge: the app menu button's accessible name is {}, without {} ({errors})",
             repr(name),
             repr(MENU_LABEL)
         ));
@@ -388,6 +387,7 @@ pub fn two_problems(read: ReadFn, older: &str, newer: &str) -> Vec<String> {
             list_repr(&events)
         ));
     }
+    out.extend(downloads_problem(&log, older));
     let again = read("again-on");
     for port in two_ports() {
         let first = texts(read, &format!("drive-update-{port}.json"));

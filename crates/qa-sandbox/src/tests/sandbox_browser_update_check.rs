@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::about_updater_states_check::{asks_relaunch, test_key, waits_its_turn, VARIANT};
+use thoron_qa::about_updater_states_check::{asks_relaunch, downloads_note, test_key, waits_its_turn, VARIANT};
 use thoron_qa::sandbox_install_check::Results;
 
 use super::fake_system::FakeSystem;
@@ -53,6 +53,11 @@ fn test_each_failure_is_named() {
         ("running_version", json!(OLDER), "relaunch: thoron.exe"),
         ("new_exe_left", json!(true), "still there"),
         ("text_after", json!("Thoron could not update"), "not up to date"),
+        (
+            "text_after",
+            json!("Nearly up to date! Relaunch Thoron to finish updating."),
+            "not up to date",
+        ),
         ("marker_kept", json!(false), "profile: the file"),
         ("compare_exit", json!(1), "thoron-profile-check"),
     ];
@@ -1165,6 +1170,36 @@ fn test_two_browsers_that_met_and_ended_with_one_update_pass() {
 }
 
 #[test]
+fn test_two_browsers_newer_than_0_1_11_download_the_release_once() {
+    // P3.42: 0.1.11's own browsers download it twice, a newer one only once
+    let (last, next) = ("160.0.8195.4500", "160.0.8195.4501");
+    let with = |older: &str, downloads: usize| {
+        let mut log = met_log().as_array().unwrap().clone();
+        for _ in 0..downloads {
+            log.push(json!("20261219T100020Z download_done version=160.0.8195.4502"));
+        }
+        let r = merge(&[
+            &two_at_once(),
+            &object(json!({"update_log": log, "current_before": [older], "current_after": [NEWER, older]})),
+        ]);
+        portable_problems(&r, older, NEWER)
+    };
+    assert_eq!(with(last, 2), Vec::<String>::new());
+    assert_eq!(with(next, 1), Vec::<String>::new());
+    // what was not counted is said
+    assert!(downloads_note(last).unwrap().contains(last));
+    assert_eq!(downloads_note(next), None);
+    for n in [0, 2] {
+        assert_eq!(
+            with(next, n),
+            [format!(
+                "two at once: update.log has {n} downloads (download_done), not one"
+            )]
+        );
+    }
+}
+
+#[test]
 fn test_what_went_wrong_with_two_at_once_is_named() {
     let failed = "The update couldn't be installed. Thoron keeps running the version it has.";
     let mut log = met_log().as_array().unwrap().clone();
@@ -1201,6 +1236,11 @@ fn test_what_went_wrong_with_two_at_once_is_named() {
         ),
         ("running_versions", json!([OLDER]), "relaunch: the copy runs"),
         ("text_after", json!("Thoron is out of date"), "not up to date"),
+        (
+            "text_after",
+            json!("Nearly up to date! Relaunch Thoron to finish updating."),
+            "not up to date",
+        ),
         ("second_start", json!(false), "did not both start"),
     ];
     for (field, value, words) in cases {

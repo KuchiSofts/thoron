@@ -208,7 +208,8 @@ UI DevTools (`--enable-ui-devtools`), and the open menu is read from the window'
 chrome://accessibility, both on 127.0.0.1 inside the machine. `--two-at-once` starts two browsers of one portable
 copy (the launcher, and the version's own program with a second profile) and opens both About pages together:
 one installs, the other finds the copy busy (`update.lock`; a run without `busy` in update.log fails), opens
-its page again, and its install finds the version current (exit 11) and asks for a relaunch; the copy ends with
+its page again and asks for a relaunch: with a build newer than Thoron 0.1.11 without a second download, with an
+older one after an install that finds the version current (exit 11) (ROADMAP P3.42); the copy ends with
 one whole update, the next version's folder holding the same files byte for byte (ROADMAP P3.36). The stand-in
 sends the `.zip` at about 30 MB a second, so the two looks meet. The copy's own view after the relaunch (its
 About page up to date) is shown on Windows only, where two builds are used; here the next version is the same

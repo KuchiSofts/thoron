@@ -18,6 +18,7 @@ use thoron_update_manifest as mf;
 
 use crate::error::{Error, Result};
 use crate::py;
+use crate::sandbox_install_check::version;
 
 /// The private half of the update test key (32 bytes), published in the repository: only a test build trusts it.
 pub fn test_key() -> [u8; 32] {
@@ -84,6 +85,39 @@ pub fn asks_relaunch(line: &str) -> bool {
     line.to_lowercase().contains("relaunch")
 }
 
+/// Whether an About page line says Thoron is up to date. "Nearly up to date! Relaunch Thoron to finish updating."
+/// does not: a release is installed there and not run yet.
+pub fn up_to_date(line: &str) -> bool {
+    line.to_lowercase().contains("is up to date")
+}
+
+/// The build of the last release (0.1.11) whose browser downloads a release again that another browser of the copy
+/// has put in place already (ROADMAP P3.42).
+const LAST_THAT_DOWNLOADS_AGAIN: &str = "160.0.8195.4500";
+
+/// What a run from `older` says when [`downloads_problem`] does not count its downloads; None when it does.
+pub fn downloads_note(older: &str) -> Option<String> {
+    (version(older) <= version(LAST_THAT_DOWNLOADS_AGAIN)).then(|| {
+        format!(
+            "the downloads were not counted: {older} may download a release again that another browser of the copy \
+             has put in place (ROADMAP P3.42)"
+        )
+    })
+}
+
+/// What is wrong with the downloads in `log` (update.log) of a copy that two browsers of `older` updated at once:
+/// a browser newer than [`LAST_THAT_DOWNLOADS_AGAIN`] leaves one `download_done`, however many looked.
+pub fn downloads_problem(log: &str, older: &str) -> Option<String> {
+    if downloads_note(older).is_some() {
+        return None;
+    }
+    let done = log
+        .lines()
+        .filter(|l| l.split_whitespace().nth(1) == Some("download_done"))
+        .count();
+    (done != 1).then(|| format!("two at once: update.log has {done} downloads (download_done), not one"))
+}
+
 /// The About page's elements, in its shadow roots too, as `all` (the start of a script of the page).
 pub const FIND_ALL: &str = "const all = []; const walk = (root) => { for (const el of root.querySelectorAll('*')) \
                             { all.push(el); if (el.shadowRoot) walk(el.shadowRoot); } }; walk(document);";
@@ -139,6 +173,13 @@ pub const MENU_ITEM: &str = "Thoron 0.1.2 is available";
 pub const CRITICAL_MENU_ITEM: &str = "Important security update: Thoron 0.1.2";
 /// The app menu button's short label for that release (P3.33).
 pub const MENU_LABEL: &str = "Update";
+
+/// Whether the app menu button's name has [`MENU_LABEL`] as a word: "Update", or "Thoron (Update is available)" from
+/// 0.1.13 on, but not "Updates not verified", the notice of a copy that has not verified its updates (P3.44).
+pub fn says_update(name: &str) -> bool {
+    name.split(|c: char| !c.is_alphanumeric())
+        .any(|word| word == MENU_LABEL)
+}
 /// How often a check reads the app menu before it says it found none.
 pub const MENU_TRIES: u32 = 4;
 /// The words of a copy newer than the release on offer, as a copy on a halted release is (P3.29).
@@ -152,13 +193,6 @@ pub const NOTE_OVERDUE: &str = "hasn't been able to verify its update informatio
 /// Whether a line says `words` (both read without regard to case).
 pub fn says(line: &str, words: &str) -> bool {
     line.to_lowercase().contains(&words.to_lowercase())
-}
-
-/// Whether a button is the app menu's: its own name, or the short label of a badge on it (Chromium's
-/// IDS_APP_MENU_BUTTON_ERROR, IDS_APP_MENU_BUTTON_ACTION_REQUIRED for a global error of low severity, such as an
-/// extension added from outside, and IDS_APP_MENU_BUTTON_UPDATE for Thoron's release badge).
-pub fn is_app_menu_button(name: &str) -> bool {
-    name.contains("ustomize") || ["Error", "Action required", "Action Required", "Update"].contains(&name)
 }
 
 /// What a read of update.log finds that it must not hold (ROADMAP P3.32): a line that is not a UTC time, a code
@@ -200,67 +234,36 @@ pub fn log_problems_of(log: &str, copy: &str, user: &str, computer: &str) -> Vec
     problems
 }
 
-/// Opens the app menu of one browser process, by its button ("Customize and control Thoron", or the badge's short
-/// label), and reads its items; `None` when this process shows no such button or the menu stays closed. The
-/// button's name goes to `pressed_on`, what stopped a read to `notes`.
+/// Opens the app menu of one browser process with a click on its button, and reads its items; `None` when this
+/// process has no window, or its menu was not read. The button's name goes to `pressed_on` ("Thoron", or the short
+/// label of a badge on it), what stopped a read to `notes`.
 #[cfg(windows)]
 pub fn app_menu(pid32: u32, pressed_on: &mut Vec<String>, notes: &mut Vec<String>) -> Option<Vec<String>> {
-    let named = |names: &[String]| {
-        thoron_common::python::list(&names.iter().map(|n| thoron_common::python::repr(n)).collect::<Vec<_>>())
-    };
-    let buttons = match crate::win::buttons(pid32) {
-        Ok(buttons) => buttons,
+    let &window = crate::win::browser_windows(pid32).first()?;
+    let button = match crate::win::app_menu_button(pid32) {
+        Ok(Some(button)) => button,
+        Ok(None) => {
+            notes.push(format!("process {pid32}: its window shows no app menu button"));
+            return None;
+        }
         Err(e) => {
             notes.push(format!("process {pid32}: its buttons were not read ({e})"));
             return None;
         }
     };
-    // the app menu's button: "Customize and control Thoron", or the short label of a badge on it
-    let Some(button) = buttons.iter().find(|b| is_app_menu_button(&b.name)) else {
-        if !buttons.is_empty() {
-            let names: Vec<String> = buttons.iter().map(|b| b.name.clone()).collect();
-            notes.push(format!("process {pid32}: none of {}", named(&names)));
-        }
-        return None;
-    };
     pressed_on.push(button.name.clone());
-    // a click on the button's middle, as a person gives it (UI Automation's Invoke opens no menu
-    // that can be read); the press by UI Automation only when the click showed nothing
-    if let Some(&window) = crate::win::browser_windows(pid32).first() {
-        let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
-        crate::win::click(window, x, y);
-        match crate::win::menu_items(pid32) {
-            Ok(menu) if !menu.is_empty() => {
-                crate::win::click(window, x, y);
-                return Some(menu);
-            }
-            Ok(_) => notes.push(format!("process {pid32}: a click on {:?} showed no menu", button.name)),
-            Err(e) => notes.push(format!("process {pid32}: the menu was not read after a click ({e})")),
+    // a click on the button's middle, as a person gives it: UI Automation's Invoke opens no menu that can be read
+    let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
+    crate::win::click(window, x, y);
+    match crate::win::menu_items(pid32) {
+        Ok(menu) if !menu.is_empty() => {
+            crate::win::click(window, x, y);
+            return Some(menu);
         }
-    } else {
-        notes.push(format!("process {pid32}: no browser window to click"));
+        Ok(_) => notes.push(format!("process {pid32}: a click on {:?} showed no menu", button.name)),
+        Err(e) => notes.push(format!("process {pid32}: the menu was not read after a click ({e})")),
     }
-    match crate::win::press_button(pid32, &button.name, 4) {
-        Ok(true) => {
-            let menu = match crate::win::menu_items(pid32) {
-                Ok(menu) => menu,
-                Err(e) => {
-                    notes.push(format!("process {pid32}: the menu was not read after a press ({e})"));
-                    Vec::new()
-                }
-            };
-            let _ = crate::win::press_button(pid32, &button.name, 2);
-            (!menu.is_empty()).then_some(menu)
-        }
-        Ok(false) => {
-            notes.push(format!("process {pid32}: {:?} was not pressed", button.name));
-            None
-        }
-        Err(e) => {
-            notes.push(format!("process {pid32}: {:?} was not pressed ({e})", button.name));
-            None
-        }
-    }
+    None
 }
 
 /// The app menu is read by UI Automation, which only Windows has.

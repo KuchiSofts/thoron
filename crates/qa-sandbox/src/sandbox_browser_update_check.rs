@@ -111,9 +111,10 @@ about 30 MB a second, so the two looks meet). Then:
                  version's thoron.exe with a profile of its own (9336), and both About pages are opened at once,
                  so both look to install. One holds the update folder's lock, downloads, installs and asks for a
                  relaunch; the other finds the update busy (update.log: `busy`), which ends its look without a
-                 line. Its tab then leaves the About page and opens it again (`drive again`), a new look: it
-                 downloads again, the install answers that the version is already current, and its line asks
-                 for a relaunch too, not that the update couldn't be installed
+                 line. Its tab then leaves the About page and opens it again (`drive again`), a new look: its
+                 line asks for a relaunch too, not that the update couldn't be installed, and update.log holds
+                 one `download_done` (ROADMAP P3.42). A copy of Thoron 0.1.11 or older downloads the release
+                 again there, and its install answers that the version is already current
     relaunch     both are closed and the launcher starts the copy again: `current` names the next version, then
                  the older one, no staging folder is left, the next version runs and its About page says it is
                  up to date
@@ -135,15 +136,9 @@ the newer build as Thoron 0.1.2):
                  update.log gained after the clock moved name network_error_105, and a read of it finds only
                  codes and numbers, no path, address, or the Sandbox's user or computer name (ROADMAP P3.26,
                  P3.32)
-    --metered    the Sandbox's network is on for this case, and the daily task is switched off. Every network
-                 interface is marked metered as Settings does it (UserCost 2 under DusmSvc\Profiles), the
-                 Data Usage service started again, and the cost read back with Windows' network list as
-                 Chromium reads it, before Thoron starts. When the cost still does not read metered, the steps
-                 go on, in turn, to a new start of the Windows Connection Manager (Wcmsvc), the cost of every
-                 Ethernet network in DefaultMediaCost (the key taken over inside the Sandbox only), and the
-                 adapters off and on; the cost is recorded after each, and the result names the step after
-                 which the cost first read metered, the earlier ones still in place (metered_by). A cost that
-                 does not read metered at the end ends the steps. About says it
+    --metered    needs a build made for tests as --installer: it is started with --thoron-test-metered, which tells
+                 it that its network is metered (a release has no such switch; Windows Sandbox's own network
+                 never read as metered, whatever Windows was told). About says it
                  downloads once on a network that isn't metered, the app menu's button says "Update" with the
                  item "Thoron 0.1.2 is available", and nothing is downloaded (P3.33)
     --every-user installed with --system-level into Program Files, offered a critical release: About says it
@@ -932,7 +927,7 @@ pub fn problems(r: &Results, older: &str, newer: &str, ntlm_proxy: bool) -> Vec<
         .filter(|v| py::truthy(v))
         .map(text_of)
         .unwrap_or_default();
-    if !after.to_lowercase().contains("up to date") {
+    if !st::up_to_date(&after) {
         out.push(format!(
             "relaunch: the About page said {}, not up to date",
             py::repr_of(get("text_after"))
@@ -1072,6 +1067,7 @@ pub fn portable_problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
     for line in log.iter().filter(|l| l.contains("install_failed")) {
         out.push(format!("update.log: {line}"));
     }
+    out.extend(st::downloads_problem(&log.join("\n"), older));
     let again = lines("again_texts");
     if py::truthy_of(get("again_on")) && again.last().is_none_or(|last| !asks_relaunch(last)) {
         out.push(format!(
@@ -1103,7 +1099,7 @@ pub fn portable_problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
         ));
     }
     let after = get("text_after").map(text_of).unwrap_or_default();
-    if !after.to_lowercase().contains("up to date") {
+    if !st::up_to_date(&after) {
         out.push(format!("relaunch: the About page said {after:?}, not up to date"));
     }
     out
@@ -1271,7 +1267,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
              P3.32)",
         ),
         Opt::new("--metered", Kind::Flag).help(
-            "in place of the update: the Sandbox's network (on) marked metered; the look tells, the app menu shows \
+            "in place of the update: a build made for tests told that its network is metered; the look tells, the app menu shows \
              the release, nothing downloads (ROADMAP P3.33)",
         ),
         Opt::new("--every-user", Kind::Flag).help(
@@ -1386,6 +1382,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "{}", first_chars(&py::dumps_indent(&Value::Map(r), 1), 4000));
         for problem in &found {
             let _ = writeln!(out, "FAIL  {problem}");
+        }
+        if let Some(note) = st::downloads_note(&older) {
+            let _ = writeln!(out, "NOTE  {note}");
         }
         let verdict = if found.is_empty() {
             "PASSED".to_string()
@@ -2147,7 +2146,7 @@ impl Drive {
                 Ok(())
             }),
             "after" => self.open_about().and_then(|()| {
-                let last = self.wait(90.0, &|t| t.to_lowercase().contains("up to date"))?;
+                let last = self.wait(90.0, &st::up_to_date)?;
                 self.found.insert("last".into(), json!(last));
                 Ok(())
             }),

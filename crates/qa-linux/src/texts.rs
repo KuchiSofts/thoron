@@ -311,7 +311,7 @@ looks 10 minutes after the start): the line says the release is out. Then the pa
 chrome://accessibility, the app menu's button is read (its label must be "Update") and pressed through UI
 DevTools, as a click, and the open menu is read from the browser window's accessibility tree (read again, not
 pressed again, while it is open without its items): one of its items is "Thoron <version> is available", and
-the button's accessible name is "Update" too. Nothing is installed: the stand-in was asked for nothing but the
+the button's accessible name says "Update" too. Nothing is installed: the stand-in was asked for nothing but the
 manifest, its signature and the key statements (paths ending in /update.json, /update.json.sig, /update.key),
 apt's version of the package is the same, and dpkg --verify finds every file as apt put it.
 
@@ -320,9 +320,10 @@ copy's profile, DevTools 9335) and the version's own program with a profile of i
 0 in the take-up record, so both install at once. Both About pages are opened at once (the package is sent at
 about 30 MB a second, so the two looks meet). Exactly one installs (update.log: one `apply_package` with
 `code=0`); the other must find the update busy (update.log: `busy`; a run without it fails, since nothing then
-shows the lock was met). That look ends without a line, so its About page is opened again two minutes later; its
-install then answers that the version is already current (`code=11`, counted as done). Both lines then ask for
-a relaunch. Both are closed and the launcher starts the copy again: `Application/current` names the next
+shows the lock was met). That look ends without a line, so its About page is opened again two minutes later and
+asks for a relaunch with no second download (update.log: one `download_done`, ROADMAP P3.42); a copy of Thoron
+0.1.11 or older downloads it again, and its install answers that the version is already current (`code=11`,
+counted as done). Both are closed and the launcher starts the copy again: `Application/current` names the next
 version, then the older one, the next version's folder holds the very same files as the older one (one sha256
 of every file's path and sha256 per folder; the next version is this build renamed), no staging folder is left,
 and the browser runs from the next version's folder. The copy's own view after the relaunch (its About page up

@@ -124,10 +124,6 @@ pub struct FakeSystem {
     /// Files held open by a program that lets others only read them: a write, a move or a removal is refused with
     /// a sharing violation.
     pub held: RefCell<Vec<String>>,
-    /// The cost of the connection as Windows' network list gives it (None: it cannot be asked), and what it becomes
-    /// once the Data Usage service is started again.
-    pub cost: Cell<Option<u32>>,
-    pub cost_on_restart: Option<u32>,
     /// What a read of the app menu finds: the buttons pressed, the items, the notes.
     pub menu: (Vec<String>, Vec<String>, Vec<String>),
     /// What happens when a program is started or run whose command line holds the text.
@@ -205,8 +201,6 @@ impl FakeSystem {
             processes: RefCell::new(Vec::new()),
             waited: RefCell::new(Vec::new()),
             held: RefCell::new(Vec::new()),
-            cost: Cell::new(Some(1)),
-            cost_on_restart: None,
             menu: (Vec::new(), Vec::new(), Vec::new()),
             on_args: Vec::new(),
             done: RefCell::new(Vec::new()),
@@ -956,9 +950,6 @@ impl System for FakeSystem {
 
     fn run_quiet(&self, program: &str, args: &[&str]) -> io::Result<i64> {
         self.log(format!("{program} {}", args.join(" ")));
-        if let (Some(cost), ["start", "DusmSvc"]) = (self.cost_on_restart, args) {
-            self.cost.set(Some(cost));
-        }
         self.act_on(&format!("{program} {}", args.join(" ")));
         if self.not_starting.iter().any(|p| p == program) {
             return Err(io::Error::from_raw_os_error(2));
@@ -981,11 +972,6 @@ impl System for FakeSystem {
         self.log(format!("Set-Date -Adjust {seconds}s"));
         self.now.set(self.now.get() + seconds * 1000);
         Ok(())
-    }
-
-    fn network_cost(&self) -> Option<u32> {
-        self.log("GetCost".into());
-        self.cost.get()
     }
 
     fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>) {

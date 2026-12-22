@@ -356,19 +356,32 @@ pub fn small_buttons<D: Desktop>(desktop: &D, pid: u32) -> Vec<Value> {
     found
         .iter()
         .filter(|e| is_button(*e) && e.bounding_rectangle().is_ok_and(|r| r.height < 50.0 && r.width > 0.0))
-        .filter_map(|e| {
-            let r = e.bounding_rectangle().ok()?;
-            let name = e.name().ok()?;
-            let (x, y, w, h) = (int(r.x)?, int(r.y)?, int(r.width)?, int(r.height)?);
-            Some(object(vec![
-                ("y", y.into()),
-                ("w", w.into()),
-                ("name", name.into()),
-                ("h", h.into()),
-                ("x", x.into()),
-            ]))
-        })
+        .filter_map(button_of)
         .collect()
+}
+
+/// A button's `{name, x, y, w, h}`; nothing when it went away or has no place.
+fn button_of<E: Element>(e: &E) -> Option<Value> {
+    let r = e.bounding_rectangle().ok()?;
+    let name = e.name().ok()?;
+    let (x, y, w, h) = (int(r.x)?, int(r.y)?, int(r.width)?, int(r.height)?);
+    Some(object(vec![
+        ("y", y.into()),
+        ("w", w.into()),
+        ("name", name.into()),
+        ("h", h.into()),
+        ("x", x.into()),
+    ]))
+}
+
+/// The app menu's button of process `pid`, `{name, x, y, w, h}`, found by the class of Chromium's view. Its name
+/// says too little: it is "Thoron" until a badge gives the button a label of its own, and the address bar of an
+/// internal page has a button named "Thoron" too.
+pub fn app_menu_button<D: Desktop>(desktop: &D, pid: u32) -> Option<Value> {
+    find_all(&desktop.root(), Condition::ProcessId(pid))?
+        .iter()
+        .filter(|e| e.class_name().is_ok_and(|class| class == "BrowserAppMenuButton"))
+        .find_map(button_of)
 }
 
 /// UIA_MENU_ITEMS (the Python context menu check's LIST): the names of the menu items of process `pid`, asked up to 24

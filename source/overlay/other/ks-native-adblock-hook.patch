@@ -32839,10 +32839,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..859928053a13856e492948a432befc8bef8489ce
+index 0000000000000000000000000000000000000000..a9071a6e487094cb730b171382cffec40ded9609
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,611 @@
+@@ -0,0 +1,613 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -33082,7 +33082,8 @@ index 0000000000000000000000000000000000000000..859928053a13856e492948a432befc8b
 +  to disk in pieces into a new folder with a random name, checks it on the disk against the signed manifest
 +  and holds it open, so that nobody can change it, until the installer has run (P3.35). Its small files and
 +  its download have the browser's limits (P3.31). It keeps the highest serial it accepted (`update-serial`
-+  in the program folder) and refuses an older manifest. The serial is the newest manifest the copy
++  in the program folder) and refuses a manifest older than that, or than the copy's own `update-serial` in
++  the update folder, which its browsers raise (P3.49). The serial is the newest manifest the copy
 +  accepted, not an install: it is written before the download when the program folder is there, whatever
 +  the installer then ends with, and after the installer only when a first install (exit 0) made the folder
 +  (P3.47). Before it runs the installer of a higher major version over a copy installed
@@ -33242,9 +33243,10 @@ index 0000000000000000000000000000000000000000..859928053a13856e492948a432befc8b
 +  in `Local State` (`thoron_update.last_verified`, in the file's words and with its rules), so it gives
 +  the notice too. `update-serial` in the update folder holds the highest serial any part of the copy
 +  accepted: each browser raises it to its own at each look that gets a manifest, and ThoronSetup at the
-+  end of each run (`SetupKeepVerified`). A manifest whose serial is below it does not renew `last-
-+  verified`, so a manifest one part would refuse as a replay cannot hold the notice back through another;
-+  each part still refuses a replay only against its own serial. The take-up record moves only to a newer
++  end of each run (`SetupKeepVerified`). P3.49: every part refuses a manifest whose serial is below it as a
++  replay, as it refuses one below its own serial, so a manifest one part refused is not shown, downloaded or
++  installed by another, and renews no `last-verified`. A halt has a newer serial than the release it halts,
++  so it is no replay for the copies on that release. The take-up record moves only to a newer
 +  release: the sight of an older one (a halt, or a manifest one part took and the other refused) keeps the
 +  record and waits as long, so two parts that see two releases in turn never start the wait again.
 +
@@ -44294,10 +44296,10 @@ index 0000000000000000000000000000000000000000..c0d3378e76e75947e48d6d3c8c0523eb
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..db2dc1b2880bd12724849a98e1798eb76b4943a1
+index 0000000000000000000000000000000000000000..87f189c17897ee77c0a20487a2c33595f51d59a5
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,1305 @@
+@@ -0,0 +1,1310 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45349,8 +45351,11 @@ index 0000000000000000000000000000000000000000..db2dc1b2880bd12724849a98e1798eb7
 +    std::copy(key.begin(), key.end(), built_in.begin());
 +  }
 +  const base::FilePath serial_folder = SerialFolder();
-+  const int64_t last_serial =
-+      serial_folder.empty() ? 0 : thoron_update::ReadSetupSerial(serial_folder);
++  // P3.49: a manifest older than one a browser of the copy accepted is a
++  // replay for Setup too; what Setup writes in the program folder stays its own.
++  const int64_t own_serial = thoron_update::ReadSetupSerial(serial_folder);
++  const int64_t last_serial = thoron_update::SetupLastSerial(
++      serial_folder, UpdateFolder(), base::Time::UnixEpoch() + base::Seconds(Now()));
 +  const std::optional<thoron_update::BuildVersion> own =
 +      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
 +  const std::vector<std::string> hosts = ReleaseHosts();
@@ -45359,7 +45364,7 @@ index 0000000000000000000000000000000000000000..db2dc1b2880bd12724849a98e1798eb7
 +      kChannel, own.value_or(thoron_update::BuildVersion()), TheProcessor(), Now(),
 +      ScheduledVariant(), last_serial);
 +  bool serial_written = false;
-+  if (plan.remember_serial && *plan.remember_serial > last_serial &&
++  if (plan.remember_serial && *plan.remember_serial > own_serial &&
 +      !serial_folder.empty() && base::DirectoryExists(serial_folder)) {
 +    serial_written = thoron_update::WriteSetupSerial(
 +        serial_folder, *plan.remember_serial);
@@ -45368,6 +45373,8 @@ index 0000000000000000000000000000000000000000..db2dc1b2880bd12724849a98e1798eb7
 +  g_state.verified = plan.verified;
 +  g_state.serial = plan.remember_serial.value_or(0);
 +  g_state.highest_serial = std::max(last_serial, g_state.serial);
++  // Before the download too: a run cut off in it never reaches WriteLog.
++  thoron_update::RaiseCopySerial(UpdateFolder(), g_state.highest_serial);
 +  if (plan.outcome != thoron_update::Outcome::kUpdate || !plan.file) {
 +    const int code = plan.outcome == thoron_update::Outcome::kNoPackage ? kNoInstaller
 +                     : plan.outcome == thoron_update::Outcome::kUpdaterTooOld
@@ -45510,7 +45517,7 @@ index 0000000000000000000000000000000000000000..db2dc1b2880bd12724849a98e1798eb7
 +      thoron_update::SetupInstallerEndingOf(plan.thoron_version, *code);
 +  // A first install made the program folder: the serial goes in now.
 +  if (ending.exit_code == kInstalled && plan.remember_serial &&
-+      *plan.remember_serial > last_serial && !serial_written && !serial_folder.empty() &&
++      *plan.remember_serial > own_serial && !serial_written && !serial_folder.empty() &&
 +      base::DirectoryExists(serial_folder)) {
 +    thoron_update::WriteSetupSerial(serial_folder, *plan.remember_serial);
 +  }
@@ -45605,10 +45612,10 @@ index 0000000000000000000000000000000000000000..db2dc1b2880bd12724849a98e1798eb7
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..16797090e439bb1ac85d9901cf0f02c423c01705
+index 0000000000000000000000000000000000000000..cc51f6b46f7f4b741df4a2da3279cb2c8456b354
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,575 @@
+@@ -0,0 +1,581 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45746,6 +45753,12 @@ index 0000000000000000000000000000000000000000..16797090e439bb1ac85d9901cf0f02c4
 +  return ReadCopySerial(root);
 +}
 +
++int64_t SetupLastSerial(const base::FilePath& root,
++                        const base::FilePath& update_folder,
++                        base::Time now) {
++  return std::max(ReadSetupSerial(root), CopySerialFloor(update_folder, now));
++}
++
 +bool WriteSetupSerial(const base::FilePath& root, int64_t serial) {
 +  if (serial <= 0 || root.empty() || !base::DirectoryExists(root)) {
 +    return false;
@@ -45760,7 +45773,7 @@ index 0000000000000000000000000000000000000000..16797090e439bb1ac85d9901cf0f02c4
 +                       int64_t serial,
 +                       int64_t highest,
 +                       base::Time now) {
-+  const bool renew = verified && serial >= ReadCopySerial(update_folder) &&
++  const bool renew = verified && serial >= CopySerialFloor(update_folder, now) &&
 +                     WriteLastVerified(update_folder, {now, now});
 +  RaiseCopySerial(update_folder, highest);
 +  return renew;
@@ -46186,10 +46199,10 @@ index 0000000000000000000000000000000000000000..16797090e439bb1ac85d9901cf0f02c4
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..50d7329120519c2b817383be1446f7d6e3963c5b
+index 0000000000000000000000000000000000000000..5185eb5f468bdfd8430b7c9f0beb96b73fb43481
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,368 @@
+@@ -0,0 +1,376 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46243,8 +46256,8 @@ index 0000000000000000000000000000000000000000..50d7329120519c2b817383be1446f7d6
 +// processor (`cpu`, Windows). The variants that run on it are tried fastest
 +// first; one without an installer gives way to the next (AVX2, then SSE4).
 +// With `only`, that build alone is tried (the daily look of an installed copy
-+// keeps its build, P3.10). `last_serial` is the highest serial Setup accepted
-+// before; 0 when it has none.
++// keeps its build, P3.10). `last_serial` is the highest serial any part of the
++// copy accepted before (SetupLastSerial); 0 when there is none.
 +SetupPlan PlanSetup(std::string_view manifest,
 +                    std::string_view signature,
 +                    const std::vector<PublicKey>& keys,
@@ -46262,6 +46275,14 @@ index 0000000000000000000000000000000000000000..50d7329120519c2b817383be1446f7d6
 +// The highest serial Setup accepted, kept in the program folder (the file
 +// `update-serial`); 0 when none is kept or the file is not one.
 +int64_t ReadSetupSerial(const base::FilePath& root);
++
++// P3.49: the highest serial any part of the copy accepted: Setup's own, in the
++// program folder `root`, or the copy's, in its update folder (kCopySerialFile,
++// which its browsers raise). A manifest below it is a replay for Setup too.
++// The copy's counts as CopySerialFloor gives it at `now`.
++int64_t SetupLastSerial(const base::FilePath& root,
++                        const base::FilePath& update_folder,
++                        base::Time now);
 +
 +// Stores `serial` in the program folder (the file `update-serial`). False,
 +// and nothing written, when the folder is missing or the write fails.
@@ -46560,10 +46581,10 @@ index 0000000000000000000000000000000000000000..50d7329120519c2b817383be1446f7d6
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..4102507edd13924809040bd639f871480192faa0
+index 0000000000000000000000000000000000000000..dc795d53cfb5ec0b86f6f7d80651d5dfab787bd9
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,1215 @@
+@@ -0,0 +1,1249 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46777,6 +46798,35 @@ index 0000000000000000000000000000000000000000..4102507edd13924809040bd639f87148
 +  }
 +}
 +
++// P3.49: what Setup takes for a replay goes by the highest serial any part of
++// the copy accepted: its own in the program folder, or the copy's in the update
++// folder, which a browser of the copy raised.
++TEST(ThoronUpdateSetupPlanTest, SetupRefusesAManifestOlderThanOneABrowserOfTheCopyAccepted) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath root = temp.GetPath().AppendASCII("Application");
++  const base::FilePath update = temp.GetPath().AppendASCII("Update");
++  const base::Time now = base::Time::UnixEpoch() + base::Seconds(data::kNow);
++  EXPECT_EQ(SetupLastSerial(base::FilePath(), base::FilePath(), now), 0);
++  EXPECT_EQ(SetupLastSerial(root, update, now), 0);
++  ASSERT_TRUE(base::CreateDirectory(root));
++  ASSERT_TRUE(WriteSetupSerial(root, data::kSerial));
++  EXPECT_EQ(SetupLastSerial(root, update, now), data::kSerial);
++  ASSERT_TRUE(RaiseCopySerial(update, data::kSerial + 1));
++  EXPECT_EQ(SetupLastSerial(root, update, now), data::kSerial + 1);
++  const SetupPlan replay =
++      PlanSetup(data::kManifest, Bytes(data::kSignature, sizeof(data::kSignature)), {TestKey()},
++                {"github.com"}, "stable", *ParseBuildVersion(data::kInstalled), Cpu(true, true),
++                data::kNow, std::nullopt, SetupLastSerial(root, update, now));
++  EXPECT_EQ(replay.outcome, Outcome::kReplayed);
++  EXPECT_FALSE(replay.file);
++  ASSERT_TRUE(WriteSetupSerial(root, data::kSerial + 2));
++  EXPECT_EQ(SetupLastSerial(root, update, now), data::kSerial + 2);
++  // A serial of a day to come, from a damaged file, holds no release back.
++  ASSERT_TRUE(RaiseCopySerial(update, 6026122200));
++  EXPECT_EQ(SetupLastSerial(root, update, now), data::kSerial + 2);
++}
++
 +// P3.44: at the end of a run, a manifest Setup verified renews the copy's
 +// record of the last verified look only when its serial is not below the
 +// copy's (a browser of the copy may have accepted a newer one), and the
@@ -46803,6 +46853,11 @@ index 0000000000000000000000000000000000000000..4102507edd13924809040bd639f87148
 +  EXPECT_FALSE(SetupKeepVerified(folder, false, 0, data::kSerial + 3, later));
 +  EXPECT_EQ(ReadLastVerified(folder, later)->verified, now);
 +  EXPECT_EQ(ReadCopySerial(folder), data::kSerial + 3);
++
++  // A serial of a day to come, from a damaged file, holds no record back.
++  ASSERT_TRUE(RaiseCopySerial(folder, 6026122200));
++  EXPECT_TRUE(SetupKeepVerified(folder, true, data::kSerial + 3, data::kSerial + 3, later));
++  EXPECT_EQ(ReadLastVerified(folder, later)->verified, later);
 +}
 +
 +// P3.47: Setup ends each code the installer can give with an exit code, a
@@ -52196,10 +52251,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..9d20d70b6336bca122e1b86f6fc998570ae9d751
+index 0000000000000000000000000000000000000000..8cd8eb6bb4c0f280fe54fdeb46a9c5cb2bc7294a
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1454 @@
+@@ -0,0 +1,1458 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -52742,7 +52797,7 @@ index 0000000000000000000000000000000000000000..9d20d70b6336bca122e1b86f6fc99857
 +            LookStart start;
 +            start.last_verified = LastVerifiedOrStart(folder, now);
 +            start.take_up = ReadTakeUp(folder);
-+            start.copy_serial = ReadCopySerial(folder);
++            start.copy_serial = CopySerialFloor(folder, now);
 +            start.passed_over = ReadPassedOver(folder, installed);
 +            return start;
 +          },
@@ -53056,7 +53111,7 @@ index 0000000000000000000000000000000000000000..9d20d70b6336bca122e1b86f6fc99857
 +      // newer. A copy that has already accepted a manifest knows that one
 +      // was there, and a missing one may then be kept from it (THREAT_MODEL,
 +      // the freeze window): that stays an error.
-+      if (local_state_->GetInt64(kLastSerialPref) == 0) {
++      if (LastSerial() == 0) {
 +        Fail(State::kUpToDate, "no release published for updating yet (404)", kNoReleaseYet);
 +      } else {
 +        Fail(State::kError,
@@ -53100,6 +53155,10 @@ index 0000000000000000000000000000000000000000..9d20d70b6336bca122e1b86f6fc99857
 +  Decide();
 +}
 +
++int64_t UpdateClient::LastSerial() const {
++  return std::max(local_state_->GetInt64(kLastSerialPref), copy_serial_);
++}
++
 +void UpdateClient::Decide() {
 +  std::vector<std::string> statements;
 +  for (const base::Value& kept : local_state_->GetList(kKeyStatementsPref)) {
@@ -53125,7 +53184,7 @@ index 0000000000000000000000000000000000000000..9d20d70b6336bca122e1b86f6fc99857
 +  copy.updater = config_.updater;
 +  copy.variant = config_.variant;
 +  copy.kind = config_.kind;
-+  copy.last_serial = local_state_->GetInt64(kLastSerialPref);
++  copy.last_serial = LastSerial();
 +  const int64_t now = (clock_->Now() - base::Time::UnixEpoch()).InSeconds();
 +  decision_ = CheckUpdateWithKeys(manifest_, signature_, copy, keys, now);
 +
@@ -53134,13 +53193,12 @@ index 0000000000000000000000000000000000000000..9d20d70b6336bca122e1b86f6fc99857
 +  // downgrade counts: it is how a halted release (P3.29) looks to the copies
 +  // on it. A replay, an expired or not yet valid manifest, another channel, a
 +  // bad signature or a damaged file never does: they may carry a good
-+  // signature and still keep the copy from its updates. Nor does one whose
-+  // serial is below the copy's (P3.44): the daily task may have accepted a
-+  // newer manifest than this browser has seen.
++  // signature and still keep the copy from its updates. A manifest older than
++  // one the daily task or another browser of the copy accepted is a replay
++  // too (LastSerial, P3.49).
 +  const bool verified =
 +      decision_->manifest.has_value() &&
-+      (!CannotVerify(decision_->outcome) || decision_->outcome == Outcome::kDowngrade) &&
-+      decision_->manifest->serial >= copy_serial_;
++      (!CannotVerify(decision_->outcome) || decision_->outcome == Outcome::kDowngrade);
 +  if (verified) {
 +    const base::Time verified_at = clock_->Now();
 +    last_verified_.verified = verified_at;
@@ -53153,7 +53211,8 @@ index 0000000000000000000000000000000000000000..9d20d70b6336bca122e1b86f6fc99857
 +    KeepLastVerified();
 +  }
 +
-+  if (decision_->remember_serial && *decision_->remember_serial > copy.last_serial) {
++  if (decision_->remember_serial &&
++      *decision_->remember_serial > local_state_->GetInt64(kLastSerialPref)) {
 +    local_state_->SetInt64(kLastSerialPref, *decision_->remember_serial);
 +  }
 +  // P3.44: the highest serial this browser accepted raises the copy's, also
@@ -53656,10 +53715,10 @@ index 0000000000000000000000000000000000000000..9d20d70b6336bca122e1b86f6fc99857
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2e6145faeb2d0a90f9bda423d5532d7365d2f963
+index 0000000000000000000000000000000000000000..2c2f931939e7713e98e9633ee527fe5d9101e4b3
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,460 @@
+@@ -0,0 +1,463 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -54032,6 +54091,9 @@ index 0000000000000000000000000000000000000000..2e6145faeb2d0a90f9bda423d5532d73
 +  void OnSignature(std::optional<std::string> body);
 +  void OnKeyStatements(std::optional<std::string> body);
 +  void Decide();
++  // P3.49: the highest serial any part of the copy accepted, this browser
++  // (Local State) or another (copy_serial_). A manifest below it is a replay.
++  int64_t LastSerial() const;
 +
 +  void DownloadNext();
 +  void StartAttempt();
@@ -54412,10 +54474,10 @@ index 0000000000000000000000000000000000000000..6916462b08c6c710513038a5bc51287a
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..59676cd4a2ab1ffa5dc82220fd6cc7fde45b0993
+index 0000000000000000000000000000000000000000..111b28863b5b49fe4c3538eb84b7c2c367028f3d
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,2265 @@
+@@ -0,0 +1,2288 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -55519,6 +55581,13 @@ index 0000000000000000000000000000000000000000..59676cd4a2ab1ffa5dc82220fd6cc7fd
 +            "The update server isn't available right now (HTTP 503). Try again later.");
 +}
 +
++TEST_F(ThoronUpdateClientTest, AMissingManifestAfterThePartsOfTheCopyAcceptedOneIsAnError) {
++  // P3.49: the daily task accepted one, which this browser has not seen.
++  ASSERT_TRUE(RaiseCopySerial(config_.download_dir, data::kSerial));
++  network_.AddResponse(data::kManifestUrl, "", net::HTTP_NOT_FOUND);
++  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kError);
++}
++
 +TEST_F(ThoronUpdateClientTest, AFailingInstallerIsAnError) {
 +  Publish();
 +  install_works_ = false;
@@ -55831,6 +55900,10 @@ index 0000000000000000000000000000000000000000..59676cd4a2ab1ffa5dc82220fd6cc7fd
 +  Publish();
 +  config_.installed = *ParseBuildVersion("158.0.8127.5000");
 +  config_.updater = config_.installed;
++  // P3.49: every part of the copy accepted the halted release's manifest; the
++  // halt has a newer serial, so it is no replay.
++  ASSERT_TRUE(RaiseCopySerial(config_.download_dir, data::kSerial - 1));
++  prefs_.SetInt64("thoron_update.last_serial", data::kSerial - 1);
 +  const base::Time now = clock_.Now();
 +  const UpdateClient::Status status = Look(*Client(), /*install=*/false);
 +  EXPECT_EQ(status.state, State::kCannotVerify);
@@ -56199,22 +56272,22 @@ index 0000000000000000000000000000000000000000..59676cd4a2ab1ffa5dc82220fd6cc7fd
 +  EXPECT_EQ(prefs_.GetString(kRecord), ahead);
 +}
 +
-+// P3.44: each browser of a copy checks a replay against its own serial and the
-+// daily task against its own, so one can take a manifest the other refuses as
-+// replayed. A manifest below the highest serial any part of the copy accepted
-+// (the copy's update-serial) does not renew last-verified: here the daily
-+// task accepted a newer one than this browser has seen. What the browser
-+// accepted raises the copy's serial, also a serial it accepted before the copy
-+// kept one.
-+TEST_F(ThoronUpdateClientTest, AManifestBelowTheCopysSerialDoesNotRenewLastVerified) {
++// P3.49: a manifest below the highest serial any part of the copy accepted
++// (the copy's update-serial, P3.44) is a replay for each of them: here the
++// daily task accepted a newer one than this browser has seen. Nothing is
++// downloaded, last-verified is not renewed, and the browser's own serial stays.
++// What the browser accepted raises the copy's serial.
++TEST_F(ThoronUpdateClientTest, AManifestBelowTheCopysSerialIsAReplay) {
 +  Publish();
 +  const base::Time long_ago = clock_.Now() - base::Days(20);
 +  ASSERT_TRUE(WriteLastVerified(config_.download_dir, {long_ago, long_ago}));
 +  ASSERT_TRUE(RaiseCopySerial(config_.download_dir, data::kSerial + 1));
 +  auto client = Client();
-+  UpdateClient::Status status = Look(*client, /*install=*/false);
-+  // Not a replay for this browser, which has not seen the newer serial.
-+  EXPECT_EQ(status.state, State::kAvailable);
++  UpdateClient::Status status = Look(*client, /*install=*/true);
++  EXPECT_EQ(status.state, State::kCannotVerify);
++  EXPECT_EQ(status.outcome, Outcome::kReplayed);
++  EXPECT_TRUE(installed_.empty());
++  EXPECT_EQ(prefs_.GetInt64("thoron_update.last_serial"), 0);
 +  EXPECT_TRUE(status.update_overdue);
 +  EXPECT_EQ(status.last_verified, long_ago);
 +  std::optional<LastVerified> record = ReadRecord();
@@ -56222,6 +56295,13 @@ index 0000000000000000000000000000000000000000..59676cd4a2ab1ffa5dc82220fd6cc7fd
 +  EXPECT_EQ(record->verified, long_ago);
 +  EXPECT_EQ(ReadCopySerial(config_.download_dir), data::kSerial + 1);
 +
++  // The newest one the copy accepted is none.
++  ASSERT_TRUE(base::DeleteFile(config_.download_dir.AppendASCII(kCopySerialFile)));
++  ASSERT_TRUE(RaiseCopySerial(config_.download_dir, data::kSerial));
++  clock_.Advance(base::Hours(1));
++  status = Look(*client, /*install=*/false);
++  EXPECT_EQ(status.state, State::kAvailable);
++  EXPECT_EQ(prefs_.GetInt64("thoron_update.last_serial"), data::kSerial);
 +  ASSERT_TRUE(base::DeleteFile(config_.download_dir.AppendASCII(kCopySerialFile)));
 +  clock_.Advance(base::Hours(1));
 +  status = Look(*client, /*install=*/false);
@@ -56232,6 +56312,11 @@ index 0000000000000000000000000000000000000000..59676cd4a2ab1ffa5dc82220fd6cc7fd
 +  record = ReadRecord();
 +  ASSERT_TRUE(record);
 +  EXPECT_EQ(record->verified, clock_.Now());
++
++  // A serial of a day to come, from a damaged file, refuses nothing.
++  ASSERT_TRUE(RaiseCopySerial(config_.download_dir, 6026122200));
++  clock_.Advance(base::Hours(1));
++  EXPECT_EQ(Look(*client, /*install=*/false).state, State::kAvailable);
 +}
 +
 +TEST_F(ThoronUpdateClientTest, EachLookAndEachInstallIsInTheLog) {
@@ -56683,10 +56768,10 @@ index 0000000000000000000000000000000000000000..59676cd4a2ab1ffa5dc82220fd6cc7fd
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.cc b/components/thoron_update/update_log.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..90920708d009eecc39030f00c3025a067c66b6a9
+index 0000000000000000000000000000000000000000..56f8f3cb282d1490cd3d8d272433c15edac24e23
 --- /dev/null
 +++ b/components/thoron_update/update_log.cc
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,349 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -56927,6 +57012,14 @@ index 0000000000000000000000000000000000000000..90920708d009eecc39030f00c3025a06
 +                                                        base::NumberToString(serial) + "\n");
 +}
 +
++int64_t CopySerialFloor(const base::FilePath& folder, base::Time now) {
++  const int64_t serial = ReadCopySerial(folder);
++  base::Time::Exploded tomorrow;
++  (now + base::Days(1)).UTCExplode(&tomorrow);
++  const int64_t last_day = (tomorrow.year * 100 + tomorrow.month) * 100 + tomorrow.day_of_month;
++  return serial / 100 > last_day ? 0 : serial;
++}
++
 +base::TimeDelta TakeUpWait(double share) {
 +  // Written so that a NaN fails it too.
 +  if (!(share >= 0.0 && share <= 1.0)) {
@@ -57030,10 +57123,10 @@ index 0000000000000000000000000000000000000000..90920708d009eecc39030f00c3025a06
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.h b/components/thoron_update/update_log.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..1ab067a3269d97719b89020d3e794f0425c76ffa
+index 0000000000000000000000000000000000000000..01a9f59d9d7c4914154a9b36d5ef185d3414e8b9
 --- /dev/null
 +++ b/components/thoron_update/update_log.h
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,201 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -57148,12 +57241,11 @@ index 0000000000000000000000000000000000000000..1ab067a3269d97719b89020d3e794f04
 +bool UpdateIsOverdue(base::Time since, base::Time now);
 +
 +// P3.44: the highest serial any part of the copy accepted (each browser of
-+// the copy, and ThoronSetup's daily task, which check a replay each against
-+// their own), in the update folder beside last-verified: the serial alone, as
-+// ThoronSetup keeps its own in the program folder. Each part raises it to its
-+// own at every look, and a manifest whose serial is below it does not renew
-+// last-verified, so a replay one part refuses cannot hold the notice back
-+// through another.
++// the copy, and ThoronSetup), in the update folder beside last-verified: the
++// serial alone, as ThoronSetup keeps its own in the program folder. Each part
++// raises it to its own at every look and refuses a manifest below it as a
++// replay (P3.49), so a manifest one part refuses is not acted on by another
++// and renews no last-verified.
 +inline constexpr char kCopySerialFile[] = "update-serial";
 +
 +// The serial in `folder`; 0 when there is none or the file is not one.
@@ -57163,6 +57255,13 @@ index 0000000000000000000000000000000000000000..1ab067a3269d97719b89020d3e794f04
 +// above the serial there changes nothing. False when it was to be written
 +// and could not be, and for an empty `folder` or a `serial` below 1.
 +bool RaiseCopySerial(const base::FilePath& folder, int64_t serial);
++
++// P3.49: the serial in `folder` as the floor for the manifests of a look at
++// `now`: 0 when its day is later than tomorrow. A serial begins with the day
++// its manifest was published, and none dated so far ahead is accepted
++// (kClockSkewSeconds), so such a serial comes from a damaged file; as a floor
++// it would end every update of the copy for good.
++int64_t CopySerialFloor(const base::FilePath& folder, base::Time now);
 +
 +// P3.29: the staged take-up of a new release, for the browser's looks
 +// (update_client.h) and the daily task of ThoronSetup. A copy that installs by
@@ -57231,10 +57330,10 @@ index 0000000000000000000000000000000000000000..1ab067a3269d97719b89020d3e794f04
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_LOG_H_
 diff --git a/components/thoron_update/update_log_unittest.cc b/components/thoron_update/update_log_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..385fe1fb124d1fc15e66c1eaba4992a762ffbc89
+index 0000000000000000000000000000000000000000..9a311d5acf42bd9c05484e0e1dd0106ae98a9f33
 --- /dev/null
 +++ b/components/thoron_update/update_log_unittest.cc
-@@ -0,0 +1,452 @@
+@@ -0,0 +1,472 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -57572,6 +57671,26 @@ index 0000000000000000000000000000000000000000..385fe1fb124d1fc15e66c1eaba4992a7
 +  EXPECT_EQ(ReadCopySerial(Folder()), 0);
 +  EXPECT_TRUE(RaiseCopySerial(Folder(), 2026120100));
 +  EXPECT_EQ(ReadCopySerial(Folder()), 2026120100);
++}
++
++// P3.49: the copy's serial refuses older manifests only while its day can be
++// one: a manifest may be dated a day ahead, so a serial of tomorrow counts, and
++// one of a later day comes from a damaged file.
++TEST_F(ThoronUpdateLogTest, ASerialOfADayToComeIsNoFloor) {
++  base::Time now;
++  ASSERT_TRUE(base::Time::FromUTCString("2026-12-31 13:00", &now));
++  EXPECT_EQ(CopySerialFloor(Folder(), now), 0);
++  const struct {
++    int64_t serial;
++    bool counts;
++  } cases[] = {{2026123100, true},  {2027010199, true},  {2027010200, false},
++               {2027123100, false}, {6026122200, false}, {99, true}};
++  for (const auto& c : cases) {
++    ASSERT_TRUE(base::CreateDirectory(Folder()));
++    ASSERT_TRUE(
++        base::WriteFile(Folder().AppendASCII(kCopySerialFile), base::NumberToString(c.serial)));
++    EXPECT_EQ(CopySerialFloor(Folder(), now), c.counts ? c.serial : 0) << c.serial;
++  }
 +}
 +
 +// P3.29: the take-up record every browser of a copy and its daily task share:

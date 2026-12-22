@@ -168,14 +168,15 @@ fn the_refusals_of_the_checks_come_first() {
     assert!(
         text(&out.stderr).ends_with("error: --scheduled needs --per-user: only the per-user install has the timer\n")
     );
-    // the badge (P3.33), two browsers at once (P3.36), crashed starts (P3.30) and the profile question (P3.52)
-    // are runs of their own
+    // the badge (P3.33), two browsers at once (P3.36), crashed starts (P3.30), the profile question (P3.52)
+    // and the About page's way back (P3.27) are runs of their own
     let runs = [
         "--per-user",
         "--badge",
         "--two-at-once",
         "--crashed-starts",
         "--profile-question",
+        "--go-back",
     ];
     for (i, first) in runs.iter().enumerate() {
         for second in &runs[i + 1..] {
@@ -196,8 +197,8 @@ fn the_refusals_of_the_checks_come_first() {
             ]);
             assert_eq!(out.status.code(), Some(2), "{first} {second}");
             assert!(text(&out.stderr).ends_with(
-                "error: --per-user, --badge, --two-at-once, --crashed-starts and --profile-question are runs of \
-                 their own: give one of them\n"
+                "error: --per-user, --badge, --two-at-once, --crashed-starts, --profile-question and --go-back are \
+                 runs of their own: give one of them\n"
             ));
         }
     }
@@ -269,6 +270,7 @@ fn the_browser_update_help_names_the_profile_question() {
     let help = text(&out.stdout);
     assert!(help.contains("--profile-question"), "{help}");
     assert!(help.contains("--crashed-starts"), "{help}");
+    assert!(help.contains("--go-back"), "{help}");
     assert!(help.contains("one Chromium major version higher"), "{help}");
 }
 

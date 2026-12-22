@@ -22,10 +22,11 @@ use thoron_qa::about_updater_states_check::{
 use thoron_qa::cdp::{self, WebSocket};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::py;
+use thoron_qa::way_back_page::{self, Act, Expected, Left};
 
 use crate::browser_update::{drive_results, first_page, push, socket, wait_line, NEWER_THORON, UI_DEVTOOLS};
 use crate::dark_mode::named;
-use crate::machine::{list_repr, repr, tail, Read as ReadFn};
+use crate::machine::{head, list_repr, repr, tail, Read as ReadFn};
 use crate::texts::{BROWSER_UPDATE_AX_NATIVE_JS as AX_NATIVE_JS, BROWSER_UPDATE_AX_TREE_JS as AX_TREE_JS};
 
 /// The class of the app menu button in the browser window.
@@ -859,6 +860,90 @@ pub fn question_said(read: ReadFn) -> String {
         .iter()
         .chain(&["real-dialog"])
         .map(|case| format!("{case}: {}", answers(case)))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The cases of `--go-back`, in the order they run: what is done on the page, whether the update crossed a Chromium
+/// major version, and whether the profile's snapshot from before it is gone.
+pub const GO_BACK_CASES: [(&str, Act, bool, bool); 6] = [
+    ("go-back", Act::GoBack, false, false),
+    ("called-off", Act::CalledOff, false, false),
+    ("put-back", Act::GoBack, true, false),
+    ("damaged", Act::GoBackAnyway, true, false),
+    ("no-copy", Act::GoBackAnyway, true, true),
+    ("per-user", Act::GoBack, false, false),
+];
+
+/// `--go-back` (ROADMAP P3.27): what the results say is wrong. `minor` is the later release of the same Chromium
+/// major version, `major` the one of a higher one.
+pub fn go_back_problems(read: ReadFn, older: &str, minor: &str, major: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (file, of, what) in [
+        (
+            "deps_exit",
+            "apt-deps.txt",
+            "what the browser depends on did not install",
+        ),
+        ("unpack_exit", "", "a package did not unpack"),
+        (
+            "per-user_exit",
+            "per-user-install.txt",
+            "the install for one user failed",
+        ),
+    ] {
+        if read(file).trim() != "0" {
+            out.push(format!("{what}: {}", tail(&read(of), 200)));
+        }
+    }
+    if !read("root-asked.txt").trim().is_empty() {
+        out.push(format!(
+            "a process asked for root: {}",
+            head(&read("root-asked.txt"), 200)
+        ));
+    }
+    if read("snapshot.txt").trim() != "yes" {
+        out.push("the first start across a major version took no snapshot of the profile".into());
+    }
+    for (case, act, crossed, no_copy) in GO_BACK_CASES {
+        let want = Expected {
+            act,
+            new: if crossed { major } else { minor },
+            old: older,
+            major: crossed,
+            no_copy,
+        };
+        let of = |what: &str| read(&format!("{case}-{what}"));
+        let lines = |what: &str| of(what).lines().map(str::to_string).collect::<Vec<_>>();
+        // what could not be read is empty here
+        let there = |what: &str| Some(of(what)).filter(|text| !text.trim().is_empty());
+        let mut found = match py::loads(&of("drive.json")) {
+            Ok(seen) if seen.is_map() => way_back_page::problems(&seen, &want),
+            _ => vec![format!(
+                "the page's run wrote nothing: {}",
+                tail(&of("drive-err.txt"), 200)
+            )],
+        };
+        let left = Left {
+            current: lines("current.txt"),
+            running: lines("running.txt"),
+            passed_over: Some(of("passed-over.txt")),
+            log: there("update.log"),
+            bookmarks: there("Bookmarks.txt"),
+            local_state: there("Local-State.txt"),
+        };
+        found.extend(way_back_page::copy_problems(&left, &want));
+        out.extend(found.iter().map(|what| format!("{case}: {what}")));
+    }
+    out
+}
+
+/// What the `--go-back` run showed, for the check's first line.
+pub fn go_back_said(read: ReadFn) -> String {
+    let runs = |case: &str| read(&format!("{case}-running.txt")).trim().replace('\n', " and ");
+    GO_BACK_CASES
+        .iter()
+        .map(|(case, ..)| format!("{case}: {}", repr(&runs(case))))
         .collect::<Vec<_>>()
         .join("; ")
 }

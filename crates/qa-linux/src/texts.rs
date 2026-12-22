@@ -355,10 +355,21 @@ be offered. Then the desktop's own zenity shows the question once: its window mu
 machine's out folder is the picture, to be looked at), Escape closes it, and the start must end by itself. No process
 may ask for root.
 
+With --go-back (ROADMAP P3.27), the About page takes a copy back to the version it ran before. No update is driven:
+the archive is relabelled as two later releases, one of the same Chromium major version and one of a higher one, and
+the version folder of each is put beside the older one's as the updater leaves it. go-back and per-user (a copy
+installed for one user) confirm the warning across one major version; called-off answers "stay" to a page that asks
+whether to leave it, then restarts for another reason; put-back crosses a major version and gets the profile back
+from the snapshot; damaged (the snapshot has one byte more) and no-copy (it is gone) confirm the second warning and
+keep the profile. Each time the browser starts again through the package's launcher in the version it should,
+`current`, `passed-over` and update.log say so, and the profile is the one of before or after the update. Look at the
+pictures of the page in the machine's out folder: <case>-drive-page.png, -warning.png and -second-warning.png. No
+process may ask for root.
+
     thoron-qa-linux linux-browser-update-check --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
         --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
         [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled] | --badge |
-        --two-at-once | --crashed-starts | --profile-question]
+        --two-at-once | --crashed-starts | --profile-question | --go-back]
 Exit status 0 only when every step passes.
 "#;
 
@@ -934,6 +945,143 @@ wait_end
 echo "$ended" > "$out/real-dialog-ended.txt"
 cp "$APP/Update/update.log" "$out/real-dialog-update.log"
 kill $watcher $server $display 2>/dev/null
+step done
+"#;
+
+/// `thoron-qa-linux linux-browser-update-check --go-back` (ROADMAP P3.27): the script.
+pub const BROWSER_UPDATE_GO_BACK_SCRIPT: &str = r#"#!/bin/bash
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+set -u
+W="$1"; TOOLS="$2"; SPKI="$3"; DEB="$4"
+out="$W/out"; rm -rf "$W/out" 2>/dev/null; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+# what the browser needs to run, as apt resolves the .deb's dependencies; then the package itself goes again
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+cp "$DEB" /tmp/thoron.deb && chmod 644 /tmp/thoron.deb
+apt-get install -y -qq /tmp/thoron.deb xvfb > "$out/apt-deps.txt" 2>&1; echo $? > "$out/deps_exit"
+apt-get remove -y -qq thoron-browser >> "$out/apt-deps.txt" 2>&1
+apt-get install -y -qq curl >> "$out/apt-deps.txt" 2>&1
+step() { echo "$1" > "$out/reached"; }
+as_tester() { runuser -u tester -- env HOME=/home/tester "$@"; }
+PKG=/home/tester/p/ThoronPortable
+PROFILE="$PKG/User Data"
+PROFILE_ARG=""
+APP="$PKG/Application"
+start_thoron() {  # $1 a name for the files; waits until DevTools answers
+  as_tester env -u WAYLAND_DISPLAY DISPLAY=:99 bash -c "cd '$PKG' && exec ./thoron \
+--ozone-platform=x11 --no-first-run --no-default-browser-check --remote-debugging-port=@DEVTOOLS@ \
+'--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' \
+--ignore-certificate-errors-spki-list=$SPKI $PROFILE_ARG about:blank" > "$out/$1-run.txt" 2>&1 &
+  for i in $(seq 60); do curl -s -m 2 http://127.0.0.1:@DEVTOOLS@/json/version > /dev/null && return 0; sleep 1; done
+  return 1
+}
+drive() {  # $1 close; $2 seconds; $3 the result file's name, or $1
+  name="${3:-$1}"
+  timeout $(( $2 + 60 )) runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" \
+    linux-browser-update-check drive "$1" @DEVTOOLS@ "$out/drive-$name.json" "$TOOLS" "$W/read_status.js" "$APP" \
+    > "$out/drive-$name-err.txt" 2>&1
+}
+closed() {  # every process of the copy ended
+  for i in $(seq 60); do pgrep -u tester -f "$APP/" > /dev/null || return 0; sleep 1; done
+  pkill -KILL -u tester -f "$APP/"; return 1
+}
+running_versions() {  # the version folders the copy's running processes have in their path, each once
+  for p in $(pgrep -u tester -f "$APP/"); do
+    readlink "/proc/$p/exe" 2>/dev/null
+  done | sed -n "s#^$APP/\([^/]*\)/.*#\1#p" | sort -u
+}
+watch_sudo() {  # every process that asks for root during the run
+  while true; do pgrep -a '^(sudo|pkexec|su)$' >> "$out/root-asked.txt"; sleep 1; done
+}
+use_copy() {  # $1 minor, major or per-user
+  case "$1" in
+    per-user)
+      PKG=/home/tester/.local/share/thoron; PROFILE=/home/tester/.config/thoron
+      APP="$PKG/Application"; PROFILE_ARG="--user-data-dir=$PROFILE" ;;
+    *)
+      PKG=/home/tester/p/ThoronPortable; PROFILE="$PKG/User Data"
+      APP="$PKG/Application"; PROFILE_ARG="" ;;
+  esac
+}
+
+step prepare
+watch_sudo & watcher=$!
+Xvfb :99 -screen 0 1280x800x24 -nolisten tcp > "$out/xvfb.txt" 2>&1 &
+display=$!
+sleep 2
+rm -rf /home/tester/p /home/tester/new /home/tester/kept-minor /home/tester/kept-major \
+  /home/tester/kept-per-user /home/tester/kept-per-user-profile
+minor=$(tar -xOf "$W/minor.tar.xz" ThoronPortable/Application/current | head -n 1)
+major=$(tar -xOf "$W/major.tar.xz" ThoronPortable/Application/current | head -n 1)
+# each copy ready for its cases: used once in the older version, updated, used once in the newer one
+echo 0 > "$out/unpack_exit"
+for copy in minor major per-user; do
+  as_tester rm -rf /home/tester/p
+  as_tester mkdir -p /home/tester/p
+  as_tester tar -xf "$W/older.tar.xz" -C /home/tester/p || echo 1 > "$out/unpack_exit"
+  if [ "$copy" = per-user ]; then
+    as_tester /home/tester/p/ThoronPortable/install-for-this-user > "$out/per-user-install.txt" 2>&1
+    echo $? > "$out/per-user_exit"
+    as_tester rm -rf /home/tester/p
+  fi
+  use_copy "$copy"
+  newer=$minor; archive=minor
+  [ "$copy" = major ] && newer=$major && archive=major
+  older=$(head -n 1 "$APP/current")
+  start_thoron "$copy-first"
+  sleep 5
+  drive close 30 "close-$copy-first"
+  closed
+  as_tester cp "$W/bookmarks-before" "$PROFILE/Default/Bookmarks"
+  as_tester mkdir -p /home/tester/new
+  as_tester tar -xf "$W/$archive.tar.xz" -C /home/tester/new || echo 1 > "$out/unpack_exit"
+  as_tester mv "/home/tester/new/ThoronPortable/Application/$newer" "$APP/$newer"
+  if [ "$copy" = major ]; then
+    as_tester mkdir -p "$APP/Update"
+    as_tester bash -c "printf '%s' '$older' > '$APP/Update/pending-snapshot'"
+  fi
+  as_tester bash -c "printf '%s\n%s\n' '$newer' '$older' > '$APP/current'"
+  start_thoron "$copy-newer"
+  sleep 10
+  drive close 30 "close-$copy-newer"
+  closed
+  [ "$copy" = major ] && [ -f "$PKG/Snapshots/before-$newer/snapshot.json" ] && echo yes > "$out/snapshot.txt"
+  as_tester cp "$W/bookmarks-after" "$PROFILE/Default/Bookmarks"
+  as_tester sed -i '1s/^{/{"thoron_check_after_update":true,/' "$PROFILE/Local State"
+  [ "$copy" = per-user ] || mv /home/tester/p/ThoronPortable "/home/tester/kept-$copy"
+  rm -rf /home/tester/new
+done
+
+step cases
+for c in go-back called-off put-back damaged no-copy per-user; do
+  case "$c" in
+    go-back) copy=minor; act=go-back ;;
+    called-off) copy=minor; act=called-off ;;
+    put-back) copy=major; act=go-back ;;
+    damaged | no-copy) copy=major; act=go-back-anyway ;;
+    per-user) copy=per-user; act=go-back ;;
+  esac
+  use_copy "$copy"
+  if [ "$copy" != per-user ]; then
+    rm -rf /home/tester/p/ThoronPortable
+    cp -a "/home/tester/kept-$copy" /home/tester/p/ThoronPortable
+  fi
+  [ "$c" = damaged ] && printf ' ' >> "$PKG/Snapshots/before-$major/Default/Bookmarks"
+  [ "$c" = no-copy ] && rm -rf "/home/tester/p/ThoronPortable/Snapshots/before-$major"
+  start_thoron "$c"
+  timeout 660 runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" \
+    linux-browser-update-check drive go-back "$act" @DEVTOOLS@ "$out/$c-drive.json" \
+    > "$out/$c-drive-err.txt" 2>&1
+  running_versions > "$out/$c-running.txt"
+  drive close 30 "close-$c"
+  closed
+  cp "$APP/current" "$out/$c-current.txt"
+  cp "$APP/Update/passed-over" "$out/$c-passed-over.txt" 2>/dev/null
+  cp "$APP/Update/update.log" "$out/$c-update.log"
+  cp "$PROFILE/Default/Bookmarks" "$out/$c-Bookmarks.txt"
+  cp "$PROFILE/Local State" "$out/$c-Local-State.txt"
+done
+kill $watcher $display 2>/dev/null
 step done
 "#;
 

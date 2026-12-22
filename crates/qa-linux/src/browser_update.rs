@@ -36,7 +36,8 @@ use crate::settings_import;
 
 pub use crate::texts::{
     BROWSER_UPDATE_BADGE_SCRIPT as BADGE_SCRIPT, BROWSER_UPDATE_CRASHED_SCRIPT as CRASHED_SCRIPT,
-    BROWSER_UPDATE_DOC as DOC, BROWSER_UPDATE_QUESTION_SCRIPT as QUESTION_SCRIPT, BROWSER_UPDATE_SCRIPT as SCRIPT,
+    BROWSER_UPDATE_DOC as DOC, BROWSER_UPDATE_GO_BACK_SCRIPT as GO_BACK_SCRIPT,
+    BROWSER_UPDATE_QUESTION_SCRIPT as QUESTION_SCRIPT, BROWSER_UPDATE_SCRIPT as SCRIPT,
     BROWSER_UPDATE_TWO_SCRIPT as TWO_SCRIPT,
 };
 
@@ -187,11 +188,11 @@ fn release(archive: &Path, folder: &Path, older: &str, next: &Next, key: &[u8; 3
     Ok(())
 }
 
-/// [`prepare`] with the machine's script `script` (that of `--badge`, `--two-at-once`, `--crashed-starts` or
-/// `--profile-question`).
+/// [`prepare`] with the machine's script `script` (that of `--badge`, `--two-at-once`, `--crashed-starts`,
+/// `--profile-question` or `--go-back`).
 pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str) -> Result<(String, String, String)> {
     let older = archive_version(archive)?;
-    let newer = if script == QUESTION_SCRIPT {
+    let newer = if script == QUESTION_SCRIPT || script == GO_BACK_SCRIPT {
         next_major(&older)?
     } else {
         bump(&older, 1)?
@@ -203,25 +204,32 @@ pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str)
         fs::create_dir_all(folder.join(name))?;
     }
     files::copy2(archive, &folder.join("older.tar.xz"))?;
-    // the next version as a release has it: its .tar.xz, and from that the .zip the updater takes (P3.23)
-    let mut next = Next {
-        into: "www",
-        version: &newer,
-        thoron: NEWER_THORON,
-        relabel: script == CRASHED_SCRIPT || script == QUESTION_SCRIPT,
-    };
-    release(archive, folder, &older, &next, key)?;
-    if script == CRASHED_SCRIPT {
-        let after = bump(&newer, 1)?;
-        next = Next {
-            into: "www-after",
-            version: &after,
-            thoron: AFTER_THORON,
-            ..next
+    if script == GO_BACK_SCRIPT {
+        // two later releases, whose version folders the script puts in place itself
+        let minor = bump(&older, 1)?;
+        renamed_archive(archive, &older, &minor, &folder.join("minor.tar.xz"), true)?;
+        renamed_archive(archive, &older, &newer, &folder.join("major.tar.xz"), true)?;
+    } else {
+        // the next version as a release has it: its .tar.xz, and from that the .zip the updater takes (P3.23)
+        let mut next = Next {
+            into: "www",
+            version: &newer,
+            thoron: NEWER_THORON,
+            relabel: script == CRASHED_SCRIPT || script == QUESTION_SCRIPT,
         };
         release(archive, folder, &older, &next, key)?;
+        if script == CRASHED_SCRIPT {
+            let after = bump(&newer, 1)?;
+            next = Next {
+                into: "www-after",
+                version: &after,
+                thoron: AFTER_THORON,
+                ..next
+            };
+            release(archive, folder, &older, &next, key)?;
+        }
     }
-    if script == QUESTION_SCRIPT {
+    if script == QUESTION_SCRIPT || script == GO_BACK_SCRIPT {
         // the profile's bookmarks of before the update, and those the newer version leaves
         let bookmarks = settings_import::bookmarks_text(settings_import::chromium_now());
         for which in ["before", "after"] {
@@ -455,7 +463,7 @@ pub fn run_machine(
     Ok((found, older, newer, joined.join(" | ")))
 }
 
-/// What a run of `--badge`, `--two-at-once`, `--crashed-starts` or `--profile-question` proves.
+/// What a run of `--badge`, `--two-at-once`, `--crashed-starts`, `--profile-question` or `--go-back` proves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Case {
     /// The `.deb` copy's badge on the app menu, nothing installed (ROADMAP P3.33).
@@ -466,6 +474,8 @@ pub enum Case {
     CrashedStarts,
     /// A crashed new major version asks what happens to the profile before it goes back (ROADMAP P3.52).
     ProfileQuestion,
+    /// The About page's way back on portable and per-user copies (ROADMAP P3.27).
+    GoBack,
 }
 
 /// One machine for `case`, put back to its clean state first; (what failed, older, newer, what the run showed).
@@ -488,6 +498,7 @@ pub fn run_case(
         Case::TwoAtOnce => TWO_SCRIPT,
         Case::CrashedStarts => CRASHED_SCRIPT,
         Case::ProfileQuestion => QUESTION_SCRIPT,
+        Case::GoBack => GO_BACK_SCRIPT,
     };
     let (older, newer, spki) = prepare_with(archive, &folder, key, script)?;
     let tools = folder.join("tools");
@@ -519,6 +530,11 @@ pub fn run_case(
         Case::ProfileQuestion => {
             let found = uc::question_problems(&got, &older, &newer);
             (found, older, newer, uc::question_said(&got))
+        }
+        Case::GoBack => {
+            let minor = bump(&older, 1)?;
+            let found = uc::go_back_problems(&got, &older, &minor, &newer);
+            (found, older, newer, uc::go_back_said(&got))
         }
     })
 }
@@ -983,7 +999,7 @@ pub struct Options {
     pub manifest_key: Option<PathBuf>,
     pub per_user: bool,
     pub scheduled: bool,
-    /// `--badge`, `--two-at-once`, `--crashed-starts` or `--profile-question` instead of an update.
+    /// `--badge`, `--two-at-once`, `--crashed-starts`, `--profile-question` or `--go-back` instead of an update.
     pub case: Option<Case>,
     pub linux_tools: PathBuf,
 }
@@ -1033,6 +1049,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Some(Case::TwoAtOnce) => "portable copy, two browsers at once".to_string(),
         Some(Case::CrashedStarts) => "portable copy, crashed starts".to_string(),
         Some(Case::ProfileQuestion) => "portable copy, the question about the profile".to_string(),
+        Some(Case::GoBack) => "portable and per-user copies, the About page's way back".to_string(),
         None => format!(
             "{}{}",
             if a.per_user {
@@ -1057,6 +1074,9 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 
 fn helper(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let usage = |what: &str| format!("usage: {} linux-browser-update-check {what}", cli::PROGRAM);
+    if argv.first().map(String::as_str) == Some("drive") && argv.get(1).map(String::as_str) == Some("go-back") {
+        return thoron_qa::way_back_page::main(&argv[2..]);
+    }
     match argv.first().map(String::as_str) {
         Some("serve") => {
             let [_, www, tls, port, log] = argv else {
@@ -1142,6 +1162,8 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             .help("a new version that crashes at its first starts goes back by itself (ROADMAP P3.30)"),
         Opt::new("--profile-question", Kind::Flag)
             .help("a crashed new major version asks what happens to the profile (ROADMAP P3.52)"),
+        Opt::new("--go-back", Kind::Flag)
+            .help("the About page's way back on portable and per-user copies (ROADMAP P3.27)"),
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
     ];
     let prog = format!("{} linux-browser-update-check", cli::PROGRAM);
@@ -1164,6 +1186,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         "--two-at-once",
         "--crashed-starts",
         "--profile-question",
+        "--go-back",
     ]
     .iter()
     .filter(|name| a.flag(name))
@@ -1173,8 +1196,8 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         return cli::error(
             &usage,
             &prog,
-            "--per-user, --badge, --two-at-once, --crashed-starts and --profile-question are runs of their own: \
-             give one of them",
+            "--per-user, --badge, --two-at-once, --crashed-starts, --profile-question and --go-back are runs of \
+             their own: give one of them",
             err,
         );
     }
@@ -1196,6 +1219,8 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             Some(Case::CrashedStarts)
         } else if a.flag("--profile-question") {
             Some(Case::ProfileQuestion)
+        } else if a.flag("--go-back") {
+            Some(Case::GoBack)
         } else {
             None
         },

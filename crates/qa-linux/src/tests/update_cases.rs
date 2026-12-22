@@ -10,6 +10,8 @@ use std::sync::Mutex;
 
 use thoron_common::pyjson::json;
 use thoron_qa::about_updater_states_check::{bump, test_key};
+use thoron_qa::way_back_page::{as_wanted, Act, Expected};
+use thoron_release::portable_linux as pl;
 use thoron_release::zip;
 use thoron_update_manifest as mf;
 
@@ -1260,4 +1262,145 @@ fn the_profile_question_script_starts_the_copy_as_a_person_does() {
         assert!(!script.contains(switch), "{switch}");
     }
     assert!(!script.contains("DEVTOOLS@") && !script.contains("@PORT@"));
+}
+
+/// The results of a `--go-back` run that went well.
+fn go_back_good() -> Vec<(&'static str, String)> {
+    let mut files: Vec<(&'static str, String)> = vec![
+        ("deps_exit", "0\n".into()),
+        ("unpack_exit", "0\n".into()),
+        ("per-user_exit", "0\n".into()),
+        ("snapshot.txt", "yes\n".into()),
+    ];
+    for (case, act, major, no_copy) in GO_BACK_CASES {
+        let new = if major { HIGHER } else { NEWER };
+        let want = Expected {
+            act,
+            new,
+            old: OLDER,
+            major,
+            no_copy,
+        };
+        let stays = act == Act::CalledOff;
+        let put_back = major && act == Act::GoBack;
+        let runs = if stays { new } else { OLDER };
+        let mut log = String::new();
+        if !stays {
+            let reason = if put_back { "put_back" } else { "keep" };
+            log = format!("20260101T000010Z went_back_as_asked running={new} crashed=0 back={OLDER} reason={reason}\n");
+        }
+        if put_back {
+            log += &format!("20260101T000011Z local_state_put_back running={new} crashed=0\n");
+        }
+        log += &format!("20260101T000012Z start_good running={runs} crashed=0\n");
+        let of = if put_back { "before" } else { "after" };
+        let marked = r#"{"thoron_check_after_update":true}"#;
+        for (what, text) in [
+            ("drive.json", thoron_qa::py::compact(&as_wanted(&want))),
+            ("current.txt", format!("{runs}\n")),
+            ("running.txt", format!("{runs}\n")),
+            (
+                "passed-over.txt",
+                if stays { String::new() } else { format!("{new}\n") },
+            ),
+            ("update.log", log),
+            ("Bookmarks.txt", format!("https://example.com/{of}")),
+            ("Local-State.txt", if put_back { "{}" } else { marked }.into()),
+        ] {
+            files.push((format!("{case}-{what}").leak(), text));
+        }
+    }
+    files
+}
+
+#[test]
+fn a_way_back_from_the_about_page_that_goes_well_passes() {
+    let read = reader(go_back_good());
+    assert_eq!(go_back_problems(&read, OLDER, NEWER, HIGHER), Vec::<String>::new());
+    let said = go_back_said(&read);
+    assert!(
+        said.starts_with(&format!(
+            "go-back: '{OLDER}'; called-off: '{NEWER}'; put-back: '{OLDER}'; "
+        )),
+        "{said}"
+    );
+}
+
+#[test]
+fn each_failure_of_the_way_back_is_named() {
+    for (name, text, said) in [
+        ("deps_exit", "1", "what the browser depends on did not install: "),
+        ("unpack_exit", "1", "a package did not unpack: "),
+        ("per-user_exit", "", "the install for one user failed: "),
+        ("root-asked.txt", "77 sudo", "a process asked for root: 77 sudo"),
+        (
+            "snapshot.txt",
+            "",
+            "the first start across a major version took no snapshot",
+        ),
+        ("go-back-drive.json", "", "go-back: the page's run wrote nothing: "),
+        ("called-off-current.txt", OLDER, "called-off: current names "),
+        ("put-back-running.txt", "", "put-back: [] runs, not "),
+        ("damaged-passed-over.txt", "", "damaged: passed-over is "),
+        ("no-copy-update.log", "", "no-copy: update.log could not be read"),
+        ("per-user-Bookmarks.txt", "", "per-user: Bookmarks could not be read"),
+        (
+            "put-back-Local-State.txt",
+            "",
+            "put-back: Local State could not be read",
+        ),
+    ] {
+        let found = go_back_problems(&reader(with(go_back_good(), &[(name, text)])), OLDER, NEWER, HIGHER);
+        assert_eq!(found.len(), 1, "{name}: {found:?}");
+        assert!(found[0].starts_with(said), "{name}: {found:?}");
+    }
+}
+
+#[test]
+fn prepare_go_back_makes_the_two_later_archives_and_bookmarks() {
+    let tmp = Temp::new("go-back-prepare");
+    let src = super::browser_update::package(&tmp.path().join("old.tar.xz"), false);
+    let folder = tmp.path().join("m");
+    let (older, major, _) = prepare_with(&src, &folder, &test_key(), GO_BACK_SCRIPT).unwrap();
+    let minor = bump(&older, 1).unwrap();
+    let (major_part, rest) = older.split_once('.').unwrap();
+    assert_eq!(major, format!("{}.{rest}", major_part.parse::<u32>().unwrap() + 1));
+    for (archive, version) in [("minor.tar.xz", &minor), ("major.tar.xz", &major)] {
+        let raw = pl::read_tar_xz(&folder.join(archive)).unwrap();
+        let members = pl::tar_members(&raw).unwrap();
+        let program = members
+            .iter()
+            .find(|m| m.0.name == format!("ThoronPortable/Application/{version}/thoron"))
+            .unwrap();
+        assert_eq!(program.1, format!("\x7fELF name={version}\0").as_bytes(), "{archive}");
+    }
+    for which in ["before", "after"] {
+        let bookmarks = std::fs::read_to_string(folder.join(format!("bookmarks-{which}"))).unwrap();
+        assert!(
+            bookmarks.contains(&format!("https://example.com/{which}")),
+            "{bookmarks}"
+        );
+    }
+}
+
+#[test]
+fn the_go_back_script_runs_the_cases_that_are_judged() {
+    let cases: Vec<&str> = GO_BACK_CASES.iter().map(|(case, ..)| *case).collect();
+    let script = GO_BACK_SCRIPT;
+    assert!(script.contains(&format!("\nfor c in {}; do\n", cases.join(" "))));
+    for file in [
+        "drive.json",
+        "running.txt",
+        "current.txt",
+        "passed-over.txt",
+        "update.log",
+        "Bookmarks.txt",
+        "Local-State.txt",
+    ] {
+        assert!(script.contains(&format!("\"$out/$c-{file}\"")), "{file}");
+    }
+    // it goes back on a restart of its own: a person's copy, with no switch of the way back given to it
+    for word in ["--thoron-go-back", "--thoron-test-crash", "--headless"] {
+        assert!(!script.contains(word), "{word}");
+    }
 }

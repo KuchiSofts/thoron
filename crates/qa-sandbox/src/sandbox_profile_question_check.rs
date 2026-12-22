@@ -81,6 +81,8 @@ pub const TEST_CRASH: &str = "--thoron-test-crash";
 pub const BUTTON_PUT_BACK: i32 = 100;
 pub const BUTTON_KEEP: i32 = 101;
 pub const BUTTON_TRY_AGAIN: i32 = 102;
+/// The key the check writes into `Local State` as the newer version's change.
+pub const MARK_AFTER_UPDATE: &str = "thoron_check_after_update";
 
 /// The Bookmarks file a person had before the update.
 pub const BEFORE: &str = r#"{
@@ -231,6 +233,24 @@ fn crashed_start(system: &dyn System, reports: &str, before: usize) -> Ps {
     found
 }
 
+/// After the first crash the newer version wrote its marks: [`after`] into `Bookmarks` and the key in `Local State`.
+pub fn mark_after_update(system: &dyn System, data: &str) -> Step<()> {
+    let bookmarks = logon::join(data, r"Default\Bookmarks");
+    system
+        .write_bytes(&bookmarks, after().as_bytes())
+        .map_err(|e| logon::system_message(&e))?;
+    let local_state = logon::join(data, "Local State");
+    let text = logon::read_text(system, &local_state)
+        .ok_or(r"User Data\Local State could not be read after the first crash")?;
+    let Some(rest) = text.strip_prefix('{') else {
+        return Err(r"User Data\Local State does not start with {".into());
+    };
+    let marked = format!("{{\"{MARK_AFTER_UPDATE}\": true,{rest}");
+    system
+        .write_bytes(&local_state, marked.as_bytes())
+        .map_err(|e| logon::system_message(&e))
+}
+
 /// Makes one case ready: the profile made by the old version, `BEFORE` in its `Bookmarks`, the updater's
 /// `pending-snapshot` and `current`, then three starts with [`TEST_CRASH`]; after the first crash the newer
 /// version's marks ([`after`] and the key in `Local State`) are written.
@@ -266,7 +286,6 @@ fn made_ready(system: &dyn System, base: &str, case: &str) -> Step<(Ready, Strin
         &logon::join(&root, "Snapshots"),
         &format!(r"{}\snapshot.json", label(&new)),
     );
-    let local_state = logon::join(&data, "Local State");
     let mut starts = Vec::new();
     let mut snapshot_taken = false;
     for i in 0..STARTS {
@@ -275,18 +294,7 @@ fn made_ready(system: &dyn System, base: &str, case: &str) -> Step<(Ready, Strin
         starts.push(crashed_start(system, &reports, before));
         if i == 0 {
             snapshot_taken = system.exists(&snapshot);
-            system
-                .write_bytes(&bookmarks, after().as_bytes())
-                .map_err(|e| logon::system_message(&e))?;
-            let text = logon::read_text(system, &local_state)
-                .ok_or(r"User Data\Local State could not be read after the first crash")?;
-            let Some(rest) = text.strip_prefix('{') else {
-                return Err(r"User Data\Local State does not start with {".into());
-            };
-            let marked = format!("{{\"thoron_check_after_update\": true,{rest}");
-            system
-                .write_bytes(&local_state, marked.as_bytes())
-                .map_err(|e| logon::system_message(&e))?;
+            mark_after_update(system, &data)?;
         }
     }
     Ok((
@@ -319,7 +327,7 @@ fn asked_reasons(system: &dyn System, root: &str) -> Vec<String> {
 }
 
 /// One file's text as a finding, or JSON null when it could not be read.
-fn read_field(system: &dyn System, path: &str) -> Ps {
+pub fn read_field(system: &dyn System, path: &str) -> Ps {
     logon::read_text(system, path).map_or(Ps::Null, Ps::Str)
 }
 
@@ -364,10 +372,8 @@ fn dialog_among(system: &dyn System) -> Option<isize> {
         .find_map(|pid| system.find_dialog(pid))
 }
 
-/// The copy started with `flags`: its question, if one comes within a minute, with a picture of it in
-/// `out\question-<case>.png`.
-fn question(system: &dyn System, case: &str, root: &str, flags: &[String]) -> Step<Option<isize>> {
-    uc::start(system, &logon::join(root, "Thoron.exe"), flags)?;
+/// Up to a minute for the browser's question, with a picture of it in `out\question-<case>.png`.
+pub fn wait_question(system: &dyn System, case: &str) -> Option<isize> {
     let end = system.now_ms() + 60_000;
     loop {
         if let Some(dialog) = dialog_among(system) {
@@ -380,18 +386,25 @@ fn question(system: &dyn System, case: &str, root: &str, flags: &[String]) -> St
                     &format!("{case}: no picture: {e}"),
                 );
             }
-            return Ok(Some(dialog));
+            return Some(dialog);
         }
         if system.now_ms() >= end {
-            return Ok(None);
+            return None;
         }
         system.sleep(POLL);
     }
 }
 
+/// The copy started with `flags`: its question, if one comes within a minute, with a picture of it in
+/// `out\question-<case>.png`.
+fn question(system: &dyn System, case: &str, root: &str, flags: &[String]) -> Step<Option<isize>> {
+    uc::start(system, &logon::join(root, "Thoron.exe"), flags)?;
+    Ok(wait_question(system, case))
+}
+
 /// `button` pressed: the question gone, then up to two minutes for a window of the browser and 20 s for its start to
 /// settle; whether a window came. The question is a window of the browser too, so it is waited out first.
-fn answer(system: &dyn System, dialog: isize, button: i32) -> bool {
+pub fn answer(system: &dyn System, dialog: isize, button: i32) -> bool {
     system.click(dialog, button);
     let end = system.now_ms() + 30_000;
     while dialog_among(system) == Some(dialog) && system.now_ms() < end {
@@ -652,8 +665,8 @@ pub fn problems(r: &Results) -> Vec<String> {
     old_runs(r, "put-back", &new, &old, &mut out);
     bookmarks_problem(r, "put-back", false, &mut out);
     match case_text(r, "put-back", "local_state") {
-        Some(state) if state.contains("thoron_check_after_update") => {
-            out.push("put-back: Local State holds thoron_check_after_update".into());
+        Some(state) if state.contains(MARK_AFTER_UPDATE) => {
+            out.push(format!("put-back: Local State holds {MARK_AFTER_UPDATE}"));
         }
         Some(_) => {}
         None => out.push("put-back: Local State could not be read".into()),

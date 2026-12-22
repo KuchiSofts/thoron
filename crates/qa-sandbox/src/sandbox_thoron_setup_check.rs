@@ -87,6 +87,20 @@ put into its profile and the profile's snapshot taken (thoron-profile-check, fro
 With --hold-newer as well, a file of our own in B's version folder is held open through the way back, so the
 installer cannot remove that folder: it must be left, and the way back must still pass every check above.
 
+With --crashed-starts as well (ROADMAP P3.30), "start" is left out, since a version that started well is not
+watched any more, and "way-back" is not run by the check but by B itself:
+
+    crashed   B, a build made for tests that ends in a crash with --thoron-test-crash (a local edit, in no release
+              and not in source/), is started three times with it; each start must leave a new crash report and no
+              process. ThoronSetup.exe in B's folder is replaced by a stand-in first. The fourth start, without the
+              switch, must hand off: the stand-in gets the browser's own switches (--way-back --program-folder
+              --without-snapshot --crashed-starts) and runs the build for tests with them on A's release.
+              update.log must count start_crashed 1, 2 and 3 and then say start_handed_off, and Setup must say
+              that Thoron did not start three times in a row; the way back then passes every check above. The copy
+              of Setup B started stays in %TEMP% until the next way back.
+
+What --crashed-starts does not show: the shipped Setup's own download from github.com.
+
 The About page's button is not driven: the shipped Setup it runs reaches only the real github.com, which the
 Sandbox, its network off, does not.
 
@@ -109,7 +123,7 @@ Sandbox neither a hosts file entry nor Windows' proxy setting reached its HTTP c
 
     thoron-qa-sandbox sandbox-thoron-setup-check --setup <out>\thoron_setup_for_tests.exe
         --first <installer of release A> --next <installer of release B> --work <scratch dir>
-        [--way-back [--hold-newer]] [--tools <target>\release]
+        [--way-back [--hold-newer | --crashed-starts]] [--tools <target>\release]
 Exit status 0 only when every step passes.
 "#;
 
@@ -187,6 +201,24 @@ pub const WAY_BACK: &str = "way-back";
 /// `--way-back --hold-newer`: the way back with a file of B's version folder held open through it, so the
 /// installer cannot remove that folder; a newer folder left behind must still count as a way back.
 pub const WAY_BACK_HELD: &str = "way-back-held";
+/// `--way-back --crashed-starts` (ROADMAP P3.30): the way back B itself starts after three crashed starts.
+pub const CRASHED_STARTS: &str = "crashed-starts";
+/// Its findings: the crashed starts, what the browser handed to Setup, and update.log's lines of the start guard.
+pub const CRASHED: &str = "crashed";
+/// The switch that makes the build made for tests crash at its start (a local edit of that build, in no release).
+pub const TEST_CRASH: &str = "--thoron-test-crash";
+/// How many crashed starts in a row hand off (start_guard.h, kCrashedStartsBeforeFallBack).
+pub const CRASHES: usize = 3;
+/// How long a crashed start may take to write its report and end, in milliseconds.
+pub const CRASH_LIMIT: i64 = 90_000;
+/// The program of B's folder the browser copies and starts for the way back; the program inside takes its place
+/// under this name ([`stand_in`]).
+pub const STAND_IN: &str = "ThoronSetup.exe";
+/// What the stand-in leaves in out: the switches it got, one a line, then the exit status of the Setup it ran.
+pub const HANDED: &str = "handed-off.txt";
+pub const HANDED_EXIT: &str = "handed-off-exit.txt";
+pub const CRASHED_ROUTE: &str = "the browser's hand-off, its Setup replaced by thoron_setup_for_tests";
+pub const CRASHED_WORDS: &str = "did not start three times in a row";
 /// The file put into B's version folder and held.
 pub const HELD_FILE: &str = "way-back-held.txt";
 pub const PASSED: &str = "passed";
@@ -227,10 +259,10 @@ pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
     logon_as(system, "", out)
 }
 
-/// [`logon`], with `way_back` ([`WAY_BACK`] or [`WAY_BACK_HELD`]) the steps of `--way-back` too ([`go_back`]): A's
+/// [`logon`], with `way_back` ([`WAY_BACK`], [`WAY_BACK_HELD`] or [`CRASHED_STARTS`]) the steps of `--way-back` too ([`go_back`]): A's
 /// release is recorded at its install (`--program-folder`), a marker is put into A's profile and its snapshot taken.
 pub fn logon_as(system: &dyn System, arg: &str, out: &mut dyn Write) -> u8 {
-    let way_back = arg == WAY_BACK || arg == WAY_BACK_HELD;
+    let way_back = [WAY_BACK, WAY_BACK_HELD, CRASHED_STARTS].contains(&arg);
     if let Some(code) = logon::outside_sandbox(system, out) {
         return code;
     }
@@ -246,7 +278,8 @@ pub fn logon_as(system: &dyn System, arg: &str, out: &mut dyn Write) -> u8 {
                 outcome = outcome.and_then(|()| mark_profile(system, &thoron, &mut r));
             }
         }
-        if step == SCHEDULED {
+        // a version that started well once is not watched any more (start_guard.cc, BeginStart)
+        if step == SCHEDULED && arg != CRASHED_STARTS {
             outcome = outcome.and_then(|()| first_start(system, &thoron, &mut r));
         }
         if outcome.is_err() {
@@ -254,7 +287,7 @@ pub fn logon_as(system: &dyn System, arg: &str, out: &mut dyn Write) -> u8 {
         }
     }
     if way_back {
-        outcome = outcome.and_then(|()| go_back(system, &thoron, &mut r, arg == WAY_BACK_HELD));
+        outcome = outcome.and_then(|()| go_back(system, &thoron, &mut r, arg));
     }
     if let Err(error) = outcome {
         r.set("error", Ps::Str(error));
@@ -545,6 +578,18 @@ impl Swap {
     }
 }
 
+/// The version folders in `app`, with commas between them.
+fn version_folders(system: &dyn System, app: &str) -> String {
+    let names: Vec<String> = system
+        .list(app)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|item| item.folder && !item.hidden && version_folder().is_match(&item.name))
+        .map(|item| item.name)
+        .collect();
+    names.join(",")
+}
+
 /// The script's `RunSetup`: Setup started on the step's release and watched for up to ten minutes, the
 /// installer's dialog answered, a Thoron the installer started closed again, and the step's findings saved.
 /// [`SCHEDULED`] is the daily task's run of the copy in `thoron` (%LOCALAPPDATA%\Thoron), its take-up share 0
@@ -654,14 +699,7 @@ fn run_setup(
     }
     system.sleep(8000);
     system.kill_named("thoron");
-    let folders: Vec<String> = system
-        .list(&app)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|item| item.folder && !item.hidden && version_folder().is_match(&item.name))
-        .map(|item| item.name)
-        .collect();
-    let folders = folders.join(",");
+    let folders = version_folders(system, &app);
     let said = if system.exists(&message) {
         // Get-Content -Raw gives $null for a file it cannot read or one with nothing in it; .Trim() then throws
         match logon::read_text(system, &message) {
@@ -820,11 +858,14 @@ fn records(system: &dyn System, thoron: &str) -> Ps {
     }))
 }
 
-/// `--way-back`, after the steps (ROADMAP P3.27): the records read; Setup's way back run as [`WAY_BACK`]; what it
+/// `--way-back`, after the steps (ROADMAP P3.27): the records read; Setup's way back run as [`WAY_BACK`], by B
+/// itself with [`CRASHED_STARTS`] ([`crash`]); what it
 /// left (the version that runs, `passed-over`, `DowngradeVersion`, the records) as [`WENT_BACK`]; the daily task
 /// with B on offer again as [`PASSED`]; then A started as a person starts it and its profile compared with the
 /// one before B, as [`BACK_START`]. Err: what threw.
-fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, hold: bool) -> std::result::Result<(), String> {
+fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, arg: &str) -> std::result::Result<(), String> {
+    let hold = arg == WAY_BACK_HELD;
+    let crashed = arg == CRASHED_STARTS;
     let out = logon::inside_path(&["out"]);
     let results = logon::join(&out, "results.json");
     let exe = logon::join(thoron, r"Application\thoron.exe");
@@ -844,7 +885,11 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, hold: bool) -> std::re
         "reg.exe",
         &["add", &key, "/v", DOWNGRADE_VALUE, "/t", "REG_SZ", "/d", &newer, "/f"],
     );
-    let went = run_setup(system, WAY_BACK, thoron, r, true);
+    let went = if crashed {
+        crash(system, thoron, &newer, r)
+    } else {
+        run_setup(system, WAY_BACK, thoron, r, true)
+    };
     system.let_go();
     went?;
     let values = system.value_names(DOWNGRADE_KEY);
@@ -852,7 +897,7 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, hold: bool) -> std::re
     r.set(
         WENT_BACK,
         Ps::ordered([
-            ("route", Ps::from(ROUTE)),
+            ("route", Ps::from(if crashed { CRASHED_ROUTE } else { ROUTE })),
             ("running", system.file_version(&exe).map_or(Ps::Null, Ps::Str)),
             ("downgrade_planted", planted.map_or(Ps::Null, Ps::Int)),
             (
@@ -910,6 +955,125 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, hold: bool) -> std::re
     logon::save(system, &results, r, 5);
     logon::trace(system, &out, &format!("way back: marker kept {marker_kept}"));
     Ok(())
+}
+
+/// `--crashed-starts` (ROADMAP P3.30): B (`newer`) started [`CRASHES`] times with [`TEST_CRASH`], each start waited
+/// for until its report is there and no process is left (the crash handler is a thoron.exe too), then once as a
+/// person starts it, which hands off to the stand-in put in the place of its Setup ([`stand_in`]); what came of it
+/// as [`CRASHED`] and, as Setup's own run would leave it, as [`WAY_BACK`]. Err: what threw.
+fn crash(system: &dyn System, thoron: &str, newer: &str, r: &mut Ps) -> std::result::Result<(), String> {
+    let out = logon::inside_path(&["out"]);
+    let app = logon::join(thoron, "Application");
+    let exe = logon::join(&app, "thoron.exe");
+    let setup = logon::join(&app, &format!(r"{newer}\{STAND_IN}"));
+    let shipped = system.exists(&setup);
+    system
+        .copy(&logon::inside_program(), &setup)
+        .map_err(|e| logon::system_message(&e))?;
+    let reports = logon::join(thoron, r"User Data\Crashpad\reports");
+    let written = || {
+        let items = system.list(&reports).unwrap_or_default();
+        items.iter().filter(|i| i.name.to_lowercase().ends_with(".dmp")).count()
+    };
+    let mut starts = Vec::new();
+    for _ in 0..CRASHES {
+        let before = written();
+        let mut flags = uc::quiet_flags();
+        flags.insert(0, TEST_CRASH.into());
+        uc::start(system, &exe, &flags)?;
+        let end = system.now_ms() + CRASH_LIMIT;
+        while (written() == before || system.running("thoron")) && system.now_ms() < end {
+            system.sleep(1000);
+        }
+        starts.push(Ps::ordered([
+            ("report", Ps::Bool(written() > before)),
+            ("ended", Ps::Bool(!system.running("thoron"))),
+        ]));
+        system.kill_named("thoron");
+        system.sleep(2000);
+    }
+    let (handed, ended) = (logon::join(&out, HANDED), logon::join(&out, HANDED_EXIT));
+    uc::start(system, &exe, &uc::quiet_flags())?;
+    let end = system.now_ms() + STEP_LIMIT;
+    // a window with nothing handed off: B went on instead
+    while !system.exists(&ended)
+        && (system.exists(&handed) || system.main_windows("thoron").is_empty())
+        && system.now_ms() < end
+    {
+        system.sleep(1000);
+    }
+    let read = |path: &str| logon::read_text(system, path).unwrap_or_default().trim().to_string();
+    let window = uc::wait_window(system, 90);
+    let closed = uc::close_browser(system);
+    system.sleep(8000);
+    let log = logon::read_text(system, &logon::join(thoron, r"Update\update.log")).unwrap_or_default();
+    let lines: Vec<Ps> = logon::lines_of(&log)
+        .iter()
+        .filter_map(|line| line.split_once(' '))
+        .filter(|(_, rest)| rest.starts_with("start_"))
+        .map(|(_, rest)| Ps::from(rest))
+        .collect();
+    r.set(
+        CRASHED,
+        Ps::ordered([
+            ("shipped_setup", Ps::Bool(shipped)),
+            ("starts", Ps::List(starts)),
+            ("handed", Ps::Str(read(&handed))),
+            ("log", Ps::List(lines)),
+        ]),
+    );
+    r.set(
+        WAY_BACK,
+        Ps::ordered([
+            ("exit", Ps::Str(read(&ended))),
+            (
+                "said",
+                Ps::Str(read(&logon::join(&out, &format!("message-{WAY_BACK}.txt")))),
+            ),
+            ("folders", Ps::Str(version_folders(system, &app))),
+            ("temp_left", Ps::Str(downloads_left(system).to_string())),
+            ("started", Ps::Bool(window)),
+            ("closed", Ps::Bool(closed)),
+        ]),
+    );
+    logon::save(system, &logon::join(&out, "results.json"), r, 5);
+    Ok(())
+}
+
+/// The program inside when it runs as [`STAND_IN`]: the switches the browser gave its Setup written to
+/// [`HANDED`], the build for tests run with them on A's release (the shipped Setup reaches only the real
+/// github.com, which the Sandbox does not), and its exit status written to [`HANDED_EXIT`].
+pub fn stand_in(system: &dyn System, args: &[String], out: &mut dyn Write) -> u8 {
+    if let Some(code) = logon::outside_sandbox(system, out) {
+        return code;
+    }
+    let folder = logon::inside_path(&["out"]);
+    let write = |name: &str, text: &str| {
+        if let Err(e) = system.write_bytes(&logon::join(&folder, name), text.as_bytes()) {
+            logon::trace(system, &folder, &format!("{name}: {}", logon::system_message(&e)));
+        }
+    };
+    write(HANDED, &args.join("\n"));
+    let mut args = args.to_vec();
+    args.extend([
+        format!("--from-folder={}", logon::inside_path(&["in", "www", "first"])),
+        format!(
+            "--message-file={}",
+            logon::join(&folder, &format!("message-{WAY_BACK}.txt"))
+        ),
+    ]);
+    let setup = logon::inside_path(&["in", "thoron_setup_for_tests.exe"]);
+    let ended = match system.start(&setup, &args, &Start::default()) {
+        Ok(p) => {
+            system.wait(p, Some(STEP_LIMIT as u64));
+            system
+                .exit_code(p)
+                .map_or_else(|| "timeout".into(), |code| code.to_string())
+        }
+        Err(e) => logon::start_failed(&e),
+    };
+    write(HANDED_EXIT, &ended);
+    u8::from(ended != "0")
 }
 
 /// `$_.Name -match '^\d+\.\d+\.\d+\.\d+$'`: a version's folder.
@@ -1405,7 +1569,9 @@ pub fn way_back_problems(r: &Results, versions: &Versions) -> Vec<String> {
                 thoron_common::python::repr(&said)
             ));
         }
-        if field(step, "temp_left") != "0" {
+        // the copy of Setup a crashed start runs stays until the next way back (RemoveWayBackCopies)
+        let left = if r.contains_key(CRASHED) { "1" } else { "0" };
+        if field(step, "temp_left") != left {
             out.push(format!(
                 "{step}: Setup left folders in %TEMP% (ThoronSetup*, ThoronWayBack*: {})",
                 field(step, "temp_left")
@@ -1525,6 +1691,10 @@ fn snapshot_problems(r: &Results, versions: &Versions) -> Vec<String> {
             "{PROFILE}: {PENDING_SNAPSHOT} was there before the daily task ran, so its marker cannot be told apart"
         ));
     }
+    // --crashed-starts has no such start
+    if r.contains_key(CRASHED) {
+        return out;
+    }
     if !uc::yes(r, START, "window") {
         out.push(format!("{START}: the new version's first start opened no window"));
     }
@@ -1587,6 +1757,71 @@ pub struct Hooks<'a> {
     pub prepare: Prepare<'a>,
     pub start: &'a dyn Fn(&Path) -> io::Result<()>,
     pub close: &'a dyn Fn(),
+}
+
+/// `--crashed-starts` (ROADMAP P3.30): three crashed starts of B, each with its report, counted one by one; the
+/// fourth start handed off with the browser's own switches; and Setup's words say why it went back.
+pub fn crashed_problems(r: &Results, versions: &Versions) -> Vec<String> {
+    let mut out = Vec::new();
+    let repr = thoron_common::python::repr;
+    if !uc::yes(r, CRASHED, "shipped_setup") {
+        out.push(format!("{CRASHED}: B's folder holds no {STAND_IN}"));
+    }
+    let list_of = |key: &str| {
+        uc::field(r, CRASHED, key)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let starts = list_of("starts");
+    if starts.len() != CRASHES
+        || starts
+            .iter()
+            .any(|s| !py::truthy(&s["report"]) || !py::truthy(&s["ended"]))
+    {
+        out.push(format!(
+            "{CRASHED}: not every one of the {CRASHES} starts left a crash report and ended ({})",
+            py::str(&Value::List(starts))
+        ));
+    }
+    let of_b = format!("running={}", versions.next);
+    let lines: Vec<String> = list_of("log")
+        .iter()
+        .map(py::str)
+        .filter(|line| line.split(' ').any(|part| part == of_b))
+        .collect();
+    let mut want: Vec<String> = (1..=CRASHES)
+        .map(|n| format!("start_crashed {of_b} crashed={n}"))
+        .collect();
+    want.push(format!("start_handed_off {of_b} crashed={CRASHES}"));
+    if lines != want {
+        out.push(format!(
+            "{CRASHED}: update.log's start lines of B are {}, not {}",
+            list(&lines),
+            list(&want)
+        ));
+    }
+    let handed = uc::text(r, CRASHED, "handed");
+    let mut switches: Vec<&str> = handed.lines().collect();
+    let folder = switches
+        .iter()
+        .position(|s| s.starts_with("--program-folder=") && s.ends_with(r"\Thoron\Application"))
+        .map(|at| switches.remove(at));
+    if folder.is_none() || switches != ["--way-back", "--without-snapshot", "--crashed-starts"] {
+        out.push(format!(
+            "{CRASHED}: the browser gave its Setup other switches ({})",
+            repr(&handed)
+        ));
+    }
+    let said = uc::text(r, WAY_BACK, "said");
+    if !said.contains(CRASHED_WORDS) {
+        out.push(format!(
+            "{WAY_BACK}: Setup's message does not say {} ({})",
+            repr(CRASHED_WORDS),
+            repr(&said)
+        ));
+    }
+    out
 }
 
 fn real_prepare(work: &Path, setup: &Path, first: &Path, nxt: &Path, tools: &Path) -> Result<Versions> {
@@ -1676,6 +1911,10 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
             "with --way-back: a file of B's version folder held open through the way back, so B's folder is left; \
              it must still count as a way back",
         ),
+        Opt::new("--crashed-starts", Kind::Flag).help(
+            "with --way-back: B itself goes back after three starts that crash (ROADMAP P3.30); --next must be a \
+             build made for tests, which crashes with --thoron-test-crash",
+        ),
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
@@ -1687,15 +1926,19 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.get(name).unwrap_or_default()));
     let work = resolve("--work");
     let way_back = a.flag("--way-back");
-    let logon_arg = match (way_back, a.flag("--hold-newer")) {
-        (true, true) => WAY_BACK_HELD,
-        (true, false) => WAY_BACK,
-        (false, held) => {
-            if held {
-                let _ = writeln!(err, "error: --hold-newer needs --way-back");
-                return 2;
-            }
-            ""
+    let logon_arg = match (way_back, a.flag("--hold-newer"), a.flag("--crashed-starts")) {
+        (true, true, false) => WAY_BACK_HELD,
+        (true, false, true) => CRASHED_STARTS,
+        (true, false, false) => WAY_BACK,
+        (false, false, false) => "",
+        (true, true, true) => {
+            let _ = writeln!(err, "error: --hold-newer and --crashed-starts are two runs");
+            return 2;
+        }
+        (false, held, _) => {
+            let option = if held { "--hold-newer" } else { "--crashed-starts" };
+            let _ = writeln!(err, "error: {option} needs --way-back");
+            return 2;
         }
     };
     let timeout = a.float("--timeout").unwrap_or(if way_back { 3600.0 } else { 2400.0 });
@@ -1741,6 +1984,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     if way_back {
         keys.extend(["records_before", WAY_BACK, WENT_BACK, PASSED, BACK_START]);
     }
+    if logon_arg == CRASHED_STARTS {
+        keys.push(CRASHED);
+    }
     let shown: Map = keys
         .iter()
         .map(|k| (k.to_string(), found.get(*k).cloned().unwrap_or(Value::Null)))
@@ -1754,6 +2000,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     let mut issues = problems(&found, &versions);
     if way_back {
         issues.extend(way_back_problems(&found, &versions));
+    }
+    if logon_arg == CRASHED_STARTS {
+        issues.extend(crashed_problems(&found, &versions));
     }
     for issue in &issues {
         let _ = writeln!(out, "FAIL  {issue}");

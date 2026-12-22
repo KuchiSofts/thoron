@@ -25,6 +25,15 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
+    // ROADMAP P3.30: in the place of a Thoron's own Setup, it is that Setup's stand-in
+    use thoron_qa_sandbox::sandbox_thoron_setup_check::{stand_in, STAND_IN};
+    let name = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_os_string()));
+    if name.is_some_and(|n| n.eq_ignore_ascii_case(STAND_IN)) {
+        let system = thoron_qa_sandbox::logon::Real::default();
+        return ExitCode::from(stand_in(&system, &argv, &mut std::io::stdout()));
+    }
     let commands = thoron_qa_sandbox::inside_commands();
     let Some(command) = argv.first() else {
         eprintln!("{}", usage(&commands));

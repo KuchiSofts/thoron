@@ -33148,10 +33148,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..725fa94cbc78a3fc11887f43f6f34160515a712c
+index 0000000000000000000000000000000000000000..d23de42ac4e9ada9669d4585e21d17a971a76113
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,642 @@
+@@ -0,0 +1,643 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -33216,8 +33216,9 @@ index 0000000000000000000000000000000000000000..725fa94cbc78a3fc11887f43f6f34160
 +  file `current`, which names the version that starts and the one before it; a kill at any step leaves a
 +  version that starts (P3.5); a rollback switches back (P3.8).
 +- `snapshot.h`: a verified copy of what matters in every profile, checked by SQLite, the last two kept, and
-+  its restore (P3.7, P3.8). Chromium 160 writes bookmarks and open tabs twice and reads the encrypted files
-+  first, so both forms are copied. `RestoreSnapshot` (P3.52) copies every file into `thoron-put-back` in the
++  its restore (P3.7, P3.8). A rollback journal or a write-ahead log beside a database is taken with it: SQLite's
++  check rolls the one back and moves the other's rows into the copy (P3.53). Chromium 160 writes bookmarks and
++  open tabs twice and reads the encrypted files first, so both forms are copied. `RestoreSnapshot` (P3.52) copies every file into `thoron-put-back` in the
 +  folder of the profiles, flushes it and checks the copy before it replaces the first one, so a full disk or a
 +  damaged snapshot changes nothing; then each file is replaced whole or not at all (tried again for half a
 +  second). What would be read before the snapshot's files goes with the ones they replace: what SQLite left
@@ -48650,10 +48651,10 @@ index 0000000000000000000000000000000000000000..dc795d53cfb5ec0b86f6f7d80651d5df
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6ca948e7edf809f7889980656ac50fd224f8a43b
+index 0000000000000000000000000000000000000000..e36ec1a24bb669dd6e79cc55bcd32c331eabc207
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,939 @@
+@@ -0,0 +1,964 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -48755,8 +48756,14 @@ index 0000000000000000000000000000000000000000..6ca948e7edf809f7889980656ac50fd2
 +  return base::HexEncodeLower(digest);
 +}
 +
++// What SQLite keeps beside a database: its rollback journal, and the write-ahead log
++// that holds the newest rows of a database that has one (P3.53).
++constexpr const base::FilePath::CharType* kBeside[] = {FILE_PATH_LITERAL("-journal"),
++                                                       FILE_PATH_LITERAL("-wal")};
++
 +// SQLite's own check of the database at `path`. It is opened for writing, so
-+// that a journal next to it is rolled back first, as the browser would.
++// that a journal next to it is rolled back first, as the browser would, and the rows
++// of a write-ahead log are moved into it when it closes.
 +std::string DatabaseCheck(const base::FilePath& path) {
 +  // Chromium builds SQLite without its automatic start.
 +  if (sqlite3_initialize() != SQLITE_OK) {
@@ -48768,6 +48775,8 @@ index 0000000000000000000000000000000000000000..6ca948e7edf809f7889980656ac50fd2
 +    sqlite3_close(db);
 +    return "could not be opened";
 +  }
++  // Before the first read: a write-ahead log then needs no memory shared with others.
++  sqlite3_exec(db, "PRAGMA locking_mode=EXCLUSIVE", nullptr, nullptr, nullptr);
 +  std::string result = "could not be checked";
 +  sqlite3_stmt* statement = nullptr;
 +  if (sqlite3_prepare_v2(db, "PRAGMA integrity_check", -1, &statement,
@@ -48914,9 +48923,10 @@ index 0000000000000000000000000000000000000000..6ca948e7edf809f7889980656ac50fd2
 +      user_data,
 +      [&bytes](const base::FilePath& from, const std::string&, bool database) {
 +        bytes += base::GetFileSize(from).value_or(0);
-+        const base::FilePath journal(from.value() + FILE_PATH_LITERAL("-journal"));
 +        if (database) {
-+          bytes += base::GetFileSize(journal).value_or(0);
++          for (const base::FilePath::CharType* beside : kBeside) {
++            bytes += base::GetFileSize(base::FilePath(from.value() + beside)).value_or(0);
++          }
 +        }
 +      },
 +      nullptr);
@@ -48960,10 +48970,13 @@ index 0000000000000000000000000000000000000000..6ca948e7edf809f7889980656ac50fd2
 +      ++report.copy_failures;
 +      return;
 +    }
-+    const base::FilePath journal(from.value() + FILE_PATH_LITERAL("-journal"));
-+    if (database && base::PathExists(journal)) {
-+      // The journal goes with it, so the copy is what the browser would read.
-+      base::CopyFile(journal, base::FilePath(to.value() + FILE_PATH_LITERAL("-journal")));
++    // What is beside a database goes with it: the copy is what the browser would read.
++    bool beside_copied = true;
++    for (const base::FilePath::CharType* beside : kBeside) {
++      const base::FilePath kept(from.value() + beside);
++      if (database && base::PathExists(kept)) {
++        beside_copied = base::CopyFile(kept, base::FilePath(to.value() + beside)) && beside_copied;
++      }
 +    }
 +    std::string sha256 = copied->second;
 +    int64_t size = copied->first;
@@ -48973,10 +48986,23 @@ index 0000000000000000000000000000000000000000..6ca948e7edf809f7889980656ac50fd2
 +        report.problems.push_back(name + ": " + check);
 +        ++report.damaged_databases;
 +      }
-+      // A journal that was rolled back changed the copy: record what is kept.
++      // A journal rolled back or a log moved in changed the copy: record what is kept.
 +      std::optional<std::string> now = Sha256Of(to);
 +      std::optional<int64_t> now_size = base::GetFileSize(to);
-+      base::DeleteFile(base::FilePath(to.value() + FILE_PATH_LITERAL("-journal")));
++      // SQLite removes the log once its rows are in the database: one left with rows in it
++      // means that the copy lacks them.
++      const bool rows_left =
++          base::GetFileSize(base::FilePath(to.value() + FILE_PATH_LITERAL("-wal"))).value_or(0) !=
++          0;
++      for (const base::FilePath::CharType* beside : kBeside) {
++        base::DeleteFile(base::FilePath(to.value() + beside));
++      }
++      // A log left beside a damaged database is no loss: the copy is as good as the database.
++      // A file beside it that was not copied is, also then: the copy may be damaged without it.
++      if (!beside_copied || (rows_left && check == "ok")) {
++        report.problems.push_back(name + ": the copy lacks its newest rows");
++        ++report.copy_failures;
++      }
 +      if (now && now_size) {
 +        sha256 = *now;
 +        size = *now_size;
@@ -49595,10 +49621,10 @@ index 0000000000000000000000000000000000000000..6ca948e7edf809f7889980656ac50fd2
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.h b/components/thoron_update/snapshot.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..80b3ed4f0a0027c8984a4ba5f915d1d947cac8a8
+index 0000000000000000000000000000000000000000..7b1311bd158e85a02049b061b0fed552a51cde8f
 --- /dev/null
 +++ b/components/thoron_update/snapshot.h
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,289 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49644,8 +49670,9 @@ index 0000000000000000000000000000000000000000..80b3ed4f0a0027c8984a4ba5f915d1d9
 +  int copy_failures = 0;
 +};
 +
-+// The files of a profile that a snapshot holds, as paths inside it. A database
-+// is copied with its journal when it has one.
++// The files of a profile that a snapshot holds, as paths inside it. What SQLite
++// keeps beside a database (its rollback journal or, P3.53, its write-ahead log)
++// is taken with it and is part of the one file the snapshot keeps.
 +std::vector<std::string> SnapshotFiles();
 +
 +// Takes a snapshot of `user_data` (the browser's folder of profiles) into a new
@@ -49889,10 +49916,10 @@ index 0000000000000000000000000000000000000000..80b3ed4f0a0027c8984a4ba5f915d1d9
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..325ce5b87d01bd3fc1f4a393cf20b6a7409e373c
+index 0000000000000000000000000000000000000000..a7274cf49c68a12b0981fd21520e3bb5c8346bf6
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,1426 @@
+@@ -0,0 +1,1516 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50091,6 +50118,96 @@ index 0000000000000000000000000000000000000000..325ce5b87d01bd3fc1f4a393cf20b6a7
 +  ASSERT_EQ(report.problems.size(), 1u);
 +  EXPECT_EQ(report.problems[0], "Default/History: damaged");
 +  EXPECT_TRUE(base::PathExists(report.folder.AppendASCII("snapshot.json")));
++}
++
++// P3.53: a database that keeps a write-ahead log has its newest rows there, not in the
++// database's own file.
++TEST_F(ThoronUpdateSnapshotTest, TheRowsOfAWriteAheadLogAreInTheSnapshot) {
++  const base::FilePath history = user_data_.AppendASCII("Default").AppendASCII("History");
++  const base::FilePath log(history.value() + FILE_PATH_LITERAL("-wal"));
++  sqlite3* db = nullptr;
++  ASSERT_EQ(sqlite3_open_v2(history.AsUTF8Unsafe().c_str(), &db, SQLITE_OPEN_READWRITE, nullptr),
++            SQLITE_OK);
++  // As a browser that crashed leaves it: the log is not moved into the database.
++  ASSERT_EQ(sqlite3_db_config(db, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1, nullptr), SQLITE_OK);
++  ASSERT_EQ(sqlite3_exec(db,
++                         "PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL;"
++                         "INSERT INTO t VALUES('only in the log');",
++                         nullptr, nullptr, nullptr),
++            SQLITE_OK);
++  sqlite3_close(db);
++  std::string database;
++  std::string rows;
++  ASSERT_TRUE(base::ReadFileToString(history, &database));
++  ASSERT_TRUE(base::ReadFileToString(log, &rows));
++  ASSERT_FALSE(database.contains("only in the log"));
++  ASSERT_TRUE(rows.contains("only in the log"));
++  EXPECT_GE(SnapshotBytes(user_data_), static_cast<int64_t>(database.size() + rows.size()));
++
++  const SnapshotReport report = TakeSnapshot(user_data_, snapshots_, "before-159");
++  EXPECT_TRUE(report.ok) << (report.problems.empty() ? "" : report.problems[0]);
++  EXPECT_EQ(report.files, 11);
++  const std::map<std::string, std::string> taken = AllFiles(report.folder);
++  EXPECT_TRUE(taken.at("Default/History").contains("only in the log"));
++  EXPECT_FALSE(taken.contains("Default/History-wal"));
++  EXPECT_FALSE(taken.contains("Default/History-shm"));
++  std::vector<std::string> problems;
++  EXPECT_TRUE(VerifySnapshot(report.folder, &problems));
++  // The profile itself is only read.
++  const std::map<std::string, std::string> after = AllFiles(user_data_);
++  EXPECT_EQ(after.at("Default/History"), database);
++  EXPECT_EQ(after.at("Default/History-wal"), rows);
++
++  ASSERT_TRUE(RestoreSnapshot(report.folder, user_data_, &problems));
++  const std::map<std::string, std::string> restored = AllFiles(user_data_);
++  EXPECT_TRUE(restored.at("Default/History").contains("only in the log"));
++  EXPECT_FALSE(restored.contains("Default/History-wal"));
++}
++
++// A log SQLite cannot move into its database is worth nothing without it, and the record names
++// no such file: it does not stay in the snapshot. This one has pages of another size; a log
++// without one whole page SQLite removes itself.
++TEST_F(ThoronUpdateSnapshotTest, ALogThatCannotBeMovedInDoesNotStayBesideTheCopy) {
++  const base::FilePath other = dir_.GetPath().AppendASCII("other");
++  sqlite3* db = nullptr;
++  ASSERT_EQ(sqlite3_open_v2(other.AsUTF8Unsafe().c_str(), &db,
++                            SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr),
++            SQLITE_OK);
++  ASSERT_EQ(sqlite3_db_config(db, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1, nullptr), SQLITE_OK);
++  // The log holds the table's page alone: the first page of a database names its page size.
++  ASSERT_EQ(sqlite3_exec(db,
++                         "PRAGMA page_size=16384; PRAGMA locking_mode=EXCLUSIVE;"
++                         "PRAGMA journal_mode=WAL; CREATE TABLE t(v TEXT);"
++                         "PRAGMA wal_checkpoint(TRUNCATE); INSERT INTO t VALUES('a row');",
++                         nullptr, nullptr, nullptr),
++            SQLITE_OK);
++  sqlite3_close(db);
++  const base::FilePath history = user_data_.AppendASCII("Default").AppendASCII("History");
++  ASSERT_TRUE(base::CopyFile(base::FilePath(other.value() + FILE_PATH_LITERAL("-wal")),
++                             base::FilePath(history.value() + FILE_PATH_LITERAL("-wal"))));
++  const SnapshotReport report = TakeSnapshot(user_data_, snapshots_, "damaged");
++  EXPECT_EQ(report.problems, std::vector<std::string>{"Default/History: damaged"});
++  const std::map<std::string, std::string> taken = AllFiles(report.folder);
++  EXPECT_TRUE(taken.contains("Default/History"));
++  EXPECT_FALSE(taken.contains("Default/History-wal"));
++}
++
++// A copy without the rows of a log that could not be copied passes SQLite's check, but it is
++// not the whole database.
++TEST_F(ThoronUpdateSnapshotTest, ALogThatCannotBeCopiedIsAFailedCopy) {
++  const base::FilePath history = user_data_.AppendASCII("Default").AppendASCII("History");
++  ASSERT_TRUE(base::CreateDirectory(base::FilePath(history.value() + FILE_PATH_LITERAL("-wal"))));
++  const SnapshotReport report = TakeSnapshot(user_data_, snapshots_, "no-log");
++  EXPECT_FALSE(report.ok);
++  EXPECT_EQ(report.problems,
++            std::vector<std::string>{"Default/History: the copy lacks its newest rows"});
++  EXPECT_EQ(report.copy_failures, 1);
++
++  // Also when SQLite finds the copy damaged, which may be for want of that file.
++  ASSERT_TRUE(base::WriteFile(history, "SQLite format 3 and nothing after it"));
++  const SnapshotReport damaged = TakeSnapshot(user_data_, snapshots_, "damaged-without-log");
++  EXPECT_EQ(damaged.damaged_databases, 1);
++  EXPECT_EQ(damaged.copy_failures, 1);
 +}
 +
 +TEST_F(ThoronUpdateSnapshotTest, OnlyTheLastTwoAreKept) {

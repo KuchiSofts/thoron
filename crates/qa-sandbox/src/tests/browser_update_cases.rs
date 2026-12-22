@@ -114,7 +114,7 @@ fn halt_found() -> Results {
                    "set": {"set": "set", "last": "Checking for updates", "switch": "auto"},
                    "file": "auto",
                    "auto": {"line": "Thoron is up to date", "note": VERIFIED, "switch": "auto"},
-                   "asked": [MANIFEST, MANIFEST], "log": [HALT_TOLD, HALT_TOLD],
+                   "asked": [MANIFEST, MANIFEST], "log": [HALT_TOLD], "auto_log": [HALT_TOLD],
                    "new_exe": false, "folders": [OLDER]},
         "installed": {"restarted": true,
                       "look": {"line": RELAUNCH, "switch": "auto"},
@@ -132,8 +132,12 @@ fn halt_found() -> Results {
 
 fn set(r: &mut Results, path: &[&str], value: Value) {
     let (last, parents) = path.split_last().unwrap();
-    let mut at = r.get_mut(parents[0]).unwrap();
-    for key in &parents[1..] {
+    let Some((first, rest)) = parents.split_first() else {
+        r.insert((*last).into(), value);
+        return;
+    };
+    let mut at = r.get_mut(*first).unwrap();
+    for key in rest {
         at = at.as_object_mut().unwrap().get_mut(*key).unwrap();
     }
     at.as_object_mut().unwrap().insert((*last).into(), value);
@@ -378,11 +382,39 @@ fn test_what_a_halted_copy_did_wrong_is_named() {
             "halted: the app menu was not read (buttons ['Thoron']",
         ),
         (
+            &["halted", "menu", "buttons"],
+            json!(["Update"]),
+            "halted: the app menu still offers the update",
+        ),
+        (
+            &["halted", "set", "set"],
+            json!("no switch"),
+            "halted: choosing auto on the page",
+        ),
+        (
             &["halted", "log"],
-            json!([HALT_TOLD]),
-            "halted: update.log does not say that both looks verified the manifest naming 160.0.8195.4501",
+            json!([]),
+            "halted: update.log does not say that the look after the halt verified the manifest naming \
+             160.0.8195.4501",
+        ),
+        (
+            &["halted", "auto_log"],
+            json!([]),
+            "halted: update.log does not say that the look after choosing automatic verified the manifest naming \
+             160.0.8195.4501",
         ),
         (&["look", "started"], json!(false), "look, started: Thoron did not"),
+        (
+            &["installed", "restarted"],
+            json!(false),
+            "installed, restarted: Thoron did not",
+        ),
+        (
+            &["halted_version", "restarted"],
+            json!(false),
+            "halted_version, restarted: Thoron did not",
+        ),
+        (&["closed"], json!(false), "closed: Thoron did not"),
         (
             &["installed", "relaunched"],
             json!(false),
@@ -1007,6 +1039,11 @@ fn test_the_halt_steps_publish_each_manifest_before_the_look_that_reads_it() {
         3
     );
     assert_eq!(s.text(r"C:\ThoronTest\out\www\update.json").unwrap(), "m4");
+    assert_eq!(s.text(r"C:\ThoronTest\out\www\update.json.sig").unwrap(), "sig m4");
+    // each look's own line in update.log, not both lines from one of them
+    for log in ["log", "auto_log"] {
+        assert_eq!(found["halted"][log], json!([HALT_TOLD]), "{log}");
+    }
 
     // update-mode was written before the first start, and the share was 0 before any look
     let first = done(&s)

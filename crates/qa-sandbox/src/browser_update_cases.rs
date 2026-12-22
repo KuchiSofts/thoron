@@ -565,6 +565,8 @@ fn halt_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     let log_from = log_since(system, &log, 0).len();
     let look = bu::drive_as(system, "look", Some("up_to_date"), "halted", 120)?;
     let read = menu(system);
+    let told = log_since(system, &log, log_from);
+    let auto_from = log_from + told.len();
     let set = bu::drive_as(system, "mode", Some("auto"), "set-auto", 30)?;
     let file = mode_file(system, &copy.app);
     let auto = bu::drive_as(system, "look", Some("up_to_date"), "halted-auto", 120)?;
@@ -577,7 +579,8 @@ fn halt_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
             ("file", Ps::Str(file)),
             ("auto", seen(auto.as_ref())),
             ("asked", asked_since(system, from)),
-            ("log", texts(log_since(system, &log, log_from))),
+            ("log", texts(told)),
+            ("auto_log", texts(log_since(system, &log, auto_from))),
             ("new_exe", Ps::Bool(system.exists(&copy.new_exe))),
             ("folders", bu::folders_in(system, &copy.app)),
         ]),
@@ -942,11 +945,8 @@ fn halt_problems(r: &Results, older: &str, newer: &str, out: &mut Vec<String>) {
         }
     }
     // the manifest of a halt was read and its signature was good, not only a line that says so
-    let halts_read = |step: &str| {
-        let verified = format!(" manifest_verified version={older} ");
-        let log = texts_at(r, &[step, "log"]);
-        log.iter().filter(|line| line.contains(&verified)).count()
-    };
+    let verified = format!(" manifest_verified version={older} ");
+    let halt_read = |log: &[String]| log.iter().any(|line| line.contains(&verified));
     let line = text_at(r, &["look", "look", "line"]);
     if !says(&line, st::TELL_ONLY) {
         out.push(format!(
@@ -957,15 +957,22 @@ fn halt_problems(r: &Results, older: &str, newer: &str, out: &mut Vec<String>) {
     menu_problems(r, st::MENU_ITEM, out);
     installs_nothing(r, "look", newer, out);
 
-    for (key, which) in [
-        ("look", "look after the halt"),
-        ("auto", "look after choosing automatic"),
+    for (key, log, which) in [
+        ("look", "log", "look after the halt"),
+        ("auto", "auto_log", "look after choosing automatic"),
     ] {
         let line = text_at(r, &["halted", key, "line"]);
         if !st::up_to_date(&line) {
             out.push(format!(
                 "halted: the {which} did not say it is up to date ({})",
                 shown(&line)
+            ));
+        }
+        let log = texts_at(r, &["halted", log]);
+        if !halt_read(&log) {
+            out.push(format!(
+                "halted: update.log does not say that the {which} verified the manifest naming {older} ({})",
+                thoron_common::python::list(&log)
             ));
         }
     }
@@ -980,12 +987,6 @@ fn halt_problems(r: &Results, older: &str, newer: &str, out: &mut Vec<String>) {
     }
     halt_menu_problems(r, "halted", out);
     installs_nothing(r, "halted", newer, out);
-    if halts_read("halted") < 2 {
-        out.push(format!(
-            "halted: update.log does not say that both looks verified the manifest naming {older} ({})",
-            thoron_common::python::list(&texts_at(r, &["halted", "log"]))
-        ));
-    }
 
     let line = text_at(r, &["installed", "look", "line"]);
     if !asks_relaunch(&line) {
@@ -1033,7 +1034,7 @@ fn halt_problems(r: &Results, older: &str, newer: &str, out: &mut Vec<String>) {
     }
     let log = texts_at(r, &["halted_version", "log"]);
     let downgrade = log.iter().any(|line| line.contains(" reason=downgrade "));
-    if halts_read("halted_version") == 0 || !downgrade {
+    if !halt_read(&log) || !downgrade {
         out.push(format!(
             "halted_version: update.log does not say that the manifest naming {older} was verified and refused as a \
              downgrade ({})",

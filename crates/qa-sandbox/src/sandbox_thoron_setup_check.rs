@@ -1684,6 +1684,14 @@ fn major(version: &str) -> Option<u64> {
     version.split('.').next()?.parse().ok()
 }
 
+/// Why --crashed-starts does not run with these two installers: across a major version the browser never goes back
+/// by itself. A name without a version is left to [`prepare`], which refuses it.
+fn across_major(first: &Path, next: &Path) -> Option<String> {
+    let (a, b) = (installer_version(first).ok()?, installer_version(next).ok()?);
+    (major(&a) != major(&b))
+        .then(|| format!("--crashed-starts needs two releases of one major version, not {a} and {b}"))
+}
+
 /// P3.39: what the daily task left for the new version's first start, and what that start took: for a higher
 /// major version the marker holding A's version, the snapshot before-<B> with its record and snapshot_taken of at
 /// least one profile in update.log; for a minor update no marker and no snapshot. Either way the marker is gone after the start.
@@ -1965,6 +1973,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     if refused.is_none() && way_back {
         refused = shared::check_tools(&tools, &WAY_BACK_PROGRAMS).err().map(|e| e.0);
     }
+    if refused.is_none() && logon_arg == CRASHED_STARTS {
+        refused = across_major(&resolve("--first"), &resolve("--next"));
+    }
     if refused.is_none() {
         match (hooks.prepare)(
             &work,
@@ -1996,14 +2007,6 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
             return 2;
         }
     };
-    if logon_arg == CRASHED_STARTS && major(&versions.first) != major(&versions.next) {
-        let _ = writeln!(
-            out,
-            "THORON SETUP CHECK: refused (--crashed-starts needs two releases of one major version, not {} and {})",
-            versions.first, versions.next
-        );
-        return 2;
-    }
     let found = run(hooks, &work, timeout, logon_arg);
     let mut keys = vec!["first", PROFILE, SCHEDULED, LOCKED, START, "changed", "forged"];
     if way_back {

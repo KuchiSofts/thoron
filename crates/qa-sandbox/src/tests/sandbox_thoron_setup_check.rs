@@ -1782,21 +1782,21 @@ fn test_a_run_with_crashed_starts_is_judged_by_their_rules() {
     for (name, _) in WAY_BACK_PROGRAMS {
         fs::write(tools.join(format!("{name}.exe")), b"MZ").unwrap();
     }
+    let prepared = std::cell::Cell::new(0);
     let run_with = |wrong: Wrong, next: &str| {
         let results = crashed(wrong).text(RESULTS).unwrap();
         let hooks = Hooks {
             sandbox: sandbox.clone(),
             sandbox_running: &|| false,
             prepare: &|_: &Path, _: &Path, _: &Path, _: &Path, _: &Path| {
-                Ok(Versions {
-                    next: next.into(),
-                    ..a_and_b()
-                })
+                prepared.set(prepared.get() + 1);
+                Ok(a_and_b())
             },
             start: &|_: &Path| fs::write(work.join("out").join("results.json"), &results),
             close: &|| {},
         };
-        let mut argv: Vec<String> = ["--setup", "s", "--first", "a", "--next", "b"]
+        let named = |version: &str| format!("thoron_{version}_AVX2_mini_installer.exe");
+        let mut argv: Vec<String> = ["--setup", "s", "--first", &named(A), "--next", &named(next)]
             .map(String::from)
             .to_vec();
         argv.extend(["--work".into(), work.display().to_string()]);
@@ -1811,9 +1811,10 @@ fn test_a_run_with_crashed_starts_is_judged_by_their_rules() {
     let (code, bad) = run_with(Wrong::NoReport, B);
     assert_eq!(code, 1);
     assert!(bad.contains("FAIL  crashed: not every one of the 3 starts"), "{bad}");
-    // the browser never goes back by itself across a major version
-    let (code, refused) = run_with(Wrong::Nothing, "160.0.8195.4500");
-    assert_eq!(code, 2);
+    // the browser never goes back by itself across a major version: refused before `prepare` empties the work folder
+    assert_eq!(prepared.get(), 2);
+    let (code, refused) = run_with(Wrong::Nothing, "999.0.8195.4500");
+    assert_eq!((code, prepared.get()), (2, 2));
     assert!(
         refused.contains("refused (--crashed-starts needs two releases of one major version"),
         "{refused}"

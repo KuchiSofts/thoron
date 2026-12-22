@@ -315,7 +315,7 @@ Linux has three install types, each with one updater (never both):
 ### 7.6a The way back for an installed copy [call]
 Written 2026-12-19 for ROADMAP P3.27 and P3.30, before any code, and revised after its first review the
 same day: decided on 2026-12-20 (section 15, call 12). Calls 1 to 6 are built in Thoron 0.1.12 (5 and 6
-with the changes noted under them); call 7 is built in part (2026-12-22, the hand-off, with the changes noted under it): its question about the profile comes next. What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
+with the changes noted under them); call 7 is built in Thoron 0.1.13 (2026-12-22, with the changes noted under it). What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
 
 - An installed copy keeps one version folder, and its `Installer` folder holds only `setup.exe`.
   Nothing on the PC can put the version before back.
@@ -516,23 +516,36 @@ The calls:
    files go, and no link is followed.
 7. **After three crashed starts, the person decides about the profile.** An installed copy falls back
    by itself as a portable copy does (P3.30): the fourth start hands off to `--way-back` without the
-   restore and ends. When the fall-back crossed a major version, the first start of the older version
-   asks before any profile opens (where `TakePendingSnapshot` runs today): put back the snapshot from
+   restore and ends. Across a major version the version that crashed asks first (P3.52), at that same
+   start and before any profile opens (right after `TakePendingSnapshot`): put back the snapshot from
    before the update, recommended, since the newer version never finished a start and so changed
-   little, or keep the profile as it is, with the warning that the older version erases a database
-   a newer one moved ahead (`sql::MetaTable` does so for Web Data, the favicons and the top sites).
-   With no snapshot that verifies, it offers to keep the profile as it is, with that warning, or to
-   close so the person can copy the profile folder first. The crash path downloads in every update
-   mode and on a metered connection: without it the copy cannot start.
+   little; keep the profile as it is, with the warning that the older version erases a database
+   a newer one moved ahead (`sql::MetaTable` does so for Web Data, the favicons and the top sites);
+   start this version once more; or close, so the person can copy the profile folder first. With no
+   snapshot that verifies the first answer is not offered, and the text says so. The crash path
+   downloads in every update mode and on a metered connection: without it the copy cannot start.
    When the download fails, Setup says so, the newer version opens at its next start and a crash of it
    tries again (see the note below), and Setup says how to go back by hand: uninstall Thoron keeping its data, then run the older release's installer
    (an older installer over a newer install stops with "a higher version is installed"), with the
    same warning about the databases when the versions differ in their Chromium major. When the
    release left was `critical`, the message says that the older version lacks its security fixes.
-   Built 2026-12-22, the hand-off: `ThoronSetup --way-back --without-snapshot --crashed-starts`. Until
-   the question is built (P3.52), nothing goes back by itself across a Chromium major version
-   (`start_no_way_back reason=major_version`), so no profile meets an older major without the person. This
-   holds for a portable copy too, which has its older version at hand but the same profile.
+   Built 2026-12-22, the hand-off: `ThoronSetup --way-back --crashed-starts`, with
+   `--without-snapshot` unless the person has the profile put back. The first design had the older
+   version ask at its first start; the version that crashed asks instead (decided 2026-12-22, P3.52).
+   Asked by the older one, the question came after the switch: only a marker between two versions kept
+   the profile from being opened, an older version from before the question would not have asked at all,
+   and an install would have had to wait for the answer. Asked before, nothing changes until the answer,
+   and the snapshot goes back before the older version is installed or made current, as in call 6. What
+   crashed may be the browser's own windows, so the question uses the system's dialogs only: a task
+   dialog on Windows; zenity, kdialog or xmessage on Linux, as Chromium does for a profile in use. The
+   default button is "Try this version again" and a closed dialog ends the start, so neither changes
+   anything, and the next start asks again. A start without a person (the daily task,
+   `--no-startup-window`, `--headless`, a test driver) asks nobody and goes on, watched. A portable copy
+   and a Linux copy do the same with the older version they have: `passed-over`, the snapshot, then
+   `current`; a step that fails is told and asked about again. The browser that put the snapshot back
+   writes its own `Local State` at its end, so it puts that one file back once more after its last
+   write; on Linux the profile's lock is free by then, so a start by hand in that moment can still read
+   the newer file.
    A way back that did not end in the older version is not tried again at once: the next start opens
    the newer version, watched with the count kept, and only a start right after another crashed one hands off again. So a
    person who closed Setup to keep the newer version, or a release whose installer can no longer be

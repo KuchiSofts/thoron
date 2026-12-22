@@ -388,10 +388,21 @@ it, and skips the failed release until a newer one comes. The About page says so
   could not. Close its window to keep the newer version: Thoron then opens it at the next start.
 - A copy installed for every user, and one of the `.deb` package, are not watched.
 
-Your profile is not restored from the snapshot by itself. From 0.1.13 no copy goes back by itself across a
-major version (from 161 to 160, for example), because the older version could not read all of a profile the
-newer one changed (ROADMAP P3.52). Use the rollback above. For a Thoron installed on Windows, uninstall it, keep
-your browsing data, and run the installer of the older release.
+Within one major version your profile stays as it is. When the update crossed a major version (from 160 to
+161, for example), the older version could not read all of a profile the newer one changed. From 0.1.13 Thoron
+then asks you before it opens any profile (ROADMAP P3.52):
+
+- **Go back and put my profile back** (recommended): your bookmarks, settings, saved passwords, history,
+  cookies, autofill data and open tabs are as they were before the update, and what changed in them since is
+  lost. What extensions and sites stored, and site icons, stay as they are. It is offered when the snapshot
+  from before the update (below) verifies.
+- **Go back and keep my profile as it is:** the older version empties what the newer one moved ahead (autofill
+  data, site icons, top sites), and may not show history, passwords or cookies it cannot read.
+- **Try this version again:** nothing changes. If it crashes again, Thoron asks again.
+- **Close Thoron:** nothing changes, and the next start asks again. Choose it to copy your profile folder first.
+
+On Linux the question needs `zenity`, `kdialog` or `xmessage`. Without one of them nothing changes: Thoron says
+so where it was started from and opens the new version once more.
 
 ### The profile snapshot
 
@@ -473,4 +484,3 @@ never moves or deletes your profile.
 | The update mode switch checked on an installed copy (the switch is there from Thoron 0.1.11) | P3.26 |
 | The badge for a release not installed, checked for a copy installed for every user, a metered connection and a `.deb` copy | P3.33 |
 | A rollback button for a portable copy (an installed copy's About page has its way back from 0.1.12) | P3.27 |
-| Going back by itself across a major version after three crashed starts, once you said what happens to the profile | P3.52 |

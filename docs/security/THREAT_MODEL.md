@@ -221,8 +221,10 @@ Residual risks:
    (`reencrypt_win_unittest.cc`: `ALinuxRelockTurnsTheRemovedLocksValues`). What Chromium keeps
    outside the moved stores under the removed lock's key (sync, passkey enclave; table in design 7.8.1)
    no longer opens after the new lock. Shown in a Chromium 160 Linux build on 2026-12-22
-   (`linux-portable-lock-check`, step `relock`): the removed lock's key opens none of the values the
-   new lock wrote.
+   (`linux-portable-lock-check`, steps `remove` and `relock`): the kept key opens every password and
+   cookie the removed lock had, a password still under it is moved by the next lock, and it opens none
+   of the passwords and cookies that lock wrote. That the kept key is sealed in the pre-lock file, and
+   what happens outside the moved stores, is tested on Windows only.
 10. **Closed 2026-12-16, hardened 2026-12-17.** A Windows lock now generates a fresh random profile key
     (tag `t10`) instead of reusing `Local State`'s DPAPI key. The pre-lock key is sealed under the new
     key in `Thoron Portable Key.prelock` (written, flushed and read back before the key file, state
@@ -321,7 +323,7 @@ implemented).
 | E7: RFC 9106 vectors, vendored Argon2id, Encryptor format | **Tested** (independent review open, **P4.9** / question 8): `components/thoron_portable_key/argon2id_unittest.cc` (`Rfc9106TestVector`), `reencrypt_linux_unittest.cc` (`TheFormatIsTheEncryptorsAndAnotherKeyDoesNotOpenIt`, `TheBrowsersEncryptorReadsAndWritesTheSameValues`, `ChromiumsFormatIsOpenSslsAes128Cbc`), `reencrypt_win_unittest.cc` (`TheBrowsersEncryptorReadsBothAndWritesOnlyTheNewKey`) |
 | E8, E9: unlock prompt outside tabs; secrets wiped; locked crash dumps suppressed / off-drive | **Tested** (host swap/hibernation stays residual 5; locked Windows Crashpad suppression is live check only): `argon2id_unittest.cc` (`FloorDerivationWipesAndRepeats`, `RefusesCostsOutsideTheLimits`), `key_file_unittest.cc` (`ShortestAndNormalForm`), `crates/qa-portable/src/tests/passphrase_memory_check.rs`, `crates/qa-portable/src/portable_passphrase_check.rs` (`recovery` step, live check only), `crates/release/src/tests/portable_linux.rs` (`test_what_was_typed_goes_on_the_input_and_a_wrong_one_is_asked_again`, `test_a_locked_copys_crash_reports_stay_off_the_drive`), `crates/qa-linux/src/tests/steps.rs` (`portable_lock::test_the_stand_in_zenity_types_one_line_and_never_the_command_line`), `crates/qa-linux/src/tests/crash_no_upload.rs` (`test_clean_crash_writes_dump_and_sends_no_upload_and_cleans_profile`) |
 | E10: adopting an upstream portable folder keeps original untouched and verifies decryption | **Tested**: `crates/adopt-portable/src/tests.rs` (`test_taken_over_with_the_original_unchanged`, `test_a_value_that_does_not_decrypt_stops_it`, `the_clear_key_never_reaches_the_destination`, `a_takeover_that_panics_leaves_no_unfinished_copy`) |
-| E11 and residuals 9, 10: fresh key on lock and re-encryption on Linux and Windows | **Tested** (in a Chromium 160 Linux build too, by `linux-portable-lock-check` on Ubuntu 24.04 and 26.04; flash wear levelling stays residual 8): `components/thoron_portable_key/reencrypt_linux_unittest.cc` (11 tests), `reencrypt_win_unittest.cc` (29 tests in `ThoronWindowsNewKeyTest` and `ThoronFinishNewKeyTest`), `key_file_unittest.cc` (`ThePreLockFlagIsSignedWithTheRest`), `pre_lock_file_fuzzer.cc` (3.3M inputs in `LATEST.md`), `crates/qa-portable/src/tests/portable_passphrase_check.rs`, `crates/qa-linux/src/tests/steps.rs` (`portable_lock::*`) |
+| E11 and residuals 9, 10: fresh key on lock and re-encryption on Linux and Windows | **Tested** (E11 and residual 9 in a Chromium 160 Linux build too, by `linux-portable-lock-check` on Ubuntu 24.04 and 26.04; residual 10 is about Windows; flash wear levelling stays residual 8): `components/thoron_portable_key/reencrypt_linux_unittest.cc` (11 tests), `reencrypt_win_unittest.cc` (29 tests in `ThoronWindowsNewKeyTest` and `ThoronFinishNewKeyTest`), `key_file_unittest.cc` (`ThePreLockFlagIsSignedWithTheRest`), `pre_lock_file_fuzzer.cc` (3.3M inputs in `LATEST.md`), `crates/qa-portable/src/tests/portable_passphrase_check.rs`, `crates/qa-linux/src/tests/steps.rs` (`portable_lock::*`) |
 
 ## 9. Open questions for the owner
 

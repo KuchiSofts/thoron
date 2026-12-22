@@ -563,11 +563,8 @@ mod portable_lock {
     fn test_only_the_key_of_a_value_opens_it() {
         use base64::Engine;
         let text = |key: [u8; 32]| base64::engine::general_purpose::STANDARD.encode(key);
-        let sealed = |plain: &[u8]| {
-            let nonce = [7u8; 12];
-            let body = thoron_key_ceremony::crypto::aes_gcm_encrypt(&[1; 32], &nonce, plain, b"");
-            [b"t10".as_slice(), &nonce, &body].concat()
-        };
+        let sealed = |plain: &[u8]| sealed_with(&text([1; 32]), plain).unwrap();
+        // Chromium's own value counts among all of them, and no lock's key opens it
         let values = [
             (
                 "Login Data:logins.password_value".to_string(),
@@ -575,11 +572,12 @@ mod portable_lock {
             ),
             ("Cookies:cookies.encrypted_value".to_string(), vec![sealed(b"")]),
         ];
-        assert_eq!(opened_by(&text([1; 32]), &values), (2, 2));
-        assert_eq!(opened_by(&text([2; 32]), &values), (0, 2));
+        assert_eq!(opened_by(&text([1; 32]), &values), (2, 3));
+        assert_eq!(opened_by(&text([2; 32]), &values), (0, 3));
         // no key was kept, a key that is none, a value cut short
-        assert_eq!(opened_by("None", &values), (0, 2));
-        assert_eq!(opened_by("not base64", &values), (0, 2));
+        assert_eq!(opened_by("None", &values), (0, 3));
+        assert_eq!(opened_by("not base64", &values), (0, 3));
+        assert_eq!(sealed_with("None", b"one"), None);
         let short = [("Cookies:cookies.encrypted_value".to_string(), vec![b"t10abc".to_vec()])];
         assert_eq!(opened_by(&text([1; 32]), &short), (0, 1));
     }

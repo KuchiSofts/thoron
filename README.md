@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-84%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-83%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 84% complete
+### 83% complete
 
-`█████████████████░░░` **249 of 298** tasks done · 34 in progress · updated 2026-12-22
+`█████████████████░░░` **249 of 299** tasks done · 35 in progress · updated 2026-12-23
 
 #### Phases
 
@@ -233,7 +233,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
-| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 88% | 37 / 42 |
+| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `█████████████████░░░` 86% | 37 / 43 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████░░░░░` 77% | 37 / 48 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
@@ -257,7 +257,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
 - 🔄 **P2.38** Chromium 160.0.8195.80 for the security release 0.1.12 (issue #217, class C, 14 days from 2026-12-17)
 - 🔄 **P2.41** `thoron-build buildinfo` reads the toolchain and Chromium revision from the build
-- 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
+- 🔄 **P2.44** (bug, Windows) An extension, a browser component or a cached package that updated while Thoron ran with full administrator rights opens again when Thoron later runs as an ordinary user
 
 #### Up next
 
@@ -301,7 +301,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P2 · First release</b> · 37 / 42</summary>
+<summary>🔄 <b>P2 · First release</b> · 37 / 43</summary>
 
 - ✅ **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
 - ✅ **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
@@ -345,6 +345,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.40** The Chrome watch reads the post of a version Chrome writes in short form, and fetches the feed over HTTPS only: `parse_blog_match` looks for the newest Stable version as written, but Chrome's posts name two builds as `160.0.8195.44/.45`, so a post that names the newest Windows build only that way is not found, and the "Security release" issue lists no CVEs and cannot see an exploit in the wild (class A): the post of 2026-12-16 names 160.0.8195.45 only as `.44/.45` (its log link ends at `.44`), and issue #160, opened for 160.0.8195.45, names no post and no CVE. The feed address the workflow fetches answers with a redirect to `http://feeds.feedburner.com/GoogleChromeReleases`, so the feed comes over plain HTTP; with `&redirect=false` the same 25 posts come over HTTPS with no redirect
 - 🔄 **P2.41** `thoron-build buildinfo` reads the toolchain and Chromium revision from the build
 - ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names: the release scripts set `vs2026_install` (or use the environment `thoron-build win-env` sets up)
+- 🔄 **P2.44** (bug, Windows) An extension, a browser component or a cached package that updated while Thoron ran with full administrator rights opens again when Thoron later runs as an ordinary user. With User Account Control off, or in the built-in administrator account, Chromium unpacks each update in a Windows folder only administrators may open, and a move inside one disk keeps that folder's permissions, so every extension that updated that way then fails with `ERR_FILE_NOT_FOUND` although its files are whole
 
 </details>
 <details>

@@ -175,7 +175,7 @@ struct Ready {
 
 /// A fresh copy in `base\<case>`: the package of the new version with the folder of the version before beside it,
 /// and `current` naming only the version before.
-fn fresh_copy(system: &dyn System, base: &str, case: &str) -> Step<(String, String, String)> {
+pub fn fresh_copy(system: &dyn System, base: &str, case: &str) -> Step<(String, String, String)> {
     let root = uc::unpack(system, "portable", &logon::join(base, case), "Thoron.exe")?;
     let before = uc::unpack(
         system,
@@ -191,16 +191,6 @@ fn fresh_copy(system: &dyn System, base: &str, case: &str) -> Step<(String, Stri
         .into_iter()
         .next()
         .ok_or("--previous: its Application\\current names no version")?;
-    let higher = matches!(
-        (version_numbers(&new), version_numbers(&old)),
-        (Some(n), Some(o)) if n[0] > o[0]
-    );
-    if !higher {
-        return Err(format!(
-            "Application\\current names {new} and {old}, not a new version with a higher major number than the \
-             one before"
-        ));
-    }
     let folder = |r: &str| logon::join(r, &format!(r"Application\{old}"));
     system.remove_tree(&folder(&root));
     system
@@ -233,15 +223,41 @@ fn crashed_start(system: &dyn System, reports: &str, before: usize) -> Ps {
     found
 }
 
-/// After the first crash the newer version wrote its marks: [`after`] into `Bookmarks` and the key in `Local State`.
+/// The copy in `root` (from [`fresh_copy`]) used once by the old version, with [`BEFORE`] in its `Bookmarks`, then
+/// updated as the updater leaves it: `current` names the new version, and across a major version `pending-snapshot`
+/// asks for a snapshot of the profile. Whether the old version showed a window.
+pub fn updated(system: &dyn System, root: &str, new: &str, old: &str, major: bool) -> Step<bool> {
+    uc::start(system, &logon::join(root, "Thoron.exe"), &uc::quiet_flags())?;
+    let window = uc::wait_window(system, 90);
+    system.sleep(10_000);
+    uc::close_browser(system);
+
+    let write = |path: &str, text: &str| {
+        system
+            .write_bytes(&logon::join(root, path), text.as_bytes())
+            .map_err(|e| logon::system_message(&e))
+    };
+    write(r"User Data\Default\Bookmarks", BEFORE)?;
+    if major {
+        let update = uc::update_folder(root);
+        system.make_dirs(&update).map_err(|e| logon::system_message(&e))?;
+        // as WritePendingSnapshot writes it: the version alone, no end of line
+        write(r"Application\Update\pending-snapshot", old)?;
+    }
+    write(r"Application\current", &format!("{new}\n{old}\n"))?;
+    Ok(window)
+}
+
+/// Writes the marks of the newer version into the profile folder `data`, as if its first start had left them:
+/// [`after`] in `Bookmarks` and the key in `Local State`.
 pub fn mark_after_update(system: &dyn System, data: &str) -> Step<()> {
     let bookmarks = logon::join(data, r"Default\Bookmarks");
     system
         .write_bytes(&bookmarks, after().as_bytes())
         .map_err(|e| logon::system_message(&e))?;
     let local_state = logon::join(data, "Local State");
-    let text = logon::read_text(system, &local_state)
-        .ok_or(r"User Data\Local State could not be read after the first crash")?;
+    let text =
+        logon::read_text(system, &local_state).ok_or(r"User Data\Local State could not be read after the update")?;
     let Some(rest) = text.strip_prefix('{') else {
         return Err(r"User Data\Local State does not start with {".into());
     };
@@ -256,32 +272,20 @@ pub fn mark_after_update(system: &dyn System, data: &str) -> Step<()> {
 /// version's marks ([`after`] and the key in `Local State`) are written.
 fn made_ready(system: &dyn System, base: &str, case: &str) -> Step<(Ready, String, String)> {
     let (root, new, old) = fresh_copy(system, base, case)?;
+    let higher = matches!(
+        (version_numbers(&new), version_numbers(&old)),
+        (Some(n), Some(o)) if n[0] > o[0]
+    );
+    if !higher {
+        return Err(format!(
+            "Application\\current names {new} and {old}, not a new version with a higher major number than the \
+             one before"
+        ));
+    }
     let root = system.long_path(&root);
+    let first_window = updated(system, &root, &new, &old, true)?;
     let launcher = logon::join(&root, "Thoron.exe");
-    uc::start(system, &launcher, &uc::quiet_flags())?;
-    let first_window = uc::wait_window(system, 90);
-    system.sleep(10_000);
-    uc::close_browser(system);
-
-    let data = logon::join(&root, "User Data");
-    let bookmarks = logon::join(&data, r"Default\Bookmarks");
-    system
-        .write_bytes(&bookmarks, BEFORE.as_bytes())
-        .map_err(|e| logon::system_message(&e))?;
-    let update = uc::update_folder(&root);
-    system.make_dirs(&update).map_err(|e| logon::system_message(&e))?;
-    // as WritePendingSnapshot writes it: the version alone, no end of line
-    system
-        .write_bytes(&logon::join(&update, "pending-snapshot"), old.as_bytes())
-        .map_err(|e| logon::system_message(&e))?;
-    system
-        .write_bytes(
-            &logon::join(&root, r"Application\current"),
-            format!("{new}\n{old}\n").as_bytes(),
-        )
-        .map_err(|e| logon::system_message(&e))?;
-
-    let reports = logon::join(&data, r"Crashpad\reports");
+    let reports = logon::join(&root, r"User Data\Crashpad\reports");
     let snapshot = logon::join(
         &logon::join(&root, "Snapshots"),
         &format!(r"{}\snapshot.json", label(&new)),
@@ -294,7 +298,7 @@ fn made_ready(system: &dyn System, base: &str, case: &str) -> Step<(Ready, Strin
         starts.push(crashed_start(system, &reports, before));
         if i == 0 {
             snapshot_taken = system.exists(&snapshot);
-            mark_after_update(system, &data)?;
+            mark_after_update(system, &logon::join(&root, "User Data"))?;
         }
     }
     Ok((
@@ -335,32 +339,44 @@ fn start_guard(system: &dyn System, root: &str) -> Ps {
     read_field(system, &logon::join(&uc::update_folder(root), "start-guard"))
 }
 
+/// What `passed-over` says: its trimmed text, "" when the file is not there, JSON null when it cannot be read.
+pub fn passed_over(system: &dyn System, root: &str) -> Ps {
+    let passed_path = logon::join(&uc::update_folder(root), "passed-over");
+    match logon::read_text(system, &passed_path) {
+        Some(text) => Ps::Str(text.trim().to_string()),
+        None if !system.exists(&passed_path) => Ps::Str(String::new()),
+        None => Ps::Null,
+    }
+}
+
+/// Closes the browser and reads the profile's `Bookmarks` and `Local State`, JSON null for a file that cannot be
+/// read.
+pub fn profile(system: &dyn System, root: &str) -> Fields {
+    uc::close_browser(system);
+    let data = logon::join(root, "User Data");
+    vec![
+        (
+            "bookmarks",
+            read_field(system, &logon::join(&data, r"Default\Bookmarks")),
+        ),
+        ("local_state", read_field(system, &logon::join(&data, "Local State"))),
+    ]
+}
+
 /// What a case says after its last answer: whether a `window` came, `current`, `passed-over`, the versions running,
 /// update.log's events, the question's answers and `start-guard`; then the browser is closed and the profile's marks
 /// are read.
 fn state(system: &dyn System, root: &str, window: bool) -> Fields {
-    let passed_path = logon::join(&uc::update_folder(root), "passed-over");
-    let passed = match logon::read_text(system, &passed_path) {
-        Some(text) => Ps::Str(text.trim().to_string()),
-        None if !system.exists(&passed_path) => Ps::Str(String::new()),
-        None => Ps::Null,
-    };
     let mut fields = vec![
         ("window", Ps::Bool(window)),
         ("current", uc::ps_list(&uc::current(system, root))),
-        ("passed_over", passed),
+        ("passed_over", passed_over(system, root)),
         ("running", uc::ps_list(&uc::running_versions(system, root))),
         ("events", uc::ps_list(&uc::read_log(system, root))),
         ("asked", uc::ps_list(&asked_reasons(system, root))),
         ("start_guard", start_guard(system, root)),
     ];
-    uc::close_browser(system);
-    let data = logon::join(root, "User Data");
-    fields.push((
-        "bookmarks",
-        read_field(system, &logon::join(&data, r"Default\Bookmarks")),
-    ));
-    fields.push(("local_state", read_field(system, &logon::join(&data, "Local State"))));
+    fields.extend(profile(system, root));
     fields
 }
 
@@ -417,7 +433,7 @@ pub fn answer(system: &dyn System, dialog: isize, button: i32) -> bool {
 
 /// What a case found: how many questions came, and its own fields.
 type Found = (i64, Fields);
-type Fields = Vec<(&'static str, Ps)>;
+pub type Fields = Vec<(&'static str, Ps)>;
 
 /// `put-back` and `keep`: one question, answered with `button`.
 fn fallback(system: &dyn System, case: &str, root: &str, button: i32) -> Step<Found> {

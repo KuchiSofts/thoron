@@ -22,6 +22,7 @@ mod pages;
 mod sandbox_browser_update_check;
 mod sandbox_chrome_passwords_check;
 mod sandbox_first_run_check;
+mod sandbox_go_back_check;
 mod sandbox_guides_check;
 mod sandbox_import_chrome_firefox_check;
 mod sandbox_import_extensions_check;

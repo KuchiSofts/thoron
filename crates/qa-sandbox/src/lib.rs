@@ -24,6 +24,7 @@ pub mod pages;
 pub mod sandbox_browser_update_check;
 pub mod sandbox_chrome_passwords_check;
 pub mod sandbox_first_run_check;
+pub mod sandbox_go_back_check;
 pub mod sandbox_guides_check;
 pub mod sandbox_import_chrome_firefox_check;
 pub mod sandbox_import_extensions_check;
@@ -55,6 +56,7 @@ pub const CHECKS: &[(&str, &str, Main)] = &[
     ("sandbox-browser-update-check", sandbox_browser_update_check::DOC, sandbox_browser_update_check::main),
     ("sandbox-chrome-passwords-check", sandbox_chrome_passwords_check::DOC, sandbox_chrome_passwords_check::main),
     ("sandbox-first-run-check", sandbox_first_run_check::DOC, sandbox_first_run_check::main),
+    ("sandbox-go-back-check", sandbox_go_back_check::DOC, sandbox_go_back_check::main),
     ("sandbox-guides-check", sandbox_guides_check::DOC, sandbox_guides_check::main),
     ("sandbox-import-chrome-firefox-check", sandbox_import_chrome_firefox_check::DOC, sandbox_import_chrome_firefox_check::main),
     ("sandbox-import-extensions-check", sandbox_import_extensions_check::DOC, sandbox_import_extensions_check::main),
@@ -86,6 +88,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         guide_setpw::INSIDE,
         sandbox_browser_update_check::INSIDE,
         sandbox_first_run_check::INSIDE,
+        sandbox_go_back_check::INSIDE,
         sandbox_import_chrome_firefox_check::INSIDE,
         sandbox_import_extensions_check::INSIDE,
         sandbox_import_tabs_check::INSIDE,

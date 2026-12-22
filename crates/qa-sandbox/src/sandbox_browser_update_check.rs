@@ -309,7 +309,7 @@ pub(crate) fn start_thoron(system: &dyn System, exe: &str, flags: &[String]) -> 
 }
 
 /// [`start_thoron`] for a browser with its DevTools on `port`.
-fn start_thoron_at(system: &dyn System, exe: &str, flags: &[String], port: u16) -> Step<bool> {
+pub(crate) fn start_thoron_at(system: &dyn System, exe: &str, flags: &[String], port: u16) -> Step<bool> {
     trace(system, &format!("start {exe}"));
     system
         .start(exe, flags, &Start::default())
@@ -371,7 +371,7 @@ fn start_drive_with(system: &dyn System, what: &str, arg: Option<&str>, port: u1
 }
 
 /// What the drive that wrote `drive-<name>.json` saw; None: no file, or one that is not JSON.
-fn drive_found(system: &dyn System, name: &str) -> Option<Ps> {
+pub(crate) fn drive_found(system: &dyn System, name: &str) -> Option<Ps> {
     logon::read_text(system, &out_path(&format!("drive-{name}.json")))
         .and_then(|text| powershell::convert_from_json(&text).ok())
 }

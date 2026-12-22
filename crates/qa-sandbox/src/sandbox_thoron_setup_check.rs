@@ -900,12 +900,7 @@ fn mark_profile(
         .write_bytes(&logon::join(thoron, MARKER), b"kept?")
         .map_err(|e| logon::system_message(&e))?;
     if answer.is_some() {
-        system
-            .write_bytes(
-                &logon::join(thoron, r"User Data\Default\Bookmarks"),
-                pq::BEFORE.as_bytes(),
-            )
-            .map_err(|e| logon::system_message(&e))?;
+        pq::put_bookmarks(system, &logon::join(thoron, "User Data"), pq::BEFORE)?;
     }
     let snapshot = bu::snapshot(system, &logon::join(thoron, "User Data"), "before")?;
     r.set("snapshot_before", snapshot);

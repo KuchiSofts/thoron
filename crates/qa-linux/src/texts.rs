@@ -853,6 +853,7 @@ drive close 30
 closed
 as_tester mkdir -p "$PROFILE/Default"
 as_tester cp "$W/bookmarks-before" "$PROFILE/Default/Bookmarks"
+as_tester rm -f "$PROFILE/Default/EncryptedBookmarks2"
 
 step update
 start_thoron update
@@ -872,6 +873,7 @@ for n in 1 2 3; do
   echo "$n $before $(count_dmp) $ended" >> "$out/crashes.txt"
   if [ "$n" = 1 ]; then
     as_tester cp "$W/bookmarks-after" "$PROFILE/Default/Bookmarks"
+    as_tester rm -f "$PROFILE/Default/EncryptedBookmarks2"
     as_tester sed -i '1s/^{/{"thoron_check_after_update":true,/' "$PROFILE/Local State"
   fi
 done
@@ -1033,6 +1035,7 @@ for copy in minor major per-user; do
   drive close 30 "close-$copy-first"
   closed
   as_tester cp "$W/bookmarks-before" "$PROFILE/Default/Bookmarks"
+  as_tester rm -f "$PROFILE/Default/EncryptedBookmarks2"
   as_tester mkdir -p /home/tester/new
   as_tester tar -xf "$W/$archive.tar.xz" -C /home/tester/new || echo 1 > "$out/unpack_exit"
   as_tester mv "/home/tester/new/ThoronPortable/Application/$newer" "$APP/$newer"
@@ -1047,6 +1050,7 @@ for copy in minor major per-user; do
   closed
   [ "$copy" = major ] && [ -f "$PKG/Snapshots/before-$newer/snapshot.json" ] && echo yes > "$out/snapshot.txt"
   as_tester cp "$W/bookmarks-after" "$PROFILE/Default/Bookmarks"
+  as_tester rm -f "$PROFILE/Default/EncryptedBookmarks2"
   as_tester sed -i '1s/^{/{"thoron_check_after_update":true,/' "$PROFILE/Local State"
   [ "$copy" = per-user ] || mv /home/tester/p/ThoronPortable "/home/tester/kept-$copy"
   rm -rf /home/tester/new

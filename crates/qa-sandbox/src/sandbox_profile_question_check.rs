@@ -237,7 +237,7 @@ pub fn updated(system: &dyn System, root: &str, new: &str, old: &str, major: boo
             .write_bytes(&logon::join(root, path), text.as_bytes())
             .map_err(|e| logon::system_message(&e))
     };
-    write(r"User Data\Default\Bookmarks", BEFORE)?;
+    put_bookmarks(system, &logon::join(root, "User Data"), BEFORE)?;
     if major {
         let update = uc::update_folder(root);
         system.make_dirs(&update).map_err(|e| logon::system_message(&e))?;
@@ -248,13 +248,19 @@ pub fn updated(system: &dyn System, root: &str, new: &str, old: &str, major: boo
     Ok(window)
 }
 
+/// `text` as the bookmarks of the profile folder `data`. The encrypted copy Chromium 160 keeps beside them goes: the
+/// browser reads that one first and would not see these.
+pub fn put_bookmarks(system: &dyn System, data: &str, text: &str) -> Step<()> {
+    system.remove_file(&logon::join(data, r"Default\EncryptedBookmarks2"));
+    system
+        .write_bytes(&logon::join(data, r"Default\Bookmarks"), text.as_bytes())
+        .map_err(|e| logon::system_message(&e))
+}
+
 /// Writes the marks of the newer version into the profile folder `data`, as if its first start had left them:
 /// [`after`] in `Bookmarks` and the key in `Local State`.
 pub fn mark_after_update(system: &dyn System, data: &str) -> Step<()> {
-    let bookmarks = logon::join(data, r"Default\Bookmarks");
-    system
-        .write_bytes(&bookmarks, after().as_bytes())
-        .map_err(|e| logon::system_message(&e))?;
+    put_bookmarks(system, data, &after())?;
     let local_state = logon::join(data, "Local State");
     let text =
         logon::read_text(system, &local_state).ok_or(r"User Data\Local State could not be read after the update")?;

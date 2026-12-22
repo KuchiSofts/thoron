@@ -15,8 +15,8 @@ use thoron_common::pyjson::{json, Text, Value};
 use thoron_common::{tar, xz};
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{
-    asks_relaunch, bump, downloads_note, js_press_check_again, relaunch, signed_packages, take_up_record, test_key,
-    updating, waits_its_turn, GH_REPO,
+    asks_relaunch, bump, downloads_note, js_press_check_again, js_press_relaunch, relaunch, signed_packages,
+    take_up_record, test_key, updating, waits_its_turn, GH_REPO,
 };
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -34,8 +34,8 @@ use crate::dark_mode::named;
 use crate::machine::{self, head, list_repr, repr, tail, Read as ReadFn};
 
 pub use crate::texts::{
-    BROWSER_UPDATE_BADGE_SCRIPT as BADGE_SCRIPT, BROWSER_UPDATE_DOC as DOC, BROWSER_UPDATE_SCRIPT as SCRIPT,
-    BROWSER_UPDATE_TWO_SCRIPT as TWO_SCRIPT,
+    BROWSER_UPDATE_BADGE_SCRIPT as BADGE_SCRIPT, BROWSER_UPDATE_CRASHED_SCRIPT as CRASHED_SCRIPT,
+    BROWSER_UPDATE_DOC as DOC, BROWSER_UPDATE_SCRIPT as SCRIPT, BROWSER_UPDATE_TWO_SCRIPT as TWO_SCRIPT,
 };
 
 pub const VARIANT: &str = "linux-x64-avx2";
@@ -46,6 +46,8 @@ pub const SECOND_DEVTOOLS: u16 = 9336;
 /// `--badge` (ROADMAP P3.33): the port of UI DevTools, the browser's own toolbar and menus.
 pub const UI_DEVTOOLS: u16 = 9337;
 pub const NEWER_THORON: &str = "0.1.2";
+/// The Thoron version of the release after `NEWER_THORON` in `--crashed-starts`.
+pub const AFTER_THORON: &str = "0.1.3";
 pub const MACHINE: &str = "thoron-test-2604";
 
 /// The programs of the Linux build that go into the machine.
@@ -113,7 +115,40 @@ pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String,
     prepare_with(archive, folder, key, SCRIPT)
 }
 
-/// [`prepare`] with the machine's script `script` (that of `--badge` or `--two-at-once`).
+/// One release in `into`: the archive's package with its version folder renamed to `version`, and its manifest
+/// (Thoron version `thoron`, applied by `older` and later) signed by `key`.
+fn release(
+    archive: &Path,
+    folder: &Path,
+    into: &Path,
+    version: &str,
+    older: &str,
+    thoron: &str,
+    key: &[u8; 32],
+) -> Result<()> {
+    let next = folder.join("next");
+    fs::create_dir_all(&next)?;
+    fs::create_dir_all(into)?;
+    let renamed = renamed_archive(archive, older, version, &next.join(pl::tar_name(version, VARIANT)))?;
+    let package = pl::update_zip(&renamed, into).map_err(|e| value_error(e.0))?;
+    fs::remove_file(&renamed)?;
+    let name = package
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let url = format!("https://github.com/{GH_REPO}/releases/download/v{thoron}/{name}");
+    let full = mf::file_entry(&package, &url)?;
+    let entry = thoron_common::pyjson::Value::map([(
+        VARIANT,
+        thoron_common::pyjson::Value::map([("portable", thoron_common::pyjson::Value::map([("full", full)]))]),
+    )]);
+    let (raw, sig) = signed_packages(version, entry, Some(older), key, thoron)?;
+    fs::write(into.join("update.json"), raw)?;
+    fs::write(into.join("update.json.sig"), sig)?;
+    Ok(())
+}
+
+/// [`prepare`] with the machine's script `script` (that of `--badge`, `--two-at-once` or `--crashed-starts`).
 pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str) -> Result<(String, String, String)> {
     let older = archive_version(archive)?;
     let newer = bump(&older, 1)?;
@@ -125,28 +160,19 @@ pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str)
     }
     files::copy2(archive, &folder.join("older.tar.xz"))?;
     // the next version as a release has it: its .tar.xz, and from that the .zip the updater takes (P3.23)
-    fs::create_dir(folder.join("next"))?;
-    let renamed = renamed_archive(
-        archive,
-        &older,
-        &newer,
-        &folder.join("next").join(pl::tar_name(&newer, VARIANT)),
-    )?;
-    let package = pl::update_zip(&renamed, &folder.join("www")).map_err(|e| value_error(e.0))?;
-    fs::remove_file(&renamed)?;
-    let name = package
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let url = format!("https://github.com/{GH_REPO}/releases/download/v{NEWER_THORON}/{name}");
-    let full = mf::file_entry(&package, &url)?;
-    let entry = thoron_common::pyjson::Value::map([(
-        VARIANT,
-        thoron_common::pyjson::Value::map([("portable", thoron_common::pyjson::Value::map([("full", full)]))]),
-    )]);
-    let (raw, sig) = signed_packages(&newer, entry, Some(&older), key, NEWER_THORON)?;
-    fs::write(folder.join("www/update.json"), raw)?;
-    fs::write(folder.join("www/update.json.sig"), sig)?;
+    release(archive, folder, &folder.join("www"), &newer, &older, NEWER_THORON, key)?;
+    if script == CRASHED_SCRIPT {
+        let after = bump(&newer, 1)?;
+        release(
+            archive,
+            folder,
+            &folder.join("www-after"),
+            &after,
+            &older,
+            AFTER_THORON,
+            key,
+        )?;
+    }
     let (_, _, spki) = cert::certificate(&folder.join("tls"))?;
     files::write_text_newline(&folder.join("read_status.js"), READ_STATUS, "\n")?;
     // the copy's take-up records (ROADMAP P3.29), which the script puts in its update folder: its whole turn, then
@@ -370,13 +396,15 @@ pub fn run_machine(
     Ok((found, older, newer, joined.join(" | ")))
 }
 
-/// What a run of `--badge` or `--two-at-once` proves.
+/// What a run of `--badge`, `--two-at-once` or `--crashed-starts` proves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Case {
     /// The `.deb` copy's badge on the app menu, nothing installed (ROADMAP P3.33).
     Badge,
     /// Two browsers of one portable copy update it at once (ROADMAP P3.36).
     TwoAtOnce,
+    /// A new version that crashes at its first three starts goes back by itself (ROADMAP P3.30).
+    CrashedStarts,
 }
 
 /// One machine for `case`, put back to its clean state first; (what failed, older, newer, what the run showed).
@@ -397,6 +425,7 @@ pub fn run_case(
     let script = match case {
         Case::Badge => BADGE_SCRIPT,
         Case::TwoAtOnce => TWO_SCRIPT,
+        Case::CrashedStarts => CRASHED_SCRIPT,
     };
     let (older, newer, spki) = prepare_with(archive, &folder, key, script)?;
     let tools = folder.join("tools");
@@ -419,6 +448,11 @@ pub fn run_case(
             let found = uc::two_problems(&got, &older, &newer);
             let note = downloads_note(&older).map(|note| format!("; NOTE {note}"));
             (found, older, newer, uc::two_said(&got) + &note.unwrap_or_default())
+        }
+        Case::CrashedStarts => {
+            let after = bump(&newer, 1)?;
+            let found = uc::crashed_problems(&got, &older, &newer, &after);
+            (found, older, after, uc::crashed_said(&got))
         }
     })
 }
@@ -747,13 +781,54 @@ fn press_check_again(port: u16) -> Result<String> {
     Ok(py::get_of(result, "value")?.map(py::str).unwrap_or_default())
 }
 
+/// The About page's Relaunch button pressed as a person presses it: "pressed", or "hidden" when it is not shown or
+/// there is no About page.
+fn press_relaunch(port: u16) -> Result<String> {
+    let mut found = None;
+    for t in pages(port)? {
+        let url = py::get_of(&t, "url")?.cloned().unwrap_or_else(|| json!(""));
+        if py::text_for(&url, "startswith")?.starts_with("chrome://settings") {
+            found = Some(t);
+            break;
+        }
+    }
+    let Some(tab) = found else {
+        return Ok("hidden".into());
+    };
+    let mut ws = socket(&tab)?;
+    let reply = ws.call(
+        "Runtime.evaluate",
+        json!({"expression": js_press_relaunch(), "returnByValue": true}),
+    );
+    ws.close();
+    let reply = reply?;
+    let result = py::index_of(&reply, "result")?;
+    Ok(py::get_of(result, "value")?
+        .map(py::str)
+        .unwrap_or_else(|| "hidden".into()))
+}
+
+/// The browser id `/json/version` names: the last part of its `webSocketDebuggerUrl`.
+fn browser_id(version: &Value) -> Option<String> {
+    let url = version.get("webSocketDebuggerUrl")?.as_str()?;
+    if url.is_empty() {
+        return None;
+    }
+    Some(url.trim_end_matches('/').rsplit('/').next()?.to_string())
+}
+
 /// `drive`: `update` asks the About page to look and waits for the relaunch request (once the line says the copy
 /// waits its turn in the staged take-up, ROADMAP P3.29, it presses Check again first and keeps what the copy held
 /// then as `take_up`); `again` leaves the page first, so that opening it again is a look of its own (P3.36);
 /// `badge` reads the app menu's badge ([`crate::update_cases::drive_badge`], P3.33, its tree beside `out`);
-/// `close` ends the browser as from its menu; what it saw goes to `out`.
+/// `relaunch` presses the About page's Relaunch button and waits for another browser to answer on the port
+/// (P3.30); `close` ends the browser as from its menu; what it saw goes to `out`.
 pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) -> Result<()> {
-    let mut found = json!({"texts": [], "beats": [], "errors": []});
+    let mut found = if what == "relaunch" {
+        json!({"pressed": "hidden", "again": false, "errors": []})
+    } else {
+        json!({"texts": [], "beats": [], "errors": []})
+    };
     let save = |found: &Value| files::write_text(out, &py::dumps_indent(found, 1));
     let done = (|| -> Result<()> {
         let read = files::read_text(read_file)?;
@@ -779,7 +854,7 @@ pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) ->
                 app,
                 &mut found,
                 &save,
-                &|t| asks_relaunch(t) || waits_its_turn(t),
+                &|t| asks_relaunch(t) || waits_its_turn(t) || crate::update_cases::says_passed_over(t),
                 900.0,
             )?;
             if waits_its_turn(&said) {
@@ -792,6 +867,27 @@ pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) ->
                 if pressed {
                     wait_line(port, &read, app, &mut found, &save, &asks_relaunch, 900.0)?;
                 }
+            }
+        } else if what == "relaunch" {
+            let before = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
+            let before = browser_id(&before);
+            let pressed = press_relaunch(port)?;
+            let mut again = false;
+            if pressed == "pressed" {
+                let end = py::time() + 120.0;
+                while py::time() < end {
+                    if let Ok(version) = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 2.0) {
+                        if browser_id(&version).is_some_and(|id| before.as_deref() != Some(id.as_str())) {
+                            again = true;
+                            break;
+                        }
+                    }
+                    py::sleep(1.0);
+                }
+            }
+            if let Value::Map(map) = &mut found {
+                map.insert("pressed".into(), json!(pressed));
+                map.insert("again".into(), json!(again));
             }
         } else if what == "close" {
             let version = http::get_json(&format!("http://127.0.0.1:{port}/json/version"), 10.0)?;
@@ -821,7 +917,7 @@ pub struct Options {
     pub manifest_key: Option<PathBuf>,
     pub per_user: bool,
     pub scheduled: bool,
-    /// `--badge` or `--two-at-once` instead of an update.
+    /// `--badge`, `--two-at-once` or `--crashed-starts` instead of an update.
     pub case: Option<Case>,
     pub linux_tools: PathBuf,
 }
@@ -869,6 +965,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let copy = match a.case {
         Some(Case::Badge) => ".deb copy, the badge".to_string(),
         Some(Case::TwoAtOnce) => "portable copy, two browsers at once".to_string(),
+        Some(Case::CrashedStarts) => "portable copy, crashed starts".to_string(),
         None => format!(
             "{}{}",
             if a.per_user {
@@ -927,12 +1024,12 @@ fn helper(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             }
         }
         _ => {
-            // drive <update|close> <port> <out> <tools> <read_status.js> <Application folder>
+            // drive <update|again|badge|close|relaunch> <port> <out> <tools> <read_status.js> <Application folder>
             let [_, what, port, file, _tools, read_file, app] = argv else {
                 let _ = writeln!(
                     err,
                     "{}",
-                    usage("drive <update|close> <port> <out> <tools> <read file> <app>")
+                    usage("drive <update|again|badge|close|relaunch> <port> <out> <tools> <read file> <app>")
                 );
                 return 2;
             };
@@ -940,7 +1037,7 @@ fn helper(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 let _ = writeln!(
                     err,
                     "{}",
-                    usage("drive <update|close> <port> <out> <tools> <read file> <app>")
+                    usage("drive <update|again|badge|close|relaunch> <port> <out> <tools> <read file> <app>")
                 );
                 return 2;
             };
@@ -974,6 +1071,8 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             .help("the .deb copy shows the app menu's badge and installs nothing (ROADMAP P3.33)"),
         Opt::new("--two-at-once", Kind::Flag)
             .help("two browsers of one portable copy update it at once (ROADMAP P3.36)"),
+        Opt::new("--crashed-starts", Kind::Flag)
+            .help("a new version that crashes at its first starts goes back by itself (ROADMAP P3.30)"),
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
     ];
     let prog = format!("{} linux-browser-update-check", cli::PROGRAM);
@@ -990,7 +1089,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             err,
         );
     }
-    let runs = ["--per-user", "--badge", "--two-at-once"]
+    let runs = ["--per-user", "--badge", "--two-at-once", "--crashed-starts"]
         .iter()
         .filter(|name| a.flag(name))
         .count();
@@ -999,7 +1098,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         return cli::error(
             &usage,
             &prog,
-            "--per-user, --badge and --two-at-once are runs of their own: give one of them",
+            "--per-user, --badge, --two-at-once and --crashed-starts are runs of their own: give one of them",
             err,
         );
     }
@@ -1017,6 +1116,8 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             Some(Case::Badge)
         } else if a.flag("--two-at-once") {
             Some(Case::TwoAtOnce)
+        } else if a.flag("--crashed-starts") {
+            Some(Case::CrashedStarts)
         } else {
             None
         },

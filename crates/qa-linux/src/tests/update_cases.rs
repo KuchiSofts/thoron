@@ -1,14 +1,17 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of `linux-browser-update-check --badge` (ROADMAP P3.33) and `--two-at-once` (P3.36): the reading of
-//! the app menu, what the results say, and the scripts the machine runs. None starts a machine or a browser.
+//! The tests of `linux-browser-update-check --badge` (ROADMAP P3.33), `--two-at-once` (P3.36) and
+//! `--crashed-starts` (P3.30): the reading of the app menu, what the results say, and the scripts the machine
+//! runs. None starts a machine or a browser.
 
 use std::path::Path;
 use std::sync::Mutex;
 
 use thoron_common::pyjson::json;
-use thoron_qa::about_updater_states_check::test_key;
+use thoron_qa::about_updater_states_check::{bump, test_key};
+use thoron_release::zip;
+use thoron_update_manifest as mf;
 
 use super::{reader, Temp};
 use crate::browser_update::*;
@@ -652,4 +655,330 @@ fn the_stand_in_sends_the_package_slowly_so_two_looks_meet() {
     }
     // three blocks of 1 MB at most, each followed by a 30th of a second; the signature is sent at once
     assert_eq!(*slept.lock().unwrap(), vec![1.0 / 30.0; 3]);
+}
+
+/// The About page's line after the copy went back from the crashed release to the one before it.
+const PASSED_OVER_LINE: &str = "Thoron 0.1.2 (160.0.8195.4502) is available: this copy went back from it to the \
+                                 version before, so it waits for the next release.";
+const UPDATE_LINE: &str = "Nearly up to date! Relaunch Thoron to finish updating.";
+
+/// The results of a portable copy whose new version crashed at its first three starts and went back, then
+/// updated to the release after it through the About page's Relaunch button.
+fn crashed_good() -> Vec<(&'static str, String)> {
+    let after = bump(NEWER, 1).unwrap();
+    let update = json!({"texts": ["Checking for updates", "Updating Thoron (40%)", UPDATE_LINE]});
+    let again = json!({"texts": ["Checking for updates", PASSED_OVER_LINE]});
+    let next = json!({"texts": ["Checking for updates", "Updating Thoron (70%)", UPDATE_LINE]});
+    let relaunch = json!({"pressed": "pressed", "again": true, "errors": []});
+    let log = format!(
+        "20260101T000010Z download_done version={NEWER}\n\
+         20260101T000011Z apply_package version={NEWER} result=done code=0\n\
+         20260101T000012Z installed version={NEWER} thoron=0.1.2 installed={OLDER}\n\
+         20260101T000101Z start_crashed running={NEWER} crashed=1\n\
+         20260101T000102Z start_crashed running={NEWER} crashed=2\n\
+         20260101T000103Z start_crashed running={NEWER} crashed=3\n\
+         20260101T000104Z start_fell_back running={NEWER} crashed=3 back={OLDER}\n"
+    );
+    [
+        ("current-after-update.txt", NEWER.to_string()),
+        ("crashes.txt", "1 0 1 yes\n2 1 2 yes\n3 2 3 yes".into()),
+        ("update-back.log", log.clone()),
+        (
+            "running-exe.txt",
+            format!("/home/tester/p/ThoronPortable/Application/{OLDER}/thoron"),
+        ),
+        ("current-back.txt", OLDER.into()),
+        ("passed-over.txt", NEWER.into()),
+        ("versions-running.txt", format!("{OLDER}\n")),
+        ("drive-update.json", thoron_qa::py::compact(&update)),
+        ("drive-again.json", thoron_qa::py::compact(&again)),
+        ("served-before.txt", "5".into()),
+        (
+            "served-passed.txt",
+            "200 /a\n200 /b\n200 /c\n200 /d\n200 /e\n200 /update.json\n200 /update.json.sig\n".into(),
+        ),
+        ("update-passed.log", log),
+        ("current-passed.txt", OLDER.into()),
+        ("drive-update-after.json", thoron_qa::py::compact(&next)),
+        ("drive-relaunch.json", thoron_qa::py::compact(&relaunch)),
+        (
+            "running-exe-after.txt",
+            format!("/home/tester/p/ThoronPortable/Application/{after}/thoron"),
+        ),
+        ("current-after.txt", after.clone()),
+        ("versions-running-after.txt", format!("{after}\n")),
+        ("compare_exit", "0".into()),
+        ("root-asked.txt", String::new()),
+    ]
+    .into_iter()
+    .collect()
+}
+
+#[test]
+fn a_crashed_new_version_that_goes_back_by_itself_passes() {
+    let after = bump(NEWER, 1).unwrap();
+    assert_eq!(
+        crashed_problems(&reader(crashed_good()), OLDER, NEWER, &after),
+        Vec::<String>::new()
+    );
+    let said = crashed_said(&reader(crashed_good()));
+    assert!(said.contains("Relaunch"), "{said}");
+    assert!(said.contains("waits for the next release"), "{said}");
+}
+
+#[test]
+fn each_failure_of_crashed_starts_is_named() {
+    let after = bump(NEWER, 1).unwrap();
+    let good = crashed_good();
+    let get = |name: &str| {
+        good.iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let log = get("update-back.log");
+    let missing_start = log
+        .lines()
+        .filter(|l| !l.contains("crashed=2"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    let with_start_good = format!("{log}20260101T000105Z start_good running={NEWER} crashed=0\n");
+    let asked_package = format!(
+        "{}200 /KuchiSofts/thoron/releases/download/v0.1.2/thoron-{NEWER}-{VARIANT}-update.zip\n",
+        get("served-passed.txt")
+    );
+    let asked_delta = format!(
+        "{}200 /KuchiSofts/thoron/releases/download/v0.1.2/thoron-{NEWER}-{VARIANT}-update.delta\n",
+        get("served-passed.txt")
+    );
+    let with_download = format!(
+        "{}20260101T000106Z download_done version={after}\n",
+        get("update-passed.log")
+    );
+    let hidden = thoron_qa::py::compact(&json!({"pressed": "hidden", "again": false, "errors": []}));
+    let no_relaunch = thoron_qa::py::compact(&json!({"texts": ["Checking for updates"]}));
+    let cases: Vec<(&'static str, String, &str)> = vec![
+        ("current-after-update.txt", OLDER.into(), "update: current names"),
+        (
+            "crashes.txt",
+            "1 0 1 yes\n2 1 1 yes\n3 1 2 yes".into(),
+            "one more crash report",
+        ),
+        (
+            "crashes.txt",
+            "1 0 1 yes\n2 1 2 no\n3 2 3 yes".into(),
+            "not three starts that each ended",
+        ),
+        ("crashes.txt", String::new(), "not three starts"),
+        ("update-back.log", missing_start, "way back: update.log has the starts"),
+        (
+            "update-back.log",
+            with_start_good,
+            "way back: update.log has the starts",
+        ),
+        (
+            "running-exe.txt",
+            format!("/home/tester/p/ThoronPortable/Application/{NEWER}/thoron"),
+            "way back: the browser ran from",
+        ),
+        ("current-back.txt", NEWER.into(), "way back: current names"),
+        ("passed-over.txt", String::new(), "way back: passed-over names"),
+        (
+            "versions-running.txt",
+            format!("{OLDER}\n{NEWER}\n"),
+            "way back: the running processes",
+        ),
+        (
+            "drive-again.json",
+            "{}".into(),
+            "passed over: the About page does not say",
+        ),
+        (
+            "served-passed.txt",
+            asked_package,
+            "passed over: a package was asked for",
+        ),
+        ("served-passed.txt", asked_delta, "passed over: a package was asked for"),
+        (
+            "served-before.txt",
+            String::new(),
+            "passed over: the older version did not look",
+        ),
+        (
+            "served-before.txt",
+            "7".into(),
+            "passed over: the older version did not look",
+        ),
+        (
+            "update-passed.log",
+            with_download,
+            "passed over: update.log has 2 downloads",
+        ),
+        (
+            "update-passed.log",
+            String::new(),
+            "passed over: update.log has 0 downloads",
+        ),
+        ("current-passed.txt", NEWER.into(), "passed over: current names"),
+        (
+            "drive-update-after.json",
+            no_relaunch,
+            "next release: the About page never asked",
+        ),
+        (
+            "drive-relaunch.json",
+            hidden,
+            "next release: the Relaunch button was 'hidden'",
+        ),
+        (
+            "running-exe-after.txt",
+            format!("/home/tester/p/ThoronPortable/Application/{OLDER}/thoron"),
+            "next release: the browser ran from",
+        ),
+        ("current-after.txt", OLDER.into(), "next release: current names"),
+        (
+            "versions-running-after.txt",
+            format!("{OLDER}\n{after}\n"),
+            "next release: the running processes",
+        ),
+        ("compare_exit", "1".into(), "profile: thoron-profile-check"),
+        ("root-asked.txt", "123 sudo".into(), "asked for root"),
+    ];
+    for (field, value, words) in cases {
+        let mut files = crashed_good();
+        files.push((field, value));
+        let found = crashed_problems(&reader(files), OLDER, NEWER, &after);
+        assert_eq!(found.len(), 1, "{field}: {found:?}");
+        assert!(found[0].contains(words), "{field}: {found:?}");
+    }
+}
+
+#[test]
+fn missing_or_empty_crashed_starts_results_are_problems() {
+    let after = bump(NEWER, 1).unwrap();
+    for field in [
+        "current-after-update.txt",
+        "crashes.txt",
+        "update-back.log",
+        "running-exe.txt",
+        "current-back.txt",
+        "passed-over.txt",
+        "versions-running.txt",
+        "drive-again.json",
+        "served-before.txt",
+        "served-passed.txt",
+        "update-passed.log",
+        "current-passed.txt",
+        "drive-update-after.json",
+        "drive-relaunch.json",
+        "running-exe-after.txt",
+        "current-after.txt",
+        "versions-running-after.txt",
+        "compare_exit",
+    ] {
+        let mut files = crashed_good();
+        files.push((field, String::new()));
+        let found = crashed_problems(&reader(files), OLDER, NEWER, &after);
+        assert!(!found.is_empty(), "{field}: {found:?}");
+    }
+}
+
+#[test]
+fn prepare_crashed_starts_makes_the_release_after_the_next_one() {
+    let tmp = Temp::new("crashed-prepare");
+    let src = super::browser_update::package(&tmp.path().join("old.tar.xz"), false);
+    let folder = tmp.path().join("m");
+    let (older, newer, _) = prepare_with(&src, &folder, &test_key(), CRASHED_SCRIPT).unwrap();
+    assert_eq!(newer, bump(&older, 1).unwrap());
+    let after = bump(&newer, 1).unwrap();
+    let www = folder.join("www-after");
+    let names: Vec<String> = std::fs::read_dir(&www)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    let package = format!("thoron-{after}-{VARIANT}-update.zip");
+    assert_eq!(names.len(), 3, "{names:?}");
+    assert!(names.contains(&"update.json".to_string()), "{names:?}");
+    assert!(names.contains(&"update.json.sig".to_string()), "{names:?}");
+    assert!(names.contains(&package), "{names:?}");
+    let hosts = mf::Hosts::new(mf::DEFAULT_HOSTS).unwrap();
+    let data = mf::verify(
+        &std::fs::read(www.join("update.json")).unwrap(),
+        &std::fs::read(www.join("update.json.sig")).unwrap(),
+        &mf::public_key_of(&test_key()),
+        &hosts,
+    )
+    .unwrap();
+    assert_eq!(data.get("version").and_then(|v| v.as_str()), Some(after.as_str()));
+    assert_eq!(data.get("thoron_version").and_then(|v| v.as_str()), Some(AFTER_THORON));
+    let url = data
+        .get("packages")
+        .and_then(|p| p.get(VARIANT))
+        .and_then(|v| v.get("portable"))
+        .and_then(|p| p.get("full"))
+        .and_then(|f| f.get("url"))
+        .and_then(|u| u.as_str())
+        .unwrap();
+    assert!(url.ends_with(&package), "{url}");
+    assert!(url.contains(&format!("/v{AFTER_THORON}/")), "{url}");
+    let z = zip::open(&www.join(&package)).unwrap();
+    assert!(z
+        .getinfo(&format!("ThoronPortable/Application/{after}/thoron"))
+        .is_some());
+}
+
+#[test]
+fn the_crashed_starts_script_runs_in_a_window_through_the_launcher() {
+    let tmp = Temp::new("crashed-script");
+    let src = super::browser_update::package(&tmp.path().join("old.tar.xz"), false);
+    let folder = tmp.path().join("crashed");
+    prepare_with(&src, &folder, &test_key(), CRASHED_SCRIPT).unwrap();
+    let written = std::fs::read_to_string(folder.join("check.sh")).unwrap();
+    for placeholder in ["@PORT@", "@DEVTOOLS@", "@SECOND_DEVTOOLS@", "@UI_DEVTOOLS@"] {
+        assert!(!written.contains(placeholder), "{placeholder}");
+    }
+    for words in [
+        "apt-daily-upgrade.service",
+        "Xvfb :99",
+        "DISPLAY=:99",
+        "--ozone-platform=x11",
+        "--thoron-test-crash",
+        "cd '$PKG' && exec ./thoron",
+        "start_thoron first",
+        "profile-before.json",
+        "current-after-update.txt",
+        "Crash Reports",
+        "crashes.txt",
+        "current-back.txt",
+        "passed-over.txt",
+        "versions-running.txt",
+        "update-back.log",
+        "served-before.txt",
+        "drive again 120",
+        "update-passed.log",
+        "current-passed.txt",
+        "drive close 30",
+        "profile-after.json",
+        "compare_exit",
+        "cp \"$W/www-after\"/* \"$W/www/\"",
+        "drive update 900 update-after",
+        "drive relaunch 120",
+        "running-exe-after.txt",
+        "current-after.txt",
+        "versions-running-after.txt",
+        "root-asked.txt",
+    ] {
+        assert!(written.contains(words), "{words}");
+    }
+    assert!(!written.contains("--headless"));
+}
+
+#[test]
+fn the_relaunch_button_is_pressed_through_its_shadow_root() {
+    let js = thoron_qa::about_updater_states_check::js_press_relaunch();
+    assert!(js.contains("el.id === 'relaunch'"), "{js}");
+    assert!(js.contains("shadowRoot"), "{js}");
+    assert!(js.contains("return 'hidden'"), "{js}");
+    assert!(js.contains("return 'pressed'"), "{js}");
 }

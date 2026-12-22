@@ -1,9 +1,10 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! Two cases of `thoron-qa-linux linux-browser-update-check`: `--badge`, the app menu's badge of a `.deb` copy, which
-//! only tells (ROADMAP P3.33), and `--two-at-once`, two browsers of one portable copy updating it at once (P3.36)
-//! with one download (P3.42).
+//! Three cases of `thoron-qa-linux linux-browser-update-check`: `--badge`, the app menu's badge of a `.deb` copy,
+//! which only tells (ROADMAP P3.33), `--two-at-once`, two browsers of one portable copy updating it at once (P3.36)
+//! with one download (P3.42), and `--crashed-starts`, a portable copy whose new version crashes at its first starts
+//! and goes back by itself (P3.30).
 //! What runs inside the machine is the scripts of [`crate::texts`] and the `drive` of [`crate::browser_update`];
 //! the badge is read here: the button through UI DevTools (its label, and a click as a person gives it), the open
 //! menu from the browser window's accessibility tree on chrome://accessibility, since UI DevTools does not give a
@@ -562,6 +563,165 @@ pub fn two_problems(read: ReadFn, older: &str, newer: &str) -> Vec<String> {
         ));
     }
     out
+}
+
+/// Whether an About page line says the copy went back from the release on offer and waits for the next one.
+pub fn says_passed_over(line: &str) -> bool {
+    line.to_lowercase()
+        .contains("this copy went back from it to the version before, so it waits for the next release")
+}
+
+/// `--crashed-starts` (P3.30): what the results of a portable copy whose new version crashed at its first starts
+/// say is wrong. `older` is A, `newer` is B, the version that crashed, and `after` is C, the release after it.
+pub fn crashed_problems(read: ReadFn, older: &str, newer: &str, after: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut names = |step: &str, what: &str, file: &str, want: &str| {
+        let got = read(file);
+        if got.trim() != want {
+            out.push(format!("{step}: {what} {}, not {want}", repr(got.trim())));
+        }
+    };
+    names("update", "current names", "current-after-update.txt", newer);
+    names("way back", "current names", "current-back.txt", older);
+    names("way back", "passed-over names", "passed-over.txt", newer);
+    names(
+        "way back",
+        "the running processes are of",
+        "versions-running.txt",
+        older,
+    );
+    names("passed over", "current names", "current-passed.txt", older);
+    names("next release", "current names", "current-after.txt", after);
+    names(
+        "next release",
+        "the running processes are of",
+        "versions-running-after.txt",
+        after,
+    );
+    for (step, file, version) in [
+        ("way back", "running-exe.txt", older),
+        ("next release", "running-exe-after.txt", after),
+    ] {
+        let exe = read(file);
+        if !exe.contains(&format!("/Application/{version}/")) {
+            out.push(format!(
+                "{step}: the browser ran from {}, not the {version} folder",
+                repr(&exe)
+            ));
+        }
+    }
+    // three crashed starts: each ended by itself and left one more crash report
+    let crashes = read("crashes.txt");
+    let crashed = |(line, start): (&str, u32)| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let number = |at: usize| words.get(at).and_then(|w| w.parse::<u32>().ok());
+        number(0) == Some(start)
+            && number(1).is_some_and(|before| number(2) == Some(before + 1))
+            && words.get(3) == Some(&"yes")
+    };
+    if crashes.lines().count() != 3 || !crashes.lines().zip(1..).all(crashed) {
+        out.push(format!(
+            "crashes: not three starts that each ended with one more crash report ({})",
+            repr(&crashes)
+        ));
+    }
+    // the guard's own record: each crash counted by the start after it, the last of which went back
+    let back_log = read("update-back.log");
+    let running = format!("running={newer}");
+    let starts: Vec<String> = back_log
+        .lines()
+        .map(|line| line.split_whitespace().skip(1).collect::<Vec<_>>())
+        .filter(|words| words.first().is_some_and(|e| e.starts_with("start_")) && words.contains(&running.as_str()))
+        .map(|words| words.join(" "))
+        .collect();
+    let want = [
+        format!("start_crashed {running} crashed=1"),
+        format!("start_crashed {running} crashed=2"),
+        format!("start_crashed {running} crashed=3"),
+        format!("start_fell_back {running} crashed=3 back={older}"),
+    ];
+    if starts != want {
+        out.push(format!(
+            "way back: update.log has the starts {}, not {}",
+            list_repr(&starts),
+            list_repr(&want)
+        ));
+    }
+    // the older version sees the release it went back from, and takes nothing of it
+    let again = texts(read, "drive-again.json");
+    if !again.last().is_some_and(|line| says_passed_over(line)) {
+        out.push(format!(
+            "passed over: the About page does not say the copy waits for the next release ({})",
+            list_repr(&again)
+        ));
+    }
+    let served = read("served-passed.txt");
+    match read("served-before.txt").trim().parse::<usize>() {
+        Ok(before) if before > 0 && served.lines().count() > before => {
+            for line in served.lines().skip(before) {
+                if line.contains(".zip") || line.contains(".delta") {
+                    out.push(format!(
+                        "passed over: a package was asked for after the way back ({line})"
+                    ));
+                }
+            }
+        }
+        _ => out.push(format!(
+            "passed over: the older version did not look ({} requests before it, {} after)",
+            repr(read("served-before.txt").trim()),
+            served.lines().count()
+        )),
+    }
+    let downloads = |log: &str| log.lines().filter(|line| line.contains(" download_done ")).count();
+    let passed_log = read("update-passed.log");
+    if downloads(&passed_log) != 1 {
+        out.push(format!(
+            "passed over: update.log has {} downloads, not only the crashed version's ({})",
+            downloads(&passed_log),
+            tail(&passed_log, 300)
+        ));
+    }
+    // the release after it installs, and the page's own button starts it
+    let next = texts(read, "drive-update-after.json");
+    if !next.last().is_some_and(|line| asks_relaunch(line)) {
+        out.push(format!(
+            "next release: the About page never asked for a relaunch ({})",
+            list_repr(&next)
+        ));
+    }
+    let relaunch = drive_results(&read("drive-relaunch.json"));
+    if relaunch.get("pressed") != Some(&json!("pressed")) || relaunch.get("again") != Some(&json!(true)) {
+        out.push(format!(
+            "next release: the Relaunch button was {} and another browser answered: {} ({})",
+            py::repr_of(relaunch.get("pressed")),
+            py::str_of(relaunch.get("again")),
+            py::str_of(relaunch.get("errors"))
+        ));
+    }
+    if read("compare_exit").trim() != "0" {
+        out.push(format!(
+            "profile: thoron-profile-check found a difference: {}",
+            tail(&read("compare.txt"), 300)
+        ));
+    }
+    if !read("root-asked.txt").is_empty() {
+        out.push(format!(
+            "a process asked for root: {}",
+            tail(&read("root-asked.txt"), 200)
+        ));
+    }
+    out
+}
+
+/// What the `--crashed-starts` run showed, for the check's first line.
+pub fn crashed_said(read: ReadFn) -> String {
+    let last = |name: &str| texts(read, name).last().cloned().unwrap_or_default();
+    format!(
+        "update: {}; way back: {}; next release: {}",
+        last("drive-update.json"),
+        last("drive-again.json"),
+        last("drive-update-after.json")
+    )
 }
 
 /// What the run showed, for the check's first line.

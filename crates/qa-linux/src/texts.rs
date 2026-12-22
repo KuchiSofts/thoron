@@ -333,10 +333,20 @@ and the browser runs from the next version's folder. The copy's own view after t
 to date) is not read here, since the renamed build still sees the release as new; it is shown on Windows
 (sandbox-browser-update-check --portable), where two builds are used.
 
+With --crashed-starts (ROADMAP P3.30), a portable copy leaves a version that crashes at start by itself. The archive
+is a build made for tests: only that has --thoron-test-crash, which ends a start in a crash. The two later releases
+are the same build renamed, so a crash comes from the switch alone. The browser runs in a window on a virtual
+display, and every start is through the copy's launcher. The copy updates itself, then three starts crash, each with
+a crash report of its own. The fourth start, without the switch, must make the version before current again, note
+the crashed one as passed over (the update log counts each crash and then the way back) and start the older version
+through the launcher. That version's own look at the release it left must say so and download nothing. Then the
+release after it comes out: it must install, and the About page's own Relaunch button must start it, as the only
+version running. The profile must compare equal from before the update to after the way back.
+
     thoron-qa-linux linux-browser-update-check --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
         --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
         [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled] | --badge |
-        --two-at-once]
+        --two-at-once | --crashed-starts]
 Exit status 0 only when every step passes.
 "#;
 
@@ -607,6 +617,135 @@ readlink "/proc/$pid/exe" > "$out/running-exe.txt" 2>&1
 drive close @DEVTOOLS@ 30
 closed && echo yes > "$out/third-closed"
 kill $watcher $server 2>/dev/null
+step done
+"#;
+
+/// `thoron-qa-linux linux-browser-update-check --crashed-starts` (ROADMAP P3.30): the script.
+pub const BROWSER_UPDATE_CRASHED_SCRIPT: &str = r#"#!/bin/bash
+echo 1000 > /proc/self/oom_score_adj 2>/dev/null
+set -u
+W="$1"; TOOLS="$2"; SPKI="$3"; DEB="$4"
+out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
+export DEBIAN_FRONTEND=noninteractive
+# what the browser needs to run, as apt resolves the .deb's dependencies; then the package itself goes again
+apt-get update -qq > "$out/apt-update.txt" 2>&1
+cp "$DEB" /tmp/thoron.deb && chmod 644 /tmp/thoron.deb
+apt-get install -y -qq /tmp/thoron.deb xvfb > "$out/apt-deps.txt" 2>&1; echo $? > "$out/deps_exit"
+apt-get remove -y -qq thoron-browser >> "$out/apt-deps.txt" 2>&1
+apt-get install -y -qq curl >> "$out/apt-deps.txt" 2>&1
+step() { echo "$1" > "$out/reached"; }
+as_tester() { runuser -u tester -- env HOME=/home/tester "$@"; }
+PKG=/home/tester/p/ThoronPortable
+PROFILE="$PKG/User Data"
+APP="$PKG/Application"
+launch() {  # $1 a name for the files; $2 the switch for the build for tests, or nothing
+  as_tester env -u WAYLAND_DISPLAY DISPLAY=:99 bash -c "cd '$PKG' && exec ./thoron --ozone-platform=x11 --no-first-run --no-default-browser-check --remote-debugging-port=@DEVTOOLS@ '--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=$SPKI ${2:-} about:blank" > "$out/$1-run.txt" 2>&1 &
+}
+start_thoron() {  # $1 a name for the files; $2 a switch, or nothing; waits until DevTools answers
+  launch "$1" "${2:-}"
+  for i in $(seq 60); do curl -s -m 2 http://127.0.0.1:@DEVTOOLS@/json/version > /dev/null && return 0; sleep 1; done
+  return 1
+}
+drive() {  # $1 update, again, relaunch or close; $2 seconds; $3 the result file's name, or $1
+  name="${3:-$1}"
+  timeout $(( $2 + 60 )) runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" linux-browser-update-check drive "$1" @DEVTOOLS@ "$out/drive-$name.json" "$TOOLS" "$W/read_status.js" "$APP" > "$out/drive-$name-err.txt" 2>&1
+}
+closed() {  # every process of the copy ended
+  for i in $(seq 60); do pgrep -u tester -f "$APP/" > /dev/null || return 0; sleep 1; done
+  pkill -KILL -u tester -f "$APP/"; return 1
+}
+count_dmp() {  # the crash reports of the unlocked portable copy
+  find "$PROFILE/Crash Reports" -type f -name '*.dmp' 2>/dev/null | wc -l
+}
+running_versions() {  # the version folders the copy's running processes have in their path, each once
+  for p in $(pgrep -u tester -f "$APP/"); do
+    readlink "/proc/$p/exe" 2>/dev/null
+  done | sed -n "s#^$APP/\([^/]*\)/.*#\1#p" | sort -u
+}
+watch_sudo() {  # every process that asks for root during the run
+  while true; do pgrep -a '^(sudo|pkexec|su)$' >> "$out/root-asked.txt"; sleep 1; done
+}
+
+step unpack
+as_tester mkdir -p /home/tester/p
+as_tester tar -xf "$W/older.tar.xz" -C /home/tester/p; echo $? > "$out/unpack_exit"
+head -n 1 "$APP/current" > "$out/current-before.txt"
+# a share of 0 in the copy's take-up record (ROADMAP P3.29)
+as_tester mkdir -p "$APP/Update" && as_tester cp "$W/take-up-now" "$APP/Update/take-up"
+watch_sudo & watcher=$!
+"$TOOLS/thoron-qa-linux" linux-browser-update-check serve "$W/www" "$W/tls" @PORT@ "$out/served.txt" > "$out/serve.txt" 2>&1 &
+server=$!
+Xvfb :99 -screen 0 1280x800x24 -nolisten tcp > "$out/xvfb.txt" 2>&1 &
+display=$!
+sleep 2
+
+step "first start"
+start_thoron first && echo yes > "$out/first-started"
+sleep 5
+drive close 30
+closed && echo yes > "$out/first-closed"
+as_tester "$TOOLS/thoron-profile-check" snapshot "$PROFILE" --out "$out/profile-before.json" > "$out/snapshot-before.txt" 2>&1
+echo $? > "$out/snapshot-before_exit"
+
+step update
+start_thoron update
+drive update 900
+drive close 30
+closed
+head -n 1 "$APP/current" > "$out/current-after-update.txt"
+
+step crashes
+: > "$out/crashes.txt"
+for n in 1 2 3; do
+  before=$(count_dmp)
+  launch "crash-$n" --thoron-test-crash; started=$!
+  ended=no
+  for i in $(seq 90); do  # the launcher has ended, and with it every process of the copy
+    kill -0 $started 2>/dev/null || pgrep -u tester -f "$APP/" > /dev/null || { ended=yes; break; }
+    sleep 1
+  done
+  [ "$ended" = yes ] || pkill -KILL -u tester -f "$APP/"
+  after=$(count_dmp)
+  echo "$n $before $after $ended" >> "$out/crashes.txt"
+done
+
+step "way back"
+start_thoron back
+sleep 5
+pid=$(pgrep -u tester -o -f "$APP/.*/thoron ")
+readlink "/proc/$pid/exe" > "$out/running-exe.txt" 2>&1
+head -n 1 "$APP/current" > "$out/current-back.txt"
+head -n 1 "$APP/Update/passed-over" > "$out/passed-over.txt" 2>/dev/null
+running_versions > "$out/versions-running.txt"
+cp "$APP/Update/update.log" "$out/update-back.log" 2>/dev/null
+
+step "passed over"
+wc -l < "$out/served.txt" > "$out/served-before.txt"
+drive again 120
+cp "$out/served.txt" "$out/served-passed.txt" 2>/dev/null
+head -n 1 "$APP/current" > "$out/current-passed.txt"
+cp "$APP/Update/update.log" "$out/update-passed.log" 2>/dev/null
+drive close 30
+closed
+
+step profile
+as_tester "$TOOLS/thoron-profile-check" snapshot "$PROFILE" --out "$out/profile-after.json" > "$out/snapshot-after.txt" 2>&1
+as_tester "$TOOLS/thoron-profile-check" compare "$out/profile-before.json" "$out/profile-after.json" > "$out/compare.txt" 2>&1
+echo $? > "$out/compare_exit"
+
+step "next release"
+cp "$W/www-after"/* "$W/www/"
+start_thoron next
+drive update 900 update-after
+drive relaunch 120
+sleep 5
+pid=$(pgrep -u tester -o -f "$APP/.*/thoron ")
+readlink "/proc/$pid/exe" > "$out/running-exe-after.txt" 2>&1
+head -n 1 "$APP/current" > "$out/current-after.txt"
+running_versions > "$out/versions-running-after.txt"
+drive close 30
+closed
+kill $watcher $server $display 2>/dev/null
 step done
 "#;
 

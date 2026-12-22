@@ -132,6 +132,15 @@ pub fn js_press_check_again() -> String {
     )
 }
 
+/// The About page's Relaunch button pressed as a person presses it: "pressed", or "hidden" when it is not shown.
+pub fn js_press_relaunch() -> String {
+    format!(
+        "(() => {{ {FIND_ALL} const b = all.find(el => el.id === 'relaunch'); \
+         if (!b || b.hidden || b.getBoundingClientRect().width === 0) return 'hidden'; \
+         b.click(); return 'pressed'; }})()"
+    )
+}
+
 // --- the update modes and the lines of the About page (ROADMAP P3.26, P3.29, P3.32, P3.33) --------------------------
 
 /// The About page's update mode switch set to `mode` as a person does (its change event): "set", or "no switch".

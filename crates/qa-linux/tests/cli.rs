@@ -168,26 +168,31 @@ fn the_refusals_of_the_checks_come_first() {
     assert!(
         text(&out.stderr).ends_with("error: --scheduled needs --per-user: only the per-user install has the timer\n")
     );
-    // the badge (P3.33) and two browsers at once (P3.36) are runs of their own
-    for other in ["--per-user", "--two-at-once"] {
-        let out = run(&[
-            "linux-browser-update-check",
-            "--archive",
-            "a",
-            "--deb",
-            "b",
-            "--root",
-            "c",
-            "--work",
-            "d",
-            "--linux-tools",
-            "e",
-            "--badge",
-            other,
-        ]);
-        assert_eq!(out.status.code(), Some(2));
-        assert!(text(&out.stderr)
-            .ends_with("error: --per-user, --badge and --two-at-once are runs of their own: give one of them\n"));
+    // the badge (P3.33), two browsers at once (P3.36) and crashed starts (P3.30) are runs of their own
+    let runs = ["--per-user", "--badge", "--two-at-once", "--crashed-starts"];
+    for (i, first) in runs.iter().enumerate() {
+        for second in &runs[i + 1..] {
+            let out = run(&[
+                "linux-browser-update-check",
+                "--archive",
+                "a",
+                "--deb",
+                "b",
+                "--root",
+                "c",
+                "--work",
+                "d",
+                "--linux-tools",
+                "e",
+                first,
+                second,
+            ]);
+            assert_eq!(out.status.code(), Some(2), "{first} {second}");
+            assert!(text(&out.stderr).ends_with(
+                "error: --per-user, --badge, --two-at-once and --crashed-starts are runs of their own: give one \
+                 of them\n"
+            ));
+        }
     }
     let out = run(&["linux-apt-repo-check", "--deb", "avx512=a.deb"]);
     assert_eq!(out.status.code(), Some(2));

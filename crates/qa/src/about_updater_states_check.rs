@@ -18,6 +18,7 @@ use thoron_update_manifest as mf;
 
 use crate::error::{Error, Result};
 use crate::py;
+use crate::sandbox_install_check::version;
 
 /// The private half of the update test key (32 bytes), published in the repository: only a test build trusts it.
 pub fn test_key() -> [u8; 32] {
@@ -82,6 +83,23 @@ pub fn waits_its_turn(line: &str) -> bool {
 /// Whether an About page line asks for a relaunch (`"relaunch" in text.lower()`).
 pub fn asks_relaunch(line: &str) -> bool {
     line.to_lowercase().contains("relaunch")
+}
+
+/// The build of the last release (0.1.11) whose browser downloads a release again that another browser of the copy
+/// has put in place already (ROADMAP P3.42).
+const LAST_THAT_DOWNLOADS_AGAIN: &str = "160.0.8195.4500";
+
+/// What is wrong with the downloads in `log` (update.log) of a copy that two browsers of `older` updated at once:
+/// a browser newer than [`LAST_THAT_DOWNLOADS_AGAIN`] leaves one `download_done`, however many looked.
+pub fn downloads_problem(log: &str, older: &str) -> Option<String> {
+    if version(older) <= version(LAST_THAT_DOWNLOADS_AGAIN) {
+        return None;
+    }
+    let done = log
+        .lines()
+        .filter(|l| l.split_whitespace().nth(1) == Some("download_done"))
+        .count();
+    (done != 1).then(|| format!("two at once: update.log has {done} downloads (download_done), not one"))
 }
 
 /// The About page's elements, in its shadow roots too, as `all` (the start of a script of the page).

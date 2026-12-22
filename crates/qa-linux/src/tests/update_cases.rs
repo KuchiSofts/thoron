@@ -214,8 +214,6 @@ fn two_good() -> Vec<(&'static str, String)> {
                  20260101T000010Z download_done version={NEWER}\n\
                  20260101T000011Z apply_package version={NEWER} current={NEWER} result=done code=0\n\
                  20260101T000011Z installed version={NEWER} thoron=0.1.2 installed={OLDER}\n\
-                 20260101T000200Z download_done version={NEWER}\n\
-                 20260101T000201Z apply_package version={NEWER} current={NEWER} result=already_current code=11\n\
                  20260101T000201Z installed version={NEWER} thoron=0.1.2 installed={OLDER}\n"
             ),
         ),
@@ -255,7 +253,8 @@ fn two_browsers_of_one_copy_that_end_with_one_update_pass() {
 #[test]
 fn two_at_once_without_busy_fails() {
     let log = format!(
-        "20260101T000011Z apply_package version={NEWER} result=done code=0\n\
+        "20260101T000010Z download_done version={NEWER}\n\
+         20260101T000011Z apply_package version={NEWER} result=done code=0\n\
          20260101T000201Z apply_package version={NEWER} result=already_current code=11\n"
     );
     let relaunch =
@@ -275,7 +274,7 @@ fn two_at_once_without_busy_fails() {
             found,
             [
                 "two at once: update.log has no look that found the update busy, so the two did not meet \
-              (['apply_package', 'apply_package'])"
+              (['download_done', 'apply_package', 'apply_package'])"
             ],
             "{changes:?}"
         );
@@ -285,17 +284,28 @@ fn two_at_once_without_busy_fails() {
 #[test]
 fn each_failure_of_two_at_once_is_named() {
     let two_installs = format!(
-        "20260101T000000Z busy\n20260101T000011Z apply_package version={NEWER} result=done code=0\n\
+        "20260101T000000Z busy\n20260101T000010Z download_done version={NEWER}\n\
+         20260101T000011Z apply_package version={NEWER} result=done code=0\n\
          20260101T000012Z apply_package version={NEWER} result=done code=0\n"
     );
     let failed = format!(
-        "20260101T000000Z busy\n20260101T000011Z apply_package version={NEWER} result=done code=0\n\
+        "20260101T000000Z busy\n20260101T000010Z download_done version={NEWER}\n\
+         20260101T000011Z apply_package version={NEWER} result=done code=0\n\
          20260101T000201Z apply_package version={NEWER} result=io_error code=7\n"
     );
-    let never_met = format!("20260101T000011Z apply_package version={NEWER} result=done code=0\n");
+    let never_met = format!(
+        "20260101T000010Z download_done version={NEWER}\n\
+         20260101T000011Z apply_package version={NEWER} result=done code=0\n"
+    );
     let install_failed = format!(
-        "20260101T000000Z busy\n20260101T000011Z apply_package version={NEWER} result=done code=0\n\
+        "20260101T000000Z busy\n20260101T000010Z download_done version={NEWER}\n\
+         20260101T000011Z apply_package version={NEWER} result=done code=0\n\
          20260101T000201Z failed version={NEWER} reason=install_failed\n"
+    );
+    // 0.1.11's browsers downloaded the release again (P3.42)
+    let two_downloads = format!(
+        "{}20260101T000200Z download_done version={NEWER}\n",
+        reader(two_good())("update.log")
     );
     let stuck = thoron_qa::py::compact(&json!({"texts": ["Checking for updates"]}));
     let refused = thoron_qa::py::compact(&json!({"texts": ["The update couldn't be installed. Try again."]}));
@@ -305,6 +315,11 @@ fn each_failure_of_two_at_once_is_named() {
             "update.log",
             two_installs,
             "update.log has 2 installs (apply_package code=0), not one",
+        ),
+        (
+            "update.log",
+            two_downloads,
+            "update.log has 2 downloads (download_done), not one",
         ),
         ("update.log", failed, "update.log: 20260101T000201Z apply_package"),
         ("update.log", never_met, "so the two did not meet"),

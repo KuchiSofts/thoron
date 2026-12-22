@@ -1066,6 +1066,7 @@ pub fn portable_problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
     for line in log.iter().filter(|l| l.contains("install_failed")) {
         out.push(format!("update.log: {line}"));
     }
+    out.extend(st::downloads_problem(&log.join("\n"), older));
     let again = lines("again_texts");
     if py::truthy_of(get("again_on")) && again.last().is_none_or(|last| !asks_relaunch(last)) {
         out.push(format!(

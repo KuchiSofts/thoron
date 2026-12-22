@@ -1165,6 +1165,33 @@ fn test_two_browsers_that_met_and_ended_with_one_update_pass() {
 }
 
 #[test]
+fn test_two_browsers_newer_than_0_1_11_download_the_release_once() {
+    // P3.42: 0.1.11's own browsers download it twice, a newer one only once
+    let (last, next) = ("160.0.8195.4500", "160.0.8195.4501");
+    let with = |older: &str, downloads: usize| {
+        let mut log = met_log().as_array().unwrap().clone();
+        for _ in 0..downloads {
+            log.push(json!("20261219T100020Z download_done version=160.0.8195.4502"));
+        }
+        let r = merge(&[
+            &two_at_once(),
+            &object(json!({"update_log": log, "current_before": [older], "current_after": [NEWER, older]})),
+        ]);
+        portable_problems(&r, older, NEWER)
+    };
+    assert_eq!(with(last, 2), Vec::<String>::new());
+    assert_eq!(with(next, 1), Vec::<String>::new());
+    for n in [0, 2] {
+        assert_eq!(
+            with(next, n),
+            [format!(
+                "two at once: update.log has {n} downloads (download_done), not one"
+            )]
+        );
+    }
+}
+
+#[test]
 fn test_what_went_wrong_with_two_at_once_is_named() {
     let failed = "The update couldn't be installed. Thoron keeps running the version it has.";
     let mut log = met_log().as_array().unwrap().clone();

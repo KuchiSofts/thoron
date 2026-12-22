@@ -2,7 +2,8 @@
 // LICENSE file.
 
 //! Two cases of `thoron-qa-linux linux-browser-update-check`: `--badge`, the app menu's badge of a `.deb` copy, which
-//! only tells (ROADMAP P3.33), and `--two-at-once`, two browsers of one portable copy updating it at once (P3.36).
+//! only tells (ROADMAP P3.33), and `--two-at-once`, two browsers of one portable copy updating it at once (P3.36)
+//! with one download (P3.42).
 //! What runs inside the machine is the scripts of [`crate::texts`] and the `drive` of [`crate::browser_update`];
 //! the badge is read here: the button through UI DevTools (its label, and a click as a person gives it), the open
 //! menu from the browser window's accessibility tree on chrome://accessibility, since UI DevTools does not give a
@@ -13,7 +14,7 @@ use std::io;
 use std::path::Path;
 
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::about_updater_states_check::{asks_relaunch, checking};
+use thoron_qa::about_updater_states_check::{asks_relaunch, checking, downloads_problem};
 use thoron_qa::cdp::{self, WebSocket};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::py;
@@ -388,6 +389,7 @@ pub fn two_problems(read: ReadFn, older: &str, newer: &str) -> Vec<String> {
             list_repr(&events)
         ));
     }
+    out.extend(downloads_problem(&log, older));
     let again = read("again-on");
     for port in two_ports() {
         let first = texts(read, &format!("drive-update-{port}.json"));

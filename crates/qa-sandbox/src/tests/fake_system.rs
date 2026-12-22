@@ -125,7 +125,8 @@ pub struct FakeSystem {
     /// a sharing violation.
     pub held: RefCell<Vec<String>>,
     /// What a read of the app menu finds: the buttons pressed, the items, the notes.
-    pub menu: (Vec<String>, Vec<String>, Vec<String>),
+    #[allow(clippy::type_complexity)]
+    pub menu: RefCell<(Vec<String>, Vec<String>, Vec<String>)>,
     /// What the next reads of the app menu find, in order; when empty, [`FakeSystem::menu`].
     #[allow(clippy::type_complexity)]
     pub menus: RefCell<Vec<(Vec<String>, Vec<String>, Vec<String>)>>,
@@ -204,7 +205,7 @@ impl FakeSystem {
             processes: RefCell::new(Vec::new()),
             waited: RefCell::new(Vec::new()),
             held: RefCell::new(Vec::new()),
-            menu: (Vec::new(), Vec::new(), Vec::new()),
+            menu: RefCell::new((Vec::new(), Vec::new(), Vec::new())),
             menus: RefCell::new(Vec::new()),
             on_args: Vec::new(),
             done: RefCell::new(Vec::new()),
@@ -982,7 +983,7 @@ impl System for FakeSystem {
         self.log(format!("app menu of {name}"));
         let mut menus = self.menus.borrow_mut();
         if menus.is_empty() {
-            self.menu.clone()
+            self.menu.borrow().clone()
         } else {
             menus.remove(0)
         }

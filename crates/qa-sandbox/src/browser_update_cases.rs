@@ -6,14 +6,14 @@
 //!
 //! * `--modes`: the update mode chosen on the About page, and what the next look and the daily task then do (off
 //!   asks nothing until Check again, tell me only tells, automatic installs); then, with the update addresses
-//!   blocked and the Sandbox's clock moved past the 14 days, the notice under the status, the failure in
-//!   update.log and a log with no path, name or address in it.
+//!   blocked and the Sandbox's clock moved past the 14 days, the notice under the status and in the app menu
+//!   (ROADMAP P3.44), the failure in update.log and a log with no path, name or address in it.
 //! * `--metered`: a build made for tests is told by a switch that its network is metered (Windows Sandbox's own
 //!   network never read as metered, whatever Windows was told, ROADMAP P3.33); the look tells, the app menu shows
 //!   the release, and nothing is downloaded.
 //! * `--every-user`: a copy installed for every user, offered a critical release: the look tells, the release
-//!   stands out on the page and in the app menu, nothing is installed, and with the clock moved it never says its
-//!   update information is overdue (it keeps no record of it).
+//!   stands out on the page and in the app menu, nothing is installed, and with the clock moved the same notice on
+//!   the page and in the app menu (its date is in Local State, as it has no update folder; ROADMAP P3.44).
 //! * `--halt`: a bad release is halted by a signed manifest with a higher serial that names the last good release;
 //!   the copy on the good release installs nothing, and the copy on the halted release stays on it and says so
 //!   (ROADMAP P3.29).
@@ -74,8 +74,6 @@ pub const TIME_SERVICES: [&str; 2] = ["vmictimesync", "w32time"];
 pub const BLOCKED_RULES: &str = "\"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\"";
 /// What a look that failed with no name resolved leaves in update.log.
 pub const LOGGED_FAILURE: &str = " failed reason=network_error_105";
-/// The start of the notice, since a date or for more than 14 days.
-pub const NOT_VERIFIED: &str = "hasn't been able to verify its update information";
 /// The switch that tells a build made for tests its network is metered. It is in no release and not in `source/`:
 /// the hook is a local edit of the test build, in `is_metered` of `thoron_update_win.cc`.
 pub const TEST_METERED: &str = "--thoron-test-metered";
@@ -366,9 +364,9 @@ fn move_clock(system: &dyn System) -> Step<(i64, Ps, String, i64)> {
 }
 
 /// P3.32: a look with every name refused, first on the Sandbox's own clock (no notice yet), then with the clock
-/// moved: each look's line and note, whether the clock stayed moved, and the copy's update.log: whether the lines
-/// it gained after the clock moved name the failure, and what a read of it finds that it must not hold (a path, a
-/// name, an address). Err: what threw.
+/// moved: each look's line, note and app menu (P3.44), whether the clock stayed moved, and the copy's update.log:
+/// whether the lines it gained after the clock moved name the failure, and what a read of it finds that it must
+/// not hold (a path, a name, an address). Err: what threw.
 fn overdue(system: &dyn System, r: &mut Ps, copy: &Copy, flags: &[String]) -> Step<()> {
     let mut blocked: Vec<String> = flags
         .iter()
@@ -382,12 +380,14 @@ fn overdue(system: &dyn System, r: &mut Ps, copy: &Copy, flags: &[String]) -> St
     bu::mark(system, r, "not_overdue");
     let started = bu::start_thoron(system, &copy.exe, &blocked)?;
     let look = bu::drive_as(system, "look", Some("blocked"), "not-yet-overdue", 120)?;
+    let read = menu(system);
     let closed = bu::stop_thoron(system)?;
     r.set(
         "not_overdue",
         Ps::ordered([
             ("started", Ps::Bool(started)),
             ("look", seen(look.as_ref())),
+            ("menu", read),
             ("closed", Ps::Bool(closed)),
         ]),
     );
@@ -399,6 +399,7 @@ fn overdue(system: &dyn System, r: &mut Ps, copy: &Copy, flags: &[String]) -> St
     let started = bu::start_thoron(system, &copy.exe, &blocked)?;
     let look = bu::drive_as(system, "look", Some("blocked"), "overdue", 120)?;
     let after_look = system.now_ms();
+    let read = menu(system);
     let closed = bu::stop_thoron(system)?;
     let log = read_log();
     let failed = logon::lines_of(&log)
@@ -422,6 +423,7 @@ fn overdue(system: &dyn System, r: &mut Ps, copy: &Copy, flags: &[String]) -> St
             ),
             ("started", Ps::Bool(started)),
             ("look", seen(look.as_ref())),
+            ("menu", read),
             ("closed", Ps::Bool(closed)),
             ("update_folder", Ps::Bool(system.exists(&copy.update))),
             ("log_from", Ps::Int(log_from as i64)),
@@ -698,18 +700,23 @@ fn task_problems(r: &Results, step: &str, mode: &str, out: &mut Vec<String>) {
     }
 }
 
-/// The app menu read: its button named [`st::MENU_LABEL`] and an item `item`.
-fn menu_problems(r: &Results, item: &str, out: &mut Vec<String>) {
-    let buttons = texts_at(r, &["look", "menu", "buttons"]);
-    let items = texts_at(r, &["look", "menu", "items"]);
-    if !buttons.iter().any(|b| st::says_update(b)) || !items.iter().any(|i| i.contains(item)) {
+/// The app menu read in `step`: its button named `label` and an item `item`.
+fn menu_problems(r: &Results, step: &str, label: &str, item: &str, out: &mut Vec<String>) {
+    let buttons = texts_at(r, &[step, "menu", "buttons"]);
+    let items = texts_at(r, &[step, "menu", "items"]);
+    // "Update" as a word: "Updates not verified" is another notice.
+    let named = |b: &String| match label {
+        st::MENU_LABEL => st::says_update(b),
+        _ => b.contains(label),
+    };
+    if !buttons.iter().any(named) || !items.iter().any(|i| i.contains(item)) {
         out.push(format!(
-            "menu: no button {} with the item {} (buttons {}, items {}, notes {})",
-            shown(st::MENU_LABEL),
+            "{step}, menu: no button {} with the item {} (buttons {}, items {}, notes {})",
+            shown(label),
             shown(item),
             thoron_common::python::list(&buttons),
             thoron_common::python::list(&items),
-            thoron_common::python::list(&texts_at(r, &["look", "menu", "notes"]))
+            thoron_common::python::list(&texts_at(r, &[step, "menu", "notes"]))
         ));
     }
 }
@@ -729,7 +736,8 @@ fn installs_nothing(r: &Results, step: &str, newer: &str, out: &mut Vec<String>)
 
 const DAY_MS: i64 = 86_400_000;
 
-/// P3.32: the clock moved and kept there through the look, and a look that failed.
+/// P3.32: the clock moved and kept there through the look, a look that failed, and the notice on the page and in the
+/// app menu (P3.44).
 fn overdue_problems(r: &Results, out: &mut Vec<String>) {
     let clock = |key: &str| at(r, &["overdue", "clock", key]).and_then(Value::as_i64);
     let moved = text_at(r, &["overdue", "clock", "moved"]);
@@ -753,15 +761,39 @@ fn overdue_problems(r: &Results, out: &mut Vec<String>) {
     if !says(&line, st::BLOCKED) {
         out.push(format!("overdue: the look did not fail as blocked ({})", shown(&line)));
     }
+    let note = text_at(r, &["overdue", "look", "note"]);
+    if !says(&note, st::NOTE_OVERDUE) {
+        out.push(format!(
+            "overdue: no notice since the last verified look ({})",
+            shown(&note)
+        ));
+    }
+    menu_problems(r, "overdue", st::OVERDUE_MENU_LABEL, st::OVERDUE_MENU_ITEM, out);
 }
 
-/// P3.32: the blocked look before the clock moved failed as blocked.
+/// P3.32: the blocked look before the clock moved failed as blocked, with the date of the last one and no notice
+/// yet, on the page or in the app menu (P3.44).
 fn not_overdue_problems(r: &Results, out: &mut Vec<String>) {
     let line = text_at(r, &["not_overdue", "look", "line"]);
     if !says(&line, st::BLOCKED) {
         out.push(format!(
             "not_overdue: the look before the clock moved did not fail as blocked ({})",
             shown(&line)
+        ));
+    }
+    let note = text_at(r, &["not_overdue", "look", "note"]);
+    if !says(&note, st::NOTE_VERIFIED) || says(&note, st::NOTE_OVERDUE) {
+        out.push(format!(
+            "not_overdue: a failed look gave the notice before the days had passed ({})",
+            shown(&note)
+        ));
+    }
+    let buttons = texts_at(r, &["not_overdue", "menu", "buttons"]);
+    if buttons.is_empty() || buttons.iter().any(|b| b.contains(st::OVERDUE_MENU_LABEL)) {
+        out.push(format!(
+            "not_overdue, menu: its button was not read, or gives the notice before the days had passed ({}, notes {})",
+            thoron_common::python::list(&buttons),
+            thoron_common::python::list(&texts_at(r, &["not_overdue", "menu", "notes"]))
         ));
     }
 }
@@ -866,21 +898,7 @@ fn modes_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
     // P3.32: no notice from a failed look alone, then the notice once the days have passed, the failure in the
     // log, and nothing in the log that it must not hold
     not_overdue_problems(r, out);
-    let note = text_at(r, &["not_overdue", "look", "note"]);
-    if !says(&note, st::NOTE_VERIFIED) || says(&note, st::NOTE_OVERDUE) {
-        out.push(format!(
-            "not_overdue: a failed look gave the notice before the days had passed ({})",
-            shown(&note)
-        ));
-    }
     overdue_problems(r, out);
-    let note = text_at(r, &["overdue", "look", "note"]);
-    if !says(&note, st::NOTE_OVERDUE) {
-        out.push(format!(
-            "overdue: no notice since the last verified look ({})",
-            shown(&note)
-        ));
-    }
     if !yes_at(r, &["overdue", "log_failed"]) {
         out.push(format!(
             "overdue: update.log does not name the failure ({})",
@@ -901,7 +919,7 @@ fn metered_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
             shown(&line)
         ));
     }
-    menu_problems(r, st::MENU_ITEM, out);
+    menu_problems(r, "look", st::MENU_LABEL, st::MENU_ITEM, out);
     installs_nothing(r, "look", newer, out);
 }
 
@@ -919,7 +937,7 @@ fn halt_menu_problems(r: &Results, step: &str, out: &mut Vec<String>) {
         ));
         return;
     }
-    let labelled = buttons.iter().any(|b| b.contains(st::MENU_LABEL));
+    let labelled = buttons.iter().any(|b| st::says_update(b));
     let offered = items.iter().any(|item| item.contains(" is available"));
     if labelled || offered {
         out.push(format!(
@@ -954,7 +972,7 @@ fn halt_problems(r: &Results, older: &str, newer: &str, out: &mut Vec<String>) {
             shown(&line)
         ));
     }
-    menu_problems(r, st::MENU_ITEM, out);
+    menu_problems(r, "look", st::MENU_LABEL, st::MENU_ITEM, out);
     installs_nothing(r, "look", newer, out);
 
     for (key, log, which) in [
@@ -1045,7 +1063,7 @@ fn halt_problems(r: &Results, older: &str, newer: &str, out: &mut Vec<String>) {
 
 /// What `--every-user` found wrong.
 fn every_user_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
-    // "no notice" and "no switch" count only on a page that was read
+    // "no switch" counts only on a page that was read
     for step in ["look", "not_overdue", "overdue"] {
         let errors = texts_at(r, &[step, "look", "errors"]);
         if !errors.is_empty() {
@@ -1066,19 +1084,10 @@ fn every_user_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
             shown(&switch)
         ));
     }
-    menu_problems(r, st::CRITICAL_MENU_ITEM, out);
+    menu_problems(r, "look", st::MENU_LABEL, st::CRITICAL_MENU_ITEM, out);
     installs_nothing(r, "look", newer, out);
     not_overdue_problems(r, out);
     overdue_problems(r, out);
-    for step in ["not_overdue", "overdue"] {
-        let note = text_at(r, &[step, "look", "note"]);
-        if says(&note, NOT_VERIFIED) {
-            out.push(format!(
-                "{step}: a copy for every user says its information is overdue ({})",
-                shown(&note)
-            ));
-        }
-    }
     if yes_at(r, &["overdue", "update_folder"]) {
         out.push("overdue: a copy for every user made an update folder".into());
     }

@@ -180,6 +180,11 @@ pub fn says_update(name: &str) -> bool {
     name.split(|c: char| !c.is_alphanumeric())
         .any(|word| word == MENU_LABEL)
 }
+
+/// The app menu's item of a copy that has not verified its update information for 14 days, before its date, and the
+/// button's short label for it (P3.44).
+pub const OVERDUE_MENU_ITEM: &str = "Updates not verified since ";
+pub const OVERDUE_MENU_LABEL: &str = "Updates not verified";
 /// How often a check reads the app menu before it says it found none.
 pub const MENU_TRIES: u32 = 4;
 /// The words of a copy newer than the release on offer, as a copy on a halted release is (P3.29).

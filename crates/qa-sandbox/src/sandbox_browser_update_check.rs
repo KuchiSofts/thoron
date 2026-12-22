@@ -134,8 +134,9 @@ the newer build as Thoron 0.1.2):
                  Relaunched, the newer build says it is up to date with the date of its verified look. A start
                  with every name refused then shows a look that couldn't check and still the date of the
                  verified look, no notice. Then the Sandbox's time services are stopped and its clock moved
-                 20 days ahead (only there), and the same start shows the notice since that date; the lines
-                 update.log gained after the clock moved name network_error_105, and a read of it finds only
+                 20 days ahead (only there), and the same start shows the notice since that date, on the page
+                 and in the app menu (P3.44: Thoron 0.1.12 and older have none in the menu, so they fail); the
+                 lines update.log gained after the clock moved name network_error_105, and a read of it finds only
                  codes and numbers, no path, address, or the Sandbox's user or computer name (ROADMAP P3.26,
                  P3.32)
     --metered    needs a build made for tests as --installer: it is started with --thoron-test-metered, which tells
@@ -146,18 +147,18 @@ the newer build as Thoron 0.1.2):
     --every-user installed with --system-level into Program Files, offered a critical release: About says it
                  is an important security update that an administrator installs, shows no mode switch, the
                  menu item says "Important security update: Thoron 0.1.2", nothing is installed, and a blocked
-                 look, before and after the clock is moved 20 days, brings no notice and no update folder
-                 (neither in %LOCALAPPDATA%\Thoron nor in Program Files); a page read with errors fails
-                 (P3.33, P3.32)
+                 look brings no notice, then, with the clock moved 20 days, the one of --modes, on the page and
+                 in the app menu; neither makes an update folder (in %LOCALAPPDATA%\Thoron or in Program
+                 Files); a page read with errors fails (P3.33, P3.44)
     --halt       set to tell first, the copy is offered the newer release, which is then halted by a signed
                  manifest with a higher serial that names the last good release: the open browser's next look
                  says it is up to date and takes the offer out of the app menu, and automatic, chosen then,
                  installs nothing. The newer release again installs over it, and its halt leaves the copy on
                  it, saying it is newer than the release offered, with no offer in the menu, asking for no
                  package and logging the downgrade (P3.29). --installer is 0.1.11 or later: before it, About
-                 installed whatever the mode. The daily
-                 task is not part of it: the ThoronSetup inside an installed copy reaches only the real
-                 GitHub, and the Sandbox has no network; thoron-setup-check and the unit tests cover it
+                 installed whatever the mode. The daily task is not part of it: the ThoronSetup inside an
+                 installed copy reaches only the real GitHub, and the Sandbox has no network;
+                 thoron-setup-check and the unit tests cover it
 
 The build must trust the key the manifest is signed with: a release build holds Thoron's key, so give its private
 half with `--manifest-key` (the file the key ceremony unlocked; never printed); a build that trusts the published
@@ -1285,7 +1286,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         ),
         Opt::new("--every-user", Kind::Flag).help(
             "in place of the update: installed for every user and offered a critical release; it stands out, \
-             nothing installs, and the moved clock brings no notice (ROADMAP P3.33, P3.32)",
+             nothing installs, and the moved clock brings the notice (ROADMAP P3.33, P3.44)",
         ),
         Opt::new("--halt", Kind::Flag).help(
             "in place of the update: a halted release, signed again with a higher serial to name the last good \

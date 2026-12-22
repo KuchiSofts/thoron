@@ -36,6 +36,9 @@ const BLOCKED: &str = "Thoron couldn't check for updates. Check your internet co
                        (network_error_105).";
 const OVERDUE: &str = "Thoron hasn't been able to verify its update information since December 20, 2026, so it may \
                        be missing security fixes.";
+const OVERDUE_ITEM: &str = "Updates not verified since December 20, 2026";
+/// The app menu's button with nothing to say.
+const PLAIN_BUTTON: &str = "Thoron";
 const METERED_LINE: &str = "Thoron 0.1.2 is available: it downloads once this computer is on a network that isn't \
                             metered.";
 const EVERY_USER_LINE: &str = "Important security update. Thoron 0.1.2 is available: this copy is installed for every \
@@ -75,8 +78,10 @@ fn modes_found() -> Results {
                  "new_exe": true, "folders": [OLDER, NEWER]},
         "relaunch": {"restarted": true, "running": NEWER, "after": {"line": "Thoron is up to date", "note": VERIFIED},
                      "closed": true},
-        "not_overdue": {"started": true, "look": {"line": BLOCKED, "note": VERIFIED, "errors": []}, "closed": true},
+        "not_overdue": {"started": true, "look": {"line": BLOCKED, "note": VERIFIED, "errors": []},
+                        "menu": {"buttons": [PLAIN_BUTTON], "items": ["New tab"], "notes": []}, "closed": true},
         "overdue": {"clock": clock(1_000), "started": true, "look": {"line": BLOCKED, "note": OVERDUE},
+                    "menu": {"buttons": ["Updates not verified"], "items": ["New tab", OVERDUE_ITEM], "notes": []},
                     "update_folder": true, "log_failed": true, "log_problems": []},
     }))
 }
@@ -96,8 +101,10 @@ fn every_user_found() -> Results {
         "look": {"started": true, "look": {"line": EVERY_USER_LINE, "switch": "", "errors": []},
                  "menu": {"buttons": ["Update"], "items": ["Important security update: Thoron 0.1.2"], "notes": []},
                  "asked": [MANIFEST], "new_exe": false, "folders": [OLDER]},
-        "not_overdue": {"started": true, "look": {"line": BLOCKED, "note": "", "errors": []}, "closed": true},
-        "overdue": {"clock": clock(1_000), "started": true, "look": {"line": BLOCKED, "note": "", "errors": []},
+        "not_overdue": {"started": true, "look": {"line": BLOCKED, "note": VERIFIED, "errors": []},
+                        "menu": {"buttons": [PLAIN_BUTTON], "items": ["New tab"], "notes": []}, "closed": true},
+        "overdue": {"clock": clock(1_000), "started": true, "look": {"line": BLOCKED, "note": OVERDUE, "errors": []},
+                    "menu": {"buttons": ["Updates not verified"], "items": ["New tab", OVERDUE_ITEM], "notes": []},
                     "update_folder": false, "log_failed": false, "log_problems": ["the log is empty"]},
         "program_update_folder": false,
     }))
@@ -240,6 +247,17 @@ fn test_what_each_mode_did_wrong_is_named() {
             json!(VERIFIED),
             "overdue: no notice since the last verified look",
         ),
+        // P3.44: the notice in the app menu, under a label of its own
+        (
+            &["overdue", "menu", "buttons"],
+            json!(["Update"]),
+            "overdue, menu: no button 'Updates not verified' with the item 'Updates not verified since '",
+        ),
+        (
+            &["overdue", "menu", "items"],
+            json!(["New tab"]),
+            "overdue, menu: no button 'Updates not verified' with the item 'Updates not verified since '",
+        ),
         (
             &["overdue", "log_failed"],
             json!(false),
@@ -281,6 +299,16 @@ fn test_what_each_mode_did_wrong_is_named() {
             json!(VERIFIED),
             "not_overdue: the look before the clock moved did not fail as blocked",
         ),
+        (
+            &["not_overdue", "menu", "buttons"],
+            json!(["Updates not verified"]),
+            "not_overdue, menu: its button was not read, or gives the notice before the days had passed",
+        ),
+        (
+            &["not_overdue", "menu", "buttons"],
+            json!([]),
+            "not_overdue, menu: its button was not read, or gives the notice before the days had passed",
+        ),
     ];
     for (path, value, words) in cases {
         let mut r = modes_found();
@@ -300,21 +328,23 @@ fn test_what_a_metered_or_every_user_copy_did_wrong_is_named() {
     let found = problems(&r, Case::Metered, OLDER, NEWER);
     assert_eq!(found.len(), 3, "{found:?}");
     assert!(found[0].starts_with("look: the line does not wait for a network that isn't metered"));
-    assert!(found[1].starts_with("menu: no button 'Update' with the item 'Thoron 0.1.2 is available'"));
+    assert!(found[1].starts_with("look, menu: no button 'Update' with the item 'Thoron 0.1.2 is available'"));
     assert!(found[2].starts_with("look: it installed or downloaded"));
 
     let mut r = every_user_found();
     set(&mut r, &["look", "look", "line"], json!(METERED_LINE));
     set(&mut r, &["look", "look", "switch"], json!("auto"));
     set(&mut r, &["look", "menu", "items"], json!(["Thoron 0.1.2 is available"]));
-    set(&mut r, &["overdue", "look", "note"], json!(OVERDUE));
+    set(&mut r, &["overdue", "look", "note"], json!(VERIFIED));
     set(&mut r, &["overdue", "update_folder"], json!(true));
     let found = problems(&r, Case::EveryUser, OLDER, NEWER);
     assert_eq!(found.len(), 5, "{found:?}");
     assert!(found[0].starts_with("look: the line does not say a critical release is for an administrator"));
     assert!(found[1].starts_with("look: a copy for every user shows the mode switch"));
-    assert!(found[2].starts_with("menu: no button 'Update' with the item 'Important security update: Thoron 0.1.2'"));
-    assert!(found[3].starts_with("overdue: a copy for every user says its information is overdue"));
+    assert!(
+        found[2].starts_with("look, menu: no button 'Update' with the item 'Important security update: Thoron 0.1.2'")
+    );
+    assert!(found[3].starts_with("overdue: no notice since the last verified look"));
     assert_eq!(found[4], "overdue: a copy for every user made an update folder");
 }
 
@@ -329,7 +359,7 @@ fn test_what_a_halted_copy_did_wrong_is_named() {
         (
             &["look", "menu", "buttons"],
             json!(["Error"]),
-            "menu: no button 'Update' with the item 'Thoron 0.1.2 is available'",
+            "look, menu: no button 'Update' with the item 'Thoron 0.1.2 is available'",
         ),
         (
             &["look", "asked"],
@@ -483,7 +513,7 @@ fn test_what_a_halted_copy_did_wrong_is_named() {
 
 #[test]
 fn test_an_every_user_page_that_was_not_read_or_an_update_folder_in_program_files_fails() {
-    // "no notice" and "no switch" count only on a page that was read
+    // "no switch" counts only on a page that was read
     for step in ["look", "not_overdue", "overdue"] {
         let mut r = every_user_found();
         set(&mut r, &[step, "look", "errors"], json!(["Runtime.evaluate: no page"]));
@@ -675,6 +705,7 @@ fn modes_sandbox() -> (FakeSystem, String, String) {
             ("overdue", json!({"last": BLOCKED, "note": OVERDUE, "switch": "auto"})),
         ],
     );
+    *s.menu.get_mut() = (vec![PLAIN_BUTTON.into()], vec!["New tab".into()], Vec::new());
     let (mode_file, log, exe) = (
         format!(r"{app}\update-mode"),
         format!(r"{update}\update.log"),
@@ -733,6 +764,7 @@ fn modes_sandbox() -> (FakeSystem, String, String) {
         (
             "drive-overdue",
             Box::new(move |s: &FakeSystem| {
+                overdue_menu(s);
                 let mut text = s.text(&log).unwrap_or_default();
                 text.push_str(&format!(
                     "20270109T120000Z failed reason=network_error_105 installed={NEWER}\n"
@@ -832,6 +864,7 @@ fn test_a_failure_logged_before_the_clock_moved_does_not_count_for_the_overdue_l
     let (mut s, _, update) = modes_sandbox();
     // the look on the moved clock logs nothing; a look before the clock moved did
     s.on_args.retain(|(part, _)| *part != "drive-overdue");
+    s.on_args.push(("drive-overdue", Box::new(overdue_menu)));
     let log = format!(r"{update}\update.log");
     s.on_args.push((
         "drive-after",
@@ -895,7 +928,7 @@ fn halt_sandbox() -> FakeSystem {
             ),
         ],
     );
-    s.menu = (vec!["Thoron".into()], vec!["New tab".into()], Vec::new());
+    *s.menu.borrow_mut() = (vec!["Thoron".into()], vec!["New tab".into()], Vec::new());
     s.menus.borrow_mut().push((
         vec!["Update".into()],
         vec!["New tab".into(), "Thoron 0.1.2 is available".into()],
@@ -1070,7 +1103,7 @@ fn test_the_metered_steps_tell_a_build_made_for_tests_and_leave_windows_alone() 
         &app,
         vec![("metered", json!({"last": METERED_LINE, "note": "", "switch": "auto"}))],
     );
-    s.menu = (
+    *s.menu.get_mut() = (
         vec!["Update".into()],
         vec!["Thoron 0.1.2 is available".into()],
         Vec::new(),
@@ -1090,23 +1123,36 @@ fn test_the_metered_steps_tell_a_build_made_for_tests_and_leave_windows_alone() 
     assert!(!done(&s).iter().any(|l| l.contains("reg.exe") || l.contains("net.exe")));
 }
 
+/// The app menu of a copy whose update information is overdue (P3.44).
+fn overdue_menu(s: &FakeSystem) {
+    *s.menu.borrow_mut() = (
+        vec!["Updates not verified".into()],
+        vec!["New tab".into(), OVERDUE_ITEM.into()],
+        Vec::new(),
+    );
+}
+
 fn every_user_sandbox() -> FakeSystem {
     let app = r"C:\Program Files\Thoron\Application";
     let mut s = sandbox(
         app,
         vec![
             ("every-user", json!({"last": EVERY_USER_LINE, "note": "", "switch": ""})),
-            ("not-yet-overdue", json!({"last": BLOCKED, "note": "", "switch": ""})),
-            ("overdue", json!({"last": BLOCKED, "note": "", "switch": ""})),
+            (
+                "not-yet-overdue",
+                json!({"last": BLOCKED, "note": VERIFIED, "switch": ""}),
+            ),
+            ("overdue", json!({"last": BLOCKED, "note": OVERDUE, "switch": ""})),
         ],
     );
-    s.menu = (
+    *s.menu.get_mut() = (
         vec!["Update".into()],
         vec!["Important security update: Thoron 0.1.2".into()],
         Vec::new(),
     );
     s.on_args
         .push(("drive-every-user", Box::new(|s: &FakeSystem| serve(s, MANIFEST))));
+    s.on_args.push(("drive-overdue", Box::new(overdue_menu)));
     s
 }
 

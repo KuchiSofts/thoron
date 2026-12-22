@@ -325,6 +325,13 @@ The first time it only says what it would do (exit code 16). Close Thoron, then 
 deletes nothing: roll back again to go forward again. With `previous: none` it prints
 `nothing_to_roll_back`.
 
+On Linux the program is `thoron_update`, with the same options, for a portable copy and for one installed for
+you alone, whose folder is `~/.local/share/thoron`:
+
+```bash
+~/.local/share/thoron/Application/<version>/thoron_update --root ~/.local/share/thoron/Application --rollback
+```
+
 To put the profile back as well, as it was before the update, add
 `--restore-profile "<folder>\ThoronPortable\User Data" --snapshots "<folder>\ThoronPortable\Snapshots"`.
 That works when the update took a snapshot (section 5: add
@@ -361,12 +368,26 @@ What you did after the backup (new bookmarks, saved passwords, open tabs) is onl
 
 ### A new version that crashes at start
 
-From Thoron 0.1.11, a portable copy watches the first starts of a new version. A start that crashes before
-the browser is ready (with a crash report left by Thoron's crash handler, which sends nothing) is counted;
-a start you close, or one ended by Task Manager, a power cut or signing out, is not. One good start clears
-the count. After three crashed starts in a row, Thoron goes back to the version before by itself, starts it,
-and skips the failed release until a newer one comes; the About page says so. Your profile is not restored
-from the snapshot by itself. An installed Thoron cannot go back yet, and only writes it into `update.log`.
+From Thoron 0.1.11, a portable copy on Windows watches the first starts of a new version. From 0.1.13 so do a
+Thoron installed for you on Windows, and on Linux a portable copy and one installed for you. A start that
+crashes before the browser is ready (with a crash report left by Thoron's crash handler, which sends nothing)
+is counted; a start you close, or one ended by Task Manager, a power cut or signing out, is not. One good start
+clears the count. After three crashed starts in a row, Thoron goes back to the version before by itself, starts
+it, and skips the failed release until a newer one comes. The About page says so, and an older version from
+0.1.13 on also says "Update undone: it crashed at start" in the app menu the first time it runs.
+
+- A portable copy, and a copy on Linux, still have the version before in their folder, so they need no network.
+  On Windows a copy locked with a passphrase has no crash handler, so nothing is counted on it. On Linux a
+  locked copy goes back too, and asks for the passphrase again.
+- A Thoron installed on Windows downloads the older release's installer again, in Setup's window, in every
+  update mode and on a metered connection. Setup says at the end what it did, and how to go back by hand when it
+  could not. Close its window to keep the newer version: Thoron then opens it at the next start.
+- A copy installed for every user, and one of the `.deb` package, are not watched.
+
+Your profile is not restored from the snapshot by itself. From 0.1.13 no copy goes back by itself across a
+major version (from 161 to 160, for example), because the older version could not read all of a profile the
+newer one changed (ROADMAP P3.52). Use the rollback above. For a Thoron installed on Windows, uninstall it, keep
+your browsing data, and run the installer of the older release.
 
 ### The profile snapshot
 
@@ -435,7 +456,7 @@ snapshot stays in `Snapshots` beside `User Data`. If the installer fails, or the
 the program folder afterwards, the newer version stays, with the profile as the snapshot put it back.
 Setup starts Thoron again in each case. Each step goes into `update.log`. A copy installed
 for every user has no way back from the About page: reinstall the older release as its administrator.
-After three crashed starts an installed Thoron does not go back by itself yet (ROADMAP P3.30).
+After three crashed starts of a new version an installed Thoron goes back by itself from 0.1.13 (above).
 If you start Thoron with another `--user-data-dir`, the daily task's installs keep no `previous-release`
 (the browser's own installs still do). From Thoron 0.1.12, starting an older version of 0.1.12 or later
 never moves or deletes your profile.
@@ -447,4 +468,5 @@ never moves or deletes your profile.
 | The same on Linux (a portable copy, a per-user install with a systemd user timer; a `.deb` copy is updated by apt) | P3.23 |
 | The update mode switch checked on an installed copy (the switch is there from Thoron 0.1.11) | P3.26 |
 | The badge for a release not installed, checked for a copy installed for every user, a metered connection and a `.deb` copy | P3.33 |
-| A rollback button for a portable copy, and an installed copy going back by itself after three crashed starts (an installed copy's About page has its way back from 0.1.12) | P3.27, P3.30 |
+| A rollback button for a portable copy (an installed copy's About page has its way back from 0.1.12) | P3.27 |
+| Going back by itself across a major version after three crashed starts, once you said what happens to the profile | P3.52 |

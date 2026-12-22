@@ -63,13 +63,16 @@ index 06d9f5b263c3034b868a2bd68faaac2ebece8c59..998a2b8447273b3a6878b411fd946120
        Imported From Firefox
      </message>
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index d0f119dab203b12e3f6f74a35e6671fb64c2e752..1cb674dcf003ede743926b46a5d8e11b98c72e3b 100644
+index d0f119dab203b12e3f6f74a35e6671fb64c2e752..2c42fa392ecd955533ff190e40a437eb2d7dbfc3 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
-@@ -272,6 +272,13 @@
+@@ -272,6 +272,16 @@
  #define IDC_TASK_MANAGER_SHORTCUT       40286
  #define IDC_TASK_MANAGER_CONTEXT_MENU   40287
  #define IDC_TASK_MANAGER_MAIN_MENU      40288
++// Thoron (ROADMAP P3.30): the app menu's item for a copy that went back by itself from an update that crashed
++// at start. 40290 must stay unique in this file, as 40292 below.
++#define IDC_THORON_UPDATE_UNDONE        40290
 +// Thoron (ROADMAP P3.44): the app menu's item for a copy that has not verified its update information.
 +// 40291 must stay unique in this file, as 40292 below.
 +#define IDC_THORON_UPDATE_OVERDUE       40291
@@ -80,7 +83,7 @@ index d0f119dab203b12e3f6f74a35e6671fb64c2e752..1cb674dcf003ede743926b46a5d8e11b
  #define IDC_SHOW_HISTORY_SIDE_PANEL     40293
  #define IDC_OPEN_GLIC                   40294
  #define IDC_FIND_EXTENSIONS  40295
-@@ -397,6 +404,13 @@
+@@ -397,6 +407,13 @@
  #define IDC_CONTENT_CONTEXT_USE_PASSKEY_FROM_ANOTHER_DEVICE 50194
  // Listen to this page context menu.
  #define IDC_CONTENT_CONTEXT_LISTEN_TO_THIS_PAGE 50195
@@ -430,7 +433,7 @@ index a09eb48f14d5ef045f76e4b90e8ab68f4db6d0af..cd290a71f8ccbaf9f833de540fd638e2
    //////////////////////////////////////////////////////////////////////////////
    // Login detection data:
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index d49298a9645b4698d84cffd3bf126702ff2ebbf1..50a43687842209201781443ff34811533c1da1e8 100644
+index d49298a9645b4698d84cffd3bf126702ff2ebbf1..686cafd1e2df464beb135c0744dced72b1caf8c9 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -29,6 +29,17 @@
@@ -451,7 +454,20 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..50a43687842209201781443ff3481153
  #include "build/build_config.h"
  #include "chrome/browser/active_use_util.h"
  #include "chrome/browser/after_startup_task_utils.h"
-@@ -1307,6 +1318,22 @@ int ChromeBrowserMainParts::PreCreateThreadsImpl() {
+@@ -355,6 +366,12 @@
+ #include "components/component_updater/component_updater_service.h"
+ #endif
+ 
++#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++namespace thoron_update_here = thoron_update_win;
++#elif BUILDFLAG(IS_LINUX) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++namespace thoron_update_here = thoron_update_linux;
++#endif
++
+ namespace {
+ 
+ #if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_LINUX) || \
+@@ -1307,6 +1324,22 @@ int ChromeBrowserMainParts::PreCreateThreadsImpl() {
      return CHROME_RESULT_CODE_MISSING_DATA;
    }
  
@@ -474,7 +490,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..50a43687842209201781443ff3481153
  #if !BUILDFLAG(IS_ANDROID)
    MaybeShowInvalidUserDataDirWarningDialog();
  #endif
-@@ -1777,6 +1804,13 @@ void ChromeBrowserMainParts::PostBrowserStart() {
+@@ -1777,6 +1810,13 @@ void ChromeBrowserMainParts::PostBrowserStart() {
    }
  
    browser_process_->browser_policy_connector()->OnBrowserStarted();
@@ -488,65 +504,67 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..50a43687842209201781443ff3481153
  
  #if BUILDFLAG(ENABLE_PROCESS_SINGLETON)
    // Allow ProcessSingleton to process messages.
-@@ -1947,6 +1981,23 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+@@ -1947,6 +1987,22 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
    }
  #endif
  
-+#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++#if (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)) && \
++    !BUILDFLAG(GOOGLE_CHROME_BRANDING)
 +  // Thoron (P3.27): at the first start of a new major version, the snapshot of
 +  // the profiles as the version before left them, before any is opened.
-+  thoron_update_win::TakePendingSnapshot(user_data_dir_);
++  thoron_update_here::TakePendingSnapshot(user_data_dir_);
 +  // Thoron (P3.30): a new version that crashed at start three times in a row
 +  // is not kept. When the copy went back to the version before, this start
 +  // ends here, before any profile is opened, and PostDestroyThreads()
 +  // relaunches the version before; when an installed copy handed off to
 +  // ThoronSetup's way back, it ends here too, and ThoronSetup starts Thoron
 +  // once it went back.
-+  if (thoron_update_win::GuardStart(user_data_dir_)) {
++  if (thoron_update_here::GuardStart(user_data_dir_)) {
 +    return content::RESULT_CODE_NORMAL_EXIT;
 +  }
-+#elif BUILDFLAG(IS_LINUX) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
-+  thoron_update_linux::TakePendingSnapshot(user_data_dir_);
 +#endif
 +
    // Desktop construction occurs here, (required before profile creation).
    PreProfileInit();
  
-@@ -2266,6 +2317,12 @@ void ChromeBrowserMainParts::WillRunMainMessageLoop(
+@@ -2266,6 +2322,13 @@ void ChromeBrowserMainParts::WillRunMainMessageLoop(
  void ChromeBrowserMainParts::OnFirstIdle() {
    startup_metric_utils::GetBrowser().RecordBrowserMainLoopFirstIdle(
        base::TimeTicks::Now());
-+#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++#if (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)) && \
++    !BUILDFLAG(GOOGLE_CHROME_BRANDING)
 +  // Thoron (P3.30): the whole start ran (the first window, the session
 +  // restored, the start's tasks): this version starts well and is no longer
 +  // watched. A crash before this counts; a close before it is an ordinary end.
-+  thoron_update_win::MarkStartGood();
++  thoron_update_here::MarkStartGood();
 +#endif
  #if !BUILDFLAG(IS_ANDROID)
    first_idle_ref_.reset();
  #endif
-@@ -2287,6 +2344,12 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
+@@ -2287,6 +2350,13 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
    // disconnects DBus services in its PostDestroyThreads.
    UpgradeDetector::GetInstance()->Shutdown();
  
-+#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++#if (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)) && \
++    !BUILDFLAG(GOOGLE_CHROME_BRANDING)
 +  // Thoron (P3.30): an ordinary end before the first idle moment (a close,
 +  // or an early return above) is not a crashed start.
-+  thoron_update_win::MarkStartEnded();
++  thoron_update_here::MarkStartEnded();
 +#endif
 +
    // Start watching hangs up to the end of the process.
    StartWatchingForProcessShutdownHangs();
  
-@@ -2350,6 +2413,15 @@ void ChromeBrowserMainParts::PostDestroyThreads() {
+@@ -2350,6 +2420,16 @@ void ChromeBrowserMainParts::PostDestroyThreads() {
  
    browser_shutdown::RestartMode restart_mode = restart_mode_;
  
-+#if BUILDFLAG(IS_WIN) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++#if (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)) && \
++    !BUILDFLAG(GOOGLE_CHROME_BRANDING)
 +  // Thoron (P3.30): the start ended early because the copy went back to the
 +  // version before; the relaunch starts the version `current` now names
 +  // (upgrade_util::RelaunchChromeBrowser), as the downgrade relaunch below.
-+  if (thoron_update_win::FellBack()) {
++  if (thoron_update_here::FellBack()) {
 +    restart_mode = browser_shutdown::RestartMode::kRestartThisSession;
 +  }
 +#endif
@@ -1143,7 +1161,7 @@ index b079e73c37f2d63ac719a48eccf185d7001767ac..ffd2e998207be8aca595e00bdf6569b6
          FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
          base::BindOnce(
 diff --git a/chrome/browser/first_run/BUILD.gn b/chrome/browser/first_run/BUILD.gn
-index b015489922575e4f1f008ce3afb6979cf31504d8..92d3349f77a874a93e4609de1c66eea9fa599d1a 100644
+index b015489922575e4f1f008ce3afb6979cf31504d8..99d422dea5232df29d7d062c3711a7405f129301 100644
 --- a/chrome/browser/first_run/BUILD.gn
 +++ b/chrome/browser/first_run/BUILD.gn
 @@ -100,6 +100,7 @@ source_set("impl") {
@@ -1154,6 +1172,52 @@ index b015489922575e4f1f008ce3afb6979cf31504d8..92d3349f77a874a93e4609de1c66eea9
          "//chrome/updater/app/server/win:updater_legacy_idl",
          "//components/app_launch_prefetch",
          "//components/language/core/browser",
+@@ -119,7 +120,10 @@ source_set("impl") {
+         "first_run_internal_linux.cc",
+         "upgrade_util_linux.cc",
+       ]
+-      deps += [ "//chrome/browser/ui/views:eula_dialog_linux" ]
++      deps += [
++        "//chrome/browser/ui/views:eula_dialog_linux",
++        "//components/thoron_update",
++      ]
+     }
+ 
+     if (is_linux || is_mac) {
+diff --git a/chrome/browser/first_run/upgrade_util_linux.cc b/chrome/browser/first_run/upgrade_util_linux.cc
+index 659a2a31b3165eab12adfe4685c01590a61f2a04..5ab6c13744ecaa2fc35e598d89a050e1659231a5 100644
+--- a/chrome/browser/first_run/upgrade_util_linux.cc
++++ b/chrome/browser/first_run/upgrade_util_linux.cc
+@@ -12,6 +12,7 @@
+ #include "base/path_service.h"
+ #include "base/process/launch.h"
+ #include "chrome/browser/first_run/upgrade_util_linux.h"
++#include "components/thoron_update/swap.h"
+ 
+ namespace {
+ 
+@@ -25,7 +26,20 @@ bool RelaunchChromeBrowserImpl(const base::CommandLine& command_line) {
+   base::LaunchOptions options;
+   // Don't set NO_NEW_PRIVS on the relaunched browser process.
+   options.allow_new_privs = true;
+-  return base::LaunchProcess(command_line, options).IsValid();
++  // Thoron (P3.30): a copy that updates itself runs from its version's folder.
++  // Its launcher starts the version `current` names now, and asks again for a
++  // locked copy's passphrase: the pipe this browser got it from is read, and a
++  // start without the key file is chosen for one start only.
++  base::CommandLine relaunch = command_line;
++  base::FilePath exe;
++  base::FilePath program;
++  if (base::PathService::Get(base::FILE_EXE, &exe) &&
++      thoron_update::RelaunchProgram(exe, &program)) {
++    relaunch.SetProgram(program);
++    relaunch.RemoveSwitch("thoron-portable-secret-fd");
++    relaunch.RemoveSwitch("thoron-portable-start-without-key");
++  }
++  return base::LaunchProcess(relaunch, options).IsValid();
+ }
+ 
+ bool IsUpdatePendingRestart() {
 diff --git a/chrome/browser/first_run/upgrade_util_win.cc b/chrome/browser/first_run/upgrade_util_win.cc
 index e0d18eff7efea8a687e2a2b8b1f2a93bd06557db..c3b8ece32333e10912ce0ec97eec3af58c45810b 100644
 --- a/chrome/browser/first_run/upgrade_util_win.cc
@@ -4256,10 +4320,10 @@ index 0000000000000000000000000000000000000000..639c96e34e79c38f047b0bba2c728826
 +}
 diff --git a/chrome/browser/thoron_update/thoron_update_badge.cc b/chrome/browser/thoron_update/thoron_update_badge.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8b8ea9ba7103c48497fd6bd06c2e58a280007f0d
+index 0000000000000000000000000000000000000000..6dd9615236debf508c2128152d700ca2fd8d955d
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_badge.cc
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,206 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4292,8 +4356,9 @@ index 0000000000000000000000000000000000000000..8b8ea9ba7103c48497fd6bd06c2e58a2
 +
 +constexpr char kAboutPage[] = "chrome://settings/help";
 +
-+// A badge and its menu item: a newer release (IDC_THORON_UPDATE_AVAILABLE) or
-+// the notice of a copy that has not verified its update information
++// A badge and its menu item: a newer release (IDC_THORON_UPDATE_AVAILABLE), an
++// update that crashed at start and was undone (IDC_THORON_UPDATE_UNDONE, P3.30)
++// or the notice of a copy that has not verified its update information
 +// (IDC_THORON_UPDATE_OVERDUE, P3.44). Its bubble is never shown: the About
 +// page says the rest.
 +class UpdateBadgeError : public GlobalError {
@@ -4340,9 +4405,27 @@ index 0000000000000000000000000000000000000000..8b8ea9ba7103c48497fd6bd06c2e58a2
 +  const std::optional<Status>& available() const { return available_; }
 +  const std::optional<Status>& overdue() const { return overdue_; }
 +
++  void SetWentBack() {
++    went_back_ = true;
++    Apply();
++  }
++
 +  void Set(std::optional<Status> available, std::optional<Status> overdue) {
 +    available_ = std::move(available);
 +    overdue_ = std::move(overdue);
++    Apply();
++  }
++
++  // ProfileManagerObserver:
++  void OnProfileAdded(Profile* profile) override {
++    if (available_ || went_back_ || overdue_) {
++      ApplyTo(profile);
++    }
++  }
++  void OnProfileManagerDestroying() override { observation_.Reset(); }
++
++ private:
++  void Apply() {
 +    ProfileManager* profiles = g_browser_process ? g_browser_process->profile_manager() : nullptr;
 +    if (!profiles) {
 +      return;
@@ -4355,24 +4438,17 @@ index 0000000000000000000000000000000000000000..8b8ea9ba7103c48497fd6bd06c2e58a2
 +    }
 +  }
 +
-+  // ProfileManagerObserver:
-+  void OnProfileAdded(Profile* profile) override {
-+    if (available_ || overdue_) {
-+      ApplyTo(profile);
-+    }
-+  }
-+  void OnProfileManagerDestroying() override { observation_.Reset(); }
-+
-+ private:
 +  // A badge is never changed in place: the one shown goes and a new one with
 +  // the answer comes, so nothing else with the same command is ever taken
-+  // for it. One badge at most: a newer release before the overdue notice.
++  // for it. One badge at most: a newer release, then the update undone, then
++  // the overdue notice.
 +  void ApplyTo(Profile* profile) {
 +    GlobalErrorService* service = GlobalErrorServiceFactory::GetForProfile(profile);
 +    if (!service) {
 +      return;
 +    }
-+    for (int command : {IDC_THORON_UPDATE_AVAILABLE, IDC_THORON_UPDATE_OVERDUE}) {
++    for (int command :
++         {IDC_THORON_UPDATE_AVAILABLE, IDC_THORON_UPDATE_UNDONE, IDC_THORON_UPDATE_OVERDUE}) {
 +      if (GlobalError* old = service->GetGlobalErrorByMenuItemCommandID(command)) {
 +        // Removing it updates the menu's icon.
 +        std::unique_ptr<GlobalError> removed = service->RemoveGlobalError(old);
@@ -4383,6 +4459,10 @@ index 0000000000000000000000000000000000000000..8b8ea9ba7103c48497fd6bd06c2e58a2
 +          IDC_THORON_UPDATE_AVAILABLE,
 +          base::UTF8ToUTF16(thoron_update::UpdateClient::BadgeLabel(*available_)),
 +          available_->critical ? GlobalError::SEVERITY_HIGH : GlobalError::SEVERITY_MEDIUM));
++    } else if (went_back_) {
++      service->AddGlobalError(std::make_unique<UpdateBadgeError>(
++          IDC_THORON_UPDATE_UNDONE, u"Update undone: it crashed at start",
++          GlobalError::SEVERITY_MEDIUM));
 +    } else if (overdue_) {
 +      service->AddGlobalError(std::make_unique<UpdateBadgeError>(
 +          IDC_THORON_UPDATE_OVERDUE,
@@ -4393,6 +4473,7 @@ index 0000000000000000000000000000000000000000..8b8ea9ba7103c48497fd6bd06c2e58a2
 +
 +  std::optional<Status> available_;
 +  std::optional<Status> overdue_;
++  bool went_back_ = false;
 +  base::ScopedObservation<ProfileManager, ProfileManagerObserver> observation_{this};
 +};
 +
@@ -4443,13 +4524,18 @@ index 0000000000000000000000000000000000000000..8b8ea9ba7103c48497fd6bd06c2e58a2
 +  }
 +}
 +
++void TellWentBack() {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  TheBadge().SetWentBack();
++}
++
 +}  // namespace thoron_update_badge
 diff --git a/chrome/browser/thoron_update/thoron_update_badge.h b/chrome/browser/thoron_update/thoron_update_badge.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a3baa121323585c572951bb7487f30573ef9d367
+index 0000000000000000000000000000000000000000..7bd66aafb0c641b139eb98eef8e8d57c919cf530
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_badge.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,42 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4467,7 +4553,9 @@ index 0000000000000000000000000000000000000000..a3baa121323585c572951bb7487f3057
 +// copy that has not verified its update information for 14 days gets a badge
 +// of its own with the same menu item to the About page, and the button says
 +// it in its own words; when a newer release is also out, only that badge is
-+// shown. Off takes both away.
++// shown. Off takes both away. P3.30: a copy that went back by itself from an
++// update that crashed at start says so the same way, in any mode, until its
++// browser ends.
 +namespace thoron_update_badge {
 +
 +// The answer of every look (UpdateClient::Config::on_answer); on the UI
@@ -4483,15 +4571,19 @@ index 0000000000000000000000000000000000000000..a3baa121323585c572951bb7487f3057
 +// ends with its answer. On the UI thread.
 +void SetMode(thoron_update::UpdateMode mode);
 +
++// P3.30: this is the first start since the copy went back to the version
++// before (StartGuard::went_back_from). On the UI thread.
++void TellWentBack();
++
 +}  // namespace thoron_update_badge
 +
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_BADGE_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.cc b/chrome/browser/thoron_update/thoron_update_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0a44a103f001b6b4c122f792a22a8e211ebaf0df
+index 0000000000000000000000000000000000000000..a3b0d66c43ca0478c2e62fdbb76b0486a6f9a376
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.cc
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,359 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4524,8 +4616,10 @@ index 0000000000000000000000000000000000000000..0a44a103f001b6b4c122f792a22a8e21
 +#include "chrome/browser/lifetime/application_lifetime.h"
 +#include "chrome/browser/thoron_update/thoron_update_badge.h"
 +#include "chrome/browser/upgrade_detector/build_state.h"
++#include "chrome/common/chrome_paths.h"
 +#include "chrome/common/chrome_paths_internal.h"
 +#include "components/thoron_update/cli.h"
++#include "components/thoron_update/start_guard.h"
 +#include "content/public/browser/browser_thread.h"
 +#include "net/base/network_change_notifier.h"
 +#include "services/network/public/cpp/shared_url_loader_factory.h"
@@ -4549,6 +4643,29 @@ index 0000000000000000000000000000000000000000..0a44a103f001b6b4c122f792a22a8e21
 +constexpr base::TimeDelta kFirstLook = base::Minutes(10);
 +constexpr base::TimeDelta kBetweenLooks = base::Hours(5);
 +constexpr base::TimeDelta kMostUpdateTime = base::Minutes(15);
++
++// P3.30: this browser's own start. UI thread only.
++thoron_update::StartGuard& Guard() {
++  static base::NoDestructor<thoron_update::StartGuard> guard;
++  return *guard;
++}
++
++// Whether `user_data_dir` is the copy's own profile folder: the portable
++// package's User Data beside its Application folder, or the default one
++// (~/.config/thoron) of the per-user install, which has the file `per-user`
++// there, and of the .deb. Another (a --user-data-dir of tests or automation, or
++// the default one for a portable copy started without its launcher) is left
++// alone by P3.27 and P3.30: two browsers would share one copy's records.
++bool IsOwnUserDataDir(const base::FilePath& user_data_dir) {
++  const base::FilePath folder = SelfUpdatingFolder();
++  base::FilePath own;
++  if (folder.empty() || base::PathExists(folder.DirName().AppendASCII("per-user"))) {
++    chrome::GetDefaultUserDataDirectory(&own);
++  } else {
++    own = folder.DirName().AppendASCII("User Data");
++  }
++  return user_data_dir.StripTrailingSeparators() == own.StripTrailingSeparators();
++}
 +
 +void ScheduledLook();
 +
@@ -4762,16 +4879,8 @@ index 0000000000000000000000000000000000000000..0a44a103f001b6b4c122f792a22a8e21
 +}
 +
 +thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir) {
-+  // Only the copy's own profile folder: the portable package's User Data
-+  // beside its Application folder, or the default one (~/.config/thoron) of
-+  // the per-user install. Another (a --user-data-dir of tests or automation)
-+  // leaves the marker for the real profile's start.
-+  const base::FilePath folder = SelfUpdatingFolder();
-+  base::FilePath own;
-+  chrome::GetDefaultUserDataDirectory(&own);
-+  const base::FilePath given = user_data_dir.StripTrailingSeparators();
-+  if (given != own.StripTrailingSeparators() &&
-+      (folder.empty() || given != folder.DirName().AppendASCII("User Data"))) {
++  // Another profile folder leaves the marker for the real one's start.
++  if (!IsOwnUserDataDir(user_data_dir)) {
 +    return {};
 +  }
 +  const std::optional<thoron_update::BuildVersion> running =
@@ -4784,11 +4893,44 @@ index 0000000000000000000000000000000000000000..0a44a103f001b6b4c122f792a22a8e21
 +                                            *running);
 +}
 +
++bool GuardStart(const base::FilePath& user_data_dir) {
++  const std::optional<thoron_update::BuildVersion> running =
++      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
++  // The crash handler's reports: "Crash Reports" beside the default profile, or
++  // where the portable package's launcher puts them.
++  base::FilePath crash_reports;
++  base::FilePath exe;
++  if (!running || !IsOwnUserDataDir(user_data_dir) ||
++      !base::PathService::Get(chrome::DIR_CRASH_DUMPS, &crash_reports) ||
++      !base::PathService::Get(base::FILE_EXE, &exe)) {
++    return false;
++  }
++  // A copy the package manager installed has no update folder: nothing is watched.
++  return Guard().Begin(ConfigForThisCopy().download_dir, *running, SelfUpdatingFolder(),
++                       exe.BaseName().value(), crash_reports,
++                       [] { return thoron_update::HandOff::kNoWayBack; });
++}
++
++void MarkStartGood() {
++  Guard().MarkGood();
++}
++
++void MarkStartEnded() {
++  Guard().MarkEnded();
++}
++
++bool FellBack() {
++  return Guard().fell_back();
++}
++
 +void StartScheduledChecks() {
 +  const base::CommandLine& command = *base::CommandLine::ForCurrentProcess();
 +  if (command.HasSwitch(kScheduledUpdateSwitch)) {
 +    RunOnceAndQuit();
 +    return;
++  }
++  if (Guard().went_back_from()) {
++    thoron_update_badge::TellWentBack();
 +  }
 +  // As on Windows, the switch that keeps the browser from contacting anything
 +  // on its own keeps the updater quiet too. A copy the package manager
@@ -4803,10 +4945,10 @@ index 0000000000000000000000000000000000000000..0a44a103f001b6b4c122f792a22a8e21
 +}  // namespace thoron_update_linux
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.h b/chrome/browser/thoron_update/thoron_update_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..90f2e0c0a59204407c3b740c4592809d9b4a3376
+index 0000000000000000000000000000000000000000..acefda773dd44aec3beb12632b21071e38fd9791
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.h
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,97 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4852,6 +4994,26 @@ index 0000000000000000000000000000000000000000..90f2e0c0a59204407c3b740c4592809d
 +// the start of the real one. Blocks; never stops the start.
 +thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir);
 +
++// P3.30: a new version that crashes at start is not kept (start_guard.h), as on
++// Windows (thoron_update_win.h): at each start of a copy that updates itself,
++// after TakePendingSnapshot and before any profile is loaded. After three
++// crashed starts in a row the copy makes the version before the current one
++// again. True then: the caller ends this start without a window, and the
++// shutdown relaunches the version `current` names (FellBack). Only for the
++// copy's own profile folder. Blocks; otherwise never stops the start.
++bool GuardStart(const base::FilePath& user_data_dir);
++
++// P3.30: the start got to the browser's first idle moment: the running version
++// is good and no longer watched. On the UI thread.
++void MarkStartGood();
++
++// P3.30: the browser ends in an ordinary way: a watched start that did not get
++// to its first idle moment does not count as crashed. Blocks.
++void MarkStartEnded();
++
++// P3.30: whether GuardStart went back to the version before at this start.
++bool FellBack();
++
 +// The looks the copy takes on its own: a few minutes after the start, then
 +// every few hours (cli.h, PlanLook): in the update mode `auto` they install, in
 +// `notify` they only tell, in `off` there are none. A copy the package manager
@@ -4886,10 +5048,10 @@ index 0000000000000000000000000000000000000000..90f2e0c0a59204407c3b740c4592809d
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..af03fb484ef310d1a05e72999a6dc6c7c4e2a1e1
+index 0000000000000000000000000000000000000000..e990f33f6b9a02133ee5626f788f6d1e7bd3bea4
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,591 @@
+@@ -0,0 +1,547 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4987,20 +5149,10 @@ index 0000000000000000000000000000000000000000..af03fb484ef310d1a05e72999a6dc6c7
 +                                                user_data_dir.StripTrailingSeparators().value());
 +}
 +
-+// P3.30: what GuardStart found, for the calls after it. UI thread only.
-+struct StartGuardState {
-+  bool watched = false;
-+  bool fell_back = false;
-+  // P3.30, call 7: an installed copy handed off to ThoronSetup's way back.
-+  bool handed_off = false;
-+  base::FilePath update_folder;
-+  std::optional<thoron_update::BuildVersion> running;
-+  std::optional<thoron_update::BuildVersion> passed_over;
-+};
-+
-+StartGuardState& GuardState() {
-+  static base::NoDestructor<StartGuardState> state;
-+  return *state;
++// P3.30: this browser's own start. UI thread only.
++thoron_update::StartGuard& Guard() {
++  static base::NoDestructor<thoron_update::StartGuard> guard;
++  return *guard;
 +}
 +
 +void ScheduledLook();
@@ -5200,8 +5352,6 @@ index 0000000000000000000000000000000000000000..af03fb484ef310d1a05e72999a6dc6c7
 +    return net::NetworkChangeNotifier::GetConnectionCost() ==
 +           net::NetworkChangeNotifier::CONNECTION_COST_METERED;
 +  });
-+  // P3.30: the version this copy went back from, read at the start.
-+  config.passed_over = GuardState().passed_over;
 +  bool portable = false;
 +  const base::FilePath program = ProgramFolder(&portable);
 +  config.kind = portable ? thoron_update::Kind::kPortable : thoron_update::Kind::kInstalled;
@@ -5279,20 +5429,7 @@ index 0000000000000000000000000000000000000000..af03fb484ef310d1a05e72999a6dc6c7
 +bool GuardStart(const base::FilePath& user_data_dir) {
 +  const std::optional<thoron_update::BuildVersion> running =
 +      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
-+  if (!running) {
-+    return false;
-+  }
-+  StartGuardState& guard = GuardState();
-+  // An install for every user has no update folder: nothing is watched.
-+  guard.update_folder = ConfigForThisCopy().download_dir;
-+  guard.running = running;
-+  // Read for every profile folder, so no browser of the copy takes the
-+  // passed-over release again.
-+  guard.passed_over = thoron_update::ReadPassedOver(guard.update_folder, *running);
-+  // Only the copy's own profile folder is watched: a browser of the same copy
-+  // on another folder runs beside it, and would take the other's start for a
-+  // crash.
-+  if (!IsOwnUserDataDir(user_data_dir)) {
++  if (!running || !IsOwnUserDataDir(user_data_dir)) {
 +    return false;
 +  }
 +  bool portable = false;
@@ -5305,47 +5442,25 @@ index 0000000000000000000000000000000000000000..af03fb484ef310d1a05e72999a6dc6c7
 +  // Crashpad keeps in the profile folder (install_static::GetCrashDumpLocation).
 +  const base::FilePath crash_reports =
 +      user_data_dir.AppendASCII("Crashpad").AppendASCII("reports");
-+  const thoron_update::StartGuardResult result = thoron_update::BeginStart(
-+      guard.update_folder, *running, portable ? program : base::FilePath(),
++  // An install for every user has no update folder: nothing is watched.
++  return Guard().Begin(
++      ConfigForThisCopy().download_dir, *running, portable ? program : base::FilePath(),
 +      exe.BaseName().value(), crash_reports,
 +      portable ? base::FunctionRef<thoron_update::HandOff()>(
 +                     [] { return thoron_update::HandOff::kNoWayBack; })
 +               : base::FunctionRef<thoron_update::HandOff()>(&HandOffAfterCrashedStarts));
-+  using Decision = thoron_update::StartGuardResult::Decision;
-+  guard.watched = result.decision == Decision::kWatched;
-+  guard.fell_back = result.decision == Decision::kFellBack;
-+  guard.handed_off = result.decision == Decision::kHandedOff;
-+  return guard.fell_back || guard.handed_off;
 +}
 +
 +void MarkStartGood() {
-+  StartGuardState& guard = GuardState();
-+  if (!guard.watched || !guard.running) {
-+    return;
-+  }
-+  guard.watched = false;
-+  // The first idle moment is on the UI thread, where nothing may block: the
-+  // record is written on the thread pool, before the browser's end when it
-+  // ends at once. An end that comes first writes "ended", and this write
-+  // then finds nothing to do (start_guard.h).
-+  base::ThreadPool::PostTask(
-+      FROM_HERE,
-+      {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
-+       base::TaskShutdownBehavior::BLOCK_SHUTDOWN},
-+      base::BindOnce(&thoron_update::MarkStartGood, guard.update_folder, *guard.running));
++  Guard().MarkGood();
 +}
 +
 +void MarkStartEnded() {
-+  StartGuardState& guard = GuardState();
-+  if (!guard.watched || !guard.running) {
-+    return;
-+  }
-+  guard.watched = false;
-+  thoron_update::MarkStartEnded(guard.update_folder, *guard.running);
++  Guard().MarkEnded();
 +}
 +
 +bool FellBack() {
-+  return GuardState().fell_back;
++  return Guard().fell_back();
 +}
 +
 +namespace {
@@ -5469,6 +5584,9 @@ index 0000000000000000000000000000000000000000..af03fb484ef310d1a05e72999a6dc6c7
 +}
 +
 +void StartScheduledChecks() {
++  if (Guard().went_back_from()) {
++    thoron_update_badge::TellWentBack();
++  }
 +  // The switch that keeps the browser from contacting anything on its own
 +  // (tests, and people who use it) keeps the updater quiet too; the About page
 +  // still looks when it is opened.
@@ -6613,6 +6731,62 @@ index e1a6add6d63c5841d5a08bb7e05c2fdf951f6d9f..1fbe327d1939f56602bb78a9cd4b8dbd
      "//chrome/browser/ui/omnibox",
      "//chrome/browser/ui/profiles",
      "//chrome/browser/ui/safety_hub",
+diff --git a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
+index 2dc3e702e3b8b8bca2cbf92709498926f7c24068..99c4966ccb8e6a9556c291e7db22b37fae84e0ef 100644
+--- a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
++++ b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
+@@ -63,7 +63,8 @@ constexpr int kHideTextForFlexPadding = 4;
+ 
+ // Thoron: a release that is out but not installed by itself (ROADMAP P3.33) is shown as a global error so that
+ // nothing offers a relaunch. When it is the error the button shows, the button says update, not error; the notice
+-// of a copy that has not verified its update information (P3.44) says that instead. Null for any other error.
++// of a copy that has not verified its update information (P3.44), or that undid an update that crashed at start
++// (P3.30), says that instead. Null for any other error.
+ GlobalError* ThoronUpdateBadge(BrowserWindowInterface* browser,
+                                AppMenuIconController::IconType type) {
+   if (type != AppMenuIconController::IconType::kGlobalError || !browser) {
+@@ -75,13 +76,18 @@ GlobalError* ThoronUpdateBadge(BrowserWindowInterface* browser,
+       service ? service->GetHighestSeverityGlobalErrorWithAppMenuItem()
+               : nullptr;
+   return error && (error->MenuItemCommandID() == IDC_THORON_UPDATE_AVAILABLE ||
++                   error->MenuItemCommandID() == IDC_THORON_UPDATE_UNDONE ||
+                    error->MenuItemCommandID() == IDC_THORON_UPDATE_OVERDUE)
+              ? error
+              : nullptr;
+ }
+ 
+-bool IsThoronOverdue(GlobalError* badge) {
+-  return badge && badge->MenuItemCommandID() == IDC_THORON_UPDATE_OVERDUE;
++// What the button says for a badge with words of its own; empty for any other.
++std::u16string_view ThoronBadgeText(GlobalError* badge) {
++  const int command = badge ? badge->MenuItemCommandID() : 0;
++  return command == IDC_THORON_UPDATE_OVERDUE  ? u"Updates not verified"
++         : command == IDC_THORON_UPDATE_UNDONE ? u"Update undone"
++                                               : u"";
+ }
+ }  // namespace
+ 
+@@ -108,7 +114,7 @@ void BrowserAppMenuButton::SetTypeAndSeverity(
+   type_and_severity_ = type_and_severity;
+   GlobalError* thoron = ThoronUpdateBadge(toolbar_view_->browser(), type_and_severity_.type);
+   std::u16string name = AppMenuIconController::GetIconAccessibleName(type_and_severity_.type);
+-  if (IsThoronOverdue(thoron)) {
++  if (!ThoronBadgeText(thoron).empty()) {
+     name += u" (" + thoron->MenuItemLabel() + u")";
+   } else if (thoron) {
+     name = AppMenuIconController::GetIconAccessibleName(
+@@ -260,9 +266,9 @@ void BrowserAppMenuButton::UpdateTextAndHighlightColor() {
+   GlobalError* thoron = type_and_severity_.severity != AppMenuIconController::Severity::kNone
+                             ? ThoronUpdateBadge(toolbar_view_->browser(), type_and_severity_.type)
+                             : nullptr;
+-  if (IsThoronOverdue(thoron)) {
++  if (const std::u16string_view own = ThoronBadgeText(thoron); !own.empty()) {
+     SetTooltipText(thoron->MenuItemLabel());
+-    SetHighlight(u"Updates not verified", GetHighlightColor());
++    SetHighlight(std::u16string(own), GetHighlightColor());
+     return;
+   }
+   if (thoron) {
 diff --git a/chrome/browser/ui/views/toolbar/thoron_adblock_button.cc b/chrome/browser/ui/views/toolbar/thoron_adblock_button.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..9f5baa4a08cedc4fd6d2c44597f20b4de4683209
@@ -32665,10 +32839,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..286abf54288a0365acc583fbc1aabd5b0373e8f5
+index 0000000000000000000000000000000000000000..859928053a13856e492948a432befc8bef8489ce
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,602 @@
+@@ -0,0 +1,611 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32787,18 +32961,23 @@ index 0000000000000000000000000000000000000000..286abf54288a0365acc583fbc1aabd5b
 +  has not yet started well, the browser writes one line, `start-guard`, in the update folder (never in a
 +  profile): the version, the crashed starts in a row, the phase, and the time of the newest crash report.
 +  It is written after the process lock is held and before any profile is opened (`GuardStart`, right after
-+  `TakePendingSnapshot`), only for the copy's own profile folder. The browser's first idle moment
++  `TakePendingSnapshot`), only for the copy's own profile folder, on Windows and on Linux (class `StartGuard`;
++  a copy of the `.deb` is its package manager's, and is not watched). The browser's first idle moment
 +  (`OnFirstIdle`: the first window shown, though not always painted yet, the session restored, the start's tasks run; for a start in the
 +  background, the whole start) marks the version good, and from then on a start costs one small read and
 +  writes nothing. An ordinary end before that (a close, an early return) writes `ended`: it does not count,
 +  and the count is kept. A start found still `starting` counts as crashed only when the crash handler
-+  (Crashpad, which keeps its reports in the profile folder's `Crashpad\reports` whether or not reports are
-+  sent) wrote a report since it began; without one it was ended from outside (a kill, a power cut, the end
-+  of the Windows session) and does not count. After three crashed starts in a row, a portable copy writes
++  (Crashpad, which keeps its reports in the profile folder's `Crashpad\reports`, on Linux in `Crash Reports`
++  beside the profile, whether or not reports are sent) wrote a report since it began; without one it was ended
++  from outside (a kill, a power cut, the end of the session) and does not count. After three crashed starts in
++  a row, a copy with version folders (a portable one, and on Linux also one installed for one user) writes
 +  `passed-over` (the failed version), then switches `current` back to the version before (only to an older
 +  one whose folder holds the browser, never to a version passed over, under the update folder's lock; when
 +  the record cannot be written nothing is switched), ends that start before any profile is opened and
-+  relaunches the version before. The updater then says that exact release is out and why it is not taken
++  relaunches the version before; on Linux through the copy's launcher (`RelaunchProgram` in `swap.h`), which
++  reads `current` again and asks for a locked copy's passphrase again. That version's first start tells the
++  person: the app menu says "Update undone: it crashed at start" until the browser ends, in every update mode,
++  and opens the About page. The updater says that exact release is out and why it is not taken
 +  (`passed_over`), and takes the next one as usual; the record goes once a newer version runs. A failed
 +  version that is made current again is watched afresh. No field of a manifest takes part (U11).
 +  `update.log` gets `start_crashed`, `start_ended`, `start_ended_outside`, `start_good`, `start_fell_back`,
@@ -32808,27 +32987,31 @@ index 0000000000000000000000000000000000000000..286abf54288a0365acc583fbc1aabd5b
 +  --crashed-starts` (below) and the start ends; when that way back did not end in the older release, the
 +  next start opens the newer one, watched with the count kept, and only a start right after another crashed
 +  one hands off again. A copy installed for every user has no update folder, so none of its starts is
-+  watched. It
-+  never goes back by itself across a Chromium major version (`start_no_way_back reason=major_version`): the
-+  question about the profile that call 7 asks first is still to do. Not watched:
++  watched. No
++  copy goes back by itself across a Chromium major version (`start_no_way_back reason=major_version`): the older
++  version would open databases the newer one may have moved ahead, and the question about the profile that call 7
++  asks first is still to do (P3.52). Not watched:
 +  - a crash before the record is written: in `PreCreateThreads`, while `Local State` is read, before the
 +    process lock, or a program that does not start at all (a missing file; a processor the build cannot run,
-+    which the portable launcher says before it starts anything);
++    which the Windows launcher of a portable copy says before it starts anything);
 +  - a profile error that ends the start in an ordinary way: it is an ordinary end, not a crash;
-+  - a crash that writes no report: a copy locked with a passphrase has no crash handler (P4.9), so on it
-+    nothing counts and nothing falls back. A report written by another process of the browser (a page, the
-+    GPU) during a start that then ends from outside is taken for a crash of that start. A crash Windows ends
++  - a crash that writes no report: a portable copy on Windows locked with a passphrase has no crash handler
++    (P4.9), so on it nothing counts and nothing falls back. A locked one on Linux has: its reports are in the
++    person's runtime folder, so it goes back too, and its launcher asks for the passphrase again; on a PC
++    without that folder it writes none. A crash Windows ends
 +    at once (a fast-fail: /GS, CFG, a damaged heap) writes a report only through the WER helper, which only
 +    the installer registers, so on a portable copy it is not counted. On a FAT drive, file times are local and
 +    have 2-second steps, so a crash in the same 2 seconds as the start, or across a clock change, can be
-+    missed. Each of these errs the safe way: a crash missed, never a working version left;
-+  - a copy installed for this user with no `previous-release` (its update ran before the records existed):
++    missed. Each of these errs the safe way: a crash missed, never a working version left. One can err the
++    other way: a report another process writes during a start that then ends from outside is taken for a
++    crash of that start (a page or the GPU of this browser; on Linux any browser of the same user, whose
++    reports go to the same folder whatever its `--user-data-dir`), and three such starts in a row leave a
++    version that works;
++  - a copy installed on Windows for this user with no `previous-release` (its update ran before the records existed):
 +    after three crashed starts it only logs `start_no_way_back`, once;
-+  - telling the person at the fall-back is still to do: today only the About page's line says that the
-+    release was passed over and why;
-+  - the profile: the P3.27 snapshot is never restored by itself. A failed new major version has already
-+    opened the profile, so the version before may start on a profile a newer one changed; putting the
-+    snapshot back stays the person's choice (`--rollback --restore-profile`, with its warning).
++  - the profile: the P3.27 snapshot is never restored by itself. No way back by itself crosses a major version, so
++    the version before opens a profile of its own major version; putting a snapshot back stays the person's choice
++    (`--rollback --restore-profile`, with its warning).
 +- `release_record.h`: the records of an installed copy's way back (P3.27, design doc section 7.6a, calls 2
 +  and 3). The copy keeps no older version, so going back downloads that release's installer again. When an
 +  install ends, the copy writes the release it now runs to `installed-release` in its update folder, as
@@ -34281,10 +34464,10 @@ index 0000000000000000000000000000000000000000..cba5f110a4048b3b56ed2d92c09e2f81
 +}
 diff --git a/components/thoron_update/cli_unittest.cc b/components/thoron_update/cli_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2680dbc39649980bfedcb9974a22d3508c7d4fcd
+index 0000000000000000000000000000000000000000..abba643cc9eb9bb50357d946dc8584317c82258d
 --- /dev/null
 +++ b/components/thoron_update/cli_unittest.cc
-@@ -0,0 +1,473 @@
+@@ -0,0 +1,506 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -34309,6 +34492,10 @@ index 0000000000000000000000000000000000000000..2680dbc39649980bfedcb9974a22d350
 +#include "components/thoron_update/update_log.h"
 +#include "crypto/hash.h"
 +#include "testing/gtest/include/gtest/gtest.h"
++
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++#include <unistd.h>
++#endif
 +
 +namespace thoron_update {
 +namespace {
@@ -34497,6 +34684,35 @@ index 0000000000000000000000000000000000000000..2680dbc39649980bfedcb9974a22d350
 +                 base::NumberToString(base::GetCurrentProcId()));
 +  EXPECT_EQ(Run(args), kExitOk);
 +}
++
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
++// P3.42: a command that runs under its caller's lock is tied to that caller by
++// the lock step (EndWithCaller): once the caller has ended and another holds
++// the lock it changes nothing, and under its parent's lock it goes on. This
++// process is not its own parent, so its id is that of a caller that has ended.
++TEST_F(ThoronUpdateCliTest, AnApplyWhoseCallerEndedChangesNothingUnderAnotherLock) {
++  EXPECT_EQ(Apply("158.0.8127.3000"), kExitOk);
++  std::string staged, files;
++  Stage("158.0.8127.3010", &staged, &files);
++  UpdateLock result = UpdateLock::kNoFolder;
++  const base::File other = TakeUpdateLock(UpdateFolder(dir_.GetPath()), &result);
++  ASSERT_EQ(result, UpdateLock::kHeld);
++  const auto run = [&](const std::string& held, base::ProcessId caller) {
++    return Run({"--root=" + Root(), "--apply=" + staged, "--version=158.0.8127.3010",
++                "--files=" + files, held,
++                std::string("--") + kCallerPidSwitch + "=" + base::NumberToString(caller)});
++  };
++  for (const std::string& held :
++       {std::string("--handed-off"), std::string("--") + kUpdateLockHeldSwitch}) {
++    EXPECT_EQ(run(held, base::GetCurrentProcId()), kExitBusy) << held;
++    EXPECT_NE(out_.find("the program that started this update has ended"), std::string::npos)
++        << out_;
++  }
++  Run({"--root=" + Root(), "--status"});
++  EXPECT_EQ(out_, "current: 158.0.8127.3000\nprevious: none\nmode: auto\n");
++  EXPECT_EQ(run("--handed-off", getppid()), kExitOk) << out_;
++}
++#endif
 +
 +TEST_F(ThoronUpdateCliTest, AUsageErrorMakesNoLock) {
 +  EXPECT_EQ(Run({"--root=" + Root(), "--apply=x", "--version=158.0.8127"}), kExitUsage);
@@ -49768,10 +49984,10 @@ index 0000000000000000000000000000000000000000..d9a902481dc19b4b45e816a71bff9a3f
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/start_guard.cc b/components/thoron_update/start_guard.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8f7ae2c9d905cd102691c0b619b000f86c1ef51e
+index 0000000000000000000000000000000000000000..e135782238224ab0c3543574ac51d20270828783
 --- /dev/null
 +++ b/components/thoron_update/start_guard.cc
-@@ -0,0 +1,366 @@
+@@ -0,0 +1,419 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49787,11 +50003,14 @@ index 0000000000000000000000000000000000000000..8f7ae2c9d905cd102691c0b619b000f8
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
 +#include "base/files/important_file_writer.h"
++#include "base/functional/bind.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_split.h"
 +#include "base/strings/string_util.h"
++#include "base/task/thread_pool.h"
 +#include "base/time/time.h"
 +#include "components/thoron_update/package.h"
++#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/swap.h"
 +#include "components/thoron_update/update_log.h"
 +
@@ -49951,6 +50170,7 @@ index 0000000000000000000000000000000000000000..8f7ae2c9d905cd102691c0b619b000f8
 +  const std::optional<BuildVersion> current = CurrentVersion(root);
 +  const std::optional<BuildVersion> previous = PreviousVersion(root);
 +  if (!current || *current != running || !previous || !(*previous < running) ||
++      IsNewMajorVersion(*previous, running) ||
 +      !base::PathExists(VersionFolder(root, *previous).Append(browser_name)) ||
 +      ReadPassedOverRecord(update_folder) == previous) {
 +    return std::nullopt;
@@ -49963,13 +50183,17 @@ index 0000000000000000000000000000000000000000..8f7ae2c9d905cd102691c0b619b000f8
 +  if (reports_folder.empty()) {
 +    return newest;
 +  }
-+  base::FileEnumerator reports(reports_folder, /*recursive=*/false, base::FileEnumerator::FILES,
-+                               FILE_PATH_LITERAL("*.dmp"));
-+  for (base::FilePath path = reports.Next(); !path.empty(); path = reports.Next()) {
-+    // The file's own time, as precise as the file system keeps it (FileEnumerator's is whole seconds on Linux).
-+    base::File::Info info;
-+    if (base::GetFileInfo(path, &info)) {
-+      newest = std::max(newest, info.last_modified.ToDeltaSinceWindowsEpoch().InMicroseconds());
++  // On Windows the crash handler keeps its reports in the folder itself; on Linux it has a folder for each state of
++  // a report. Nothing else is searched: the folder can be one the environment names (BREAKPAD_DUMP_LOCATION).
++  for (const char* state : {"", "new", "pending", "completed"}) {
++    base::FileEnumerator reports(reports_folder.AppendASCII(state), /*recursive=*/false,
++                                 base::FileEnumerator::FILES, FILE_PATH_LITERAL("*.dmp"));
++    for (base::FilePath path = reports.Next(); !path.empty(); path = reports.Next()) {
++      // The file's own time, as precise as the file system keeps it (FileEnumerator's is whole seconds on Linux).
++      base::File::Info info;
++      if (base::GetFileInfo(path, &info)) {
++        newest = std::max(newest, info.last_modified.ToDeltaSinceWindowsEpoch().InMicroseconds());
++      }
 +    }
 +  }
 +  return newest;
@@ -50037,6 +50261,9 @@ index 0000000000000000000000000000000000000000..8f7ae2c9d905cd102691c0b619b000f8
 +        }
 +        break;
 +    }
++  } else if (before && before->crashed >= kCrashedStartsBeforeFallBack &&
++             running < before->version) {
++    result.went_back_from = before->version;
 +  }
 +  // A record of another version, a damaged one or none: a new version's first
 +  // start, with nothing counted.
@@ -50075,7 +50302,9 @@ index 0000000000000000000000000000000000000000..8f7ae2c9d905cd102691c0b619b000f8
 +    if (!back) {
 +      record.phase = Phase::kNoWayBack;
 +      WriteStartGuard(update_folder, record);
-+      Log(update_folder, "start_no_way_back", running, record.crashed);
++      const std::optional<BuildVersion> previous = PreviousVersion(root);
++      Log(update_folder, "start_no_way_back", running, record.crashed, std::nullopt,
++          previous && IsNewMajorVersion(*previous, running) ? "major_version" : "");
 +      result.decision = GuardDecision::kNoWayBack;
 +      return result;
 +    }
@@ -50137,13 +50366,53 @@ index 0000000000000000000000000000000000000000..8f7ae2c9d905cd102691c0b619b000f8
 +  return recorded;
 +}
 +
++StartGuard::StartGuard() = default;
++StartGuard::~StartGuard() = default;
++
++bool StartGuard::Begin(const base::FilePath& update_folder,
++                       const BuildVersion& running,
++                       const base::FilePath& root,
++                       const base::FilePath::StringType& browser_name,
++                       const base::FilePath& crash_reports,
++                       base::FunctionRef<HandOff()> hand_off) {
++  using Decision = StartGuardResult::Decision;
++  update_folder_ = update_folder;
++  running_ = running;
++  const StartGuardResult result =
++      BeginStart(update_folder, running, root, browser_name, crash_reports, hand_off);
++  watched_ = result.decision == Decision::kWatched;
++  fell_back_ = result.decision == Decision::kFellBack;
++  went_back_from_ = result.went_back_from;
++  return fell_back_ || result.decision == Decision::kHandedOff;
++}
++
++void StartGuard::MarkGood() {
++  if (!watched_) {
++    return;
++  }
++  watched_ = false;
++  base::ThreadPool::PostTask(
++      FROM_HERE,
++      {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
++       base::TaskShutdownBehavior::BLOCK_SHUTDOWN},
++      base::BindOnce(&MarkStartGood, update_folder_, *running_));
++}
++
++void StartGuard::MarkEnded() {
++  if (!watched_) {
++    return;
++  }
++  watched_ = false;
++  MarkStartEnded(update_folder_, *running_);
++}
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/start_guard.h b/components/thoron_update/start_guard.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7b9d6899965737fbb42642f1e487f9ad2ef14d2a
+index 0000000000000000000000000000000000000000..c8395783f674afb4f45cde3faf792ec85d26abbc
 --- /dev/null
 +++ b/components/thoron_update/start_guard.h
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,264 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50177,7 +50446,10 @@ index 0000000000000000000000000000000000000000..7b9d6899965737fbb42642f1e487f9ad
 +// and records the failed version in kPassedOverFile: the updater passes over
 +// that exact version, and takes the next release as usual. The copy alone
 +// decides this from what happened on its own PC: nothing in a manifest is read
-+// here (THREAT_MODEL U11).
++// here (THREAT_MODEL U11). No copy goes back across a Chromium major version
++// by itself: the older version would open databases the newer one may have
++// moved ahead, so its first start would have to ask about the profile before
++// any is opened (design 7.6a, call 7), which is not built yet.
 +//
 +// A copy installed for one user keeps no version before (design 7.6a): after
 +// the same count its way back is ThoronSetup's (way_back.h, call 7), which
@@ -50191,12 +50463,15 @@ index 0000000000000000000000000000000000000000..7b9d6899965737fbb42642f1e487f9ad
 +//
 +// A record alone cannot tell a crash from a start ended from outside (a kill,
 +// a power cut, the session's end). The crash handler (Crashpad) can: it writes
-+// a report (a .dmp file in the profile folder's Crashpad\reports) for every
-+// crash it catches, whether or not reports are sent, and nothing for a kill.
++// a report (a .dmp file; on Windows in the profile folder's Crashpad\reports,
++// on Linux under the package's or the default profile's "Crash Reports") for
++// every crash it catches, whether or not reports are sent, and nothing for a
++// kill.
 +// So the record keeps the time of the newest report when the start began, and
 +// a start left "starting" counts as crashed only when a newer report is there.
-+// Without a crash handler (a portable copy locked with a passphrase) nothing
-+// counts, so nothing falls back.
++// Without a crash handler nothing counts, so nothing falls back: a portable copy on
++// Windows locked with a passphrase has none. A locked one on Linux has, with its
++// reports in the person's runtime folder; on a PC without that folder it writes none.
 +//
 +// Every function here may block.
 +
@@ -50255,7 +50530,9 @@ index 0000000000000000000000000000000000000000..7b9d6899965737fbb42642f1e487f9ad
 +};
 +
 +// The time of the newest crash report (*.dmp) in `reports_folder`, in
-+// microseconds since the Windows epoch of its last change; 0 for none.
++// microseconds since the Windows epoch of its last change; 0 for none. Looks
++// in the folder and in the ones the crash handler has on Linux for each state
++// of a report (new, pending, completed), no deeper.
 +int64_t NewestCrashReport(const base::FilePath& reports_folder);
 +
 +// How the start that left `before` "starting" ended, from the newest crash
@@ -50270,11 +50547,7 @@ index 0000000000000000000000000000000000000000..7b9d6899965737fbb42642f1e487f9ad
 +  // The copy has no way back (no previous-release, not a copy installed for
 +  // this user): as for a portable copy without one.
 +  kNoWayBack,
-+  // The way back would cross a Chromium major version. The first start of the
-+  // older version would then have to ask about the profile before any is
-+  // opened (design 7.6a, call 7), which is not built yet, so nothing goes back
-+  // by itself: the older version would open databases the newer one may have
-+  // moved ahead.
++  // The way back would cross a Chromium major version.
 +  kAcrossMajor,
 +  // ThoronSetup could not be started: this start goes on, watched, and its
 +  // crash tries again.
@@ -50303,13 +50576,18 @@ index 0000000000000000000000000000000000000000..7b9d6899965737fbb42642f1e487f9ad
 +  Decision decision = Decision::kNotWatched;
 +  // The crashed starts in a row, this start's count included.
 +  int crashed = 0;
++  // The newer version whose starts crashed until the copy went back from it, at the
++  // first start of the older one since: the person is told then. ThoronSetup's way
++  // back of an installed copy counts too.
++  std::optional<BuildVersion> went_back_from;
 +};
 +
 +// The version a portable copy in the program folder `root` (swap.h) would go
 +// back to from `running`: the one `current` names second, when `running` is
-+// the one it names first, the other is older, its folder holds the browser
-+// `browser_name`, and it is not the version recorded as passed over in
-+// `update_folder`. Nothing for anything else.
++// the one it names first, the other is older but of the same Chromium major
++// version, its folder holds the browser `browser_name`, and it is not the
++// version recorded as passed over in `update_folder`. Nothing for anything
++// else.
 +std::optional<BuildVersion> WayBack(const base::FilePath& root,
 +                                    const base::FilePath& update_folder,
 +                                    const BuildVersion& running,
@@ -50354,15 +50632,57 @@ index 0000000000000000000000000000000000000000..7b9d6899965737fbb42642f1e487f9ad
 +std::optional<BuildVersion> ReadPassedOver(const base::FilePath& update_folder,
 +                                           const BuildVersion& running);
 +
++// This browser's own start, for the browser code of each system
++// (chrome/browser/thoron_update): what BeginStart found, kept for the calls
++// after it. On the UI thread.
++class StartGuard {
++ public:
++  StartGuard();
++  StartGuard(const StartGuard&) = delete;
++  StartGuard& operator=(const StartGuard&) = delete;
++  ~StartGuard();
++
++  // BeginStart, for the copy's own profile folder only: a browser of the same
++  // copy on another folder runs beside it, and would take the other's start
++  // for a crash. True when this start ends now, without a window: the copy
++  // went back (fell_back), or ThoronSetup's way back runs. Blocks.
++  bool Begin(const base::FilePath& update_folder,
++             const BuildVersion& running,
++             const base::FilePath& root,
++             const base::FilePath::StringType& browser_name,
++             const base::FilePath& crash_reports,
++             base::FunctionRef<HandOff()> hand_off);
++
++  // The first idle moment. Nothing may block there: the record is written on
++  // the thread pool, before the browser's end when it ends at once. An end
++  // that comes first writes "ended", and this write then finds nothing to do.
++  void MarkGood();
++
++  // An ordinary end before the first idle moment. Blocks.
++  void MarkEnded();
++
++  // Whether the copy went back at this start: the relaunch starts the version
++  // before.
++  bool fell_back() const { return fell_back_; }
++  const std::optional<BuildVersion>& went_back_from() const { return went_back_from_; }
++
++ private:
++  base::FilePath update_folder_;
++  std::optional<BuildVersion> running_;
++  std::optional<BuildVersion> went_back_from_;
++  bool watched_ = false;
++  bool fell_back_ = false;
++};
++
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_START_GUARD_H_
 diff --git a/components/thoron_update/start_guard_unittest.cc b/components/thoron_update/start_guard_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c93fd2e8c8e1d515f8420b7430f81631d4ebfe7
+index 0000000000000000000000000000000000000000..7e957ea2b311037f9c424300197dd423b0b25d41
 --- /dev/null
 +++ b/components/thoron_update/start_guard_unittest.cc
-@@ -0,0 +1,550 @@
+@@ -0,0 +1,642 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50376,6 +50696,7 @@ index 0000000000000000000000000000000000000000..2c93fd2e8c8e1d515f8420b7430f8163
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/strings/string_number_conversions.h"
++#include "base/test/task_environment.h"
 +#include "base/time/time.h"
 +#include "components/thoron_update/package.h"
 +#include "components/thoron_update/swap.h"
@@ -50388,7 +50709,8 @@ index 0000000000000000000000000000000000000000..2c93fd2e8c8e1d515f8420b7430f8163
 +using GuardDecision = StartGuardResult::Decision;
 +using Phase = StartGuardRecord::Phase;
 +
-+constexpr char kOld[] = "159.0.8154.3401";
++constexpr char kOld[] = "160.0.8154.3401";
++constexpr char kOldMajor[] = "159.0.8154.3401";
 +constexpr char kNew[] = "160.0.8160.1900";
 +constexpr char kNewer[] = "160.0.8160.2100";
 +
@@ -50521,6 +50843,17 @@ index 0000000000000000000000000000000000000000..2c93fd2e8c8e1d515f8420b7430f8163
 +  EXPECT_EQ(first, report_time_.ToDeltaSinceWindowsEpoch().InMicroseconds());
 +  Crash();
 +  EXPECT_GT(NewestCrashReport(reports_), first);
++  // On Linux the crash handler keeps a report in a folder for its state.
++  for (const char* state : {"new", "pending", "completed"}) {
++    const base::FilePath report = reports_.AppendASCII(state).AppendASCII("report.dmp");
++    report_time_ += base::Minutes(1);
++    ASSERT_TRUE(base::CreateDirectory(report.DirName()));
++    ASSERT_TRUE(base::WriteFile(report, "MDMP"));
++    ASSERT_TRUE(base::TouchFile(report, report_time_, report_time_));
++    EXPECT_EQ(NewestCrashReport(reports_),
++              report_time_.ToDeltaSinceWindowsEpoch().InMicroseconds())
++        << state;
++  }
 +
 +  StartGuardRecord before{V(kNew), 0, Phase::kStarting, first};
 +  EXPECT_EQ(LastEndFromCrashReports(before, first), LastStartEnd::kEndedFromOutside);
@@ -50651,8 +50984,12 @@ index 0000000000000000000000000000000000000000..2c93fd2e8c8e1d515f8420b7430f8163
 +            std::string::npos);
 +
 +  // The version before starts with its own count, and has no way back to the
-+  // failed one: it is newer, and passed over.
-+  EXPECT_EQ(Start(kOld).decision, GuardDecision::kWatched);
++  // failed one: it is newer, and passed over. Its first start knows what the
++  // copy went back from, to say so once.
++  const StartGuardResult back = Start(kOld);
++  EXPECT_EQ(back.decision, GuardDecision::kWatched);
++  EXPECT_EQ(back.went_back_from, V(kNew));
++  EXPECT_FALSE(Start(kOld).went_back_from);
 +  EXPECT_FALSE(WayBack(root_, update_, V(kOld), kBrowser));
 +  // The failed version started by hand is not watched again.
 +  ASSERT_TRUE(WriteStartGuard(update_, {V(kNew), 3, Phase::kFellBack, 0}));
@@ -50794,6 +51131,81 @@ index 0000000000000000000000000000000000000000..2c93fd2e8c8e1d515f8420b7430f8163
 +  EXPECT_EQ(Count(Log(), "start_no_way_back"), 1u);
 +}
 +
++// Nor does a portable copy: the older version would open databases the newer
++// one may have moved ahead.
++TEST_F(ThoronUpdateStartGuardTest, APortableCopyDoesNotGoBackAcrossAMajorVersionByItself) {
++  AddVersion(kOldMajor);
++  WriteCurrent(kNew, kOldMajor);
++  EXPECT_FALSE(WayBack(root_, update_, V(kNew), kBrowser));
++  Start(kNew);
++  StartAfterCrash(kNew);
++  StartAfterCrash(kNew);
++  EXPECT_EQ(StartAfterCrash(kNew).decision, GuardDecision::kNoWayBack);
++  EXPECT_NE(Log().find(std::string("start_no_way_back running=") + kNew +
++                       " crashed=3 reason=major_version\n"),
++            std::string::npos);
++  EXPECT_EQ(CurrentVersion(root_), V(kNew));
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPassedOverFile)));
++}
++
++// An installed copy goes back through ThoronSetup, whose hand-off leaves "ended".
++TEST_F(ThoronUpdateStartGuardTest, TheOlderVersionIsToldThatTheNewerOneCrashed) {
++  auto told = [&](int crashed, Phase phase, const char* running) {
++    EXPECT_TRUE(WriteStartGuard(update_, {V(kNew), crashed, phase, 0}));
++    return StartInstalled(running, &NoHandOff).went_back_from;
++  };
++  EXPECT_EQ(told(3, Phase::kEnded, kOld), V(kNew));
++  EXPECT_EQ(told(3, Phase::kFellBack, kOld), V(kNew));
++  // It was good, or crashed too seldom, or a newer release came after it.
++  EXPECT_EQ(told(0, Phase::kGood, kOld), std::nullopt);
++  EXPECT_EQ(told(2, Phase::kEnded, kOld), std::nullopt);
++  EXPECT_EQ(told(3, Phase::kFellBack, kNewer), std::nullopt);
++}
++
++// What the browser of each system does with it.
++TEST_F(ThoronUpdateStartGuardTest, ABrowsersOwnStartIsWatchedToItsFirstIdleMomentOrItsEnd) {
++  // The write MarkGood posts waits for RunUntilIdle.
++  base::test::TaskEnvironment task_environment{
++      base::test::TaskEnvironment::ThreadPoolExecutionMode::QUEUED};
++  auto begin = [&](StartGuard& guard, const char* running) {
++    return guard.Begin(update_, V(running), root_, kBrowser, reports_, &NoHandOff);
++  };
++  {
++    StartGuard guard;
++    EXPECT_FALSE(begin(guard, kNew));
++    EXPECT_TRUE(RecordIs(kNew, 0, Phase::kStarting));
++    guard.MarkEnded();
++    EXPECT_TRUE(RecordIs(kNew, 0, Phase::kEnded));
++  }
++  {
++    StartGuard guard;
++    EXPECT_FALSE(begin(guard, kNew));
++    guard.MarkGood();
++    // The end after it writes nothing.
++    guard.MarkEnded();
++    EXPECT_TRUE(RecordIs(kNew, 0, Phase::kStarting));
++    task_environment.RunUntilIdle();
++    EXPECT_TRUE(RecordIs(kNew, 0, Phase::kGood));
++  }
++  ASSERT_TRUE(WriteStartGuard(update_, {V(kNew), 2, Phase::kStarting, 0}));
++  Crash();
++  {
++    StartGuard guard;
++    EXPECT_TRUE(begin(guard, kNew));
++    EXPECT_TRUE(guard.fell_back());
++  }
++  {
++    StartGuard guard;
++    EXPECT_FALSE(begin(guard, kOld));
++    EXPECT_EQ(guard.went_back_from(), V(kNew));
++  }
++  // A browser on another profile folder never begins.
++  StartGuard other;
++  other.MarkGood();
++  other.MarkEnded();
++  EXPECT_TRUE(RecordIs(kOld, 0, Phase::kStarting));
++}
++
 +// Only a start right after a crashed one hands off: not one after starts
 +// ended from outside (a kill, a power cut, the session's end), nor one after
 +// an ordinary end before the first idle moment; a good start ends the count.
@@ -50915,14 +51327,20 @@ index 0000000000000000000000000000000000000000..2c93fd2e8c8e1d515f8420b7430f8163
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/swap.cc b/components/thoron_update/swap.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..967927a537600128c6f53db618b5fd2cbf4b695d
+index 0000000000000000000000000000000000000000..551cd20809f60cee9c1c91676b1ea3f8bbc16216
 --- /dev/null
 +++ b/components/thoron_update/swap.cc
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,299 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/swap.h"
++
++#include "build/build_config.h"
++
++#if BUILDFLAG(IS_LINUX)
++#include <unistd.h>
++#endif
 +
 +#include <set>
 +#include <string>
@@ -50934,7 +51352,6 @@ index 0000000000000000000000000000000000000000..967927a537600128c6f53db618b5fd2c
 +#include "base/files/important_file_writer.h"
 +#include "base/strings/string_split.h"
 +#include "base/strings/string_util.h"
-+#include "build/build_config.h"
 +#include "components/thoron_update/package.h"
 +
 +namespace thoron_update {
@@ -51099,6 +51516,22 @@ index 0000000000000000000000000000000000000000..967927a537600128c6f53db618b5fd2c
 +  return true;
 +}
 +
++#if BUILDFLAG(IS_LINUX)
++bool RelaunchProgram(const base::FilePath& running_exe, base::FilePath* program) {
++  const base::FilePath folder = running_exe.DirName();
++  const base::FilePath root = folder.DirName();
++  if (!ParseBuildVersion(folder.BaseName().MaybeAsASCII()) || !CurrentVersion(root)) {
++    return false;
++  }
++  const base::FilePath launcher = root.DirName().AppendASCII("thoron");
++  if (!base::DirectoryExists(launcher) && ::access(launcher.value().c_str(), X_OK) == 0) {
++    *program = launcher;
++    return true;
++  }
++  return BrowserOfCurrentVersion(running_exe, program);
++}
++#endif
++
 +void CleanUp(const base::FilePath& root) {
 +  const std::optional<BuildVersion> current = CurrentVersion(root);
 +  const std::optional<BuildVersion> previous = PreviousVersion(root);
@@ -51199,10 +51632,10 @@ index 0000000000000000000000000000000000000000..967927a537600128c6f53db618b5fd2c
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/swap.h b/components/thoron_update/swap.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..07ae8ead9d64e67f9fa7c8235235b1121c95b6bc
+index 0000000000000000000000000000000000000000..7c935c3442446814197d468b8b9cb3529c1ec65e
 --- /dev/null
 +++ b/components/thoron_update/swap.h
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,125 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -51216,6 +51649,7 @@ index 0000000000000000000000000000000000000000..07ae8ead9d64e67f9fa7c8235235b112
 +#include <string_view>
 +#include <vector>
 +
++#include "build/build_config.h"
 +#include "components/thoron_update/manifest.h"
 +
 +namespace base {
@@ -51308,6 +51742,17 @@ index 0000000000000000000000000000000000000000..07ae8ead9d64e67f9fa7c8235235b112
 +// there. A relaunch after an update starts it (ROADMAP P3.20).
 +bool BrowserOfCurrentVersion(const base::FilePath& running_exe, base::FilePath* browser);
 +
++#if BUILDFLAG(IS_LINUX)
++// What a relaunch of such a browser starts on Linux (ROADMAP P3.30): the
++// package's own launcher, the script `thoron` beside the program folder. It
++// starts the version `current` names and asks for the passphrase of a locked
++// copy, which the running browser was given and does not have to give on. The
++// browser of the current version itself when the launcher can't be started.
++// False for a browser that is not in a version's folder (the .deb), and when
++// the running one is what starts.
++bool RelaunchProgram(const base::FilePath& running_exe, base::FilePath* program);
++#endif
++
 +// Removes what is neither the current nor the previous version: folders a
 +// killed update or rollback left. Run by InstallVersion; a launcher may run it
 +// at start.
@@ -51318,10 +51763,10 @@ index 0000000000000000000000000000000000000000..07ae8ead9d64e67f9fa7c8235235b112
 +#endif  // COMPONENTS_THORON_UPDATE_SWAP_H_
 diff --git a/components/thoron_update/swap_unittest.cc b/components/thoron_update/swap_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..37445ffb780b10977cd785a2f5dd2390a264221d
+index 0000000000000000000000000000000000000000..50fbbf133e05a398625751e4480696d2d3c39035
 --- /dev/null
 +++ b/components/thoron_update/swap_unittest.cc
-@@ -0,0 +1,236 @@
+@@ -0,0 +1,270 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -51336,6 +51781,7 @@ index 0000000000000000000000000000000000000000..37445ffb780b10977cd785a2f5dd2390
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/strings/string_number_conversions.h"
++#include "build/build_config.h"
 +#include "crypto/hash.h"
 +#include "testing/gtest/include/gtest/gtest.h"
 +
@@ -51556,6 +52002,39 @@ index 0000000000000000000000000000000000000000..37445ffb780b10977cd785a2f5dd2390
 +  EXPECT_FALSE(BrowserOfCurrentVersion(root.AppendASCII("thoron.exe"), &next));
 +}
 +
++#if BUILDFLAG(IS_LINUX)
++TEST_F(ThoronUpdateSwapTest, ARelaunchOnLinuxStartsThePackagesLauncher) {
++  const base::FilePath package = root().AppendASCII("Thoron");
++  const base::FilePath folder = package.AppendASCII("Application");
++  for (const char* version : {"158.0.8127.3000", "158.0.8127.3010"}) {
++    ASSERT_TRUE(base::CreateDirectory(folder.AppendASCII(version)));
++    ASSERT_TRUE(base::WriteFile(folder.AppendASCII(version).AppendASCII("thoron"), version));
++  }
++  const base::FilePath old_exe = folder.AppendASCII("158.0.8127.3000").AppendASCII("thoron");
++  const base::FilePath launcher = package.AppendASCII("thoron");
++  base::FilePath program;
++  // No `current`: not a copy that updates itself.
++  ASSERT_TRUE(base::WriteFile(launcher, "#!/bin/sh"));
++  ASSERT_TRUE(base::SetPosixFilePermissions(launcher, 0755));
++  EXPECT_FALSE(RelaunchProgram(old_exe, &program));
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII("current"), "158.0.8127.3000\n"));
++  ASSERT_TRUE(RelaunchProgram(old_exe, &program));  // a restart without an update too
++  EXPECT_EQ(program, launcher);
++  ASSERT_TRUE(base::WriteFile(folder.AppendASCII("current"), "158.0.8127.3010\n158.0.8127.3000\n"));
++  ASSERT_TRUE(RelaunchProgram(old_exe, &program));
++  EXPECT_EQ(program, launcher);
++  // A launcher that can't be started, or none: the current version's browser.
++  ASSERT_TRUE(base::SetPosixFilePermissions(launcher, 0644));
++  ASSERT_TRUE(RelaunchProgram(old_exe, &program));
++  EXPECT_EQ(program, folder.AppendASCII("158.0.8127.3010").AppendASCII("thoron"));
++  ASSERT_TRUE(base::DeleteFile(launcher));
++  ASSERT_TRUE(RelaunchProgram(old_exe, &program));
++  EXPECT_EQ(program, folder.AppendASCII("158.0.8127.3010").AppendASCII("thoron"));
++  // A .deb runs from its own folder.
++  EXPECT_FALSE(RelaunchProgram(package.AppendASCII("thoron"), &program));
++}
++#endif
++
 +}  // namespace
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/test_zip.cc b/components/thoron_update/test_zip.cc
@@ -51717,10 +52196,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..81d86c96e42986185aeb06403582e65d6e559ebf
+index 0000000000000000000000000000000000000000..9d20d70b6336bca122e1b86f6fc998570ae9d751
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1450 @@
+@@ -0,0 +1,1454 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -51750,6 +52229,7 @@ index 0000000000000000000000000000000000000000..81d86c96e42986185aeb06403582e65d
 +#include "components/thoron_update/release_record.h"
 +#include "components/thoron_update/setup_plan.h"
 +#include "components/thoron_update/snapshot.h"
++#include "components/thoron_update/start_guard.h"
 +#include "net/base/load_flags.h"
 +#include "net/base/net_errors.h"
 +#include "net/http/http_request_headers.h"
@@ -52256,15 +52736,17 @@ index 0000000000000000000000000000000000000000..81d86c96e42986185aeb06403582e65d
 +  lock_task_runner_->PostTaskAndReplyWithResult(
 +      FROM_HERE,
 +      base::BindOnce(
-+          [](const base::FilePath& folder, base::Time now, const std::string& line) {
++          [](const base::FilePath& folder, const BuildVersion& installed, base::Time now,
++             const std::string& line) {
 +            AppendUpdateLog(folder, line);
 +            LookStart start;
 +            start.last_verified = LastVerifiedOrStart(folder, now);
 +            start.take_up = ReadTakeUp(folder);
 +            start.copy_serial = ReadCopySerial(folder);
++            start.passed_over = ReadPassedOver(folder, installed);
 +            return start;
 +          },
-+          config_.download_dir, now,
++          config_.download_dir, config_.installed, now,
 +          UpdateLogLine(now, "look_started",
 +                        {{"asked", asked_ ? "yes" : "no", UpdateLogKind::kCode},
 +                         {"installed", ToString(config_.installed), UpdateLogKind::kNumber}})),
@@ -52334,6 +52816,7 @@ index 0000000000000000000000000000000000000000..81d86c96e42986185aeb06403582e65d
 +  // does what this browser noted and has not written yet (it is written on the
 +  // same sequence before this read).
 +  take_up_ = std::move(start.take_up);
++  passed_over_ = start.passed_over;
 +  Fetch(config_.manifest_url, kMaxManifestBytes + 1,
 +        base::BindOnce(&UpdateClient::OnManifest, weak_factory_.GetWeakPtr()));
 +}
@@ -52702,9 +53185,9 @@ index 0000000000000000000000000000000000000000..81d86c96e42986185aeb06403582e65d
 +  // P3.30: the release this copy went back from, after it crashed at start
 +  // three times, is said and never downloaded, until a newer one comes. The
 +  // manifest was verified above, so the copy is not counted as overdue.
-+  if (config_.passed_over && decision_->manifest->version == *config_.passed_over) {
++  if (decision_->manifest->version == passed_over_) {
 +    Log(UpdateLogLine(clock_->Now(), "passed_over",
-+                      {{"version", ToString(*config_.passed_over), UpdateLogKind::kNumber},
++                      {{"version", ToString(*passed_over_), UpdateLogKind::kNumber},
 +                       {"installed", ToString(config_.installed), UpdateLogKind::kNumber}}));
 +    Status passed;
 +    passed.state = State::kAvailable;
@@ -53173,10 +53656,10 @@ index 0000000000000000000000000000000000000000..81d86c96e42986185aeb06403582e65d
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2cedb47fb005b4afdfa1a7d68b5b6c55f946cb4f
+index 0000000000000000000000000000000000000000..2e6145faeb2d0a90f9bda423d5532d7365d2f963
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,459 @@
+@@ -0,0 +1,460 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -53347,10 +53830,6 @@ index 0000000000000000000000000000000000000000..2cedb47fb005b4afdfa1a7d68b5b6c55
 +    // Whether the connection is metered: a look the copy takes on its own then
 +    // downloads nothing (P4.3); a look the person asked for still does.
 +    base::RepeatingCallback<bool()> is_metered;
-+    // A version that crashed at start on this copy and that the copy went
-+    // back from (start_guard.h, P3.30): a manifest naming exactly it is said,
-+    // never downloaded; any other release is taken as usual.
-+    std::optional<BuildVersion> passed_over;
 +    // P3.33: called with the answer of every look that ran, whoever asked for
 +    // it (the schedule or the About page): the browser shows the menu's badge
 +    // for a newer release that was not installed.
@@ -53522,6 +54001,7 @@ index 0000000000000000000000000000000000000000..2cedb47fb005b4afdfa1a7d68b5b6c55
 +    LastVerified last_verified;
 +    TakeUpRecord take_up;
 +    int64_t copy_serial = 0;
++    std::optional<BuildVersion> passed_over;
 +  };
 +  void OnLookBegun(LookStart start);
 +  // P3.44: a copy without an update folder keeps the record of the last
@@ -53591,6 +54071,10 @@ index 0000000000000000000000000000000000000000..2cedb47fb005b4afdfa1a7d68b5b6c55
 +  LastVerified last_verified_;
 +  // P3.29: the take-up record as read at the start of the look that runs.
 +  TakeUpRecord take_up_;
++  // P3.30: the version the copy went back from (start_guard.h), read at each look, as
++  // another browser of the copy may have gone back since this one started. A manifest
++  // naming exactly it is said, never downloaded; any other release is taken as usual.
++  std::optional<BuildVersion> passed_over_;
 +  // P3.44: the copy's serial as read at the start of the look that runs.
 +  int64_t copy_serial_ = 0;
 +  int attempts_ = 0;
@@ -53928,10 +54412,10 @@ index 0000000000000000000000000000000000000000..6916462b08c6c710513038a5bc51287a
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..027437c4e3a322c6612082e2784912e171055dc4
+index 0000000000000000000000000000000000000000..59676cd4a2ab1ffa5dc82220fd6cc7fde45b0993
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,2260 @@
+@@ -0,0 +1,2265 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -53968,6 +54452,7 @@ index 0000000000000000000000000000000000000000..027437c4e3a322c6612082e2784912e1
 +#include "components/thoron_update/release_record.h"
 +#include "components/thoron_update/setup_plan.h"
 +#include "components/thoron_update/snapshot.h"
++#include "components/thoron_update/start_guard.h"
 +#include "components/thoron_update/update_client_test_data.h"
 +#include "components/thoron_update/update_log.h"
 +#include "net/base/load_flags.h"
@@ -54027,7 +54512,7 @@ index 0000000000000000000000000000000000000000..027437c4e3a322c6612082e2784912e1
 +    const std::string name = path.BaseName().MaybeAsASCII();
 +    return name == kUpdateLockFile || name == kUpdateLogFile || name == kLastVerifiedFile ||
 +           name == kTakeUpFile || name == kInstalledReleaseFile || name == kPreviousReleaseFile ||
-+           name == kRefusedReleaseFile || name == kCopySerialFile;
++           name == kRefusedReleaseFile || name == kCopySerialFile || name == kPassedOverFile;
 +  }
 +
 +  std::optional<ReleaseRecord> ReadRelease(const char* name) {
@@ -55807,8 +56292,12 @@ index 0000000000000000000000000000000000000000..027437c4e3a322c6612082e2784912e1
 +// taken as usual.
 +TEST_F(ThoronUpdateClientTest, AReleaseTheCopyWentBackFromIsPassedOverAndAnotherIsTaken) {
 +  Publish();
-+  config_.passed_over = *ParseBuildVersion(data::kNewest);
-+  const UpdateClient::Status status = Look(*Client(), /*install=*/true);
++  // Another browser of the copy goes back while this one runs.
++  auto client = Client();
++  const base::FilePath passed_over = config_.download_dir.AppendASCII(kPassedOverFile);
++  ASSERT_TRUE(base::CreateDirectory(config_.download_dir));
++  ASSERT_TRUE(base::WriteFile(passed_over, data::kNewest));
++  const UpdateClient::Status status = Look(*client, /*install=*/true);
 +  EXPECT_EQ(status.state, State::kAvailable);
 +  EXPECT_EQ(status.reason, "passed_over");
 +  EXPECT_EQ(status.version, data::kNewest);
@@ -55824,9 +56313,9 @@ index 0000000000000000000000000000000000000000..027437c4e3a322c6612082e2784912e1
 +                           " installed=" + data::kInstalled + "\n"),
 +            std::string::npos);
 +
-+  // A version passed over before is no reason to pass over this one.
-+  config_.passed_over = *ParseBuildVersion("158.0.8127.4000");
-+  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
++  // Another version passed over is no reason to pass over this one.
++  ASSERT_TRUE(base::WriteFile(passed_over, "158.0.8127.4000"));
++  EXPECT_EQ(Look(*client, /*install=*/true).state, State::kReadyToRelaunch);
 +  ASSERT_EQ(installed_.size(), 1u);
 +}
 +

@@ -290,7 +290,6 @@ against it, so Thoron finds the published releases by itself. To update by hand 
 ## Comes later
 
 - The update mode in Settings.
-- A rollback button for a portable copy, and an installed Thoron going back by itself after three crashed
-  starts of a new version.
+- A rollback button for a portable copy.
 
 The full guide, with every command: [UPDATES.md](https://github.com/KuchiSofts/thoron/blob/main/docs/user/UPDATES.md).

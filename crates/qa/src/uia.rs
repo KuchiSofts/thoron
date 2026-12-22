@@ -57,6 +57,19 @@ impl<'a> Condition<'a> {
     }
 }
 
+/// What `search` finds in those of the top `windows` that are process `pid`'s by Windows' word while UI Automation
+/// names no process for them (0). `pids` gives a window's two answers, UI Automation's first. A window that closes
+/// meanwhile is left out.
+pub fn in_unnamed_windows<E>(
+    windows: Vec<E>,
+    pid: u32,
+    pids: impl Fn(&E) -> (u32, Option<u32>),
+    search: impl Fn(&E) -> Result<Vec<E>, Failure>,
+) -> Vec<E> {
+    let mine = windows.iter().filter(|window| pids(window) == (0, Some(pid)));
+    mine.filter_map(|window| search(window).ok()).flatten().collect()
+}
+
 /// A call that failed: the .NET method that threw, its number of arguments and its exception's message, as
 /// PowerShell names them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -395,6 +408,12 @@ pub fn app_menu_button<D: Desktop>(desktop: &D, pid: u32) -> Option<Value> {
         .find_map(button_of)
 }
 
+/// Whether process `pid` shows a view of this class of Chromium's.
+pub fn shows_view<D: Desktop>(desktop: &D, pid: u32, class: &str) -> bool {
+    let (mine, view) = (Condition::ProcessId(pid), Condition::ClassName(class));
+    find_all(&desktop.root(), Condition::And(&mine, &view)).is_some_and(|found| !found.is_empty())
+}
+
 /// UIA_MENU_ITEMS (the Python context menu check's LIST): the names of the menu items of process `pid`, asked up to 24
 /// times 250 ms apart until there is one; read as the callers read the script's lines (the whole stripped, the
 /// blank lines left out).
@@ -571,7 +590,7 @@ pub mod com {
     use windows::Win32::UI::Accessibility::{
         CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationCondition, IUIAutomationElement,
         IUIAutomationElementArray, IUIAutomationInvokePattern, IUIAutomationTogglePattern, IUIAutomationValuePattern,
-        TreeScope, TreeScope_Children, TreeScope_Descendants, UIA_AutomationIdPropertyId,
+        TreeScope, TreeScope_Children, TreeScope_Descendants, TreeScope_Subtree, UIA_AutomationIdPropertyId,
         UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId, UIA_InvokePatternId,
         UIA_ProcessIdPropertyId, UIA_TogglePatternId, UIA_ValuePatternId, UIA_PROPERTY_ID,
     };
@@ -769,18 +788,23 @@ pub mod com {
 
     impl ComElement {
         /// UI Automation's own search.
-        fn search(&self, scope: Scope, condition: Condition) -> Result<Vec<ComElement>, Failure> {
+        fn search(&self, scope: TreeScope, condition: Condition) -> Result<Vec<ComElement>, Failure> {
             let fail = |e: windows::core::Error| Failure::new("FindAll", 2, words(&e));
             let condition = self.uia.condition(condition).map_err(fail)?;
             // SAFETY: a plain call of an element UI Automation gave, with a condition and a cache request it made.
-            match unsafe {
-                self.element
-                    .FindAllBuildCache(tree_scope(scope), &condition, &self.uia.cache)
-            } {
+            match unsafe { self.element.FindAllBuildCache(scope, &condition, &self.uia.cache) } {
                 Ok(found) => self.elements(&found).map_err(fail),
                 Err(e) if nothing(&e) => Ok(Vec::new()),
                 Err(e) => Err(fail(e)),
             }
+        }
+
+        /// The element's process as UI Automation names it, and the one of its own window as Windows does.
+        fn pids(&self) -> (u32, Option<u32>) {
+            // SAFETY: a plain property read of an element UI Automation gave.
+            let named = unsafe { self.element.CurrentProcessId() };
+            // one that does not answer is not one without a process
+            (named.map_or(u32::MAX, |pid| pid as u32), self.window_pid())
         }
 
         /// The process of the element's own window, as Windows gives it; none for an element without a window.
@@ -858,23 +882,21 @@ pub mod com {
         /// Where UI Automation names no process (every element's is 0, as in Windows Sandbox on some versions of
         /// Windows), a search by process looks under the windows Windows itself says are the process's.
         fn find_all(&self, scope: Scope, condition: Condition) -> Result<Vec<ComElement>, Failure> {
-            let found = self.search(scope, condition)?;
+            let found = self.search(tree_scope(scope), condition)?;
             let Some((pid, rest)) = condition.of_process() else {
                 return Ok(found);
             };
             if !found.is_empty() || scope != Scope::Descendants {
                 return Ok(found);
             }
-            if self.window_pid() == Some(pid) {
-                return self.search(scope, rest);
+            if self.pids() == (0, Some(pid)) {
+                return self.search(TreeScope_Descendants, rest);
             }
-            let mut found = Vec::new();
-            for window in self.search(Scope::Children, Condition::True)? {
-                if window.window_pid() == Some(pid) {
-                    found.extend(window.search(scope, rest)?);
-                }
-            }
-            Ok(found)
+            let windows = self.search(TreeScope_Children, Condition::True)?;
+            // the window itself too, as a search from the desktop finds it
+            Ok(super::in_unnamed_windows(windows, pid, ComElement::pids, |window| {
+                window.search(TreeScope_Subtree, rest)
+            }))
         }
 
         fn process_id(&self) -> Result<u32, Failure> {

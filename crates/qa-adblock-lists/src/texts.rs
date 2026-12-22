@@ -407,8 +407,9 @@ pub const UI_LOOK_DOC: &str = r#"Pictures of the hand-ported upstream UI options
 (ROADMAP P2.23): the tab strip's combo button on the right (default) and on the left, the 2024 UI,
 the classic omnibox, rectangular tabs, a custom tab width, the link menu's "Open link in this tab", and
 where a short message opens (P2.43): alone, under an information bar, with the app menu opened by a click just
-above it, beside a find bar that was open before it or opens under it, beside the side panel, in a narrow
-window, in full screen without and with the side panel, from right to left, and at the start after an update.
+above it, beside a find bar that was open before it or opens under it, over an open bubble of the address bar,
+beside the side panel, in a narrow window, in full screen without and with the side panel, from right to left, and
+at the start after an update.
 
 Each configuration starts the browser in a real window on the screen (three minutes in all), in English, with a
 throwaway profile of its own, offline, with three local tabs; the window is captured and closed. For the link
@@ -419,9 +420,9 @@ PrintWindow), never the screen: nothing else that is open on the PC can be in a 
 to --out as <label>-<configuration>.png, for a person to compare.
 
 A configuration fails, and leaves <label>-<configuration>-failed.png, when its menu or its message did not come,
-or the message closed before the picture; when the message's shadow is not over the lowest row of the app menu's
+or the message closed before the picture; when the find bar, the bubble or the side panel did not open; when the message's shadow is not over the lowest row of the app menu's
 button, or the message takes a click there; or when it stays where it was while the find bar opens, or does not
-go back once that is closed. The run goes on with the next one. A build from before P2.43 opens its messages in
+go back once that is closed. A message gets a second try, which is said. The run goes on with the next one. A build from before P2.43 opens its messages in
 the middle: its message-click and its message-then-find fail, as they should, and the command ends with 1.
     thoron-qa-adblock-lists ui-look-check --browser <Thoron>\thoron.exe --label thoron158
         [--browser <Thorium>\thorium.exe --label thorium156] --out <folder> --work <scratch dir>

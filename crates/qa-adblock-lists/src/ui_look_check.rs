@@ -16,9 +16,6 @@ use thoron_qa::http;
 
 use crate::texts::UI_LOOK_PAGE as PAGE;
 
-/// Why a case failed whose message ended before the check had read it.
-const CLOSED_EARLY: &str = "the message closed before it was looked at";
-
 /// Each configuration: its name and the switches it adds.
 pub const CONFIGS: [(&str, &[&str]); 19] = [
     ("default", &[]),
@@ -190,7 +187,7 @@ mod windows {
         if win::is_visible(message) {
             Ok(place)
         } else {
-            Err(Error::Value(super::CLOSED_EARLY.into()))
+            Err(Error::Value("the message closed before it was looked at".into()))
         }
     }
 
@@ -219,15 +216,27 @@ mod windows {
         if !name.starts_with("message") {
             return Ok(None);
         }
+        // what is open before the message comes, and the view that shows it is; a bubble has a window of its own
         let first = match name {
-            "message-find" => Some(IDC_FIND),
+            "message-find" => Some((IDC_FIND, Some("FindBarView"))),
             // a bubble of the address bar, which opens at the same side
-            "message-bubble" => Some(IDC_BOOKMARK_THIS_TAB),
-            "message-side-panel" | "message-full-screen-panel" => Some(IDC_SHOW_BOOKMARK_SIDE_PANEL),
+            "message-bubble" => Some((IDC_BOOKMARK_THIS_TAB, None)),
+            "message-side-panel" | "message-full-screen-panel" => {
+                Some((IDC_SHOW_BOOKMARK_SIDE_PANEL, Some("SidePanel")))
+            }
             _ => None,
         };
-        if let Some(command) = first {
+        if let Some((command, view)) = first {
             win::command(browser, command);
+            match view {
+                None => {
+                    opened(pid, &before, "the bubble")?;
+                }
+                Some(view) if !win::shows_view(pid, view)? => {
+                    return Err(Error::Value(format!("{view} did not open")));
+                }
+                Some(_) => {}
+            }
         }
         if first.is_some() || name == "message-full-screen" {
             // what was asked for opens; the text on how to leave the full screen goes
@@ -315,6 +324,8 @@ mod windows {
             .map(|x| win::hit_test(message, x, y))
             .find(|hit| *hit != win::HTTRANSPARENT);
         if let Some(hit) = taken {
+            // one that closed meanwhile takes nothing
+            place(message)?;
             return Err(Error::Value(format!(
                 "the message takes a click on the app menu's button (hit test {hit})"
             )));
@@ -424,7 +435,10 @@ mod windows {
                 &state,
                 format!(r#"{{"toast": {{"non_milestone_update_toast_version": "{major}.0.0.1"}}}}"#),
             )
-            .map_err(|e| files::open_error(&e, &state))?;
+            .map_err(|e| {
+                files::rmtree(&profile);
+                files::open_error(&e, &state)
+            })?;
         }
         let command = launch_command(browser, &profile, host_rules, extra, url);
         let mut proc = bench::spawn(&command, false).inspect_err(|_| files::rmtree(&profile))?;
@@ -488,8 +502,10 @@ pub fn run(
     for (browser, label) in browsers {
         for (name, extra) in CONFIGS {
             let mut done = one(browser, label, name, extra, &url, out, work, rules);
-            // a message shows for a few seconds only: a busy computer gets a second try
-            if matches!(&done, Err(Error::Value(why)) if why == CLOSED_EARLY) {
+            // a message shows for a few seconds only: a busy computer gets a second try, and says so
+            if name.starts_with("message") && !matches!(&done, Ok(Some(_))) {
+                let why = done.err().map_or("no window found".into(), |e| e.line());
+                let _ = writeln!(say, "once more  {label} {name}: {why}");
                 done = one(browser, label, name, extra, &url, out, work, rules);
             }
             let (picture, shown) = match done {

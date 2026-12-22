@@ -521,6 +521,18 @@ pub fn app_menu_button(pid: u32) -> Result<Option<Button>> {
     })
 }
 
+/// Whether the process shows a view of this class of Chromium's ("FindBarView"), asked for up to 6 s.
+pub fn shows_view(pid: u32, class: &'static str) -> Result<bool> {
+    with_desktop(60.0, move |desktop| {
+        (0..12).any(|i| {
+            if i > 0 {
+                py::sleep(0.5);
+            }
+            uia::shows_view(desktop, pid, class)
+        })
+    })
+}
+
 /// The names of the menu items the process shows, waited for up to 6 s ([`uia::menu_items`]).
 pub fn menu_items(pid: u32) -> Result<Vec<String>> {
     with_desktop(60.0, move |desktop| uia::menu_items(desktop, pid))

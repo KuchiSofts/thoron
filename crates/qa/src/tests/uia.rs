@@ -335,3 +335,26 @@ fn test_a_search_by_process_is_taken_apart_for_a_desktop_that_names_no_process()
     assert_eq!(items.of_process(), None);
     assert_eq!(Condition::True.of_process(), None);
 }
+
+#[test]
+fn test_only_the_unnamed_windows_of_the_process_are_searched() {
+    // (what it is, UI Automation's process, Windows' process)
+    let windows = vec![
+        ("mine", 0, Some(PID)),
+        ("another program's", 0, Some(PID + 1)),
+        ("one that is named", PID, Some(PID)),
+        ("no window", 0, None),
+        ("mine, closing", 0, Some(PID)),
+        ("my menu", 0, Some(PID)),
+    ];
+    let found = in_unnamed_windows(
+        windows,
+        PID,
+        |w| (w.1, w.2),
+        |w| match w.0 {
+            "mine, closing" => Err(Failure::new("FindAll", 2, "gone")),
+            _ => Ok(vec![*w]),
+        },
+    );
+    assert_eq!(found.iter().map(|w| w.0).collect::<Vec<_>>(), ["mine", "my menu"]);
+}

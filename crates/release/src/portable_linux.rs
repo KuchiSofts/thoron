@@ -3,7 +3,7 @@
 
 #![doc = include_str!("doc/portable_linux.txt")]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -132,9 +132,13 @@ pub fn version_files(archive: &Path) -> Result<(String, String, Vec<Entry>), Pac
     let prefix = format!("{FOLDER}/{BROWSER_DIR}/{version}");
     let raw = read_tar_xz(archive)?;
     let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
     for (item, item_data) in tar_members(&raw)? {
         if item.name != prefix && !item.name.starts_with(&format!("{prefix}/")) {
             continue;
+        }
+        if !seen.insert(item.name.clone()) {
+            return err(format!("duplicate entry in the .tar.xz: {}", item.name));
         }
         if !(item.is_dir() || item.is_file()) {
             return err(format!("the browser's updater takes no links: {}", item.name));
@@ -179,8 +183,7 @@ pub fn update_zip(archive: &Path, dist: &Path) -> Result<PathBuf, PackageError> 
     Ok(target)
 }
 
-/// What is wrong with an update .zip (empty when it is fine): its name, and the files of the .tar.xz's version
-/// folder, the same bytes and no others.
+/// Every file and directory in the version folder must occur once, with its Unix type, mode and bytes intact.
 pub fn update_zip_problems(update: &Path, archive: &Path) -> Result<Vec<String>, PackageError> {
     let (version, variant, entries) = version_files(archive)?;
     let mut problems = Vec::new();
@@ -188,44 +191,46 @@ pub fn update_zip_problems(update: &Path, archive: &Path) -> Result<Vec<String>,
     if name_of(update) != want_name {
         problems.push(format!("{} is not named {want_name}", name_of(update)));
     }
-    let mut want: Vec<(String, Vec<u8>)> = Vec::new();
-    for (item, data) in entries {
-        if let (true, Some(data)) = (item.is_file(), data) {
-            match want.iter_mut().find(|(n, _)| *n == item.name) {
-                Some(pair) => pair.1 = data,
-                None => want.push((item.name, data)),
-            }
-        }
-    }
+    let mut want: BTreeMap<_, _> = entries.iter().map(|entry| (entry.0.name.as_str(), entry)).collect();
     let mut z = zip::open(update).map_err(|e| PackageError(e.to_string()))?;
-    let mut got: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut seen = BTreeSet::new();
     for info in z.infos.clone() {
-        if info.is_dir() {
+        // A directory's trailing slash is a ZIP convention. A file at the same path would collide.
+        let name = info.filename.strip_suffix('/').unwrap_or(&info.filename);
+        if !seen.insert(name.to_owned()) {
+            problems.push(format!("duplicate entry in the .zip: {name}"));
             continue;
         }
+        let Some((item, data)) = want.remove(name) else {
+            problems.push(format!("not in the .tar.xz: {name}"));
+            continue;
+        };
         if info.flag_bits & 0x1 != 0 {
-            problems.push(format!("an encrypted entry: {}", info.filename));
+            problems.push(format!("an encrypted entry: {name}"));
+            continue;
         }
-        if (info.external_attr >> 16) & 0o170000 == 0o120000 {
-            problems.push(format!("a link: {}", info.filename));
+        let folder = item.is_dir();
+        let kind = if folder { 0o040000 } else { 0o100000 };
+        let mode = info.external_attr >> 16;
+        if info.create_system != 3
+            || info.is_dir() != folder
+            || (info.external_attr & 0x10 != 0) != folder
+            || mode & 0o170000 != kind
+        {
+            problems.push(format!("wrong Unix file type in the .zip: {name}"));
+            continue;
         }
-        let data = z.read(&info, None).map_err(|e| PackageError(e.to_string()))?;
-        match got.iter_mut().find(|(n, _)| *n == info.filename) {
-            Some(pair) => pair.1 = data,
-            None => got.push((info.filename.clone(), data)),
+        if mode & 0o7777 != item.mode & 0o755 {
+            problems.push(format!("wrong Unix mode in the .zip: {name}"));
+        }
+        let expected = data.as_deref().unwrap_or_default();
+        if info.file_size != expected.len() as u64
+            || z.read(&info, None).map_err(|e| PackageError(e.to_string()))? != expected
+        {
+            problems.push(format!("not the same bytes as in the .tar.xz: {name}"));
         }
     }
-    let names: BTreeSet<&String> = want.iter().map(|(n, _)| n).chain(got.iter().map(|(n, _)| n)).collect();
-    for name in names {
-        let have = got.iter().find(|(n, _)| n == name).map(|(_, d)| d);
-        let wanted = want.iter().find(|(n, _)| n == name).map(|(_, d)| d);
-        match (have, wanted) {
-            (None, _) => problems.push(format!("missing from the .zip: {name}")),
-            (_, None) => problems.push(format!("not in the .tar.xz: {name}")),
-            (Some(a), Some(b)) if a != b => problems.push(format!("not the same bytes as in the .tar.xz: {name}")),
-            _ => {}
-        }
-    }
+    problems.extend(want.keys().map(|name| format!("missing from the .zip: {name}")));
     Ok(problems)
 }
 
@@ -399,14 +404,8 @@ pub fn leads_out(name: &str) -> bool {
 pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, PackageError> {
     let mut problems = Vec::new();
     let raw = read_tar_xz(archive)?;
-    // a dict by name in Python: the last member of a name counts, in the place of its first
-    let mut items: Vec<(Header, &[u8])> = Vec::new();
-    for m in tar_members(&raw)? {
-        match items.iter_mut().find(|i| i.0.name == m.0.name) {
-            Some(slot) => *slot = m,
-            None => items.push(m),
-        }
-    }
+    let items = tar_members(&raw)?;
+    let mut seen = BTreeSet::new();
     let get = |name: &str| items.iter().find(|i| i.0.name == name);
     let text = |name: &str| -> Result<String, PackageError> {
         match get(&format!("{FOLDER}/{name}")) {
@@ -420,6 +419,9 @@ pub fn audit(archive: &Path, variant: Option<&str>) -> Result<Vec<String>, Packa
     let program = get(&format!("{FOLDER}/{BROWSER_DIR}/{current}/{PROGRAM}"));
     for (item, _) in &items {
         let name = &item.name;
+        if !seen.insert(name) {
+            problems.push(format!("duplicate entry in the .tar.xz: {name}"));
+        }
         if !name.starts_with(&format!("{FOLDER}/")) && name != FOLDER {
             problems.push(format!("outside the package folder: {name}"));
         }
@@ -543,7 +545,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         "update-zip" => update_zip(&path("--archive"), &path("--dist")).map(|update| {
             let _ = writeln!(
                 out,
-                "wrote {} ({} bytes), the .tar.xz's files byte for byte",
+                "wrote {} ({} bytes), the .tar.xz's files byte for byte, with their modes",
                 py::path_str(&update),
                 size(&update)
             );

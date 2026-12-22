@@ -15,8 +15,8 @@ use thoron_common::pyjson::{json, Text, Value};
 use thoron_common::{tar, xz};
 use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{
-    asks_relaunch, bump, js_press_check_again, relaunch, signed_packages, take_up_record, test_key, updating,
-    waits_its_turn, GH_REPO,
+    asks_relaunch, bump, downloads_note, js_press_check_again, relaunch, signed_packages, take_up_record, test_key,
+    updating, waits_its_turn, GH_REPO,
 };
 use thoron_qa::cdp::WebSocket;
 use thoron_qa::error::{Error, Result};
@@ -417,7 +417,8 @@ pub fn run_case(
         Case::Badge => (uc::badge_problems(&got), older, newer, uc::badge_said(&got)),
         Case::TwoAtOnce => {
             let found = uc::two_problems(&got, &older, &newer);
-            (found, older, newer, uc::two_said(&got))
+            let note = downloads_note(&older).map(|note| format!("; NOTE {note}"));
+            (found, older, newer, uc::two_said(&got) + &note.unwrap_or_default())
         }
     })
 }

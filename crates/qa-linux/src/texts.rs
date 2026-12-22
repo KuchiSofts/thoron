@@ -311,7 +311,7 @@ looks 10 minutes after the start): the line says the release is out. Then the pa
 chrome://accessibility, the app menu's button is read (its label must be "Update") and pressed through UI
 DevTools, as a click, and the open menu is read from the browser window's accessibility tree (read again, not
 pressed again, while it is open without its items): one of its items is "Thoron <version> is available", and
-the button's accessible name is "Update" too. Nothing is installed: the stand-in was asked for nothing but the
+the button's accessible name says "Update" too. Nothing is installed: the stand-in was asked for nothing but the
 manifest, its signature and the key statements (paths ending in /update.json, /update.json.sig, /update.key),
 apt's version of the package is the same, and dpkg --verify finds every file as apt put it.
 

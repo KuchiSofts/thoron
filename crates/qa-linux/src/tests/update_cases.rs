@@ -125,7 +125,13 @@ fn each_failure_of_the_badge_is_named() {
     };
     let item = ["Thoron 0.1.2 is available"];
     let error_label = drive(ABOUT_LINE, "Error", "Update", &item);
-    let error_name = drive(ABOUT_LINE, "Update", "Error", &item);
+    // the notice of a copy that has not verified its updates holds the letters of "Update", not the word
+    let error_name = drive(
+        ABOUT_LINE,
+        "Update",
+        "Thoron (Updates not verified since 1 Dec 2026)",
+        &item,
+    );
     let no_item = drive(ABOUT_LINE, "Update", "Update", &["New tab Ctrl+T"]);
     let other_release = drive(&ABOUT_LINE.replace("0.1.2 (", "0.1.3 ("), "Update", "Update", &item);
     let not_by_apt = drive("Thoron 0.1.2 (160.0.8195.4502) is available", "Update", "Update", &item);
@@ -138,7 +144,7 @@ fn each_failure_of_the_badge_is_named() {
         (
             "drive-badge.json",
             &error_name,
-            "the app menu button's accessible name is 'Error', not 'Update'",
+            "the app menu button's accessible name is 'Thoron (Updates not verified since 1 Dec 2026)', without 'Update'",
         ),
         ("drive-badge.json", &other_release, "never said the release is out"),
         ("drive-badge.json", &not_by_apt, "never said the release is out"),

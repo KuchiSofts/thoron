@@ -563,7 +563,7 @@ fn task_problems(r: &Results, step: &str, mode: &str, out: &mut Vec<String>) {
 fn menu_problems(r: &Results, item: &str, out: &mut Vec<String>) {
     let buttons = texts_at(r, &["look", "menu", "buttons"]);
     let items = texts_at(r, &["look", "menu", "items"]);
-    if !buttons.iter().any(|b| b.contains(st::MENU_LABEL)) || !items.iter().any(|i| i.contains(item)) {
+    if !buttons.iter().any(|b| st::says_update(b)) || !items.iter().any(|i| i.contains(item)) {
         out.push(format!(
             "menu: no button {} with the item {} (buttons {}, items {}, notes {})",
             shown(st::MENU_LABEL),

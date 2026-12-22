@@ -92,8 +92,9 @@ watched any more, and "way-back" is not run by the check but by B itself. A and 
 the browser never goes back by itself across two:
 
     crashed   B, a build made for tests that ends in a crash with --thoron-test-crash (a local edit, in no release
-              and not in source/), is started three times with it; each start must leave a new crash report and no
-              process. ThoronSetup.exe in B's folder is replaced by a stand-in first. The fourth start, without the
+              and not in source/) and that has the browser's own way back of an installed copy (ROADMAP P3.30, not
+              in Thoron 0.1.12: such a build only counts the crashes and never hands off), is started three times
+              with it; each start must leave a new crash report and no process. ThoronSetup.exe in B's folder is replaced by a stand-in first. The fourth start, without the
               switch, must hand off: the stand-in, copied into the temporary folder as Setup is, gets the
               browser's own switches (--way-back --program-folder --without-snapshot --crashed-starts) and runs
               the build for tests with them on A's release.
@@ -101,7 +102,8 @@ the browser never goes back by itself across two:
               that Thoron did not start three times in a row; the way back then passes every check above. A removes
               the copy of Setup at a start, once that runs no more, so one may be left until A's last start.
 
-What --crashed-starts does not show: the shipped Setup's own download from github.com.
+What --crashed-starts does not show: the shipped Setup's own download from github.com, and the Setup of B's folder
+with the window that tells the person, as the build for tests runs in its place and writes its words to a file.
 
 The About page's button is not driven: the shipped Setup it runs reaches only the real github.com, which the
 Sandbox, its network off, does not.

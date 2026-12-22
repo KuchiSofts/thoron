@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::about_updater_states_check::{asks_relaunch, test_key, waits_its_turn, VARIANT};
+use thoron_qa::about_updater_states_check::{asks_relaunch, downloads_note, test_key, waits_its_turn, VARIANT};
 use thoron_qa::sandbox_install_check::Results;
 
 use super::fake_system::FakeSystem;
@@ -1186,6 +1186,9 @@ fn test_two_browsers_newer_than_0_1_11_download_the_release_once() {
     };
     assert_eq!(with(last, 2), Vec::<String>::new());
     assert_eq!(with(next, 1), Vec::<String>::new());
+    // what was not counted is said
+    assert!(downloads_note(last).unwrap().contains(last));
+    assert_eq!(downloads_note(next), None);
     for n in [0, 2] {
         assert_eq!(
             with(next, n),

@@ -1383,6 +1383,9 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         for problem in &found {
             let _ = writeln!(out, "FAIL  {problem}");
         }
+        if let Some(note) = st::downloads_note(&older) {
+            let _ = writeln!(out, "NOTE  {note}");
+        }
         let verdict = if found.is_empty() {
             "PASSED".to_string()
         } else {

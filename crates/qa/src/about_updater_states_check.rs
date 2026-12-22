@@ -95,10 +95,20 @@ pub fn up_to_date(line: &str) -> bool {
 /// has put in place already (ROADMAP P3.42).
 const LAST_THAT_DOWNLOADS_AGAIN: &str = "160.0.8195.4500";
 
+/// What a run from `older` says when [`downloads_problem`] does not count its downloads; None when it does.
+pub fn downloads_note(older: &str) -> Option<String> {
+    (version(older) <= version(LAST_THAT_DOWNLOADS_AGAIN)).then(|| {
+        format!(
+            "the downloads were not counted: {older} may download a release again that another browser of the copy \
+             has put in place (ROADMAP P3.42)"
+        )
+    })
+}
+
 /// What is wrong with the downloads in `log` (update.log) of a copy that two browsers of `older` updated at once:
 /// a browser newer than [`LAST_THAT_DOWNLOADS_AGAIN`] leaves one `download_done`, however many looked.
 pub fn downloads_problem(log: &str, older: &str) -> Option<String> {
-    if version(older) <= version(LAST_THAT_DOWNLOADS_AGAIN) {
+    if downloads_note(older).is_some() {
         return None;
     }
     let done = log
@@ -163,6 +173,13 @@ pub const MENU_ITEM: &str = "Thoron 0.1.2 is available";
 pub const CRITICAL_MENU_ITEM: &str = "Important security update: Thoron 0.1.2";
 /// The app menu button's short label for that release (P3.33).
 pub const MENU_LABEL: &str = "Update";
+
+/// Whether the app menu button's name has [`MENU_LABEL`] as a word: "Update", or "Thoron (Update is available)" from
+/// 0.1.13 on, but not "Updates not verified", the notice of a copy that has not verified its updates (P3.44).
+pub fn says_update(name: &str) -> bool {
+    name.split(|c: char| !c.is_alphanumeric())
+        .any(|word| word == MENU_LABEL)
+}
 /// How often a check reads the app menu before it says it found none.
 pub const MENU_TRIES: u32 = 4;
 /// The words of a copy newer than the release on offer, as a copy on a halted release is (P3.29).

@@ -27,7 +27,8 @@ pub use thoron_qa::about_updater_states_check::{
     MENU_ITEM, MENU_LABEL, MENU_TRIES, NOTE_OVERDUE, NOTE_VERIFIED, OFF_NOT_LOOKED, OFF_TOLD, TAKE_UP, TELL_ONLY,
 };
 use thoron_qa::about_updater_states_check::{
-    bump, certificate, checking, entry, relaunch, signed, test_key, updating, GH_REPO, THORON_VERSION, VARIANT,
+    bump, certificate, checking, entry, relaunch, says_update, signed, test_key, updating, GH_REPO, THORON_VERSION,
+    VARIANT,
 };
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::cdp::WebSocket;
@@ -1247,7 +1248,7 @@ pub fn mode_cases(
         }
         // the badge's short label says "Update", not "Error" (browser_app_menu_button.cc); from 0.1.13 the button's
         // name says it beside "Thoron"
-        if !pressed_on.iter().any(|b| b.contains(MENU_LABEL)) {
+        if !pressed_on.iter().any(|b| says_update(b)) {
             problems.push(format!(
                 "schedule: the app menu button is not {MENU_LABEL:?} ({})",
                 texts(&pressed_on)

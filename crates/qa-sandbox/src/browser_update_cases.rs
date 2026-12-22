@@ -8,10 +8,9 @@
 //!   asks nothing until Check again, tell me only tells, automatic installs); then, with the update addresses
 //!   blocked and the Sandbox's clock moved past the 14 days, the notice under the status, the failure in
 //!   update.log and a log with no path, name or address in it.
-//! * `--metered`: the Sandbox's own network marked metered, trying in turn the cost a person gave each interface
-//!   under DusmSvc, a new start of Wcmsvc, the cost of every Ethernet network in DefaultMediaCost, and the
-//!   adapters off and on, recording the cost after each and which way made it read metered; the look tells, the
-//!   app menu shows the release, and nothing is downloaded.
+//! * `--metered`: a build made for tests is told by a switch that its network is metered (Windows Sandbox's own
+//!   network never read as metered, whatever Windows was told, ROADMAP P3.33); the look tells, the app menu shows
+//!   the release, and nothing is downloaded.
 //! * `--every-user`: a copy installed for every user, offered a critical release: the look tells, the release
 //!   stands out on the page and in the app menu, nothing is installed, and with the clock moved it never says its
 //!   update information is overdue (it keeps no record of it).
@@ -71,67 +70,9 @@ pub const BLOCKED_RULES: &str = "\"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUD
 pub const LOGGED_FAILURE: &str = " failed reason=network_error_105";
 /// The start of the notice, since a date or for more than 14 days.
 pub const NOT_VERIFIED: &str = "hasn't been able to verify its update information";
-/// Where Windows keeps the cost a person gave a network (Settings, "Metered connection"), by its interface.
-pub const COST_PROFILES: &str = r"HKLM\SOFTWARE\Microsoft\DusmSvc\Profiles";
-/// The PowerShell script that sets the cost of every Ethernet network, written to the Sandbox's temporary folder.
-pub const MEDIA_COST_FILE: &str = "thoron-media-cost.ps1";
-/// The older way Windows keeps a cost for each kind of network (`DefaultMediaCost` under NetworkList): takes
-/// ownership of the key, gives the Administrators full control, sets Ethernet to 2, and shows the key's values and
-/// owner. Only run inside the throwaway Sandbox.
-pub const MEDIA_COST_SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System.Runtime.InteropServices;
-public class ThoronPrivilege {
-    [DllImport("ntdll.dll")]
-    public static extern int RtlAdjustPrivilege(int privilege, bool enable, bool thread,
-        out bool was);
-}
-'@
-$was = $false
-$null = [ThoronPrivilege]::RtlAdjustPrivilege(9, $true, $false, [ref]$was)
-$path = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\NetworkList\DefaultMediaCost'
-$admins = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')
-$readwrite = [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree
-$take = [System.Security.AccessControl.RegistryRights]'TakeOwnership, ReadPermissions'
-$key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($path, $readwrite, $take)
-$acl = $key.GetAccessControl([System.Security.AccessControl.AccessControlSections]::None)
-$acl.SetOwner($admins)
-$key.SetAccessControl($acl)
-$key.Close()
-$change = [System.Security.AccessControl.RegistryRights]'ChangePermissions, ReadPermissions'
-$key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($path, $readwrite, $change)
-$acl = $key.GetAccessControl()
-$rule = New-Object System.Security.AccessControl.RegistryAccessRule($admins, 'FullControl', 'Allow')
-$acl.AddAccessRule($rule)
-$key.SetAccessControl($acl)
-$key.Close()
-Set-ItemProperty -Path ('HKLM:\' + $path) -Name Ethernet -Value 2 -Type DWord
-$key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($path)
-'Ethernet ' + $key.GetValue('Ethernet')
-'WiFi ' + $key.GetValue('WiFi')
-'Default ' + $key.GetValue('Default')
-'Owner ' + $key.GetAccessControl().GetOwner([System.Security.Principal.NTAccount]).Value
-$key.Close()
-"#;
-/// The network interfaces of the computer.
-pub const INTERFACES: &str = r"HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces";
-/// NLM_CONNECTION_COST_UNRESTRICTED: Chromium takes any cost but it and NLM_CONNECTION_COST_UNKNOWN (0) for
-/// metered (net/base/network_cost_change_notifier_win.cc).
-pub const COST_UNRESTRICTED: u32 = 1;
-/// The ways `--metered` tries in turn, by the key each leaves in the results and the name `metered_by` and the
-/// problems give that way. `metered_by` names the step after which the cost first read metered, with the earlier
-/// steps still in place: they are not undone.
-const METERED_WAYS: [(&str, &str); 4] = [
-    ("after_service", "user cost"),
-    ("after_wcm", "connection manager"),
-    ("after_media_cost", "media cost"),
-    ("adapters_again", "adapters"),
-];
-
-/// Whether Chromium takes the cost Windows gives for metered.
-pub fn metered(cost: Option<u32>) -> bool {
-    matches!(cost, Some(cost) if cost != 0 && cost & COST_UNRESTRICTED == 0)
-}
+/// The switch that tells a build made for tests its network is metered. It is in no release and not in `source/`:
+/// the hook is a local edit of the test build, in `is_metered` of `thoron_update_win.cc`.
+pub const TEST_METERED: &str = "--thoron-test-metered";
 
 /// Whether `line` says the words of `key`, which a drive waits for.
 pub fn words_of(key: &str, line: &str) -> bool {
@@ -189,7 +130,7 @@ pub fn steps(system: &dyn System, case: Case, r: &mut Ps) -> Step<()> {
     }
 }
 
-/// What changes Windows itself (its clock, its network's cost) runs only in Windows Sandbox, whose account is
+/// What changes Windows itself (its clock) runs only in Windows Sandbox, whose account is
 /// this one; the logon has stopped already under any other.
 fn in_sandbox(system: &dyn System) -> Step<()> {
     if system.user().eq_ignore_ascii_case("WDAGUtilityAccount") {
@@ -484,184 +425,18 @@ fn overdue(system: &dyn System, r: &mut Ps, copy: &Copy, flags: &[String]) -> St
     Ok(())
 }
 
-/// The first way: every network interface marked metered as Settings marks it (`UserCost` 2 under
-/// [`COST_PROFILES`], for the interfaces Windows lists and the ones it keeps a cost for), recorded as `profiles`
-/// with each interface and reg.exe's exit code before the Data Usage service starts again.
-fn set_metered(system: &dyn System) -> Step<Ps> {
-    in_sandbox(system)?;
-    let mut interfaces = system.subkeys(INTERFACES).unwrap_or_default();
-    let kept = COST_PROFILES.replacen(r"HKLM\", r"HKLM:\", 1);
-    for known in system.subkeys(&kept).unwrap_or_default() {
-        if !interfaces.iter().any(|i| i.eq_ignore_ascii_case(&known)) {
-            interfaces.push(known);
-        }
-    }
-    Ok(Ps::List(
-        interfaces
-            .into_iter()
-            .map(|interface| {
-                let key = format!(r"{COST_PROFILES}\{interface}\*");
-                let args = [
-                    "add",
-                    key.as_str(),
-                    "/v",
-                    "UserCost",
-                    "/t",
-                    "REG_DWORD",
-                    "/d",
-                    "2",
-                    "/f",
-                ];
-                let exit = system.run_quiet("reg.exe", &args).map_or(Ps::Null, Ps::Int);
-                Ps::ordered([("interface", Ps::Str(interface)), ("exit", exit)])
-            })
-            .collect(),
-    ))
-}
-
-fn cost_of(cost: Option<u32>) -> Ps {
-    cost.map_or(Ps::Null, |cost| Ps::Int(i64::from(cost)))
-}
-
-/// What Windows shows of the Sandbox's network, kept as text when its cost does not read metered: the adapters, the
-/// connection profiles and the cost the Windows Runtime gives the internet profile (no double quotes in it: they
-/// do not reach powershell.exe through its command line as written).
-pub const NETWORK_SHOWN: &str = "Get-NetAdapter | Format-Table -AutoSize Name,InterfaceGuid,Status | Out-String -Width 200; \
-Get-NetConnectionProfile | Format-Table -AutoSize InterfaceAlias,NetworkCategory,IPv4Connectivity | Out-String -Width 200; \
-$null = [Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]; \
-$p = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile(); \
-if ($p) { 'runtime cost ' + $p.GetConnectionCost().NetworkCostType + ', profile ' + $p.ProfileName } else { 'runtime: no internet profile' }";
-
-/// Each adapter that is up switched off and on again, so that Windows reads its cost as the network comes up.
-pub const ADAPTERS_AGAIN: &str = "Get-NetAdapter | Where-Object Status -eq 'Up' | ForEach-Object { \
-Disable-NetAdapter -Name $_.Name -Confirm:$false; Start-Sleep 3; Enable-NetAdapter -Name $_.Name -Confirm:$false }";
-
-/// Stops and starts the Windows Connection Manager (`Wcmsvc`) with `net.exe`, which has full control of the cost
-/// of each kind of network: its two exit codes.
-fn restart_wcmsvc(system: &dyn System) -> Ps {
-    Ps::List(
-        [&["stop", "Wcmsvc", "/y"][..], &["start", "Wcmsvc"][..]]
-            .iter()
-            .map(|args| system.run_quiet("net.exe", args).map_or(Ps::Null, Ps::Int))
-            .collect(),
-    )
-}
-
-/// A program's output and errors as text, or the words of what kept it from starting.
-fn output_of(system: &dyn System, program: &str, args: &[&str]) -> Ps {
-    Ps::Str(match system.run_merged(program, args) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).trim().to_string(),
-        Err(e) => logon::system_message(&e),
-    })
-}
-
-/// The cost Chromium reads, asked every 2 s for up to a minute until it reads metered.
-fn cost_within_a_minute(system: &dyn System) -> Option<u32> {
-    let end = system.now_ms() + 60_000;
-    let mut cost = system.network_cost();
-    while !metered(cost) && system.now_ms() < end {
-        system.sleep(2000);
-        cost = system.network_cost();
-    }
-    cost
-}
-
-/// The steps of `--metered` (ROADMAP P3.33): the Sandbox's network (on, for this case) marked metered and read
-/// back as Chromium reads it, before Thoron starts. Four ways are tried in turn, only while the cost does not read
-/// metered, and each is recorded in `cost` with the cost it left: the cost a person gave each interface under
-/// DusmSvc (`after_service`), a new start of the Windows Connection Manager Wcmsvc (`after_wcm`), the Ethernet cost
-/// in DefaultMediaCost (`after_media_cost`), and the adapters off and on (`after`). `metered_by` names the way that
-/// made it read metered, null when none did. Err: what threw, or a network that does not read as metered.
+/// The steps of `--metered` (ROADMAP P3.33): Thoron, a build made for tests, started with [`TEST_METERED`]. A build
+/// without that hook installs the release, which the findings name. Err: what threw.
 fn metered_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     let copy = Copy::per_user(system);
     let mut flags = bu::browser_flags(false);
+    flags.push(TEST_METERED.into());
     bu::install(system, r, &[], &copy.exe)?;
-    // the network is on: the daily task is switched off, so it never looks at the real github.com
-    let task = format!("{TASK}{}", system.user_sid());
-    let task_off = system.run_quiet("schtasks.exe", &["/Change", "/TN", &task, "/Disable"]);
-    r.set("task_off", task_off.as_ref().map_or(Ps::Null, |code| Ps::Int(*code)));
-    if !matches!(task_off, Ok(0)) {
-        return Err(format!("the daily task {task} could not be switched off"));
-    }
     bu::mark(system, r, "server");
     let (serving, spki) = bu::stand_in(system, false)?;
     flags.push(format!("--ignore-certificate-errors-spki-list={spki}"));
     r.set("server_running", Ps::Bool(serving));
     seed_share(system, &copy.update);
-
-    bu::mark(system, r, "metered");
-    let before = system.network_cost();
-    let kept = |system: &dyn System| output_of(system, "reg.exe", &["query", COST_PROFILES, "/s"]);
-    let kept_before = kept(system);
-    let profiles = set_metered(system)?;
-    // the Data Usage service reads the costs when it starts
-    let service = Ps::List(
-        [&["stop", "DusmSvc", "/y"][..], &["start", "DusmSvc"][..]]
-            .iter()
-            .map(|args| system.run_quiet("net.exe", args).map_or(Ps::Null, Ps::Int))
-            .collect(),
-    );
-    let mut cost = cost_within_a_minute(system);
-    let mut found = vec![
-        ("before", cost_of(before)),
-        ("kept_before", kept_before),
-        ("profiles", profiles),
-        ("service", service),
-        ("after_service", cost_of(cost)),
-    ];
-    let mut metered_by = if metered(cost) { Some(METERED_WAYS[0].1) } else { None };
-    if metered_by.is_none() {
-        // the Windows Connection Manager, whose service reads the cost of a network by its kind
-        let wcm = restart_wcmsvc(system);
-        cost = cost_within_a_minute(system);
-        found.push(("wcm", wcm));
-        found.push(("after_wcm", cost_of(cost)));
-        if metered(cost) {
-            metered_by = Some(METERED_WAYS[1].1);
-        }
-    }
-    if metered_by.is_none() {
-        // the older way: the cost of every Ethernet network, in a key only the Sandbox may give away (set_metered
-        // made sure this is the Sandbox); a script that cannot be written is recorded, and the steps go on
-        let script = logon::join(&system.env("TEMP"), MEDIA_COST_FILE);
-        let media_cost = match system.set_content(&script, MEDIA_COST_SCRIPT) {
-            Ok(()) => output_of(
-                system,
-                "powershell.exe",
-                &["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &script],
-            ),
-            Err(e) => Ps::Str(logon::system_message(&e)),
-        };
-        found.push(("media_cost", media_cost));
-        let media_cost_wcm = restart_wcmsvc(system);
-        cost = cost_within_a_minute(system);
-        found.push(("media_cost_wcm", media_cost_wcm));
-        found.push(("after_media_cost", cost_of(cost)));
-        if metered(cost) {
-            metered_by = Some(METERED_WAYS[2].1);
-        }
-    }
-    if metered_by.is_none() {
-        // what Windows shows, then the adapters off and on (in the Sandbox), in case the cost is read as they come up
-        let shell = |system: &dyn System, script: &str| {
-            output_of(system, "powershell.exe", &["-NoProfile", "-Command", script])
-        };
-        found.push(("kept_after", kept(system)));
-        found.push(("network", shell(system, NETWORK_SHOWN)));
-        found.push(("adapters_again", shell(system, ADAPTERS_AGAIN)));
-        cost = cost_within_a_minute(system);
-        found.push(("network_again", shell(system, NETWORK_SHOWN)));
-        if metered(cost) {
-            metered_by = Some(METERED_WAYS[3].1);
-        }
-    }
-    found.push(("metered_by", metered_by.map_or(Ps::Null, |name| Ps::Str(name.into()))));
-    found.push(("after", cost_of(cost)));
-    r.set("cost", Ps::ordered(found));
-    if !metered(cost) {
-        let shown = cost.map_or("none".to_string(), |cost| cost.to_string());
-        return Err(format!("the Sandbox's network does not read as metered (cost {shown})"));
-    }
 
     bu::mark(system, r, "look");
     let from = served(system).len();
@@ -677,8 +452,6 @@ fn metered_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
             ("asked", asked_since(system, from)),
             ("new_exe", Ps::Bool(system.exists(&copy.new_exe))),
             ("folders", bu::folders_in(system, &copy.app)),
-            // a cost that changed back is the Sandbox's doing, not the browser's
-            ("cost", cost_of(system.network_cost())),
         ]),
     );
     r.set("closed", Ps::Bool(bu::stop_thoron(system)?));
@@ -982,22 +755,6 @@ fn modes_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
 
 /// What `--metered` found wrong.
 fn metered_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
-    let cost = at(r, &["cost", "after"]).and_then(Value::as_i64);
-    if !metered(cost.and_then(|cost| u32::try_from(cost).ok())) {
-        let tried: Vec<&str> = METERED_WAYS
-            .into_iter()
-            .filter(|&(key, _)| at(r, &["cost", key]).is_some())
-            .map(|(_, name)| name)
-            .collect();
-        let tried = if tried.is_empty() {
-            "none".to_string()
-        } else {
-            tried.join(", ")
-        };
-        out.push(format!(
-            "metered: the Sandbox's network did not read as metered (cost {cost:?}); tried {tried}"
-        ));
-    }
     let line = text_at(r, &["look", "look", "line"]);
     if !says(&line, st::METERED) {
         out.push(format!(
@@ -1082,17 +839,6 @@ pub fn problems(r: &Results, case: Case, older: &str, newer: &str) -> Vec<String
 
 // --- on this PC -------------------------------------------------------------------------------------------------
 
-/// The Sandbox's configuration for a case: [`bu::wsb`] with the case's logon, the network on for `--metered`
-/// (Windows keeps a cost only for a network there is).
-pub fn wsb(work: &Path, case: Case) -> String {
-    let config = bu::wsb(work, case.name());
-    if case == Case::Metered {
-        config.replace("<Networking>Disable</Networking>", "<Networking>Enable</Networking>")
-    } else {
-        config
-    }
-}
-
 /// [`bu::prepare`] for a case: for `--every-user` the release is critical; the Sandbox's configuration is the
 /// case's.
 #[allow(clippy::too_many_arguments)]
@@ -1123,7 +869,7 @@ pub fn prepare(
         std::fs::write(work.join("in/www/update.json"), raw)?;
         std::fs::write(work.join("in/www/update.json.sig"), sig)?;
     }
-    files::write_text(&work.join("thoron-test.wsb"), &wsb(work, case))?;
+    files::write_text(&work.join("thoron-test.wsb"), &bu::wsb(work, case.name()))?;
     Ok(())
 }
 

@@ -135,15 +135,9 @@ the newer build as Thoron 0.1.2):
                  update.log gained after the clock moved name network_error_105, and a read of it finds only
                  codes and numbers, no path, address, or the Sandbox's user or computer name (ROADMAP P3.26,
                  P3.32)
-    --metered    the Sandbox's network is on for this case, and the daily task is switched off. Every network
-                 interface is marked metered as Settings does it (UserCost 2 under DusmSvc\Profiles), the
-                 Data Usage service started again, and the cost read back with Windows' network list as
-                 Chromium reads it, before Thoron starts. When the cost still does not read metered, the steps
-                 go on, in turn, to a new start of the Windows Connection Manager (Wcmsvc), the cost of every
-                 Ethernet network in DefaultMediaCost (the key taken over inside the Sandbox only), and the
-                 adapters off and on; the cost is recorded after each, and the result names the step after
-                 which the cost first read metered, the earlier ones still in place (metered_by). A cost that
-                 does not read metered at the end ends the steps. About says it
+    --metered    needs a build made for tests as --installer: it is started with --thoron-test-metered, which tells
+                 it that its network is metered (a release has no such switch; Windows Sandbox's own network
+                 never read as metered, whatever Windows was told). About says it
                  downloads once on a network that isn't metered, the app menu's button says "Update" with the
                  item "Thoron 0.1.2 is available", and nothing is downloaded (P3.33)
     --every-user installed with --system-level into Program Files, offered a critical release: About says it
@@ -1271,7 +1265,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
              P3.32)",
         ),
         Opt::new("--metered", Kind::Flag).help(
-            "in place of the update: the Sandbox's network (on) marked metered; the look tells, the app menu shows \
+            "in place of the update: a build made for tests told that its network is metered; the look tells, the app menu shows \
              the release, nothing downloads (ROADMAP P3.33)",
         ),
         Opt::new("--every-user", Kind::Flag).help(

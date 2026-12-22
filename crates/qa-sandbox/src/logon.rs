@@ -247,9 +247,6 @@ pub trait System {
     fn run_output(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>>;
     /// `Set-Date -Adjust`: Windows' clock moved by `seconds` (SetSystemTime; ROADMAP P3.32). Only in the Sandbox.
     fn move_clock(&self, seconds: i64) -> io::Result<()>;
-    /// The cost of the computer's connection as Windows' network list gives it to Chromium and ThoronSetup
-    /// (`INetworkCostManager::GetCost` with no address, NLM_CONNECTION_COST_* flags); None when it cannot be asked.
-    fn network_cost(&self) -> Option<u32>;
     /// The app menu of the processes named `name` read by UI Automation, up to MENU_TRIES times, as a person
     /// opens it (ROADMAP P3.33): the names of the buttons pressed to open it, its items, and what stopped a read.
     fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>);
@@ -730,10 +727,6 @@ impl System for Real {
 
     fn let_go(&self) {
         self.held.borrow_mut().clear();
-    }
-
-    fn network_cost(&self) -> Option<u32> {
-        native::network_cost()
     }
 
     fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
@@ -1876,28 +1869,6 @@ mod native {
         }
     }
 
-    /// `INetworkCostManager::GetCost` with no address, as Chromium's NetworkCostChangeNotifierWin and ThoronSetup's
-    /// `Metered()` ask it; None when the network list cannot be asked.
-    pub fn network_cost() -> Option<u32> {
-        use windows::Win32::Networking::NetworkListManager::{INetworkCostManager, NetworkListManager};
-        use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
-        // its own thread: the logon's thread may be in another apartment already
-        std::thread::spawn(|| {
-            // SAFETY: COM is started on this new thread before the network list is made; the cost is a local
-            // written by GetCost; the interface is released when it goes out of scope, on this thread.
-            unsafe {
-                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-                let costs: INetworkCostManager = CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL).ok()?;
-                let mut cost = 0u32;
-                costs.GetCost(&mut cost, std::ptr::null()).ok()?;
-                Some(cost)
-            }
-        })
-        .join()
-        .ok()
-        .flatten()
-    }
-
     /// The shell's CopyHere of a zip's items into a folder, on a thread of its own in a single-threaded apartment
     /// (as PowerShell's), which then serves the shell's messages for `serve`: the shell may copy on after the call
     /// returned. Err: the words of what threw.
@@ -2521,10 +2492,6 @@ mod native {
 
     pub fn move_clock(_seconds: i64) -> std::io::Result<()> {
         Err(std::io::Error::other("only on Windows"))
-    }
-
-    pub fn network_cost() -> Option<u32> {
-        None
     }
 
     pub fn shell_copy_here(_zip: &str, _folder: &str, _serve: std::time::Duration) -> Result<(), String> {

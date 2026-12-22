@@ -2915,10 +2915,10 @@ index 13bfd1291f53deeaccd37dc24a33b80b33893fca..bdbb4562c8c4092f4f403c1975987f20
       {syncable_prefs_ids::kArticlesListVisibleOnPhone, syncer::PREFERENCES,
 diff --git a/chrome/browser/thoron_portable/BUILD.gn b/chrome/browser/thoron_portable/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..588e111415a75da13e638fc86377b45e5634582a
+index 0000000000000000000000000000000000000000..78da5f9d7bec5bffc0a8958fd2c745af2bab33f5
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/BUILD.gn
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,40 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
@@ -2954,6 +2954,7 @@ index 0000000000000000000000000000000000000000..588e111415a75da13e638fc86377b45e
 +      "//components/os_crypt/async/browser",
 +      "//components/prefs",
 +      "//components/thoron_portable_key",
++      "//components/thoron_update",
 +      "//components/user_data_importer/chromium_family",
 +    ]
 +  }
@@ -3338,10 +3339,10 @@ index 0000000000000000000000000000000000000000..8b5fccbf12be6eb074e237b23b776910
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_DIALOG_WIN_H_
 diff --git a/chrome/browser/thoron_portable/unlock_linux.cc b/chrome/browser/thoron_portable/unlock_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0444a370db0c1d77b864453fcbe777fc75eb97fb
+index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb255cd1946f
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_linux.cc
-@@ -0,0 +1,478 @@
+@@ -0,0 +1,481 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3378,6 +3379,7 @@ index 0000000000000000000000000000000000000000..0444a370db0c1d77b864453fcbe777fc
 +#include "components/thoron_portable_key/recovery_key.h"
 +#include "components/thoron_portable_key/reencrypt_linux.h"
 +#include "components/thoron_portable_key/secret_bytes.h"
++#include "components/thoron_update/snapshot.h"
 +#include "components/user_data_importer/chromium_family/password_decryptor_linux.h"
 +
 +namespace thoron_portable {
@@ -3601,6 +3603,8 @@ index 0000000000000000000000000000000000000000..0444a370db0c1d77b864453fcbe777fc
 +    local_state->CommitPendingWrite();
 +  }
 +  if (RemovalAsked(local_state, file, key) && ReturnToChromium(user_data_dir, key)) {
++    // Before the key file goes, so no snapshot is left whose passwords nothing opens.
++    thoron_update::DeleteSnapshots(user_data_dir);
 +    if (tpk::RemoveKeyFile(user_data_dir)) {
 +      tpk::RemovePreLockFile(user_data_dir);
 +      // written once the key file is gone, never beside it
@@ -9510,10 +9514,10 @@ index 78a7f5aca46b6223384e2a5c7d69b40902e45e83..980fc79437323d311f64a37f54e35eda
      toolbar_divider_ = AddChildView(std::move(toolbar_divider));
    }
 diff --git a/chrome/browser/ui/webui/BUILD.gn b/chrome/browser/ui/webui/BUILD.gn
-index 09def910247e32a9fc70d9214dd889c9260ba634..54e07515bf3b611e9c8bcff6cb5b1862df120785 100644
+index 09def910247e32a9fc70d9214dd889c9260ba634..06428de87479f7b392cd4f4f4a366f728bf31444 100644
 --- a/chrome/browser/ui/webui/BUILD.gn
 +++ b/chrome/browser/ui/webui/BUILD.gn
-@@ -42,10 +42,25 @@ source_set("configs") {
+@@ -42,10 +42,26 @@ source_set("configs") {
      "chrome_untrusted_web_ui_configs.cc",
      "chrome_web_ui_configs.cc",
      "thorium_easter_eggs.h",
@@ -9536,6 +9540,7 @@ index 09def910247e32a9fc70d9214dd889c9260ba634..54e07515bf3b611e9c8bcff6cb5b1862
 +    "//components/thoron_adblock",
 +    "//components/thoron_mail",
 +    "//components/thoron_portable_key",
++    "//components/thoron_update",
      ":net_export_ui",
      ":ntp_tiles_internals_ui",
      ":signin_internals_ui",
@@ -15117,10 +15122,10 @@ index 0000000000000000000000000000000000000000..4799c6d350ece531f3e38ba1be3ceb20
 +#endif  // CHROME_BROWSER_UI_WEBUI_THORON_MAIL_UI_H_
 diff --git a/chrome/browser/ui/webui/thoron_portable_ui.cc b/chrome/browser/ui/webui/thoron_portable_ui.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e06c2ac3d390aa7741d976e6c4c1ea64a70a9c9
+index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31de7adef9
 --- /dev/null
 +++ b/chrome/browser/ui/webui/thoron_portable_ui.cc
-@@ -0,0 +1,1125 @@
+@@ -0,0 +1,1144 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -15144,6 +15149,7 @@ index 0000000000000000000000000000000000000000..5e06c2ac3d390aa7741d976e6c4c1ea6
 +#include "base/memory/weak_ptr.h"
 +#include "base/no_destructor.h"
 +#include "base/path_service.h"
++#include "base/strings/strcat.h"
 +#include "base/strings/string_util.h"
 +#include "base/task/sequenced_task_runner.h"
 +#include "base/strings/utf_string_conversions.h"
@@ -15162,6 +15168,7 @@ index 0000000000000000000000000000000000000000..5e06c2ac3d390aa7741d976e6c4c1ea6
 +#include "components/thoron_portable_key/os_key_store.h"
 +#include "components/thoron_portable_key/recovery_key.h"
 +#include "components/thoron_portable_key/secret_bytes.h"
++#include "components/thoron_update/snapshot.h"
 +#include "content/public/browser/url_data_source.h"
 +#include "content/public/browser/web_ui.h"
 +#include "crypto/random.h"
@@ -15418,9 +15425,16 @@ index 0000000000000000000000000000000000000000..5e06c2ac3d390aa7741d976e6c4c1ea6
 +    // one an earlier lock left is no key's this lock knows
 +    tpk::RemovePreLockFile(folder);
 +  }
++  // An update's snapshots hold the passwords from before the lock, outside it.
 +  Result result = WithState(
 +      folder, problem,
-+      problem.empty() ? "This copy is locked with your passphrase." : "");
++      problem.empty() && !thoron_update::DeleteSnapshots(folder)
++          ? base::StrCat({" A copy of your profile from before an update could "
++                          "not be deleted, and it is not locked: delete the "
++                          "folder \"",
++                          thoron_update::SnapshotsFolder(folder).BaseName().AsUTF8Unsafe(),
++                          "\" of this copy yourself."})
++          : "");
 +  if (problem.empty()) {
 +    // for Local State, on the UI thread (OnLocked)
 +    result.key = std::move(key);
@@ -15598,6 +15612,9 @@ index 0000000000000000000000000000000000000000..5e06c2ac3d390aa7741d976e6c4c1ea6
 +    result.lock_kept = true;
 +    return result;
 +  }
++  // Before the key file goes, so no snapshot is left whose passwords nothing
++  // opens; what is left of one is never put back.
++  thoron_update::DeleteSnapshots(folder);
 +  const bool removed = tpk::RemoveKeyFile(folder);
 +  if (removed && !keep_pre_lock) {
 +    // sealed with the lock's key; a start removes it if this does not
@@ -15670,7 +15687,8 @@ index 0000000000000000000000000000000000000000..5e06c2ac3d390aa7741d976e6c4c1ea6
 +<p class="note">What Chromium encrypts is locked: saved passwords, cookies, cards and sign-in tokens.
 +Bookmarks, history, open tabs and what sites keep in their own storage stay readable to whoever holds the
 +drive. If you forget the passphrase and have no recovery key, the passwords and sign-ins cannot be opened
-+again by anyone.</p>
++again by anyone. Locking also deletes the copies of your profile that Thoron keeps from before an
++update to a new major version: they are outside the lock.</p>
 +<div id="form"><label for="pass">Passphrase (at least 12 characters; a few words are easy to type)</label>
 +<input id="pass" type="password" autocomplete="new-password">
 +<label for="repeat">The same passphrase again</label><input id="repeat" type="password" autocomplete="new-password">
@@ -15695,7 +15713,9 @@ index 0000000000000000000000000000000000000000..5e06c2ac3d390aa7741d976e6c4c1ea6
 +<input id="check-pass" type="password" autocomplete="current-password">
 +<button id="new-recovery" class="quiet">Make a new recovery key</button>
 +<button id="remove" class="quiet">Remove the lock</button><p class="note">Without the lock, this copy's
-+passwords and sign-ins open only on this PC and this Windows account, as an installed Thoron's do.</p>
++passwords and sign-ins open only on this PC and this Windows account, as an installed Thoron's do.
++The copies of your profile that Thoron keeps from before an update to a new major version are deleted:
++the passwords in them open only with the lock.</p>
 +</section><script src="portable.js"></script></body></html>)html";
 +}
 +
@@ -16012,12 +16032,14 @@ index 0000000000000000000000000000000000000000..5e06c2ac3d390aa7741d976e6c4c1ea6
 +      // the key is in the key file now, locked: never readable beside it
 +      local_state->ClearPref(kFormerKeyPref);
 +      local_state->CommitPendingWrite();
++      // Lock says what it left undone
 +      result.message =
-+          "This copy is locked with your passphrase. Close Thoron and start it "
-+          "again: it asks for the passphrase, then encrypts this copy's saved "
-+          "passwords and cookies with the copy's new key (a checked copy of "
-+          "each database is made first, and removed once every value reads "
-+          "back).";
++          base::StrCat({"This copy is locked with your passphrase. Close Thoron and start "
++                        "it again: it asks for the passphrase, then encrypts this copy's "
++                        "saved passwords and cookies with the copy's new key (a checked "
++                        "copy of each database is made first, and removed once every value "
++                        "reads back).",
++                        result.message});
 +      if (IsJavascriptAllowed()) {
 +        CallJavascriptFunction("thoronPortableLocked");
 +      }
@@ -16041,13 +16063,15 @@ index 0000000000000000000000000000000000000000..5e06c2ac3d390aa7741d976e6c4c1ea6
 +      local_state->SetBoolean(kLockedPref, true);
 +      local_state->CommitPendingWrite();
 +      if (result.problem.empty()) {
++        // Lock says what it left undone
 +        result.message =
-+            "This copy is locked with your passphrase and has a new key. "
-+            "Close Thoron and start it again: it asks for the passphrase, "
-+            "then encrypts this copy's saved passwords, cookies and cards "
-+            "with the new key (a checked copy of each database is made first, "
-+            "and removed once every value reads back). A copy of Local State "
-+            "from before the lock then opens none of them.";
++            base::StrCat({"This copy is locked with your passphrase and has a new key. "
++                          "Close Thoron and start it again: it asks for the passphrase, "
++                          "then encrypts this copy's saved passwords, cookies and cards "
++                          "with the new key (a checked copy of each database is made first, "
++                          "and removed once every value reads back). A copy of Local State "
++                          "from before the lock then opens none of them.",
++                          result.message});
 +      }
 +      if (IsJavascriptAllowed()) {
 +        CallJavascriptFunction("thoronPortableLocked");
@@ -48651,10 +48675,10 @@ index 0000000000000000000000000000000000000000..dc795d53cfb5ec0b86f6f7d80651d5df
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e36ec1a24bb669dd6e79cc55bcd32c331eabc207
+index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83e67bd3ab
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,964 @@
+@@ -0,0 +1,977 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49297,6 +49321,19 @@ index 0000000000000000000000000000000000000000..e36ec1a24bb669dd6e79cc55bcd32c33
 +  return folder.DirName().Append(name.value() + FILE_PATH_LITERAL("-snapshots"));
 +}
 +
++bool DeleteSnapshots(const base::FilePath& user_data) {
++  bool gone = true;
++  // Every label begins so; a folder the person put there stays.
++  base::FileEnumerator all(SnapshotsFolder(user_data), /*recursive=*/false,
++                           base::FileEnumerator::DIRECTORIES, FILE_PATH_LITERAL("before-*"));
++  for (base::FilePath path = all.Next(); !path.empty(); path = all.Next()) {
++    // The record first: what cannot be deleted now is no snapshot to put back.
++    base::DeleteFile(path.AppendASCII(kRecord));
++    gone = base::DeletePathRecursively(path) && gone;
++  }
++  return gone;
++}
++
 +bool WritePendingSnapshot(const base::FilePath& update_folder, const BuildVersion& version) {
 +  return base::CreateDirectory(update_folder) &&
 +         base::ImportantFileWriter::WriteFileAtomically(
@@ -49621,10 +49658,10 @@ index 0000000000000000000000000000000000000000..e36ec1a24bb669dd6e79cc55bcd32c33
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.h b/components/thoron_update/snapshot.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7b1311bd158e85a02049b061b0fed552a51cde8f
+index 0000000000000000000000000000000000000000..a70606e3aafa23c8d048e7bab86cf67f6b681f38
 --- /dev/null
 +++ b/components/thoron_update/snapshot.h
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,295 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49764,6 +49801,12 @@ index 0000000000000000000000000000000000000000..7b1311bd158e85a02049b061b0fed552
 +// "Snapshots" beside a folder named "User Data" (Windows, and a portable copy),
 +// else "<name>-snapshots" beside it (~/.config/thoron-snapshots).
 +base::FilePath SnapshotsFolder(const base::FilePath& user_data);
++
++// P4.9: every snapshot of `user_data`, a half-made one too. A lock of a portable
++// copy, and its removal, change the key of its passwords and cookies: a snapshot
++// from before a lock holds them outside it, and in one from before a removal
++// nothing opens them once it is put back. True when none is left. May block.
++bool DeleteSnapshots(const base::FilePath& user_data);
 +
 +// Writes the marker for the next start into `update_folder`: the version that
 +// installed the newer one. May block. True when written.
@@ -49916,10 +49959,10 @@ index 0000000000000000000000000000000000000000..7b1311bd158e85a02049b061b0fed552
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a7274cf49c68a12b0981fd21520e3bb5c8346bf6
+index 0000000000000000000000000000000000000000..7baba5d2c17ab2cbbbe092415d38adc18ceb3e67
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,1516 @@
+@@ -0,0 +1,1548 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50208,6 +50251,38 @@ index 0000000000000000000000000000000000000000..a7274cf49c68a12b0981fd21520e3bb5
 +  const SnapshotReport damaged = TakeSnapshot(user_data_, snapshots_, "damaged-without-log");
 +  EXPECT_EQ(damaged.damaged_databases, 1);
 +  EXPECT_EQ(damaged.copy_failures, 1);
++}
++
++// P4.9: a lock of a portable copy, and its removal, leave no snapshot of the profile.
++TEST_F(ThoronUpdateSnapshotTest, EverySnapshotGoesAndNothingElse) {
++  const base::FilePath snapshots = SnapshotsFolder(user_data_);
++  EXPECT_TRUE(DeleteSnapshots(user_data_));
++  ASSERT_TRUE(TakeSnapshot(user_data_, snapshots, "before-159.0.1.0").ok);
++  ASSERT_TRUE(TakeSnapshot(user_data_, snapshots, "before-159.0.1.0-older").ok);
++  // Half made: it holds databases, and no record.
++  ASSERT_TRUE(TakeSnapshot(user_data_, snapshots, "before-160.0.1.0").ok);
++  ASSERT_TRUE(base::DeleteFile(snapshots.AppendASCII("before-160.0.1.0/snapshot.json")));
++  ASSERT_TRUE(base::CreateDirectory(snapshots.AppendASCII("my own copy")));
++  const std::map<std::string, std::string> profile = AllFiles(user_data_);
++
++#if BUILDFLAG(IS_WIN)
++  // One that cannot be deleted now is said, and is no snapshot any more.
++  const base::FilePath held = snapshots.AppendASCII("before-159.0.1.0-older");
++  base::File open(held.AppendASCII("Local State"), base::File::FLAG_OPEN | base::File::FLAG_READ |
++                                                       base::File::FLAG_WIN_EXCLUSIVE_READ);
++  ASSERT_TRUE(open.IsValid());
++  EXPECT_FALSE(DeleteSnapshots(user_data_));
++  EXPECT_TRUE(base::PathExists(held));
++  std::vector<std::string> problems;
++  EXPECT_FALSE(VerifySnapshot(held, &problems));
++  open.Close();
++#endif
++
++  EXPECT_TRUE(DeleteSnapshots(user_data_));
++  EXPECT_EQ(base::ComputeDirectorySize(snapshots), 0);
++  EXPECT_TRUE(base::PathExists(snapshots.AppendASCII("my own copy")));
++  EXPECT_FALSE(base::PathExists(snapshots.AppendASCII("before-160.0.1.0")));
++  EXPECT_EQ(AllFiles(user_data_), profile);
 +}
 +
 +TEST_F(ThoronUpdateSnapshotTest, OnlyTheLastTwoAreKept) {

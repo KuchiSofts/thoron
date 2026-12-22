@@ -394,8 +394,10 @@ then asks you before it opens any profile (ROADMAP P3.52):
 
 - **Go back and put my profile back** (recommended): your bookmarks, settings, saved passwords, history,
   cookies, autofill data and open tabs are as they were before the update, and what changed in them since is
-  lost. What extensions and sites stored, and site icons, stay as they are. It is offered when the snapshot
-  from before the update (below) verifies.
+  lost. The question names the day of the snapshot. A profile you added since stays. What extensions and sites
+  stored stays as it is, and an extension you added or that updated since may have to be installed again. Site
+  icons are not in the snapshot: the older version empties them when the newer one moved them ahead, and they
+  come back as you browse. It is offered when the snapshot from before the update (below) verifies.
 - **Go back and keep my profile as it is:** the older version empties what the newer one moved ahead (autofill
   data, site icons, top sites), and may not show history, passwords or cookies it cannot read.
 - **Try this version again:** nothing changes. If it crashes again, Thoron asks again.
@@ -404,13 +406,26 @@ then asks you before it opens any profile (ROADMAP P3.52):
 On Linux the question needs `zenity`, `kdialog` or `xmessage`. Without one of them nothing changes: Thoron says
 so where it was started from and opens the new version once more.
 
+Every file is copied beside the profile and checked before the first one is replaced, so a damaged snapshot or
+a full disk changes nothing. While the question is open or the profile is being put back, a second start of
+Thoron ends by itself. A start that was cut off in the middle changes nothing by itself: the next one clears what it
+left and asks again.
+
+`update.log` has one line for each step: `start_crashed` for a counted crash, `start_asked` with the answer
+(`put_back`, `keep`, `try_again`, `closed` or `not_asked`), `start_handed_off` or `start_fell_back` for a way
+back, `start_fall_back_failed` with the reason for one that did not work, and `start_given_to_older` when the
+newer version was started after the way back and made room for the older one.
+
 ### The profile snapshot
 
 Before an update to a new major version, Thoron is meant to take a snapshot of what matters most in
 every profile: `Local State` and, of each profile, the bookmarks, settings, saved passwords, history,
-cookies, autofill, shortcuts, top sites and the open windows and tabs. Every file is copied and checked,
+cookies, autofill, shortcuts, top sites and the open windows and tabs (from 0.1.13 also the encrypted copies
+Chromium 160 keeps of the bookmarks and the tabs, which it reads first). Every file is copied and checked,
 every database is checked by SQLite, the snapshot is kept next to `User Data` and never inside it, and the
-last two are kept.
+last two are kept. From 0.1.13, locking a portable copy with a passphrase and removing the lock delete its
+snapshots: one from before a lock would hold your passwords outside it, and one from a removed lock needs a key
+that is gone.
 
 A portable copy's updater takes such a snapshot when you ask for it (`--snapshot-profile` with
 `--apply-package`, section 5) and puts it back with `--rollback --restore-profile`, after saying what is lost

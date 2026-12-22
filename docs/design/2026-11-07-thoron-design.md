@@ -546,6 +546,17 @@ The calls:
    writes its own `Local State` at its end, so it puts that one file back once more after its last
    write; on Linux the profile's lock is free by then, so a start by hand in that moment can still read
    the newer file.
+   After two reviews (2026-12-22) the restore became one step that either happens or does not. Every
+   file is copied into `thoron-put-back` in the profile folder and checked there before the first one is
+   replaced. Chromium 160 keeps an encrypted copy of the bookmarks and of the session files and reads it
+   first, so the snapshot holds those too, and a restore removes the ones that are newer than the
+   snapshot; else the older version would show the newer version's bookmarks. `Local State` is merged: a
+   profile added since stays known, or "Add profile" would take its folder and empty it. The start that
+   asks or puts back holds a locked mark (`way-back` in the update folder): a second start sees it and
+   ends, where Chromium would take the first one for a hung browser and end it in the middle. The mark
+   counts for one hour. A mark that nobody holds is a restore that was cut off, and the next start clears
+   it. And a start of the newer version that waited while the copy went back gives way to the older one
+   (`start_given_to_older`), so it never opens the profile the older one now has.
    A way back that did not end in the older version is not tried again at once: the next start opens
    the newer version, watched with the count kept, and only a start right after another crashed one hands off again. So a
    person who closed Setup to keep the newer version, or a release whose installer can no longer be

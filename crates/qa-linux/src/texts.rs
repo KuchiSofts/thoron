@@ -906,10 +906,11 @@ asked. Steps:
                passphrase) drops the request, the lock stays and the values stay under the copy's key
     remove     the page removes the lock with the passphrase: the next start (with the passphrase once more) puts
                every value back under Chromium's fixed key ("v10", which every Linux build reads), removes the key
-               file, keeps the copy's key only for reading (Local State's former key) and no checked copy is left;
-               the start after asks nothing, and both passwords and the cookie read
-    relock     locked again: the lock takes the former key again (Local State keeps it no longer), and the start
-               after it with the passphrase encrypts the values again; both passwords and the cookie read
+               file, keeps the copy's key only for reading (Local State's former key, which opens the values the lock
+               had) and no checked copy is left; the start after asks nothing, and both passwords and the cookie read
+    relock     locked again: the lock makes a new key, and the start after it with the passphrase encrypts the values
+               again; both passwords and the cookie read, Local State keeps the former key no longer, and that key
+               opens none of the new lock's values
     taken      the key file taken away and Local State edited to say "not locked": the browser finds the lock's values
                and stops (82), the launcher asks at once with the browser's reason, and "start without them" sets
                the locked databases aside (kept, not deleted) and starts the copy

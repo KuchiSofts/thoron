@@ -10,8 +10,11 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::{json, Value};
+use thoron_key_ceremony::crypto::aes_gcm_decrypt;
 use thoron_qa::error::{Error, Result};
 use thoron_qa::linux_keyring_check::SavedPassword;
 use thoron_qa::linux_package_check::{read, wsl_path};
@@ -100,6 +103,25 @@ pub fn tags_problems(tags: &[(String, Vec<String>)], want: &[&str]) -> Vec<Strin
         }
     }
     out
+}
+
+/// Of the values of a lock (tag "t10": a 12-byte nonce, then the text and its tag, AES-256-GCM with the copy's key,
+/// components/thoron_portable_key/reencrypt_linux.cc), how many `key` opens, and how many there are. `key`: Local
+/// State's former key, 32 bytes in base64; anything else opens none.
+pub fn opened_by(key: &str, values: &[(String, Vec<Vec<u8>>)]) -> (usize, usize) {
+    let key: Option<[u8; 32]> = STANDARD.decode(key).ok().and_then(|k| k.try_into().ok());
+    let sealed: Vec<&Vec<u8>> = values
+        .iter()
+        .flat_map(|(_, found)| found)
+        .filter(|v| tag_of(v) == "t10")
+        .collect();
+    let opens = |value: &[u8]| {
+        let nonce = value.get(3..15).and_then(|n| n.try_into().ok());
+        key.zip(nonce).is_some_and(|(key, nonce): ([u8; 32], [u8; 12])| {
+            aes_gcm_decrypt(&key, &nonce, &value[15..], b"").is_some()
+        })
+    };
+    (sealed.iter().filter(|v| opens(v)).count(), sealed.len())
 }
 
 /// How many times the stand-in zenity was asked for `kind` (--entry, --error, --question).
@@ -935,6 +957,7 @@ mod probe {
             }
 
             // remove
+            let locked_values = copy.values()?;
             b = Some(copy.open(&[NEW_PASSPHRASE])?);
             let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
             let run = |expression: &str| evaluate(&tab, expression);
@@ -1002,6 +1025,16 @@ mod probe {
                     &mut problems,
                     "remove",
                     "the copy's key was not kept for reading".into(),
+                );
+            }
+            // the counter-check of the relock step: the key it tries there is the one this lock had
+            let former_key = py::str_of(py::get_of(&state, "former_key")?);
+            let (opened, all) = opened_by(&former_key, &locked_values);
+            if all == 0 || opened != all {
+                add(
+                    &mut problems,
+                    "remove",
+                    format!("the kept key opens {opened} of the {all} values the lock had"),
                 );
             }
             if !py::truthy_of(py::get_of(&pending, "remove_proof")?) {
@@ -1083,6 +1116,14 @@ mod probe {
             }
             for issue in tags_problems(&tags, &["t10"]) {
                 add(&mut problems, "relock", issue);
+            }
+            let (opened, all) = opened_by(&former_key, &copy.values()?);
+            if all == 0 || opened != 0 {
+                add(
+                    &mut problems,
+                    "relock",
+                    format!("the removed lock's key opens {opened} of the new lock's {all} values"),
+                );
             }
             for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
                 if !has_password(&readable, &entry)? {

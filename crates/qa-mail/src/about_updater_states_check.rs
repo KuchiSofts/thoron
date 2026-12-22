@@ -23,9 +23,8 @@ use thoron_common::pyjson::{json, Value};
 use thoron_common::{sha256, tls};
 use thoron_qa::about_updater_check::READ_STATUS;
 pub use thoron_qa::about_updater_states_check::{
-    app_menu, is_app_menu_button, js_note, js_press_check_again, js_set_mode, js_switch, log_problems_of, BLOCKED,
-    CRITICAL, HALTED, MENU_ITEM, MENU_LABEL, MENU_TRIES, NOTE_OVERDUE, NOTE_VERIFIED, OFF_NOT_LOOKED, OFF_TOLD,
-    TAKE_UP, TELL_ONLY,
+    app_menu, js_note, js_press_check_again, js_set_mode, js_switch, log_problems_of, BLOCKED, CRITICAL, HALTED,
+    MENU_ITEM, MENU_LABEL, MENU_TRIES, NOTE_OVERDUE, NOTE_VERIFIED, OFF_NOT_LOOKED, OFF_TOLD, TAKE_UP, TELL_ONLY,
 };
 use thoron_qa::about_updater_states_check::{
     bump, certificate, checking, entry, relaunch, signed, test_key, updating, GH_REPO, THORON_VERSION, VARIANT,
@@ -1246,8 +1245,9 @@ pub fn mode_cases(
         if downloaded || current != run.version || newer_made {
             problems.push("schedule: tell me installed or downloaded".into());
         }
-        // the badge's short label says "Update", not "Error" (browser_app_menu_button.cc)
-        if !pressed_on.iter().any(|b| b == MENU_LABEL) {
+        // the badge's short label says "Update", not "Error" (browser_app_menu_button.cc); from 0.1.13 the button's
+        // name says it beside "Thoron"
+        if !pressed_on.iter().any(|b| b.contains(MENU_LABEL)) {
             problems.push(format!(
                 "schedule: the app menu button is not {MENU_LABEL:?} ({})",
                 texts(&pressed_on)

@@ -178,13 +178,6 @@ pub fn says(line: &str, words: &str) -> bool {
     line.to_lowercase().contains(&words.to_lowercase())
 }
 
-/// Whether a button is the app menu's: its own name, or the short label of a badge on it (Chromium's
-/// IDS_APP_MENU_BUTTON_ERROR, IDS_APP_MENU_BUTTON_ACTION_REQUIRED for a global error of low severity, such as an
-/// extension added from outside, and IDS_APP_MENU_BUTTON_UPDATE for Thoron's release badge).
-pub fn is_app_menu_button(name: &str) -> bool {
-    name.contains("ustomize") || ["Error", "Action required", "Action Required", "Update"].contains(&name)
-}
-
 /// What a read of update.log finds that it must not hold (ROADMAP P3.32): a line that is not a UTC time, a code
 /// and `name=value` pairs of codes and numbers, or a path, a name or an address. `copy` is the copy's folder,
 /// `user` and `computer` the names of the account and the computer it ran on. What it found is named, never
@@ -224,67 +217,36 @@ pub fn log_problems_of(log: &str, copy: &str, user: &str, computer: &str) -> Vec
     problems
 }
 
-/// Opens the app menu of one browser process, by its button ("Customize and control Thoron", or the badge's short
-/// label), and reads its items; `None` when this process shows no such button or the menu stays closed. The
-/// button's name goes to `pressed_on`, what stopped a read to `notes`.
+/// Opens the app menu of one browser process with a click on its button, and reads its items; `None` when this
+/// process has no window, or its menu was not read. The button's name goes to `pressed_on` ("Thoron", or the short
+/// label of a badge on it), what stopped a read to `notes`.
 #[cfg(windows)]
 pub fn app_menu(pid32: u32, pressed_on: &mut Vec<String>, notes: &mut Vec<String>) -> Option<Vec<String>> {
-    let named = |names: &[String]| {
-        thoron_common::python::list(&names.iter().map(|n| thoron_common::python::repr(n)).collect::<Vec<_>>())
-    };
-    let buttons = match crate::win::buttons(pid32) {
-        Ok(buttons) => buttons,
+    let &window = crate::win::browser_windows(pid32).first()?;
+    let button = match crate::win::app_menu_button(pid32) {
+        Ok(Some(button)) => button,
+        Ok(None) => {
+            notes.push(format!("process {pid32}: its window shows no app menu button"));
+            return None;
+        }
         Err(e) => {
             notes.push(format!("process {pid32}: its buttons were not read ({e})"));
             return None;
         }
     };
-    // the app menu's button: "Customize and control Thoron", or the short label of a badge on it
-    let Some(button) = buttons.iter().find(|b| is_app_menu_button(&b.name)) else {
-        if !buttons.is_empty() {
-            let names: Vec<String> = buttons.iter().map(|b| b.name.clone()).collect();
-            notes.push(format!("process {pid32}: none of {}", named(&names)));
-        }
-        return None;
-    };
     pressed_on.push(button.name.clone());
-    // a click on the button's middle, as a person gives it (UI Automation's Invoke opens no menu
-    // that can be read); the press by UI Automation only when the click showed nothing
-    if let Some(&window) = crate::win::browser_windows(pid32).first() {
-        let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
-        crate::win::click(window, x, y);
-        match crate::win::menu_items(pid32) {
-            Ok(menu) if !menu.is_empty() => {
-                crate::win::click(window, x, y);
-                return Some(menu);
-            }
-            Ok(_) => notes.push(format!("process {pid32}: a click on {:?} showed no menu", button.name)),
-            Err(e) => notes.push(format!("process {pid32}: the menu was not read after a click ({e})")),
+    // a click on the button's middle, as a person gives it: UI Automation's Invoke opens no menu that can be read
+    let (x, y) = ((button.x + button.w / 2) as i32, (button.y + button.h / 2) as i32);
+    crate::win::click(window, x, y);
+    match crate::win::menu_items(pid32) {
+        Ok(menu) if !menu.is_empty() => {
+            crate::win::click(window, x, y);
+            return Some(menu);
         }
-    } else {
-        notes.push(format!("process {pid32}: no browser window to click"));
+        Ok(_) => notes.push(format!("process {pid32}: a click on {:?} showed no menu", button.name)),
+        Err(e) => notes.push(format!("process {pid32}: the menu was not read after a click ({e})")),
     }
-    match crate::win::press_button(pid32, &button.name, 4) {
-        Ok(true) => {
-            let menu = match crate::win::menu_items(pid32) {
-                Ok(menu) => menu,
-                Err(e) => {
-                    notes.push(format!("process {pid32}: the menu was not read after a press ({e})"));
-                    Vec::new()
-                }
-            };
-            let _ = crate::win::press_button(pid32, &button.name, 2);
-            (!menu.is_empty()).then_some(menu)
-        }
-        Ok(false) => {
-            notes.push(format!("process {pid32}: {:?} was not pressed", button.name));
-            None
-        }
-        Err(e) => {
-            notes.push(format!("process {pid32}: {:?} was not pressed ({e})", button.name));
-            None
-        }
-    }
+    None
 }
 
 /// The app menu is read by UI Automation, which only Windows has.

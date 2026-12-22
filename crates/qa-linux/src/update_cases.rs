@@ -270,7 +270,7 @@ pub fn badge_problems(read: ReadFn) -> Vec<String> {
         ));
     }
     let name = drive["button_name"].as_str().unwrap_or_default();
-    if name != MENU_LABEL {
+    if !name.contains(MENU_LABEL) {
         out.push(format!(
             "badge: the app menu button's accessible name is {}, not {} ({errors})",
             repr(name),

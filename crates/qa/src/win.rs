@@ -445,6 +445,19 @@ pub struct Button {
     pub h: i64,
 }
 
+impl Button {
+    fn of(b: &Value) -> Button {
+        let number = |k: &str| b.get(k).and_then(Value::as_i64).unwrap_or(0);
+        Button {
+            name: b.get("name").map(py::str).unwrap_or_default(),
+            x: number("x"),
+            y: number("y"),
+            w: number("w"),
+            h: number("h"),
+        }
+    }
+}
+
 /// The small buttons (under 50 px high) of the process's windows, by UI Automation ([`uia::small_buttons`]), in
 /// the tree's order, as the script printed them.
 pub fn small_buttons(pid: u32) -> Result<Vec<Value>> {
@@ -454,20 +467,16 @@ pub fn small_buttons(pid: u32) -> Result<Vec<Value>> {
 /// The small buttons (under 50 px high) of the process's windows, by UI Automation ([`uia::small_buttons`]), in
 /// the order of the screen: top to bottom, then left to right.
 pub fn buttons(pid: u32) -> Result<Vec<Button>> {
-    let items = small_buttons(pid)?;
-    let number = |b: &Value, k: &str| b.get(k).and_then(Value::as_i64).unwrap_or(0);
-    let mut buttons: Vec<Button> = items
-        .iter()
-        .map(|b| Button {
-            name: b.get("name").map(py::str).unwrap_or_default(),
-            x: number(b, "x"),
-            y: number(b, "y"),
-            w: number(b, "w"),
-            h: number(b, "h"),
-        })
-        .collect();
+    let mut buttons: Vec<Button> = small_buttons(pid)?.iter().map(Button::of).collect();
     buttons.sort_by_key(|b| (b.y, b.x));
     Ok(buttons)
+}
+
+/// The app menu's button of the process's window ([`uia::app_menu_button`]).
+pub fn app_menu_button(pid: u32) -> Result<Option<Button>> {
+    with_desktop(60.0, move |desktop| {
+        uia::app_menu_button(desktop, pid).as_ref().map(Button::of)
+    })
 }
 
 /// The names of the menu items the process shows, waited for up to 6 s ([`uia::menu_items`]).

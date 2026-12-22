@@ -36,6 +36,8 @@ pub const INSTALLED: &str = "opt/kuchisofts/thoron/";
 pub const PROGRAM: &str = "thoron";
 /// the updater's command line, in the version folder
 pub const UPDATER: &str = "thoron_update";
+/// The ones a package is made for, with the CPU feature the launcher asks for. No AVX-512 one, as on Windows
+/// (ROADMAP P5.5).
 pub const VARIANTS: &[(&str, &str)] = &[
     ("linux-x64-avx2", "avx2"),
     ("linux-x64-sse4", "sse4_2"),

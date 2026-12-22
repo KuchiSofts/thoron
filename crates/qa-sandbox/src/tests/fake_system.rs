@@ -126,6 +126,9 @@ pub struct FakeSystem {
     pub held: RefCell<Vec<String>>,
     /// What a read of the app menu finds: the buttons pressed, the items, the notes.
     pub menu: (Vec<String>, Vec<String>, Vec<String>),
+    /// What the next reads of the app menu find, in order; when empty, [`FakeSystem::menu`].
+    #[allow(clippy::type_complexity)]
+    pub menus: RefCell<Vec<(Vec<String>, Vec<String>, Vec<String>)>>,
     /// What happens when a program is started or run whose command line holds the text.
     #[allow(clippy::type_complexity)]
     pub on_args: Vec<(&'static str, Box<dyn Fn(&FakeSystem)>)>,
@@ -202,6 +205,7 @@ impl FakeSystem {
             waited: RefCell::new(Vec::new()),
             held: RefCell::new(Vec::new()),
             menu: (Vec::new(), Vec::new(), Vec::new()),
+            menus: RefCell::new(Vec::new()),
             on_args: Vec::new(),
             done: RefCell::new(Vec::new()),
         }
@@ -976,7 +980,12 @@ impl System for FakeSystem {
 
     fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
         self.log(format!("app menu of {name}"));
-        self.menu.clone()
+        let mut menus = self.menus.borrow_mut();
+        if menus.is_empty() {
+            self.menu.clone()
+        } else {
+            menus.remove(0)
+        }
     }
 
     fn hold(&self, path: &str) -> io::Result<()> {

@@ -64,6 +64,8 @@ pub const PORT: u16 = 4443;
 pub const DEVTOOLS: u16 = 9335;
 /// The Thoron version the manifest names for the newer build.
 pub const NEWER_THORON: &str = "0.1.2";
+/// The Thoron version the manifest names for the older build, the last good release.
+pub const OLDER_THORON: &str = "0.1.1";
 /// The proxy that asks for an NTLM sign-in.
 pub const PROXY_PORT: u16 = 3128;
 /// `--portable` (ROADMAP P3.36): the DevTools port of the copy's second browser.
@@ -147,6 +149,15 @@ the newer build as Thoron 0.1.2):
                  look, before and after the clock is moved 20 days, brings no notice and no update folder
                  (neither in %LOCALAPPDATA%\Thoron nor in Program Files); a page read with errors fails
                  (P3.33, P3.32)
+    --halt       set to tell first, the copy is offered the newer release, which is then halted by a signed
+                 manifest with a higher serial that names the last good release: the open browser's next look
+                 says it is up to date and takes the offer out of the app menu, and automatic, chosen then,
+                 installs nothing. The newer release again installs over it, and its halt leaves the copy on
+                 it, saying it is newer than the release offered, with no offer in the menu, asking for no
+                 package and logging the downgrade (P3.29). --installer is 0.1.11 or later: before it, About
+                 installed whatever the mode. The daily
+                 task is not part of it: the ThoronSetup inside an installed copy reaches only the real
+                 GitHub, and the Sandbox has no network; thoron-setup-check and the unit tests cover it
 
 The build must trust the key the manifest is signed with: a release build holds Thoron's key, so give its private
 half with `--manifest-key` (the file the key ceremony unlocked; never printed); a build that trusts the published
@@ -161,7 +172,7 @@ default the folder of this program).
         [--tools <folder>]
     thoron-qa-sandbox sandbox-browser-update-check --portable <older thoron-*-portable.zip>
         --newer <newer thoron-*-portable.zip> --work <scratch dir> [--manifest-key <file>] [--tools <folder>]
-    thoron-qa-sandbox sandbox-browser-update-check --modes|--metered|--every-user --installer <older>
+    thoron-qa-sandbox sandbox-browser-update-check --modes|--metered|--every-user|--halt --installer <older>
         --newer <newer> --work <scratch dir> [--manifest-key <file>] [--tools <folder>]
 Exit status 0 only when every step passes. Nothing is installed on the PC itself.
 "#;
@@ -207,9 +218,9 @@ pub fn browser_flags(ntlm_proxy: bool) -> Vec<String> {
     flags
 }
 
-/// `browser-update-logon <direct|ntlm|portable|modes|metered|every-user>`, what the Sandbox runs at logon (run.ps1
-/// was; `portable`: the steps of `--portable`; the others: a case of [`crate::browser_update_cases`]). Otherwise:
-/// the older Thoron
+/// `browser-update-logon <direct|ntlm|portable|modes|metered|every-user|halt>`, what the Sandbox runs at logon
+/// (run.ps1 was; `portable`: the steps of `--portable`; the others: a case of [`crate::browser_update_cases`]).
+/// Otherwise: the older Thoron
 /// installed; the stand-in for github.com started; Thoron started and closed, the profile marked and its snapshot
 /// taken; the update driven from the About page (`drive update`), Thoron relaunched and read again (`drive
 /// after`); the profile compared. Each step is written to out\results.json as it is reached (its time to
@@ -226,7 +237,7 @@ pub fn logon(system: &dyn System, mode: Option<&str>, out: &mut dyn Write) -> u8
         Some("portable") => (false, true),
         _ if case.is_some() => (false, false),
         _ => {
-            eprintln!("usage: {INSIDE_PROGRAM} {LOGON} <direct|ntlm|portable|modes|metered|every-user>");
+            eprintln!("usage: {INSIDE_PROGRAM} {LOGON} <direct|ntlm|portable|modes|metered|every-user|halt>");
             return 2;
         }
     };
@@ -957,10 +968,12 @@ pub fn waited_its_turn(r: &Results) -> bool {
 /// The package entry of the manifest: the newer package, for a copy of `kind` (`installed`, `portable`) of the
 /// test variant.
 pub(crate) fn packages(package: &Path, variant: &str, kind: &str) -> Result<ManifestValue> {
-    let name = package
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let name = package.file_name().unwrap_or_default().to_string_lossy();
+    packages_named(package, &name, variant, kind)
+}
+
+/// As [`packages`], with the name `name` in its address.
+pub(crate) fn packages_named(package: &Path, name: &str, variant: &str, kind: &str) -> Result<ManifestValue> {
     let url = format!("https://github.com/{GH_REPO}/releases/download/v{NEWER_THORON}/{name}");
     let entry = thoron_update_manifest::file_entry(package, &url)?;
     Ok(ManifestValue::map([(
@@ -1274,6 +1287,11 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             "in place of the update: installed for every user and offered a critical release; it stands out, \
              nothing installs, and the moved clock brings no notice (ROADMAP P3.33, P3.32)",
         ),
+        Opt::new("--halt", Kind::Flag).help(
+            "in place of the update: a halted release, signed again with a higher serial to name the last good \
+             release; the copy on the good release installs nothing, and the copy on the halted release stays and \
+             says it is newer (ROADMAP P3.29)",
+        ),
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
@@ -1288,7 +1306,7 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let refused = if let Some(case) = chosen.first() {
         if chosen.len() > 1 {
             Some(format!(
-                "give one of --modes, --metered and --every-user, not {}",
+                "give one of --modes, --metered, --every-user and --halt, not {}",
                 chosen.len()
             ))
         } else {
@@ -1521,8 +1539,9 @@ fn append_line(path: &Path, text: &str) -> Result<()> {
 }
 
 /// `serve-github <port> <mode> <pin file>`: github.com on the Sandbox's 127.0.0.1 (the files of in\www by their
-/// names, under the release paths) with a certificate made now; with the mode `ntlm` also the proxy on port 3128
-/// that asks for an NTLM sign-in. The hash of the certificate's public key goes to the pin file once both listen.
+/// names, under the release paths, with a file in out\www of the same name served in its place) with a
+/// certificate made now; with the mode `ntlm` also the proxy on port 3128 that asks for an NTLM sign-in. The
+/// hash of the certificate's public key goes to the pin file once both listen.
 pub fn serve_github_main(args: &[String]) -> u8 {
     let (Some(port), Some(mode), Some(pin)) = (args.first().and_then(|p| py::int(p)), args.get(1), args.get(2)) else {
         eprintln!("usage: {INSIDE_PROGRAM} serve-github <port> <direct|ntlm> <pin file>");
@@ -1530,11 +1549,13 @@ pub fn serve_github_main(args: &[String]) -> u8 {
     };
     let port = port as u16;
     let www = PathBuf::from(format!("{SANDBOX_INSIDE}\\in\\www"));
+    let over = PathBuf::from(format!("{SANDBOX_INSIDE}\\out\\www"));
     match serve_github(
         port,
         mode == "ntlm",
         Path::new(pin),
         &www,
+        &over,
         &out_file("served.txt"),
         &out_file("proxy.txt"),
     ) {
@@ -1547,7 +1568,15 @@ pub fn serve_github_main(args: &[String]) -> u8 {
 }
 
 /// The stand-in for github.com, for ever: see [`serve_github_main`].
-pub fn serve_github(port: u16, ntlm: bool, pin: &Path, www: &Path, log: &Path, proxy_log: &Path) -> io::Result<()> {
+pub fn serve_github(
+    port: u16,
+    ntlm: bool,
+    pin: &Path,
+    www: &Path,
+    over: &Path,
+    log: &Path,
+    proxy_log: &Path,
+) -> io::Result<()> {
     // the SERVE script's order: the proxy's server, the stand-in's, then the stand-in's certificate; both servers'
     // sockets as their classes made them (allow_reuse_address, listen(5))
     let loopback = |port: u16| SocketAddr::from(([127, 0, 0, 1], port));
@@ -1576,7 +1605,7 @@ pub fn serve_github(port: u16, ntlm: bool, pin: &Path, www: &Path, log: &Path, p
     fs::rename(&part, pin)?;
     // the SERVE script's ThreadingHTTPServer with its handler (HTTP/1.1, do_GET only), its socket wrapped in TLS:
     // here the TLS of each connection is taken off in front of the same server on a port of its own
-    let files = serve_files(www, log)?;
+    let files = serve_files(www, over, log)?;
     let inner = files.port();
     for conn in listener.incoming().flatten() {
         let server = server.clone();
@@ -1749,19 +1778,23 @@ fn stat_ignored(error: &io::Error) -> bool {
 
 /// The SERVE script's server without its TLS: `http.server.ThreadingHTTPServer` on 127.0.0.1 and a free port, its
 /// handler answering in HTTP/1.1 with `do_GET` only. A release file is sent (update.json after 4 s, an .exe at
-/// about 30 MB a second); anything else gets a 404; each GET is logged with its status. What `do_GET` raised
-/// ends its connection, and the server reports it on stderr as socketserver's `handle_error()` does; only the
-/// sending of a file's bytes catches its OSError.
-pub fn serve_files(www: &Path, log: &Path) -> io::Result<http::Server> {
+/// about 30 MB a second), from `over` when it has a file of that name, else from `www`; anything else gets a 404;
+/// each GET is logged with its status. What `do_GET` raised ends its connection, and the server reports it on
+/// stderr as socketserver's `handle_error()` does; only the sending of a file's bytes catches its OSError.
+pub fn serve_files(www: &Path, over: &Path, log: &Path) -> io::Result<http::Server> {
     let handling = http::Handling {
         protocol: http::Protocol::Http11,
         methods: Some(&["GET"]),
         read_body: false,
         ..http::Handling::default()
     };
-    let (www, log) = (www.to_path_buf(), log.to_path_buf());
+    let (www, over, log) = (www.to_path_buf(), over.to_path_buf(), log.to_path_buf());
     http::Server::start_handling(0, handling, move |request, reply| {
-        let file = match release_file(&request.path, &www) {
+        let found = release_file(&request.path, &over).and_then(|in_over| match in_over {
+            Some(file) => Ok(Some(file)),
+            None => release_file(&request.path, &www),
+        });
+        let file = match found {
             Ok(file) => file,
             Err(e) => return reply.fail(e.line()),
         };

@@ -2,7 +2,8 @@
 // LICENSE file.
 
 //! The tests of the cases of `sandbox-browser-update-check` beside the update (`--modes`, `--metered`,
-//! `--every-user`; ROADMAP P3.26, P3.32, P3.33): what they find wrong, and their steps on a fake Sandbox.
+//! `--every-user`, `--halt`; ROADMAP P3.26, P3.29, P3.32, P3.33): what they find wrong, and their steps on a fake
+//! Sandbox.
 
 use thoron_common::pyjson::{json, Value};
 use thoron_qa::about_updater_states_check::test_key;
@@ -40,6 +41,16 @@ const METERED_LINE: &str = "Thoron 0.1.2 is available: it downloads once this co
 const EVERY_USER_LINE: &str = "Important security update. Thoron 0.1.2 is available: this copy is installed for every \
                                user of this computer, so someone with administrator rights installs the update with \
                                Thoron's installer.";
+const HALTED_LINE: &str = "This version of Thoron is newer than the release Thoron offers now, for example because it \
+                           was halted after its release, so nothing was installed. The fix or the next release comes \
+                           through updates.";
+/// What update.log gets when the copy on the halted release looks: update_client.cc's lines.
+const HALT_TOLD: &str =
+    "20261220T120200Z manifest_verified version=160.0.8195.4501 thoron=0.1.1 serial=2 installed=160.0.8195.4501";
+const HALT_VERIFIED: &str =
+    "20261220T120500Z manifest_verified version=160.0.8195.4501 thoron=0.1.1 serial=1 installed=160.0.8195.4502";
+const HALT_REFUSED: &str = "20261220T120500Z cannot_verify version=160.0.8195.4501 thoron=0.1.1 reason=downgrade \
+                            installed=160.0.8195.4502";
 
 fn clock(before: i64) -> Value {
     json!({"before": before, "services_stopped": [0, 0], "moved": "moved", "after": before + 20 * DAY,
@@ -92,6 +103,33 @@ fn every_user_found() -> Results {
     }))
 }
 
+fn halt_found() -> Results {
+    object(json!({
+        "installed_version": OLDER, "server_running": true,
+        "look": {"started": true, "look": {"line": TOLD, "note": "", "switch": "notify"},
+                 "menu": {"buttons": ["Update"], "items": ["New tab", "Thoron 0.1.2 is available"], "notes": []},
+                 "asked": [MANIFEST], "new_exe": false, "folders": [OLDER]},
+        "halted": {"look": {"line": "Thoron is up to date", "note": VERIFIED, "switch": "notify"},
+                   "menu": {"buttons": ["Thoron"], "items": ["New tab"], "notes": []},
+                   "set": {"set": "set", "last": "Checking for updates", "switch": "auto"},
+                   "file": "auto",
+                   "auto": {"line": "Thoron is up to date", "note": VERIFIED, "switch": "auto"},
+                   "asked": [MANIFEST, MANIFEST], "log": [HALT_TOLD, HALT_TOLD],
+                   "new_exe": false, "folders": [OLDER]},
+        "installed": {"restarted": true,
+                      "look": {"line": RELAUNCH, "switch": "auto"},
+                      "relaunched": true, "running": NEWER,
+                      "after": {"line": "Thoron is up to date", "note": VERIFIED, "switch": "auto"}},
+        "halted_version": {"restarted": true,
+                           "look": {"line": HALTED_LINE, "note": VERIFIED, "switch": "auto"},
+                           "menu": {"buttons": ["Thoron"], "items": ["New tab"], "notes": []},
+                           "asked": [MANIFEST], "new_exe": false, "folders": [OLDER, NEWER],
+                           "running": NEWER,
+                           "log": [HALT_VERIFIED, HALT_REFUSED]},
+        "closed": true,
+    }))
+}
+
 fn set(r: &mut Results, path: &[&str], value: Value) {
     let (last, parents) = path.split_last().unwrap();
     let mut at = r.get_mut(parents[0]).unwrap();
@@ -115,6 +153,7 @@ fn test_good_runs_of_each_case_pass() {
         problems(&every_user_found(), Case::EveryUser, OLDER, NEWER),
         Vec::<String>::new()
     );
+    assert_eq!(problems(&halt_found(), Case::Halt, OLDER, NEWER), Vec::<String>::new());
 }
 
 #[test]
@@ -276,6 +315,141 @@ fn test_what_a_metered_or_every_user_copy_did_wrong_is_named() {
 }
 
 #[test]
+fn test_what_a_halted_copy_did_wrong_is_named() {
+    let cases: Vec<(&[&str], Value, &str)> = vec![
+        (
+            &["look", "look", "line"],
+            json!(RELAUNCH),
+            "look: the line does not say updates are set to tell you only",
+        ),
+        (
+            &["look", "menu", "buttons"],
+            json!(["Error"]),
+            "menu: no button 'Update' with the item 'Thoron 0.1.2 is available'",
+        ),
+        (
+            &["look", "asked"],
+            json!([MANIFEST, PACKAGE]),
+            "look: it installed or downloaded",
+        ),
+        (
+            &["halted", "asked"],
+            json!([MANIFEST, PACKAGE]),
+            "halted: it installed or downloaded",
+        ),
+        (
+            &["halted", "folders"],
+            json!([OLDER, NEWER]),
+            "halted: it installed or downloaded",
+        ),
+        (
+            &["halted", "new_exe"],
+            json!(true),
+            "halted: it installed or downloaded",
+        ),
+        (
+            &["halted", "look", "line"],
+            json!("Thoron 0.1.2 is available"),
+            "halted: the look after the halt did not say it is up to date",
+        ),
+        (
+            &["halted", "auto", "line"],
+            json!(RELAUNCH),
+            "halted: the look after choosing automatic did not say it is up to date",
+        ),
+        (
+            &["halted", "file"],
+            json!("notify"),
+            "halted: choosing auto on the page",
+        ),
+        (
+            &["halted", "menu", "items"],
+            json!(["New tab", "Thoron 0.1.2 is available"]),
+            "halted: the app menu still offers the update",
+        ),
+        (
+            &["halted", "menu", "buttons"],
+            json!([]),
+            "halted: the app menu was not read",
+        ),
+        (
+            &["halted", "menu", "items"],
+            json!([]),
+            "halted: the app menu was not read (buttons ['Thoron']",
+        ),
+        (
+            &["halted", "log"],
+            json!([HALT_TOLD]),
+            "halted: update.log does not say that both looks verified the manifest naming 160.0.8195.4501",
+        ),
+        (&["look", "started"], json!(false), "look, started: Thoron did not"),
+        (
+            &["installed", "relaunched"],
+            json!(false),
+            "installed, relaunched: Thoron did not",
+        ),
+        (
+            &["installed", "look", "line"],
+            json!(TOLD),
+            "installed: the look did not ask for a relaunch",
+        ),
+        (&["installed", "running"], json!(OLDER), "installed: thoron.exe is"),
+        (
+            &["installed", "after", "line"],
+            json!(RELAUNCH),
+            "installed: the About page after the relaunch did not say up to date",
+        ),
+        (
+            &["halted_version", "look", "line"],
+            json!("Thoron is up to date"),
+            "halted_version: the line did not say this version is newer than the one on offer",
+        ),
+        (
+            &["halted_version", "menu", "items"],
+            json!(["Thoron 0.1.1 is available"]),
+            "halted_version: the app menu still offers the update",
+        ),
+        (
+            &["halted_version", "menu", "buttons"],
+            json!([]),
+            "halted_version: the app menu was not read",
+        ),
+        (
+            &["halted_version", "asked"],
+            json!([MANIFEST, PACKAGE]),
+            "halted_version: it asked for a package",
+        ),
+        (
+            &["halted_version", "new_exe"],
+            json!(true),
+            "halted_version: it made new_thoron.exe",
+        ),
+        (
+            &["halted_version", "running"],
+            json!(OLDER),
+            "halted_version: thoron.exe is",
+        ),
+        (
+            &["halted_version", "log"],
+            json!([HALT_VERIFIED]),
+            "halted_version: update.log does not say that the manifest naming 160.0.8195.4501 was verified",
+        ),
+        (
+            &["halted_version", "log"],
+            json!([HALT_VERIFIED.replace(OLDER, NEWER), HALT_REFUSED]),
+            "halted_version: update.log does not say that the manifest naming 160.0.8195.4501 was verified",
+        ),
+    ];
+    for (path, value, words) in cases {
+        let mut r = halt_found();
+        set(&mut r, path, value);
+        let found = problems(&r, Case::Halt, OLDER, NEWER);
+        assert_eq!(found.len(), 1, "{path:?}: {found:?}");
+        assert!(found[0].starts_with(words), "{path:?}: {found:?}");
+    }
+}
+
+#[test]
 fn test_an_every_user_page_that_was_not_read_or_an_update_folder_in_program_files_fails() {
     // "no notice" and "no switch" count only on a page that was read
     for step in ["look", "not_overdue", "overdue"] {
@@ -337,6 +511,8 @@ fn test_the_words_a_drive_waits_for() {
     assert!(words_of("off_told", OFF_TOLD));
     assert!(!words_of("off_told", OFF_LINE));
     assert!(words_of("tell_only", TOLD));
+    assert!(words_of("halted", HALTED_LINE));
+    assert!(!words_of("halted", "Thoron is up to date"));
     assert!(words_of("relaunch", RELAUNCH));
     assert!(words_of("up_to_date", "Thoron is up to date"));
     assert!(!words_of("up_to_date", RELAUNCH));
@@ -643,6 +819,212 @@ fn test_a_failure_logged_before_the_clock_moved_does_not_count_for_the_overdue_l
     );
 }
 
+/// A look that reads the halt `manifest` and logs it as verified.
+fn halt_look(manifest: &'static str, log: String) -> impl Fn(&FakeSystem) {
+    move |s: &FakeSystem| {
+        assert_eq!(s.text(r"C:\ThoronTest\out\www\update.json").unwrap(), manifest);
+        serve(s, MANIFEST);
+        let mut text = s.text(&log).unwrap_or_default();
+        text.push_str(&format!("{HALT_TOLD}\n"));
+        s.put(&log, text.as_bytes());
+    }
+}
+
+/// A Sandbox where `--halt` does what it should: the copy's folder and update folder, the manifests of in\halt,
+/// and each look's answer and log line.
+fn halt_sandbox() -> FakeSystem {
+    let local = FakeSystem::sandbox().env("LOCALAPPDATA");
+    let app = format!(r"{local}\Thoron\Application");
+    let update = format!(r"{local}\Thoron\Update");
+    let mut s = sandbox(
+        &app,
+        vec![
+            ("told", json!({"last": TOLD, "note": "", "switch": "notify"})),
+            (
+                "halted",
+                json!({"last": "Thoron is up to date", "note": VERIFIED, "switch": "notify"}),
+            ),
+            (
+                "set-auto",
+                json!({"set": "set", "last": "Checking for updates", "switch": "auto"}),
+            ),
+            (
+                "halted-auto",
+                json!({"last": "Thoron is up to date", "note": VERIFIED, "switch": "auto"}),
+            ),
+            ("installed", json!({"last": RELAUNCH, "switch": "auto"})),
+            (
+                "runs",
+                json!({"last": "Thoron is up to date", "note": VERIFIED, "switch": "auto"}),
+            ),
+            (
+                "halted-version",
+                json!({"last": HALTED_LINE, "note": VERIFIED, "switch": "auto"}),
+            ),
+        ],
+    );
+    s.menu = (vec!["Thoron".into()], vec!["New tab".into()], Vec::new());
+    s.menus.borrow_mut().push((
+        vec!["Update".into()],
+        vec!["New tab".into(), "Thoron 0.1.2 is available".into()],
+        Vec::new(),
+    ));
+    for (n, text) in [("1", "m2"), ("2", "m3"), ("3", "m4")] {
+        let dir = format!(r"C:\ThoronTest\in\halt\{n}");
+        s.put(&format!(r"{dir}\update.json"), text.as_bytes());
+        s.put(&format!(r"{dir}\update.json.sig"), format!("sig {text}").as_bytes());
+    }
+    let mode_file = format!(r"{app}\update-mode");
+    let log = format!(r"{update}\update.log");
+    let log_after = log.clone();
+    let new_exe = format!(r"{app}\new_thoron.exe");
+    let renamed = new_exe.clone();
+    let exe = format!(r"{app}\thoron.exe");
+    s.on_args.extend([
+        (
+            "drive-told.json",
+            Box::new(|s: &FakeSystem| serve(s, MANIFEST)) as Box<dyn Fn(&FakeSystem)>,
+        ),
+        ("drive-halted.json", Box::new(halt_look("m2", log.clone()))),
+        ("drive-halted-auto.json", Box::new(halt_look("m2", log.clone()))),
+        (
+            "drive-set-auto.json",
+            Box::new(move |s: &FakeSystem| s.put(&mode_file, b"auto\n")),
+        ),
+        (
+            "drive-installed.json",
+            Box::new(move |s: &FakeSystem| {
+                serve(s, MANIFEST);
+                assert_eq!(s.text(r"C:\ThoronTest\out\www\update.json").unwrap(), "m3");
+                serve(s, PACKAGE);
+                s.put(&format!(r"{app}\{NEWER}\thoron.dll"), b"MZ");
+                s.put(&new_exe, b"MZ");
+                s.versions.borrow_mut().push((exe.clone(), NEWER.into()));
+                let mut text = s.text(&log).unwrap_or_default();
+                text.push_str(&format!(
+                    "20261220T120300Z installed version={NEWER} reason=update installed={OLDER}\n"
+                ));
+                s.put(&log, text.as_bytes());
+            }),
+        ),
+        (
+            "drive-runs.json",
+            Box::new(move |s: &FakeSystem| {
+                s.files.borrow_mut().remove(&renamed);
+            }),
+        ),
+        (
+            "drive-halted-version.json",
+            Box::new(move |s: &FakeSystem| {
+                serve(s, MANIFEST);
+                let mut text = s.text(&log_after).unwrap_or_default();
+                text.push_str(&format!("{HALT_VERIFIED}\n{HALT_REFUSED}\n"));
+                s.put(&log_after, text.as_bytes());
+            }),
+        ),
+    ]);
+    s
+}
+
+#[test]
+fn test_the_halt_steps_publish_each_manifest_before_the_look_that_reads_it() {
+    let s = halt_sandbox();
+    assert_eq!(logon(&s, Some("halt"), &mut Vec::new()), 0);
+    let found = results(&s);
+    assert_eq!(
+        problems(&found, Case::Halt, OLDER, NEWER),
+        Vec::<String>::new(),
+        "{found:?}"
+    );
+
+    // the drives, each with its words or its mode
+    let drives: Vec<String> = starts_of(&s, " drive ")
+        .iter()
+        .map(|l| {
+            l.split(" drive ")
+                .nth(1)
+                .unwrap()
+                .split(" -NoNewWindow")
+                .next()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+    let drive = |what: &str, name: &str, arg: &str| format!(r#"{what} 9335 "{}" {arg}"#, drive_file(name));
+    assert_eq!(
+        drives,
+        vec![
+            drive("look", "told", "tell_only"),
+            drive("look", "halted", "up_to_date"),
+            drive("mode", "set-auto", "auto"),
+            drive("look", "halted-auto", "up_to_date"),
+            format!(r#"close 9335 "{}""#, drive_file("close")),
+            drive("look", "installed", "relaunch"),
+            format!(r#"close 9335 "{}""#, drive_file("close")),
+            drive("look", "runs", "up_to_date"),
+            format!(r#"close 9335 "{}""#, drive_file("close")),
+            drive("look", "halted-version", "halted"),
+            format!(r#"close 9335 "{}""#, drive_file("close")),
+        ]
+    );
+
+    // published three times: the first halt into the open browser, the others between a close and the next start
+    let exe = format!(r"{}\Thoron\Application\thoron.exe", s.env("LOCALAPPDATA"));
+    let events: Vec<&str> = done(&s)
+        .iter()
+        .filter_map(|line| {
+            if line.contains(" drive close ") {
+                Some("close")
+            } else if line == r"write C:\ThoronTest\out\www\update.json" {
+                Some("publish")
+            } else if line.starts_with(&format!("start {exe}")) {
+                Some("start")
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(
+        events,
+        vec!["start", "publish", "close", "publish", "start", "close", "start", "close", "publish", "start", "close"]
+    );
+    assert_eq!(
+        done(&s)
+            .iter()
+            .filter(|l| *l == r"write C:\ThoronTest\out\www\update.json")
+            .count(),
+        3
+    );
+    assert_eq!(
+        done(&s)
+            .iter()
+            .filter(|l| *l == r"write C:\ThoronTest\out\www\update.json.sig")
+            .count(),
+        3
+    );
+    assert_eq!(
+        done(&s).iter().filter(|l| *l == r"mkdir C:\ThoronTest\out\www").count(),
+        3
+    );
+    assert_eq!(s.text(r"C:\ThoronTest\out\www\update.json").unwrap(), "m4");
+
+    // update-mode was written before the first start, and the share was 0 before any look
+    let first = done(&s)
+        .iter()
+        .position(|l| l.starts_with(&format!("start {exe}")))
+        .unwrap();
+    let mode = done(&s)
+        .iter()
+        .position(|l| *l == format!(r"write {}\Thoron\Application\update-mode", s.env("LOCALAPPDATA")))
+        .unwrap();
+    assert!(mode < first);
+    assert_eq!(
+        s.text(&format!(r"{}\Thoron\Update\take-up", s.env("LOCALAPPDATA")))
+            .unwrap(),
+        "share 0\n"
+    );
+}
+
 #[test]
 fn test_the_metered_steps_tell_a_build_made_for_tests_and_leave_windows_alone() {
     let local = FakeSystem::sandbox().env("LOCALAPPDATA");
@@ -756,6 +1138,55 @@ fn test_every_user_is_offered_a_critical_release_and_the_others_a_normal_one() {
 }
 
 #[test]
+fn test_the_halt_case_prepares_four_signed_manifests_and_leaves_the_older_package_out() {
+    let temp = Temp::new("halt-manifests");
+    let (older_path, newer_path) = (
+        temp.path().join("older.exe"),
+        temp.path().join("thoron_160_AVX2_installer.exe"),
+    );
+    std::fs::write(&older_path, b"MZ older").unwrap();
+    std::fs::write(&newer_path, b"MZ newer").unwrap();
+    let work = temp.path().join("work");
+    let key = test_key();
+    prepare(Case::Halt, &older_path, &newer_path, &work, &key, OLDER, NEWER, None).unwrap();
+    let hosts = thoron_update_manifest::Hosts::new(thoron_update_manifest::DEFAULT_HOSTS).unwrap();
+    let public = thoron_update_manifest::public_key_of(&key);
+    let read = |folder: &std::path::Path| -> Value {
+        let raw = std::fs::read(folder.join("update.json")).unwrap();
+        let sig = std::fs::read(folder.join("update.json.sig")).unwrap();
+        thoron_update_manifest::verify(&raw, &sig, &public, &hosts).unwrap()
+    };
+    let m1 = read(&work.join("in/www"));
+    let m2 = read(&work.join("in/halt/1"));
+    let m3 = read(&work.join("in/halt/2"));
+    let m4 = read(&work.join("in/halt/3"));
+    let serials: Vec<i64> = [&m1, &m2, &m3, &m4]
+        .into_iter()
+        .map(|m| m.get("serial").and_then(Value::as_int).unwrap())
+        .collect();
+    assert!(serials.windows(2).all(|pair| pair[0] < pair[1]), "{serials:?}");
+    let versions = [&m1, &m2, &m3, &m4].map(|m| m.get("version").and_then(Value::as_str).unwrap());
+    assert_eq!(versions, [NEWER, OLDER, NEWER, OLDER]);
+    let packages = |manifest: &Value| manifest.get("packages").cloned().unwrap();
+    // under the name a release gives it, whatever the file on this PC is called
+    let good = crate::sandbox_browser_update_check::packages_named(
+        &older_path,
+        &format!("thoron-{OLDER}-win-x64-avx2-installer.exe"),
+        "win-x64-avx2",
+        "installed",
+    )
+    .unwrap();
+    assert_eq!(packages(&m2), good);
+    assert_eq!(packages(&m4), good);
+    assert_eq!(packages(&m3), packages(&m1));
+    // in/www holds no package of the older version
+    for entry in std::fs::read_dir(work.join("in/www")).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        assert!(!name.contains(OLDER), "{name}");
+    }
+}
+
+#[test]
 fn test_a_drive_with_its_words_saves_what_threw_for_each_kind() {
     use std::net::TcpListener;
     let temp = Temp::new("drive-with");
@@ -804,8 +1235,9 @@ fn test_a_case_takes_one_case_an_installer_and_none_of_the_other_options() {
     for (more, words) in [
         (
             &["--modes", "--metered", "--installer", "a.exe"][..],
-            "give one of --modes, --metered and --every-user, not 2",
+            "give one of --modes, --metered, --every-user and --halt, not 2",
         ),
+        (&["--halt"][..], "--halt needs --installer"),
         (&["--modes", "--portable", "a.zip"][..], "--modes takes no --portable"),
         (
             &["--every-user", "--installer", "a.exe", "--report", "r.json"][..],

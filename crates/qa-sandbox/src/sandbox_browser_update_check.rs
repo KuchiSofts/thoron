@@ -927,7 +927,7 @@ pub fn problems(r: &Results, older: &str, newer: &str, ntlm_proxy: bool) -> Vec<
         .filter(|v| py::truthy(v))
         .map(text_of)
         .unwrap_or_default();
-    if !after.to_lowercase().contains("up to date") {
+    if !st::up_to_date(&after) {
         out.push(format!(
             "relaunch: the About page said {}, not up to date",
             py::repr_of(get("text_after"))
@@ -1099,7 +1099,7 @@ pub fn portable_problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
         ));
     }
     let after = get("text_after").map(text_of).unwrap_or_default();
-    if !after.to_lowercase().contains("up to date") {
+    if !st::up_to_date(&after) {
         out.push(format!("relaunch: the About page said {after:?}, not up to date"));
     }
     out
@@ -2143,7 +2143,7 @@ impl Drive {
                 Ok(())
             }),
             "after" => self.open_about().and_then(|()| {
-                let last = self.wait(90.0, &|t| t.to_lowercase().contains("up to date"))?;
+                let last = self.wait(90.0, &st::up_to_date)?;
                 self.found.insert("last".into(), json!(last));
                 Ok(())
             }),

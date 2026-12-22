@@ -81,7 +81,7 @@ pub fn words_of(key: &str, line: &str) -> bool {
         "off_told" => says(line, st::OFF_TOLD),
         "tell_only" => says(line, st::TELL_ONLY),
         "relaunch" => asks_relaunch(line),
-        "up_to_date" => says(line, "up to date"),
+        "up_to_date" => st::up_to_date(line),
         "blocked" => says(line, st::BLOCKED),
         "metered" => says(line, st::METERED),
         "every_user" => says(line, st::EVERY_USER),
@@ -717,7 +717,7 @@ fn modes_problems(r: &Results, newer: &str, out: &mut Vec<String>) {
     }
     let after = text_at(r, &["relaunch", "after", "line"]);
     let note = text_at(r, &["relaunch", "after", "note"]);
-    if !says(&after, "up to date") || !says(&note, st::NOTE_VERIFIED) {
+    if !st::up_to_date(&after) || !says(&note, st::NOTE_VERIFIED) {
         out.push(format!(
             "relaunch: the About page said {} with the note {}, not up to date and verified",
             shown(&after),

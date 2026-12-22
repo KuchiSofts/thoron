@@ -85,6 +85,12 @@ pub fn asks_relaunch(line: &str) -> bool {
     line.to_lowercase().contains("relaunch")
 }
 
+/// Whether an About page line says Thoron is up to date. "Nearly up to date! Relaunch Thoron to finish updating."
+/// does not: a release is installed there and not run yet.
+pub fn up_to_date(line: &str) -> bool {
+    line.to_lowercase().contains("is up to date")
+}
+
 /// The build of the last release (0.1.11) whose browser downloads a release again that another browser of the copy
 /// has put in place already (ROADMAP P3.42).
 const LAST_THAT_DOWNLOADS_AGAIN: &str = "160.0.8195.4500";

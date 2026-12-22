@@ -52,8 +52,8 @@ pub fn manifest_path() -> String {
 
 /// The words of each case's line (any case; Python's re.I also takes the two Turkish i's for "i").
 pub const CASES: [(&str, &str); 6] = [
-    ("up to date", "up to date"),
-    ("no release", "up to date"),
+    ("up to date", "is up to date"),
+    ("no release", "is up to date"),
     ("error", "update server isn't available right now (HTTP 503)"),
     ("cannot verify", "couldn't verify the update information"),
     ("no package", "is available, but not yet for this type of computer"),

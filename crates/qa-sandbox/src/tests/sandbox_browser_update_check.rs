@@ -53,6 +53,11 @@ fn test_each_failure_is_named() {
         ("running_version", json!(OLDER), "relaunch: thoron.exe"),
         ("new_exe_left", json!(true), "still there"),
         ("text_after", json!("Thoron could not update"), "not up to date"),
+        (
+            "text_after",
+            json!("Nearly up to date! Relaunch Thoron to finish updating."),
+            "not up to date",
+        ),
         ("marker_kept", json!(false), "profile: the file"),
         ("compare_exit", json!(1), "thoron-profile-check"),
     ];
@@ -1228,6 +1233,11 @@ fn test_what_went_wrong_with_two_at_once_is_named() {
         ),
         ("running_versions", json!([OLDER]), "relaunch: the copy runs"),
         ("text_after", json!("Thoron is out of date"), "not up to date"),
+        (
+            "text_after",
+            json!("Nearly up to date! Relaunch Thoron to finish updating."),
+            "not up to date",
+        ),
         ("second_start", json!(false), "did not both start"),
     ];
     for (field, value, words) in cases {

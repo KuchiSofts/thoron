@@ -339,6 +339,7 @@ fn test_the_words_a_drive_waits_for() {
     assert!(words_of("tell_only", TOLD));
     assert!(words_of("relaunch", RELAUNCH));
     assert!(words_of("up_to_date", "Thoron is up to date"));
+    assert!(!words_of("up_to_date", RELAUNCH));
     assert!(words_of("blocked", BLOCKED));
     assert!(words_of("metered", METERED_LINE));
     assert!(words_of("every_user", EVERY_USER_LINE));

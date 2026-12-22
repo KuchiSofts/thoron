@@ -198,6 +198,13 @@ A portable copy's `Application` folder can hold two versions: the one that start
 The version before is kept when Thoron's updater put the update in place; an update by copying the files
 keeps none.
 
+From Thoron 0.1.13 you go back from the About page: "Go back to Thoron 160.0.8195.8000", then **Go back**, then
+**Go back** again in the warning. Thoron starts again in the version before, and nothing is downloaded. After an
+update across a Chromium major version your profile is put back as it was before that update, once you agreed. A
+Thoron installed for you on Linux does the same.
+
+From the command line, also when Thoron does not start:
+
 1. Close Thoron.
 2. See what the folder holds, with the `thoron_update.exe` of any version folder:
 
@@ -298,6 +305,5 @@ against it, so Thoron finds the published releases by itself. To update by hand 
 ## Comes later
 
 - The update mode in Settings.
-- A rollback button for a portable copy.
 
 The full guide, with every command: [UPDATES.md](https://github.com/KuchiSofts/thoron/blob/main/docs/user/UPDATES.md).

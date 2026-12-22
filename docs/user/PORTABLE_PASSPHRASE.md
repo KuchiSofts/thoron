@@ -119,6 +119,7 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   programs on the PC do not see it in the list of processes. Start the copy with that file, not with the program
   inside `Application`, which only says it is locked. When Thoron starts again by itself (**Relaunch** after an
   update), there is no terminal to ask in: without zenity and kdialog, start the copy again by hand.
+- Going back to the version before from the About page starts the copy twice, so it asks twice ([Updates](UPDATES.md), section 6).
 - The first start after the lock encrypts the saved passwords, cookies and cards again (and sign-in tokens
   and Autofill's other saved values). Linux keeps no key of its own for a portable copy, so the lock gives the
   copy a new key. At that start Thoron first makes a copy of each database, checks that the copy is the same,

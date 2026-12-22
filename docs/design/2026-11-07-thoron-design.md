@@ -315,7 +315,7 @@ Linux has three install types, each with one updater (never both):
 ### 7.6a The way back for an installed copy [call]
 Written 2026-12-19 for ROADMAP P3.27 and P3.30, before any code, and revised after its first review the
 same day: decided on 2026-12-20 (section 15, call 12). Calls 1 to 6 are built in Thoron 0.1.12 (5 and 6
-with the changes noted under them); call 7 is built in Thoron 0.1.13 (2026-12-22, with the changes noted under it). What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
+with the changes noted under them); call 7 is built in Thoron 0.1.13 (2026-12-22, with the changes noted under it), and so is the About page's way back of a copy that keeps its version folders (call 8). What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
 
 - An installed copy keeps one version folder, and its `Installer` folder holds only `setup.exe`.
   Nothing on the PC can put the version before back.
@@ -577,6 +577,23 @@ The calls:
    release's `.deb` from GitHub, installed with `apt install ./<file> --allow-downgrades`, by hand. A
    Linux per-user install keeps its version folders like a portable copy, and falls back like one
    (P3.30).
+   Built 2026-12-22 for Thoron 0.1.13: on a copy that keeps its version folders the About page has the
+   line, the warnings and the second warning of call 5 (`OfferKeptWayBack`). The version before is in
+   the folder, so nothing is downloaded and no other program does the work: the OK restarts the
+   browser, and that start goes back before any profile is opened, by the steps of calls 6 and 7 (the
+   update lock, `passed-over`, the snapshot when the update crossed a major version, then `current`).
+   Both versions are named by their build numbers, since no record of such a copy holds their release
+   numbers. The first design left a marker file for the next start. It was set aside: a restart that a
+   page's "Leave this site?" stopped, or a crash on the way, would have left the marker, and some later
+   start would have gone back without anyone asking. The request is two switches on that one restart's
+   command line instead (`--thoron-go-back=<version>`, `--thoron-put-profile-back`), and every start
+   takes them off before it hands its command line on. The start goes back only to the version before
+   that `current` names at that moment, whatever the switch says. It counts no crash and leaves the
+   start guard's record as it is, so the older version does not say that the newer one crashed. A way
+   back that did not work starts the version as it is, and the page says why. A restart that is called
+   off takes the request with it, so closing Thoron later does not go back either. The warning says that
+   the older version lacks the newer one's fixes, but not that they are security fixes: no record of
+   such a copy says whether the release it leaves was `critical`.
 
 Security (THREAT_MODEL U3, U11): the way back adds one path to an older version. No manifest can
 start it, the file is the one a verified manifest named for this copy's own earlier release, and only

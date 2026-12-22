@@ -922,10 +922,21 @@ fn prepare_crashed_starts_makes_the_release_after_the_next_one() {
         .unwrap();
     assert!(url.ends_with(&package), "{url}");
     assert!(url.contains(&format!("/v{AFTER_THORON}/")), "{url}");
-    let z = zip::open(&www.join(&package)).unwrap();
-    assert!(z
+    let mut z = zip::open(&www.join(&package)).unwrap();
+    let program = z
         .getinfo(&format!("ThoronPortable/Application/{after}/thoron"))
-        .is_some());
+        .unwrap()
+        .clone();
+    let bytes = z.read(&program, None).unwrap();
+    assert_eq!(bytes, format!("\x7fELF name={after}\0").as_bytes());
+    let b_package = format!("thoron-{newer}-{VARIANT}-update.zip");
+    let mut bz = zip::open(&folder.join("www").join(&b_package)).unwrap();
+    let b_program = bz
+        .getinfo(&format!("ThoronPortable/Application/{newer}/thoron"))
+        .unwrap()
+        .clone();
+    let b_bytes = bz.read(&b_program, None).unwrap();
+    assert_eq!(b_bytes, format!("\x7fELF name={newer}\0").as_bytes());
 }
 
 #[test]
@@ -981,4 +992,272 @@ fn the_relaunch_button_is_pressed_through_its_shadow_root() {
     assert!(js.contains("shadowRoot"), "{js}");
     assert!(js.contains("return 'hidden'"), "{js}");
     assert!(js.contains("return 'pressed'"), "{js}");
+}
+
+/// The newer release of `--profile-question`: one Chromium major version higher than [`OLDER`].
+const HIGHER: &str = "161.0.8195.4501";
+
+/// The arguments of the scripted zenity, one a line.
+fn question(put_back: bool) -> String {
+    let offer = if put_back {
+        "--extra-button\nGo back and put my profile back\n"
+    } else {
+        ""
+    };
+    format!("--question\n--title\nThoron\n{offer}--extra-button\nGo back and keep my profile as it is\n")
+}
+
+/// The results of `--profile-question` where every case went as its answer says.
+fn question_good() -> Vec<(&'static str, String)> {
+    let asked = |answer: &str| {
+        format!("20260101T000010Z start_asked running={HIGHER} crashed=3 back={OLDER} reason={answer}\n")
+    };
+    let back = format!("20260101T000011Z start_fell_back running={HIGHER} crashed=3 back={OLDER}\n");
+    let put_back = format!("20260101T000012Z local_state_put_back running={HIGHER} crashed=0\n");
+    let mut files: Vec<(&'static str, String)> = vec![
+        ("current-after-update.txt", format!("{HIGHER}\n")),
+        ("crashes.txt", "1 0 1 yes\n2 1 2 yes\n3 2 3 yes\n".into()),
+        ("snapshot.txt", "yes\n".into()),
+        ("put-back-update.log", asked("put_back") + &back + &put_back),
+        ("keep-update.log", asked("keep") + &back),
+        ("try-again-update.log", asked("try_again")),
+        ("closed-update.log", asked("closed") + &asked("keep") + &back),
+        ("damaged-update.log", asked("keep") + &back),
+        ("closed-dialog-2.txt", question(true)),
+        ("closed-ended.txt", "yes\n".into()),
+        (
+            "closed-start-guard.txt",
+            format!("{HIGHER} 2 starting 13400000000000000\n"),
+        ),
+        ("real-dialog-window.txt", "yes\n".into()),
+        ("real-dialog-ended.txt", "yes\n".into()),
+        ("real-dialog-update.log", asked("closed")),
+        ("root-asked.txt", String::new()),
+    ];
+    for [case, current, runs, passed, key, dialog] in [
+        [
+            "put-back",
+            "put-back-current.txt",
+            "put-back-running.txt",
+            "put-back-passed-over.txt",
+            "put-back-local-state.txt",
+            "put-back-dialog-1.txt",
+        ],
+        [
+            "keep",
+            "keep-current.txt",
+            "keep-running.txt",
+            "keep-passed-over.txt",
+            "keep-local-state.txt",
+            "keep-dialog-1.txt",
+        ],
+        [
+            "try-again",
+            "try-again-current.txt",
+            "try-again-running.txt",
+            "try-again-passed-over.txt",
+            "try-again-local-state.txt",
+            "try-again-dialog-1.txt",
+        ],
+        [
+            "closed",
+            "closed-current.txt",
+            "closed-running.txt",
+            "closed-passed-over.txt",
+            "closed-local-state.txt",
+            "closed-dialog-1.txt",
+        ],
+        [
+            "damaged",
+            "damaged-current.txt",
+            "damaged-running.txt",
+            "damaged-passed-over.txt",
+            "damaged-local-state.txt",
+            "damaged-dialog-1.txt",
+        ],
+    ] {
+        let version = if case == "try-again" { HIGHER } else { OLDER };
+        files.push((current, format!("{version}\n")));
+        files.push((runs, format!("{version}\n")));
+        files.push((
+            passed,
+            if case == "try-again" {
+                String::new()
+            } else {
+                format!("{HIGHER}\n")
+            },
+        ));
+        files.push((key, if case == "put-back" { "no\n" } else { "yes\n" }.into()));
+        files.push((dialog, question(case != "damaged")));
+    }
+    for bookmarks in [
+        "put-back-Bookmarks.txt",
+        "keep-Bookmarks.txt",
+        "try-again-Bookmarks.txt",
+        "closed-Bookmarks.txt",
+        "damaged-Bookmarks.txt",
+    ] {
+        let which = if bookmarks.starts_with("put-back") {
+            "before"
+        } else {
+            "after"
+        };
+        files.push((bookmarks, format!(r#"{{"url": "https://example.com/{which}"}}"#)));
+    }
+    files
+}
+
+#[test]
+fn a_crashed_major_version_that_asks_about_the_profile_passes() {
+    assert_eq!(
+        question_problems(&reader(question_good()), OLDER, HIGHER),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        question_said(&reader(question_good())),
+        "put-back: put_back; keep: keep; try-again: try_again; closed: closed then keep; damaged: keep; \
+         real-dialog: closed"
+    );
+}
+
+/// Every result is needed: one that is missing, or is another case's, is one problem that names its case or file.
+#[test]
+fn each_failure_of_the_profile_question_is_named() {
+    let log = |events: &[&str]| -> String {
+        events
+            .iter()
+            .map(|event| format!("20260101T000010Z {event}\n"))
+            .collect()
+    };
+    let both = r#"{"url": "https://example.com/before"}, {"url": "https://example.com/after"}"#;
+    let cases: Vec<(&'static str, String, &str)> = vec![
+        ("current-after-update.txt", OLDER.into(), "current-after-update.txt: "),
+        (
+            "crashes.txt",
+            "1 0 1 yes\n2 1 1 yes\n3 1 2 yes".into(),
+            "crashes: not three starts",
+        ),
+        ("crashes.txt", String::new(), "crashes: not three starts"),
+        ("snapshot.txt", String::new(), "snapshot.txt: "),
+        ("put-back-current.txt", HIGHER.into(), "put-back-current.txt: "),
+        ("keep-running.txt", format!("{OLDER}\n{HIGHER}"), "keep-running.txt: "),
+        ("keep-running.txt", String::new(), "keep-running.txt: "),
+        ("damaged-passed-over.txt", String::new(), "damaged-passed-over.txt: "),
+        ("try-again-current.txt", OLDER.into(), "try-again-current.txt: "),
+        (
+            "try-again-passed-over.txt",
+            HIGHER.into(),
+            "try-again-passed-over.txt: ",
+        ),
+        ("put-back-local-state.txt", "yes".into(), "put-back-local-state.txt: "),
+        ("keep-local-state.txt", "no".into(), "keep-local-state.txt: "),
+        ("closed-ended.txt", "no".into(), "closed-ended.txt: "),
+        (
+            "closed-start-guard.txt",
+            format!("{HIGHER} 3 ended 0"),
+            "closed: start-guard",
+        ),
+        ("real-dialog-window.txt", String::new(), "real-dialog-window.txt: "),
+        ("real-dialog-ended.txt", "no".into(), "real-dialog-ended.txt: "),
+        (
+            "real-dialog-update.log",
+            log(&["start_asked reason=not_asked"]),
+            "real dialog: update.log",
+        ),
+        ("root-asked.txt", "123 sudo".into(), "root-asked.txt: "),
+        (
+            "keep-dialog-1.txt",
+            String::new(),
+            "keep: zenity was started 0 time(s), not 1",
+        ),
+        (
+            "keep-dialog-2.txt",
+            question(true),
+            "keep: zenity was started 2 time(s), not 1",
+        ),
+        (
+            "keep-dialog-1.txt",
+            question(false),
+            "keep: the question does not offer",
+        ),
+        ("damaged-dialog-1.txt", question(true), "damaged: the question offers"),
+        (
+            "try-again-update.log",
+            String::new(),
+            "try-again: update.log has the answers",
+        ),
+        (
+            "keep-update.log",
+            log(&["start_asked reason=keep", "local_state_put_back crashed=0"]),
+            "keep: update.log has local_state_put_back",
+        ),
+        (
+            "put-back-update.log",
+            log(&["start_asked reason=put_back"]),
+            "put-back: update.log has no local_state_put_back",
+        ),
+        (
+            "put-back-Bookmarks.txt",
+            both.into(),
+            "put-back: the profile's bookmarks",
+        ),
+        (
+            "damaged-Bookmarks.txt",
+            String::new(),
+            "damaged: the profile's bookmarks",
+        ),
+    ];
+    for (field, value, words) in cases {
+        let found = question_problems(
+            &reader(with(question_good(), &[(field, value.as_str())])),
+            OLDER,
+            HIGHER,
+        );
+        assert_eq!(found.len(), 1, "{field}: {found:?}");
+        assert!(found[0].starts_with(words), "{field}: {found:?}");
+    }
+}
+
+#[test]
+fn the_profile_question_gets_two_bookmarks_files_and_a_release_one_major_version_higher() {
+    let tmp = Temp::new("question-prepare");
+    let src = super::browser_update::package(&tmp.path().join("old.tar.xz"), false);
+    let folder = tmp.path().join("m");
+    let (older, newer, _) = prepare_with(&src, &folder, &test_key(), QUESTION_SCRIPT).unwrap();
+    assert_eq!((older.as_str(), newer.as_str()), ("159.0.8154.1300", "160.0.8154.1300"));
+    for which in ["before", "after"] {
+        let bookmarks = std::fs::read_to_string(folder.join(format!("bookmarks-{which}"))).unwrap();
+        assert!(
+            bookmarks.contains(&format!("https://example.com/{which}")),
+            "{bookmarks}"
+        );
+    }
+    let www = folder.join("www");
+    let package = format!("thoron-{newer}-{VARIANT}-update.zip");
+    let mut z = zip::open(&www.join(&package)).unwrap();
+    let program = z
+        .getinfo(&format!("ThoronPortable/Application/{newer}/thoron"))
+        .unwrap()
+        .clone();
+    let bytes = z.read(&program, None).unwrap();
+    assert_eq!(bytes, format!("\x7fELF name={newer}\0").as_bytes());
+}
+
+/// The browser asks nobody at a start with one of these switches, so the script may use none of them.
+#[test]
+fn the_profile_question_script_starts_the_copy_as_a_person_does() {
+    let tmp = Temp::new("question-script");
+    let src = super::browser_update::package(&tmp.path().join("old.tar.xz"), false);
+    let folder = tmp.path().join("question");
+    prepare_with(&src, &folder, &test_key(), QUESTION_SCRIPT).unwrap();
+    let script = std::fs::read_to_string(folder.join("check.sh")).unwrap();
+    for switch in [
+        "--headless",
+        "--no-startup-window",
+        "--enable-automation",
+        "--silent-launch",
+    ] {
+        assert!(!script.contains(switch), "{switch}");
+    }
+    assert!(!script.contains("DEVTOOLS@") && !script.contains("@PORT@"));
 }

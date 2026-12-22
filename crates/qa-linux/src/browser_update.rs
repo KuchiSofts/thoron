@@ -32,10 +32,12 @@ use crate::cert;
 use crate::cli;
 use crate::dark_mode::named;
 use crate::machine::{self, head, list_repr, repr, tail, Read as ReadFn};
+use crate::settings_import;
 
 pub use crate::texts::{
     BROWSER_UPDATE_BADGE_SCRIPT as BADGE_SCRIPT, BROWSER_UPDATE_CRASHED_SCRIPT as CRASHED_SCRIPT,
-    BROWSER_UPDATE_DOC as DOC, BROWSER_UPDATE_SCRIPT as SCRIPT, BROWSER_UPDATE_TWO_SCRIPT as TWO_SCRIPT,
+    BROWSER_UPDATE_DOC as DOC, BROWSER_UPDATE_QUESTION_SCRIPT as QUESTION_SCRIPT, BROWSER_UPDATE_SCRIPT as SCRIPT,
+    BROWSER_UPDATE_TWO_SCRIPT as TWO_SCRIPT,
 };
 
 pub const VARIANT: &str = "linux-x64-avx2";
@@ -57,9 +59,28 @@ fn value_error(text: impl Into<String>) -> Error {
     Error::Value(text.into())
 }
 
+/// `data` with every `old` in it as `new`, a version text of the same length: the program then tells that version.
+pub fn relabelled(data: &[u8], old: &str, new: &str) -> Result<Vec<u8>> {
+    if old.is_empty() || old.len() != new.len() {
+        return Err(value_error(format!("{old:?} and {new:?} are not of one length")));
+    }
+    let mut out = data.to_vec();
+    let mut found = false;
+    for (at, text) in data.windows(old.len()).enumerate() {
+        if text == old.as_bytes() {
+            out[at..at + new.len()].copy_from_slice(new.as_bytes());
+            found = true;
+        }
+    }
+    if !found {
+        return Err(value_error(format!("the program does not name the version {old}")));
+    }
+    Ok(out)
+}
+
 /// The portable package with its version folder named `newer` (`thoron-qa-mail about-updater-states-check` does the
-/// same for the Windows .zip).
-pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path) -> Result<PathBuf> {
+/// same for the Windows .zip); when `relabel`, the program `<newer>/thoron` tells the version `newer` too.
+pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path, relabel: bool) -> Result<PathBuf> {
     let raw = pl::read_tar_xz(source).map_err(|e| value_error(e.0))?;
     let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
     let (old, new) = (
@@ -67,6 +88,7 @@ pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path)
         format!("ThoronPortable/Application/{newer}"),
     );
     let under = |name: &str| name == old || name.starts_with(&format!("{old}/"));
+    let program = format!("{new}/thoron");
     let mut packed = xz::Writer::create(target, 1)?;
     {
         let mut out = tar::Writer::new(&mut packed, tar::Format::Pax);
@@ -81,7 +103,11 @@ pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path)
             // wrote those, the Rust check never did)
             member.pax.clear();
             if member.is_file() {
-                out.add_data(&member, data)?;
+                if relabel && member.name == program {
+                    out.add_data(&member, &relabelled(data, version, newer)?)?;
+                } else {
+                    out.add_data(&member, data)?;
+                }
             } else {
                 out.add(&member)?;
             }
@@ -115,21 +141,34 @@ pub fn prepare(archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<(String,
     prepare_with(archive, folder, key, SCRIPT)
 }
 
-/// One release in `into`: the archive's package with its version folder renamed to `version`, and its manifest
-/// (Thoron version `thoron`, applied by `older` and later) signed by `key`.
-fn release(
-    archive: &Path,
-    folder: &Path,
-    into: &Path,
-    version: &str,
-    older: &str,
-    thoron: &str,
-    key: &[u8; 32],
-) -> Result<()> {
-    let next = folder.join("next");
-    fs::create_dir_all(&next)?;
+/// `version` one Chromium major version higher.
+fn next_major(version: &str) -> Result<String> {
+    version
+        .split_once('.')
+        .and_then(|(major, rest)| Some(format!("{}.{rest}", major.parse::<u32>().ok()? + 1)))
+        .ok_or_else(|| value_error(format!("{version:?} is not a version")))
+}
+
+/// A release after the archive's own.
+struct Next<'a> {
+    /// The folder of the machine's folder it goes to.
+    into: &'a str,
+    version: &'a str,
+    thoron: &'a str,
+    /// Its program tells `version` too, not only its folder's name.
+    relabel: bool,
+}
+
+/// `next` made: the archive's package with its version folder renamed to that version, and its manifest (applied by
+/// `older` and later) signed by `key`.
+fn release(archive: &Path, folder: &Path, older: &str, next: &Next, key: &[u8; 32]) -> Result<()> {
+    let Next { version, thoron, .. } = *next;
+    let made = folder.join("next");
+    let into = &folder.join(next.into);
+    fs::create_dir_all(&made)?;
     fs::create_dir_all(into)?;
-    let renamed = renamed_archive(archive, older, version, &next.join(pl::tar_name(version, VARIANT)))?;
+    let renamed = made.join(pl::tar_name(version, VARIANT));
+    let renamed = renamed_archive(archive, older, version, &renamed, next.relabel)?;
     let package = pl::update_zip(&renamed, into).map_err(|e| value_error(e.0))?;
     fs::remove_file(&renamed)?;
     let name = package
@@ -148,10 +187,15 @@ fn release(
     Ok(())
 }
 
-/// [`prepare`] with the machine's script `script` (that of `--badge`, `--two-at-once` or `--crashed-starts`).
+/// [`prepare`] with the machine's script `script` (that of `--badge`, `--two-at-once`, `--crashed-starts` or
+/// `--profile-question`).
 pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str) -> Result<(String, String, String)> {
     let older = archive_version(archive)?;
-    let newer = bump(&older, 1)?;
+    let newer = if script == QUESTION_SCRIPT {
+        next_major(&older)?
+    } else {
+        bump(&older, 1)?
+    };
     if folder.exists() {
         fs::remove_dir_all(folder)?;
     }
@@ -160,18 +204,33 @@ pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str)
     }
     files::copy2(archive, &folder.join("older.tar.xz"))?;
     // the next version as a release has it: its .tar.xz, and from that the .zip the updater takes (P3.23)
-    release(archive, folder, &folder.join("www"), &newer, &older, NEWER_THORON, key)?;
+    let mut next = Next {
+        into: "www",
+        version: &newer,
+        thoron: NEWER_THORON,
+        relabel: script == CRASHED_SCRIPT || script == QUESTION_SCRIPT,
+    };
+    release(archive, folder, &older, &next, key)?;
     if script == CRASHED_SCRIPT {
         let after = bump(&newer, 1)?;
-        release(
-            archive,
-            folder,
-            &folder.join("www-after"),
-            &after,
-            &older,
-            AFTER_THORON,
-            key,
-        )?;
+        next = Next {
+            into: "www-after",
+            version: &after,
+            thoron: AFTER_THORON,
+            ..next
+        };
+        release(archive, folder, &older, &next, key)?;
+    }
+    if script == QUESTION_SCRIPT {
+        // the profile's bookmarks of before the update, and those the newer version leaves
+        let bookmarks = settings_import::bookmarks_text(settings_import::chromium_now());
+        for which in ["before", "after"] {
+            let url = format!("https://example.com/{which}");
+            fs::write(
+                folder.join(format!("bookmarks-{which}")),
+                bookmarks.replace(settings_import::BOOKMARK, &url),
+            )?;
+        }
     }
     let (_, _, spki) = cert::certificate(&folder.join("tls"))?;
     files::write_text_newline(&folder.join("read_status.js"), READ_STATUS, "\n")?;
@@ -396,7 +455,7 @@ pub fn run_machine(
     Ok((found, older, newer, joined.join(" | ")))
 }
 
-/// What a run of `--badge`, `--two-at-once` or `--crashed-starts` proves.
+/// What a run of `--badge`, `--two-at-once`, `--crashed-starts` or `--profile-question` proves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Case {
     /// The `.deb` copy's badge on the app menu, nothing installed (ROADMAP P3.33).
@@ -405,6 +464,8 @@ pub enum Case {
     TwoAtOnce,
     /// A new version that crashes at its first three starts goes back by itself (ROADMAP P3.30).
     CrashedStarts,
+    /// A crashed new major version asks what happens to the profile before it goes back (ROADMAP P3.52).
+    ProfileQuestion,
 }
 
 /// One machine for `case`, put back to its clean state first; (what failed, older, newer, what the run showed).
@@ -426,6 +487,7 @@ pub fn run_case(
         Case::Badge => BADGE_SCRIPT,
         Case::TwoAtOnce => TWO_SCRIPT,
         Case::CrashedStarts => CRASHED_SCRIPT,
+        Case::ProfileQuestion => QUESTION_SCRIPT,
     };
     let (older, newer, spki) = prepare_with(archive, &folder, key, script)?;
     let tools = folder.join("tools");
@@ -453,6 +515,10 @@ pub fn run_case(
             let after = bump(&newer, 1)?;
             let found = uc::crashed_problems(&got, &older, &newer, &after);
             (found, older, after, uc::crashed_said(&got))
+        }
+        Case::ProfileQuestion => {
+            let found = uc::question_problems(&got, &older, &newer);
+            (found, older, newer, uc::question_said(&got))
         }
     })
 }
@@ -917,7 +983,7 @@ pub struct Options {
     pub manifest_key: Option<PathBuf>,
     pub per_user: bool,
     pub scheduled: bool,
-    /// `--badge`, `--two-at-once` or `--crashed-starts` instead of an update.
+    /// `--badge`, `--two-at-once`, `--crashed-starts` or `--profile-question` instead of an update.
     pub case: Option<Case>,
     pub linux_tools: PathBuf,
 }
@@ -966,6 +1032,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Some(Case::Badge) => ".deb copy, the badge".to_string(),
         Some(Case::TwoAtOnce) => "portable copy, two browsers at once".to_string(),
         Some(Case::CrashedStarts) => "portable copy, crashed starts".to_string(),
+        Some(Case::ProfileQuestion) => "portable copy, the question about the profile".to_string(),
         None => format!(
             "{}{}",
             if a.per_user {
@@ -1073,6 +1140,8 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             .help("two browsers of one portable copy update it at once (ROADMAP P3.36)"),
         Opt::new("--crashed-starts", Kind::Flag)
             .help("a new version that crashes at its first starts goes back by itself (ROADMAP P3.30)"),
+        Opt::new("--profile-question", Kind::Flag)
+            .help("a crashed new major version asks what happens to the profile (ROADMAP P3.52)"),
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
     ];
     let prog = format!("{} linux-browser-update-check", cli::PROGRAM);
@@ -1089,16 +1158,23 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             err,
         );
     }
-    let runs = ["--per-user", "--badge", "--two-at-once", "--crashed-starts"]
-        .iter()
-        .filter(|name| a.flag(name))
-        .count();
+    let runs = [
+        "--per-user",
+        "--badge",
+        "--two-at-once",
+        "--crashed-starts",
+        "--profile-question",
+    ]
+    .iter()
+    .filter(|name| a.flag(name))
+    .count();
     if runs > 1 {
         let usage = thoron_common::pyargs::usage(&prog, &opts, None);
         return cli::error(
             &usage,
             &prog,
-            "--per-user, --badge, --two-at-once and --crashed-starts are runs of their own: give one of them",
+            "--per-user, --badge, --two-at-once, --crashed-starts and --profile-question are runs of their own: \
+             give one of them",
             err,
         );
     }
@@ -1118,6 +1194,8 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             Some(Case::TwoAtOnce)
         } else if a.flag("--crashed-starts") {
             Some(Case::CrashedStarts)
+        } else if a.flag("--profile-question") {
+            Some(Case::ProfileQuestion)
         } else {
             None
         },

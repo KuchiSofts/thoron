@@ -610,21 +610,7 @@ pub fn crashed_problems(read: ReadFn, older: &str, newer: &str, after: &str) -> 
             ));
         }
     }
-    // three crashed starts: each ended by itself and left one more crash report
-    let crashes = read("crashes.txt");
-    let crashed = |(line, start): (&str, u32)| {
-        let words: Vec<&str> = line.split_whitespace().collect();
-        let number = |at: usize| words.get(at).and_then(|w| w.parse::<u32>().ok());
-        number(0) == Some(start)
-            && number(1).is_some_and(|before| number(2) == Some(before + 1))
-            && words.get(3) == Some(&"yes")
-    };
-    if crashes.lines().count() != 3 || !crashes.lines().zip(1..).all(crashed) {
-        out.push(format!(
-            "crashes: not three starts that each ended with one more crash report ({})",
-            repr(&crashes)
-        ));
-    }
+    out.extend(crashes_problem(read));
     // the guard's own record: each crash counted by the start after it, the last of which went back
     let back_log = read("update-back.log");
     let running = format!("running={newer}");
@@ -713,6 +699,24 @@ pub fn crashed_problems(read: ReadFn, older: &str, newer: &str, after: &str) -> 
     out
 }
 
+/// Three crashed starts, each of which ended by itself and left one more crash report; else what crashes.txt says.
+fn crashes_problem(read: ReadFn) -> Option<String> {
+    let crashes = read("crashes.txt");
+    let crashed = |(line, start): (&str, u32)| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let number = |at: usize| words.get(at).and_then(|w| w.parse::<u32>().ok());
+        number(0) == Some(start)
+            && number(1).is_some_and(|before| number(2) == Some(before + 1))
+            && words.get(3) == Some(&"yes")
+    };
+    (crashes.lines().count() != 3 || !crashes.lines().zip(1..).all(crashed)).then(|| {
+        format!(
+            "crashes: not three starts that each ended with one more crash report ({})",
+            repr(&crashes)
+        )
+    })
+}
+
 /// What the `--crashed-starts` run showed, for the check's first line.
 pub fn crashed_said(read: ReadFn) -> String {
     let last = |name: &str| texts(read, name).last().cloned().unwrap_or_default();
@@ -722,6 +726,141 @@ pub fn crashed_said(read: ReadFn) -> String {
         last("drive-again.json"),
         last("drive-update-after.json")
     )
+}
+
+/// The cases of `--profile-question`, each with the answers its update.log must show, in order.
+const QUESTION_CASES: [(&str, &[&str]); 5] = [
+    ("put-back", &["put_back"]),
+    ("keep", &["keep"]),
+    ("try-again", &["try_again"]),
+    ("closed", &["closed", "keep"]),
+    ("damaged", &["keep"]),
+];
+
+/// The `reason=` of each `start_asked` line of an update.log, in order.
+fn asked(log: &str) -> Vec<&str> {
+    log.lines()
+        .filter(|line| line.split_whitespace().nth(1) == Some("start_asked"))
+        .map(|line| {
+            line.split_whitespace()
+                .find_map(|word| word.strip_prefix("reason="))
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+/// `--profile-question` (ROADMAP P3.52): what the results say is wrong. `newer`, one Chromium major version above
+/// `older`, crashed at three starts, and each case is another answer to its question.
+pub fn question_problems(read: ReadFn, older: &str, newer: &str) -> Vec<String> {
+    let mut out: Vec<String> = crashes_problem(read).into_iter().collect();
+    let mut says = |file: String, want: &str| {
+        let got = read(&file);
+        if got.trim() != want {
+            out.push(format!("{file}: {}, not {}", repr(tail(got.trim(), 200)), repr(want)));
+        }
+    };
+    says("current-after-update.txt".into(), newer);
+    // the snapshot that the newer version's first start took
+    says("snapshot.txt".into(), "yes");
+    for (case, _) in QUESTION_CASES {
+        let (runs, passed) = if case == "try-again" {
+            (newer, "")
+        } else {
+            (older, newer)
+        };
+        says(format!("{case}-current.txt"), runs);
+        says(format!("{case}-running.txt"), runs);
+        says(format!("{case}-passed-over.txt"), passed);
+        // the key the newer version's Local State got after the first crash
+        says(
+            format!("{case}-local-state.txt"),
+            if case == "put-back" { "no" } else { "yes" },
+        );
+    }
+    for file in ["closed-ended.txt", "real-dialog-window.txt", "real-dialog-ended.txt"] {
+        says(file.into(), "yes");
+    }
+    says("root-asked.txt".into(), "");
+    for (case, answers) in QUESTION_CASES {
+        let log = read(&format!("{case}-update.log"));
+        if asked(&log) != answers {
+            out.push(format!(
+                "{case}: update.log has the answers {}, not {}",
+                list_repr(&asked(&log)),
+                list_repr(answers)
+            ));
+        }
+        let questions: Vec<String> = (1..=answers.len() + 1)
+            .map(|n| read(&format!("{case}-dialog-{n}.txt")))
+            .filter(|arguments| !arguments.is_empty())
+            .collect();
+        if questions.len() != answers.len() {
+            out.push(format!(
+                "{case}: zenity was started {} time(s), not {}",
+                questions.len(),
+                answers.len()
+            ));
+        }
+        // a snapshot that no longer verifies is not offered
+        let offered = |arguments: &String| arguments.lines().any(|line| line == "Go back and put my profile back");
+        if questions
+            .iter()
+            .any(|arguments| offered(arguments) == (case == "damaged"))
+        {
+            out.push(format!(
+                "{case}: the question {} to put the profile back",
+                if case == "damaged" { "offers" } else { "does not offer" }
+            ));
+        }
+        let put_back = log.contains(" local_state_put_back ");
+        if put_back != (case == "put-back") {
+            out.push(format!(
+                "{case}: update.log {} local_state_put_back",
+                if put_back { "has" } else { "has no" }
+            ));
+        }
+        let bookmarks = read(&format!("{case}-Bookmarks.txt"));
+        let (has, lacks) = if case == "put-back" {
+            ("before", "after")
+        } else {
+            ("after", "before")
+        };
+        let holds = |which: &str| bookmarks.contains(&format!("https://example.com/{which}"));
+        if !holds(has) || holds(lacks) {
+            out.push(format!(
+                "{case}: the profile's bookmarks are not those of {has} the update ({})",
+                repr(tail(&bookmarks, 200))
+            ));
+        }
+    }
+    // closed: nothing was written, so the next start counts the same crash and asks again
+    let guard = read("closed-start-guard.txt");
+    if !guard.starts_with(&format!("{newer} 2 starting ")) {
+        out.push(format!(
+            "closed: start-guard is {}, not the one of the third crashed start",
+            repr(&guard)
+        ));
+    }
+    let real = read("real-dialog-update.log");
+    if asked(&real) != ["closed"] {
+        out.push(format!(
+            "real dialog: update.log has the answers {}, not closed alone",
+            list_repr(&asked(&real))
+        ));
+    }
+    out
+}
+
+/// What the `--profile-question` run showed, for the check's first line.
+pub fn question_said(read: ReadFn) -> String {
+    let answers = |case: &str| asked(&read(&format!("{case}-update.log"))).join(" then ");
+    let cases = QUESTION_CASES.map(|(case, _)| case);
+    cases
+        .iter()
+        .chain(&["real-dialog"])
+        .map(|case| format!("{case}: {}", answers(case)))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// What the run showed, for the check's first line.

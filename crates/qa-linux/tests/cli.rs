@@ -168,8 +168,15 @@ fn the_refusals_of_the_checks_come_first() {
     assert!(
         text(&out.stderr).ends_with("error: --scheduled needs --per-user: only the per-user install has the timer\n")
     );
-    // the badge (P3.33), two browsers at once (P3.36) and crashed starts (P3.30) are runs of their own
-    let runs = ["--per-user", "--badge", "--two-at-once", "--crashed-starts"];
+    // the badge (P3.33), two browsers at once (P3.36), crashed starts (P3.30) and the profile question (P3.52)
+    // are runs of their own
+    let runs = [
+        "--per-user",
+        "--badge",
+        "--two-at-once",
+        "--crashed-starts",
+        "--profile-question",
+    ];
     for (i, first) in runs.iter().enumerate() {
         for second in &runs[i + 1..] {
             let out = run(&[
@@ -189,8 +196,8 @@ fn the_refusals_of_the_checks_come_first() {
             ]);
             assert_eq!(out.status.code(), Some(2), "{first} {second}");
             assert!(text(&out.stderr).ends_with(
-                "error: --per-user, --badge, --two-at-once and --crashed-starts are runs of their own: give one \
-                 of them\n"
+                "error: --per-user, --badge, --two-at-once, --crashed-starts and --profile-question are runs of \
+                 their own: give one of them\n"
             ));
         }
     }
@@ -253,6 +260,16 @@ fn the_age_helper_refuses_a_file_without_the_record() {
         "{}",
         text(&out.stderr)
     );
+}
+
+#[test]
+fn the_browser_update_help_names_the_profile_question() {
+    let out = run(&["linux-browser-update-check", "-h"]);
+    assert_eq!(out.status.code(), Some(0));
+    let help = text(&out.stdout);
+    assert!(help.contains("--profile-question"), "{help}");
+    assert!(help.contains("--crashed-starts"), "{help}");
+    assert!(help.contains("one Chromium major version higher"), "{help}");
 }
 
 /// argparse's subparsers: a word that is not `probe` is an invalid choice, and a probe's `--deb` is checked by its

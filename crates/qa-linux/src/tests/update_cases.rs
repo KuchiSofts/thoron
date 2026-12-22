@@ -4,6 +4,7 @@
 //! The tests of `linux-browser-update-check --badge` (ROADMAP P3.33) and `--two-at-once` (P3.36): the reading of
 //! the app menu, what the results say, and the scripts the machine runs. None starts a machine or a browser.
 
+use std::path::Path;
 use std::sync::Mutex;
 
 use thoron_common::pyjson::json;
@@ -78,11 +79,26 @@ fn the_button_is_found_and_its_label_read_in_ui_devtools() {
 const ABOUT_LINE: &str = "Thoron 0.1.2 (160.0.8195.4502) is available: this copy was installed by your system's \
                           package manager, which also updates it.\nLearn more";
 
-/// The results of a `.deb` copy that showed the badge and installed nothing.
+/// The About page's line after the last verified look is 20 days old and the stand-in is gone.
+const ABOUT_BLOCKED: &str = "Thoron couldn't check for updates. Check your internet connection and try again.\n\
+                             Learn more";
+
+/// The note under the status after the last verified look is 20 days old, and the app menu's overdue notice.
+const OVERDUE_NOTE: &str = "Thoron hasn't been able to verify its update information since December 1, 2026, so it \
+                            may be missing security fixes.";
+const OVERDUE_ITEM: &str = "Updates not verified since December 1, 2026";
+const OVERDUE_NAME: &str = "Thoron (Updates not verified since December 1, 2026)";
+
+/// The results of a `.deb` copy that showed the badge and installed nothing, then showed the overdue notice after
+/// its record was aged and the stand-in stopped.
 fn badge_good() -> Vec<(&'static str, String)> {
     let drive = json!({"texts": ["Checking for updates", ABOUT_LINE],
+                       "note": "Update information last verified on December 21, 2026.",
                        "errors": [], "button": "Update", "button_name": "Update",
                        "menu": ["Thoron 0.1.2 is available", "New tab Ctrl+T"], "tries": 1});
+    let overdue = json!({"texts": ["Checking for updates", ABOUT_BLOCKED], "note": OVERDUE_NOTE,
+                         "errors": [], "button": "Updates not verified", "button_name": OVERDUE_NAME,
+                         "menu": [OVERDUE_ITEM, "New tab Ctrl+T"], "tries": 1});
     [
         ("install_exit", "0".to_string()),
         ("started", "yes".into()),
@@ -99,6 +115,11 @@ fn badge_good() -> Vec<(&'static str, String)> {
         ("verify_exit", "0".into()),
         ("verify.txt", String::new()),
         ("closed", "yes".into()),
+        ("age_exit", "0".into()),
+        ("age.txt", "old: \"verified 1\\n\"\nnew: \"verified 2\\n\"".into()),
+        ("overdue-started", "yes".into()),
+        ("drive-overdue.json", thoron_qa::py::compact(&overdue)),
+        ("overdue-closed", "yes".into()),
         ("root-asked.txt", String::new()),
     ]
     .into_iter()
@@ -114,7 +135,149 @@ fn with(good: Vec<(&'static str, String)>, changes: &[(&'static str, &str)]) -> 
 #[test]
 fn a_deb_copy_with_the_badge_that_installed_nothing_passes() {
     assert_eq!(badge_problems(&reader(badge_good())), Vec::<String>::new());
-    assert!(badge_said(&reader(badge_good())).ends_with("the app menu button 'Update' and 2 items"));
+    let said = badge_said(&reader(badge_good()));
+    assert!(said.ends_with("the app menu button 'Update' and 2 items"), "{said}");
+    assert!(said.contains("Thoron couldn't check for updates"), "{said}");
+    assert!(
+        said.contains("hasn't been able to verify its update information since December 1, 2026"),
+        "{said}"
+    );
+}
+
+#[test]
+fn each_failure_of_the_overdue_badge_is_named() {
+    let overdue = |texts: &[&str], note: &str, button: &str, name: &str, menu: &[&str]| {
+        thoron_qa::py::compact(&json!({"texts": texts, "note": note, "errors": [],
+                                       "button": button, "button_name": name, "menu": menu, "tries": 1}))
+    };
+    let verified_note = "Update information last verified on December 1, 2026.";
+    let first_with_overdue = thoron_qa::py::compact(&json!({
+        "texts": ["Checking for updates", ABOUT_LINE],
+        "note": "Update information last verified on December 21, 2026.",
+        "errors": [], "button": "Update", "button_name": "Update",
+        "menu": ["Thoron 0.1.2 is available", OVERDUE_ITEM, "New tab Ctrl+T"], "tries": 1
+    }));
+    let cases: Vec<(&'static str, String, &'static str)> = vec![
+        ("age_exit", "1".into(), "record of the last verified look was not aged"),
+        (
+            "overdue-started",
+            String::new(),
+            "did not start again after the record was aged",
+        ),
+        (
+            "drive-overdue.json",
+            overdue(
+                &["Checking for updates", ABOUT_LINE],
+                OVERDUE_NOTE,
+                "Updates not verified",
+                OVERDUE_NAME,
+                &[OVERDUE_ITEM],
+            ),
+            "last line did not say",
+        ),
+        (
+            "drive-overdue.json",
+            overdue(
+                &[ABOUT_BLOCKED],
+                verified_note,
+                "Updates not verified",
+                OVERDUE_NAME,
+                &[OVERDUE_ITEM],
+            ),
+            "note under the status",
+        ),
+        (
+            "drive-overdue.json",
+            overdue(&[ABOUT_BLOCKED], OVERDUE_NOTE, "Update", OVERDUE_NAME, &[OVERDUE_ITEM]),
+            "app menu button says 'Update', not 'Updates not verified'",
+        ),
+        (
+            "drive-overdue.json",
+            overdue(
+                &[ABOUT_BLOCKED],
+                OVERDUE_NOTE,
+                "Updates not verified",
+                "Update",
+                &[OVERDUE_ITEM],
+            ),
+            "accessible name is 'Update', without 'Updates not verified'",
+        ),
+        (
+            "drive-overdue.json",
+            overdue(
+                &[ABOUT_BLOCKED],
+                OVERDUE_NOTE,
+                "Updates not verified",
+                OVERDUE_NAME,
+                &["Thoron 0.1.2 is available"],
+            ),
+            "not an item starting with 'Updates not verified since ' and no 'Thoron 0.1.2 is available'",
+        ),
+        (
+            "drive-badge.json",
+            first_with_overdue,
+            "first part's app menu shows 'Updates not verified since December 1, 2026'",
+        ),
+        ("overdue-closed", String::new(), "did not close after the second look"),
+    ];
+    for (field, value, words) in &cases {
+        let found = badge_problems(&reader(with(badge_good(), &[(field, value.as_str())])));
+        assert_eq!(found.len(), 1, "{field}: {found:?}");
+        assert!(found[0].starts_with("overdue:"), "{field}: {found:?}");
+        assert!(found[0].contains(words), "{field}: {found:?}");
+    }
+}
+
+#[test]
+fn age_keeps_other_values_and_sets_the_last_verified_look_20_days_back() {
+    let tmp = Temp::new("age");
+    let path = tmp.path().join("Local State");
+    let original = concat!(
+        r#"{"thoron_update":{"last_verified":"verified 1\n","other":"keep"},"#,
+        r#""browser":{"x":42,"y":[true,null,"z"]}}"#
+    );
+    std::fs::write(&path, original).unwrap();
+    let before = thoron_qa::py::time();
+    let (old, new) = age(&path, 20).unwrap();
+    let after = thoron_qa::py::time();
+    assert_eq!(old, "verified 1\n");
+    let stamp: i64 = new
+        .strip_prefix("verified ")
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap();
+    let earliest = before as i64 - 20 * 86400 - 60;
+    let latest = after as i64 - 20 * 86400 + 60;
+    assert!((earliest..=latest).contains(&stamp), "{new} at {before}..{after}");
+    let saved = thoron_qa::py::loads(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["thoron_update"]["last_verified"], json!(new));
+    assert_eq!(saved["thoron_update"]["other"], json!("keep"));
+    assert_eq!(saved["browser"]["x"], json!(42));
+    assert_eq!(saved["browser"]["y"], json!([true, null, "z"]));
+}
+
+#[test]
+fn age_refuses_a_file_without_the_last_verified_record() {
+    let tmp = Temp::new("age-refused");
+    for content in [
+        r#"{"thoron_update":{"other":"x"}}"#,
+        r#"{"browser":{"x":1}}"#,
+        r#"{"thoron_update":{"last_verified":5}}"#,
+    ] {
+        let path = tmp.path().join("Local State");
+        std::fs::write(&path, content).unwrap();
+        let error = age(&path, 20).unwrap_err();
+        assert!(error.to_string().contains("thoron_update.last_verified"), "{error}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+    }
+}
+
+#[test]
+fn each_badge_result_keeps_its_own_accessibility_tree() {
+    let first = tree_file(Path::new("drive-badge.json"));
+    let second = tree_file(Path::new("drive-overdue.json"));
+    assert_ne!(first, second);
+    assert!(first.to_string_lossy().contains("drive-badge"));
+    assert!(second.to_string_lossy().contains("drive-overdue"));
 }
 
 #[test]
@@ -417,6 +580,46 @@ fn the_scripts_read_the_badge_in_a_window_and_start_two_browsers_of_one_copy() {
     ] {
         assert!(two.contains(words), "{words}");
     }
+}
+
+#[test]
+fn the_badge_script_ages_the_record_and_starts_the_browser_again() {
+    let script = BADGE_SCRIPT;
+    for words in [
+        "step overdue",
+        "kill \"$server\"",
+        "wait \"$server\"",
+        "linux-browser-update-check age \"/home/tester/badge-profile/Local State\" 20",
+        "\"$out/age.txt\"",
+        "\"$out/age_exit\"",
+        "start_badge overdue && echo yes > \"$out/overdue-started\"",
+        "drive badge 300 drive-overdue.json",
+        "close_badge overdue-closed",
+    ] {
+        assert!(script.contains(words), "{words}");
+    }
+    let badge_at = script.find("step badge").unwrap();
+    let overdue_at = script.find("step overdue").unwrap();
+    let nothing_at = script.find("step \"nothing installed\"").unwrap();
+    let done_at = script.find("step done").unwrap();
+    assert!(badge_at < overdue_at && overdue_at < nothing_at && nothing_at < done_at);
+    // the browser's switches are written once, in the start function both steps use
+    for switch in [
+        "--ozone-platform=x11",
+        "--user-data-dir=/home/tester/badge-profile",
+        "--enable-ui-devtools=@UI_DEVTOOLS@",
+        "--enable-features=ui-debug-tools-enable-synthetic-events",
+        "--host-resolver-rules=MAP github.com",
+        "--ignore-certificate-errors-spki-list=$SPKI",
+    ] {
+        assert_eq!(script.matches(switch).count(), 1, "{switch}");
+    }
+    assert!(script.contains("start_badge() {"), "the start function");
+    assert_eq!(
+        script.matches("start_badge ").count(),
+        2,
+        "both starts use the function"
+    );
 }
 
 #[test]

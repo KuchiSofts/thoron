@@ -14,7 +14,10 @@ use std::io;
 use std::path::Path;
 
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::about_updater_states_check::{asks_relaunch, checking, downloads_problem, says_update, MENU_LABEL};
+use thoron_qa::about_updater_states_check::{
+    asks_relaunch, checking, downloads_problem, js_note, says, says_update, BLOCKED, MENU_LABEL, NOTE_OVERDUE,
+    OVERDUE_MENU_ITEM, OVERDUE_MENU_LABEL,
+};
 use thoron_qa::cdp::{self, WebSocket};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::py;
@@ -146,10 +149,10 @@ fn read_tree(page: &Value) -> Result<String> {
     Ok(tree.as_str().unwrap_or_default().to_string())
 }
 
-/// `drive badge`: the About page makes the copy look now and says the release is out; then the app menu is read
-/// on chrome://accessibility, up to [`MENU_TRIES`] times (pressed again only when it reads as closed): `button`
-/// (its label), `button_name`, `menu` (its items' names) and `tries` go into `found`, the last tree read into
-/// `tree_file`.
+/// `drive badge`: the About page makes the copy look now and says the release is out (or that it could not check),
+/// with the note under the status kept as `note`; then the app menu is read on chrome://accessibility, up to
+/// [`MENU_TRIES`] times (pressed again only when it reads as closed): `button` (its label), `button_name`, `menu`
+/// (its items' names) and `tries` go into `found`, the last tree read into `tree_file`.
 pub fn drive_badge(
     port: u16,
     read: &str,
@@ -173,6 +176,26 @@ pub fn drive_badge(
         &|t| !t.is_empty() && !checking().is_match(t),
         120.0,
     )?;
+    let note = (|| -> Result<String> {
+        let mut ws = socket(&page)?;
+        let reply = ws.call(
+            "Runtime.evaluate",
+            json!({"expression": js_note(), "returnByValue": true}),
+        );
+        ws.close();
+        let reply = reply?;
+        let result = py::index_of(&reply, "result")?;
+        Ok(py::get_of(result, "value")?.map(py::str).unwrap_or_default())
+    })();
+    match note {
+        Ok(note) => {
+            if let Value::Map(map) = found {
+                map.insert("note".into(), json!(note));
+            }
+        }
+        Err(e) => push(found, "errors", json!(format!("note: {}", named(&e)))),
+    }
+    save(found)?;
     // the menu is read with the About page gone
     let mut ws = socket(&page)?;
     let navigated = ws.call("Page.navigate", json!({"url": "chrome://accessibility"}));
@@ -286,6 +309,12 @@ pub fn badge_problems(read: ReadFn) -> Vec<String> {
             list_repr(&menu)
         ));
     }
+    if let Some(item) = menu.iter().find(|item| item.starts_with(OVERDUE_MENU_ITEM)) {
+        out.push(format!(
+            "overdue: the first part's app menu shows {} before the record is aged",
+            repr(item)
+        ));
+    }
     // `<status> <path>` per request: the manifest, its signature and the key statements, nothing else
     for line in read("served.txt").lines() {
         let path = line.split_whitespace().nth(1).unwrap_or(line);
@@ -318,6 +347,78 @@ pub fn badge_problems(read: ReadFn) -> Vec<String> {
             "a process asked for root: {}",
             tail(&read("root-asked.txt"), 200)
         ));
+    }
+    out.extend(overdue_problems(read));
+    out
+}
+
+/// The second part of `--badge` (ROADMAP P3.44): the record of the last verified look is aged 20 days and the
+/// stand-in is gone, so the `.deb` copy says on its About page and in its app menu that its update information is not
+/// verified.
+pub fn overdue_problems(read: ReadFn) -> Vec<String> {
+    let mut out = Vec::new();
+    if read("age_exit") != "0" {
+        out.push(format!(
+            "overdue: the record of the last verified look was not aged: {}",
+            tail(&read("age.txt"), 200)
+        ));
+    }
+    if read("overdue-started") != "yes" {
+        out.push(format!(
+            "overdue: Thoron did not start again after the record was aged: {}",
+            tail(&read("overdue-run.txt"), 200)
+        ));
+    }
+    let drive = drive_results(&read("drive-overdue.json"));
+    let errors = py::str_of(drive.get("errors"));
+    let lines = texts(read, "drive-overdue.json");
+    let last = lines.last().map(String::as_str).unwrap_or_default();
+    if !says(last, BLOCKED) {
+        out.push(format!(
+            "overdue: the About page's last line did not say {} ({}; {errors})",
+            repr(BLOCKED),
+            list_repr(&lines)
+        ));
+    }
+    let note = drive["note"].as_str().unwrap_or_default();
+    if !says(note, NOTE_OVERDUE) {
+        out.push(format!(
+            "overdue: the note under the status says {}, not one with {} ({errors})",
+            repr(note),
+            repr(NOTE_OVERDUE)
+        ));
+    }
+    let label = drive["button"].as_str().unwrap_or_default();
+    if label != OVERDUE_MENU_LABEL {
+        out.push(format!(
+            "overdue: the app menu button says {}, not {} ({errors})",
+            repr(label),
+            repr(OVERDUE_MENU_LABEL)
+        ));
+    }
+    let name = drive["button_name"].as_str().unwrap_or_default();
+    if !name.contains(OVERDUE_MENU_LABEL) {
+        out.push(format!(
+            "overdue: the app menu button's accessible name is {}, without {} ({errors})",
+            repr(name),
+            repr(OVERDUE_MENU_LABEL)
+        ));
+    }
+    let menu: Vec<String> = drive["menu"]
+        .as_array()
+        .map(|m| m.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let has_overdue = menu.iter().any(|item| item.starts_with(OVERDUE_MENU_ITEM));
+    if !has_overdue || menu.contains(&menu_item()) {
+        out.push(format!(
+            "overdue: the app menu shows {}, not an item starting with {} and no {} ({errors})",
+            list_repr(&menu),
+            repr(OVERDUE_MENU_ITEM),
+            repr(&menu_item())
+        ));
+    }
+    if read("overdue-closed") != "yes" {
+        out.push("overdue: Thoron did not close after the second look".into());
     }
     out
 }
@@ -466,8 +567,11 @@ pub fn two_problems(read: ReadFn, older: &str, newer: &str) -> Vec<String> {
 /// What the run showed, for the check's first line.
 pub fn badge_said(read: ReadFn) -> String {
     let drive = drive_results(&read("drive-badge.json"));
+    let overdue = drive_results(&read("drive-overdue.json"));
     format!(
-        "{}; the app menu button {} and {} items",
+        "overdue: {}; note {}; {}; the app menu button {} and {} items",
+        texts(read, "drive-overdue.json").join(" | "),
+        repr(overdue["note"].as_str().unwrap_or_default()),
         texts(read, "drive-badge.json").join(" | "),
         repr(drive["button"].as_str().unwrap_or_default()),
         drive["menu"].as_array().map_or(0, Vec::len)

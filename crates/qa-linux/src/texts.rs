@@ -313,7 +313,10 @@ DevTools, as a click, and the open menu is read from the browser window's access
 pressed again, while it is open without its items): one of its items is "Thoron <version> is available", and
 the button's accessible name says "Update" too. Nothing is installed: the stand-in was asked for nothing but the
 manifest, its signature and the key statements (paths ending in /update.json, /update.json.sig, /update.key),
-apt's version of the package is the same, and dpkg --verify finds every file as apt put it.
+apt's version of the package is the same, and dpkg --verify finds every file as apt put it. Then the stand-in
+stops and the copy's last verified look is aged 20 days in the profile's Local State: Thoron starts again, its
+About page says the look was blocked and gives the overdue note, and the app menu shows the overdue badge. The
+time is set back in the profile, not the machine's clock: all WSL machines of a PC share one clock.
 
 With --two-at-once (ROADMAP P3.36), two browsers of one portable copy update it at once: the launcher (the
 copy's profile, DevTools 9335) and the version's own program with a profile of its own (9336), with a share of
@@ -454,8 +457,31 @@ step() { echo "$1" > "$out/reached"; }
 watch_sudo() {  # every process that asks for root during the run
   while true; do pgrep -a '^(sudo|pkexec|su)$' >> "$out/root-asked.txt"; sleep 1; done
 }
-drive() {  # $1 badge or close; $2 seconds
-  timeout $(( $2 + 60 )) runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" linux-browser-update-check drive "$1" @DEVTOOLS@ "$out/drive-$1.json" "$TOOLS" "$W/read_status.js" /opt/kuchisofts/thoron > "$out/drive-$1-err.txt" 2>&1
+drive() {  # $1 badge or close; $2 seconds; $3 its result file's name (drive-$1.json when not given)
+  name="${3:-drive-$1.json}"
+  timeout $(( $2 + 60 )) runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" linux-browser-update-check drive "$1" @DEVTOOLS@ "$out/$name" "$TOOLS" "$W/read_status.js" /opt/kuchisofts/thoron > "$out/${name%.json}-err.txt" 2>&1
+}
+start_badge() {  # $1 a name for the run file; waits until DevTools answers
+  runuser -u tester -- env -u WAYLAND_DISPLAY HOME=/home/tester DISPLAY=:99 /usr/bin/thoron-browser \
+    --ozone-platform=x11 --no-first-run --no-default-browser-check --user-data-dir=/home/tester/badge-profile \
+    --remote-debugging-port=@DEVTOOLS@ --enable-ui-devtools=@UI_DEVTOOLS@ \
+    --enable-features=ui-debug-tools-enable-synthetic-events \
+    '--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' \
+    --ignore-certificate-errors-spki-list=$SPKI about:blank > "$out/$1-run.txt" 2>&1 &
+  for i in $(seq 60); do
+    curl -s -m 2 http://127.0.0.1:@DEVTOOLS@/json/version > /dev/null && return 0
+    sleep 1
+  done
+  return 1
+}
+close_badge() {  # $1 the file to write yes in once every browser of the copy ended
+  drive close 30
+  for i in $(seq 60); do pgrep -u tester -f /opt/kuchisofts/thoron/ > /dev/null || break; sleep 1; done
+  if pgrep -u tester -f /opt/kuchisofts/thoron/ > /dev/null; then
+    pkill -KILL -u tester -f /opt/kuchisofts/thoron/
+  else
+    echo yes > "$out/$1"
+  fi
 }
 
 step install
@@ -473,21 +499,19 @@ sleep 2
 
 step badge
 # in a window on the virtual display; DevTools for its pages, UI DevTools for its toolbar and menus, both 127.0.0.1
-runuser -u tester -- env -u WAYLAND_DISPLAY HOME=/home/tester DISPLAY=:99 /usr/bin/thoron-browser \
-  --ozone-platform=x11 --no-first-run --no-default-browser-check --user-data-dir=/home/tester/badge-profile \
-  --remote-debugging-port=@DEVTOOLS@ --enable-ui-devtools=@UI_DEVTOOLS@ \
-  --enable-features=ui-debug-tools-enable-synthetic-events \
-  '--host-resolver-rules=MAP github.com 127.0.0.1:@PORT@, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' \
-  --ignore-certificate-errors-spki-list=$SPKI about:blank > "$out/badge-run.txt" 2>&1 &
-for i in $(seq 60); do
-  curl -s -m 2 http://127.0.0.1:@DEVTOOLS@/json/version > /dev/null && { echo yes > "$out/started"; break; }
-  sleep 1
-done
+start_badge badge && echo yes > "$out/started"
 drive badge 300
-drive close 30
-for i in $(seq 60); do pgrep -u tester -f /opt/kuchisofts/thoron/ > /dev/null || break; sleep 1; done
-if pgrep -u tester -f /opt/kuchisofts/thoron/ > /dev/null; then pkill -KILL -u tester -f /opt/kuchisofts/thoron/
-else echo yes > "$out/closed"; fi
+close_badge closed
+
+step overdue
+# the stand-in is gone and the last verified look is 20 days old: the copy says its update information is overdue
+kill "$server" 2>/dev/null
+wait "$server" 2>/dev/null
+runuser -u tester -- env HOME=/home/tester "$TOOLS/thoron-qa-linux" linux-browser-update-check age "/home/tester/badge-profile/Local State" 20 > "$out/age.txt" 2>&1
+echo $? > "$out/age_exit"
+start_badge overdue && echo yes > "$out/overdue-started"
+drive badge 300 drive-overdue.json
+close_badge overdue-closed
 
 step "nothing installed"
 dpkg-query -W -f '${Version}' thoron-browser > "$out/version-after.txt" 2>&1

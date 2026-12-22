@@ -541,6 +541,32 @@ pub fn serve(www: &Path, tls_dir: &Path, port: u16, log: &Path) -> Result<()> {
     Ok(())
 }
 
+/// `age <Local State> <days>`: ages the record of the last verified look in a `.deb` copy's `Local State` to
+/// `verified <now minus days, unix seconds>\n`, writes every other value back as it was, and returns the old and
+/// the new value. A file without `thoron_update.last_verified` is refused, since the first look must have written one.
+pub fn age(path: &Path, days: i64) -> Result<(String, String)> {
+    let data = fs::read(path).map_err(|e| files::open_error(&e, path))?;
+    let mut value = thoron_common::pyjson::loads_bytes(&data).map_err(|e| Error::Value(e.to_string()))?;
+    let none = || Error::Value("the file has no thoron_update.last_verified yet".into());
+    let update = value.get_mut("thoron_update").ok_or_else(none)?;
+    let old = update
+        .get("last_verified")
+        .and_then(Value::as_str)
+        .ok_or_else(none)?
+        .to_string();
+    let now = py::time().floor() as i64;
+    let new = format!("verified {}\n", now.saturating_sub(days.saturating_mul(86400)));
+    update.set("last_verified", json!(new));
+    fs::write(path, py::dumps(&value)).map_err(|e| files::open_error(&e, path))?;
+    Ok((old, new))
+}
+
+/// The accessibility tree of a `drive badge` result: beside the result file, named after it so that two results keep
+/// both trees.
+pub(crate) fn tree_file(out: &Path) -> PathBuf {
+    out.with_extension("tree.txt")
+}
+
 /// The stand-in serves inside a Linux test machine only.
 #[cfg(not(target_os = "linux"))]
 pub fn serve(_www: &Path, _tls_dir: &Path, _port: u16, _log: &Path) -> Result<()> {
@@ -732,7 +758,7 @@ pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) ->
     let done = (|| -> Result<()> {
         let read = files::read_text(read_file)?;
         if what == "badge" {
-            let tree = out.with_file_name("menu-tree.txt");
+            let tree = tree_file(out);
             crate::update_cases::drive_badge(port, &read, app, &mut found, &save, &tree)?;
         } else if what == "update" || what == "again" {
             let first = first_page(port)?;
@@ -882,6 +908,24 @@ fn helper(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 Err(e) => machine::stopped(err, &e),
             }
         }
+        Some("age") => {
+            let [_, file, days] = argv else {
+                let _ = writeln!(err, "{}", usage("age <Local State> <days>"));
+                return 2;
+            };
+            let Some(days) = py::int(days) else {
+                let _ = writeln!(err, "{}", usage("age <Local State> <days>"));
+                return 2;
+            };
+            match age(Path::new(file), days) {
+                Ok((old, new)) => {
+                    let _ = writeln!(out, "old: {old:?}");
+                    let _ = writeln!(out, "new: {new:?}");
+                    0
+                }
+                Err(e) => machine::stopped(err, &e),
+            }
+        }
         _ => {
             // drive <update|close> <port> <out> <tools> <read_status.js> <Application folder>
             let [_, what, port, file, _tools, read_file, app] = argv else {
@@ -910,7 +954,7 @@ fn helper(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    if matches!(argv.first().map(String::as_str), Some("serve" | "drive")) {
+    if matches!(argv.first().map(String::as_str), Some("serve" | "drive" | "age")) {
         return helper(argv, out, err);
     }
     let opts = [

@@ -6,6 +6,8 @@
 
 use std::process::{Command, Output};
 
+use thoron_common::python::TempDir;
+
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-qa-linux");
 
 const CHECKS: [(&str, &str); 16] = [
@@ -208,6 +210,44 @@ fn the_refusals_of_the_checks_come_first() {
     let out = run(&["netlog-hosts", "--browser", "b", "--work", "w", "--pref", "no-value"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr).ends_with("error: argument --pref: 'no-value' is not NAME=VALUE\n"));
+}
+
+#[test]
+fn the_age_helper_prints_the_old_and_new_record() {
+    let tmp = TempDir::new("thoron-qa-linux-age-ok-").unwrap();
+    let path = tmp.path().join("Local State");
+    std::fs::write(
+        &path,
+        r#"{"thoron_update":{"last_verified":"verified 1\n"},"browser":{"x":1}}"#,
+    )
+    .unwrap();
+    let out = run(&["linux-browser-update-check", "age", path.to_str().unwrap(), "20"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let said = text(&out.stdout);
+    assert!(said.contains("old:") && said.contains("verified 1"), "{said}");
+    assert!(said.contains("new:") && said.contains("verified "), "{said}");
+    let saved = thoron_common::pyjson::loads(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["browser"]["x"].as_int(), Some(1));
+}
+
+#[test]
+fn the_age_helper_refuses_a_file_without_the_record() {
+    let tmp = TempDir::new("thoron-qa-linux-age-").unwrap();
+    let path = tmp.path().join("Local State");
+    let original = r#"{"thoron_update":{"other":"x"}}"#;
+    std::fs::write(&path, original).unwrap();
+    let out = run(&["linux-browser-update-check", "age", path.to_str().unwrap(), "20"]);
+    assert_eq!(out.status.code(), Some(1));
+    let said = text(&out.stderr);
+    assert!(said.contains("thoron_update.last_verified"), "{said}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    let out = run(&["linux-browser-update-check", "age"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        text(&out.stderr).ends_with("usage: thoron-qa-linux linux-browser-update-check age <Local State> <days>\n"),
+        "{}",
+        text(&out.stderr)
+    );
 }
 
 /// argparse's subparsers: a word that is not `probe` is an invalid choice, and a probe's `--deb` is checked by its

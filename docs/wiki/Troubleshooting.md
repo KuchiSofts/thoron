@@ -158,6 +158,27 @@ out. Someone with administrator rights installs it with the installer ([Install]
 - The import report, `Thoron import report.json` in the profile's folder, says how many of each kind came over
   and why the rest did not.
 
+## Extensions stopped working after User Account Control was turned on
+
+Many extensions fail at once, their pages say `ERR_FILE_NOT_FOUND`, and nothing was removed. This happens when
+Thoron ran with full administrator rights for a time (User Account Control was off, or you used the built-in
+administrator account) and now runs as an ordinary user. What updated in that time got permissions that let only
+administrators open it. The extensions and their data are still there.
+
+1. Close Thoron.
+2. Right-click **Start** and open **Terminal (Admin)**, with the same Windows account that uses Thoron.
+3. In a PowerShell tab, run this line. It gives the files in the profile the ordinary permissions of its folder and
+   deletes nothing:
+
+   ```powershell
+   icacls "$env:LOCALAPPDATA\Thoron\User Data" /reset /T /C /Q
+   ```
+
+   For a portable copy, put the path of its own `User Data` folder there instead.
+4. Start Thoron.
+
+Leave User Account Control on: it isn't the fault. From Thoron 0.1.13 on, updates no longer get those permissions.
+
 ## Passwords are gone on another PC
 
 A portable copy's saved passwords and sign-ins are locked to the Windows account that saved them. On another

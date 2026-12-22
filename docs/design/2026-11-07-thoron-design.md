@@ -516,8 +516,8 @@ The calls:
    With no snapshot that verifies, it offers to keep the profile as it is, with that warning, or to
    close so the person can copy the profile folder first. The crash path downloads in every update
    mode and on a metered connection: without it the copy cannot start.
-   When the download fails, the start says so, retries at the next start with a network, and says
-   how to go back by hand: uninstall Thoron keeping its data, then run the older release's installer
+   When the download fails, Setup says so, the newer version opens at its next start and a crash of it
+   tries again (see the note below), and Setup says how to go back by hand: uninstall Thoron keeping its data, then run the older release's installer
    (an older installer over a newer install stops with "a higher version is installed"), with the
    same warning about the databases when the versions differ in their Chromium major. When the
    release left was `critical`, the message says that the older version lacks its security fixes.
@@ -525,7 +525,7 @@ The calls:
    the question is built, nothing goes back by itself across a Chromium major version
    (`start_no_way_back reason=major_version`), so no profile meets an older major without the person.
    A way back that did not end in the older version is not tried again at once: the next start opens
-   the newer version, watched with the count kept, and only a crash of it hands off again. So a
+   the newer version, watched with the count kept, and only a start right after another crashed one hands off again. So a
    person who closed Setup to keep the newer version, or a release whose installer can no longer be
    downloaded, never shuts the copy out, and Setup runs once for each new crash. Setup tells the end
    of every crash way back, one that worked too, starts Thoron only in the older version and without

@@ -16979,10 +16979,10 @@ index 223feac31da442cc250596ab3741780de05dd4b9..29228e5c2b8a8dadf54ef131550f5c5b
  TEST(SetupUtilTest, ContainsUnsupportedSwitch) {
 diff --git a/chrome/installer/setup/thoron_old_versions_unittest.cc b/chrome/installer/setup/thoron_old_versions_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..77df014731e3bc64b4bc10dab7276bcd7f2e8f33
+index 0000000000000000000000000000000000000000..5dc9557d2c8ad46382d3d3db60dd82cc3d2d5aa8
 --- /dev/null
 +++ b/chrome/installer/setup/thoron_old_versions_unittest.cc
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,229 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -16997,6 +16997,8 @@ index 0000000000000000000000000000000000000000..77df014731e3bc64b4bc10dab7276bcd
 +// runs beside a version being put in place or rolled back. These tests run it
 +// on a copy laid out as Thoron lays one out, with the update lock held: a
 +// guard that Chromium's own DeleteOldVersions keeps to what Thoron reads.
++
++#include <windows.h>
 +
 +#include <map>
 +#include <optional>
@@ -17202,6 +17204,8 @@ index 0000000000000000000000000000000000000000..77df014731e3bc64b4bc10dab7276bcd
 +    EXPECT_EQ(Contents(application_), before);
 +  }
 +
++  // A read-only file is not one in use.
++  ASSERT_TRUE(::SetFileAttributes(library.value().c_str(), FILE_ATTRIBUTE_READONLY));
 +  installer::DeleteOldVersions(application_);
 +
 +  EXPECT_FALSE(base::PathExists(folder));
@@ -17563,10 +17567,19 @@ index bbcfeb15c0fb1a9a86916bcb1cf43b1d5c2ebd7e..849e14fec97aa34a4eb3fe2c0c3f4250
    base::win::RegKey key;
  
 diff --git a/chrome/installer/util/delete_old_versions.cc b/chrome/installer/util/delete_old_versions.cc
-index 0ce9e9b6b1e9d69f123611feba83a09dc2db28e8..ae148bcf36615ca65688ace9770bf84394924ba6 100644
+index 0ce9e9b6b1e9d69f123611feba83a09dc2db28e8..4c00b77899a7f2623053ba162f7f5578930ccd36 100644
 --- a/chrome/installer/util/delete_old_versions.cc
 +++ b/chrome/installer/util/delete_old_versions.cc
-@@ -65,22 +65,30 @@ DirectorySet GetOldVersionDirectories(const base::FilePath& install_dir) {
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/installer/util/delete_old_versions.h"
+ 
++#include <windows.h>
++
+ #include <map>
+ #include <memory>
+ #include <set>
+@@ -65,22 +67,30 @@ DirectorySet GetOldVersionDirectories(const base::FilePath& install_dir) {
  }
  
  // Returns a map where the keys are version directory names and values are paths
@@ -17606,7 +17619,7 @@ index 0ce9e9b6b1e9d69f123611feba83a09dc2db28e8..ae148bcf36615ca65688ace9770bf843
  bool DeleteDirectoriesWithoutMatchingExecutable(
      const DirectorySet& directories,
      const ExecutableMap& executables,
-@@ -92,11 +100,7 @@ bool DeleteDirectoriesWithoutMatchingExecutable(
+@@ -92,11 +102,7 @@ bool DeleteDirectoriesWithoutMatchingExecutable(
        const base::FilePath directory_path = install_dir.Append(directory_name);
        LOG(WARNING) << "Attempting to delete stray directory "
                     << directory_path.value();
@@ -17619,7 +17632,7 @@ index 0ce9e9b6b1e9d69f123611feba83a09dc2db28e8..ae148bcf36615ca65688ace9770bf843
      }
    }
    return success;
-@@ -135,9 +139,12 @@ bool DeleteExecutablesWithoutMatchingDirectory(
+@@ -135,9 +141,19 @@ bool DeleteExecutablesWithoutMatchingDirectory(
  
  // Opens |path| with options that prevent the file from being read or written
  // via another handle. As long as the returned object is alive, it is guaranteed
@@ -17628,6 +17641,13 @@ index 0ce9e9b6b1e9d69f123611feba83a09dc2db28e8..ae148bcf36615ca65688ace9770bf843
 +// for because Windows refuses it, and not read access, for a program that runs
 +// or a library that is loaded (P3.50); nothing is written.
  base::File GetFileLock(const base::FilePath& path) {
++  // Windows refuses write access to a read-only file too.
++  const DWORD attributes = ::GetFileAttributes(path.value().c_str());
++  if (attributes != INVALID_FILE_ATTRIBUTES &&
++      (attributes & FILE_ATTRIBUTE_READONLY)) {
++    ::SetFileAttributes(path.value().c_str(),
++                        attributes & ~FILE_ATTRIBUTE_READONLY);
++  }
    return base::File(path, base::File::FLAG_OPEN | base::File::FLAG_READ |
 +                              base::File::FLAG_WRITE |
                                base::File::FLAG_WIN_EXCLUSIVE_READ |

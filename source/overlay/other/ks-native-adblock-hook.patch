@@ -430,7 +430,7 @@ index a09eb48f14d5ef045f76e4b90e8ab68f4db6d0af..cd290a71f8ccbaf9f833de540fd638e2
    //////////////////////////////////////////////////////////////////////////////
    // Login detection data:
 diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
-index d49298a9645b4698d84cffd3bf126702ff2ebbf1..aa0a3e797d20859d172da5c80d465e35f2abc97d 100644
+index d49298a9645b4698d84cffd3bf126702ff2ebbf1..87228c73b4548a8783a83065decd3db16af1f86f 100644
 --- a/chrome/browser/chrome_browser_main.cc
 +++ b/chrome/browser/chrome_browser_main.cc
 @@ -29,6 +29,17 @@
@@ -488,7 +488,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..aa0a3e797d20859d172da5c80d465e35
  
  #if BUILDFLAG(ENABLE_PROCESS_SINGLETON)
    // Allow ProcessSingleton to process messages.
-@@ -1947,6 +1981,21 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
+@@ -1947,6 +1981,22 @@ int ChromeBrowserMainParts::PreMainMessageLoopRunImpl() {
    }
  #endif
  
@@ -499,7 +499,8 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..aa0a3e797d20859d172da5c80d465e35
 +  // Thoron (P3.30): a new version that crashed at start three times in a row
 +  // is not kept. When the copy went back to the version before, this start
 +  // ends here, before any profile is opened, and PostDestroyThreads()
-+  // relaunches the version before.
++  // relaunches the version before; when an installed copy handed off to
++  // ThoronSetup's way back, it ends here too, and ThoronSetup starts Thoron.
 +  if (thoron_update_win::GuardStart(user_data_dir_)) {
 +    return content::RESULT_CODE_NORMAL_EXIT;
 +  }
@@ -510,7 +511,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..aa0a3e797d20859d172da5c80d465e35
    // Desktop construction occurs here, (required before profile creation).
    PreProfileInit();
  
-@@ -2266,6 +2315,12 @@ void ChromeBrowserMainParts::WillRunMainMessageLoop(
+@@ -2266,6 +2316,12 @@ void ChromeBrowserMainParts::WillRunMainMessageLoop(
  void ChromeBrowserMainParts::OnFirstIdle() {
    startup_metric_utils::GetBrowser().RecordBrowserMainLoopFirstIdle(
        base::TimeTicks::Now());
@@ -523,7 +524,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..aa0a3e797d20859d172da5c80d465e35
  #if !BUILDFLAG(IS_ANDROID)
    first_idle_ref_.reset();
  #endif
-@@ -2287,6 +2342,12 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
+@@ -2287,6 +2343,12 @@ void ChromeBrowserMainParts::PostMainMessageLoopRun() {
    // disconnects DBus services in its PostDestroyThreads.
    UpgradeDetector::GetInstance()->Shutdown();
  
@@ -536,7 +537,7 @@ index d49298a9645b4698d84cffd3bf126702ff2ebbf1..aa0a3e797d20859d172da5c80d465e35
    // Start watching hangs up to the end of the process.
    StartWatchingForProcessShutdownHangs();
  
-@@ -2350,6 +2411,15 @@ void ChromeBrowserMainParts::PostDestroyThreads() {
+@@ -2350,6 +2412,15 @@ void ChromeBrowserMainParts::PostDestroyThreads() {
  
    browser_shutdown::RestartMode restart_mode = restart_mode_;
  
@@ -4884,10 +4885,10 @@ index 0000000000000000000000000000000000000000..90f2e0c0a59204407c3b740c4592809d
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..944bead869413ae3db94aff266cb51718a43143a
+index 0000000000000000000000000000000000000000..f25775796d9c61798e08a549a7de40917fc6c84c
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,558 @@
+@@ -0,0 +1,600 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4989,6 +4990,8 @@ index 0000000000000000000000000000000000000000..944bead869413ae3db94aff266cb5171
 +struct StartGuardState {
 +  bool watched = false;
 +  bool fell_back = false;
++  // P3.30, call 7: an installed copy handed off to ThoronSetup's way back.
++  bool handed_off = false;
 +  base::FilePath update_folder;
 +  std::optional<thoron_update::BuildVersion> running;
 +  std::optional<thoron_update::BuildVersion> passed_over;
@@ -5266,6 +5269,12 @@ index 0000000000000000000000000000000000000000..944bead869413ae3db94aff266cb5171
 +                                            *running);
 +}
 +
++namespace {
++// P3.30, design 7.6a call 7: an installed copy's way back after three crashed
++// starts (defined with the way back below).
++thoron_update::HandOff HandOffAfterCrashedStarts();
++}  // namespace
++
 +bool GuardStart(const base::FilePath& user_data_dir) {
 +  const std::optional<thoron_update::BuildVersion> running =
 +      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
@@ -5289,19 +5298,23 @@ index 0000000000000000000000000000000000000000..944bead869413ae3db94aff266cb5171
 +  const base::FilePath program = ProgramFolder(&portable);
 +  base::FilePath exe;
 +  base::PathService::Get(base::FILE_EXE, &exe);
-+  // Only a portable copy keeps the version before; an installed one has no way
-+  // back yet, so its count ends in a line of the log. A crash is told from a
-+  // start ended from outside by the crash handler's reports, which Crashpad
-+  // keeps in the profile folder (install_static::GetCrashDumpLocation).
++  // Only a portable copy keeps the version before; an installed one goes back
++  // through ThoronSetup, which downloads the release it ran before. A crash is
++  // told from a start ended from outside by the crash handler's reports, which
++  // Crashpad keeps in the profile folder (install_static::GetCrashDumpLocation).
 +  const base::FilePath crash_reports =
 +      user_data_dir.AppendASCII("Crashpad").AppendASCII("reports");
 +  const thoron_update::StartGuardResult result = thoron_update::BeginStart(
 +      guard.update_folder, *running, portable ? program : base::FilePath(),
-+      exe.BaseName().value(), crash_reports);
++      exe.BaseName().value(), crash_reports,
++      portable ? base::FunctionRef<thoron_update::HandOff()>(
++                     [] { return thoron_update::HandOff::kNoWayBack; })
++               : base::FunctionRef<thoron_update::HandOff()>(&HandOffAfterCrashedStarts));
 +  using Decision = thoron_update::StartGuardResult::Decision;
 +  guard.watched = result.decision == Decision::kWatched;
 +  guard.fell_back = result.decision == Decision::kFellBack;
-+  return guard.fell_back;
++  guard.handed_off = result.decision == Decision::kHandedOff;
++  return guard.fell_back || guard.handed_off;
 +}
 +
 +void MarkStartGood() {
@@ -5353,6 +5366,33 @@ index 0000000000000000000000000000000000000000..944bead869413ae3db94aff266cb5171
 +  }
 +}
 +
++// Starts ThoronSetup --way-back for the copy in `program`, from a copy of it
++// in a new temporary folder: the installer replaces the version folder this
++// one is in. The copies earlier way backs left are removed first.
++bool LaunchWayBack(const base::FilePath& program, bool without_snapshot, bool crashed_starts) {
++  RemoveWayBackCopies();
++  base::FilePath temp;
++  const base::FilePath setup = program.AppendASCII(version_info::GetVersionNumber())
++                                   .AppendASCII("ThoronSetup.exe");
++  if (!base::CreateNewTempDirectory(
++          base::FilePath::FromASCII(thoron_update::kWayBackCopyPrefix).value(), &temp) ||
++      !base::CopyFile(setup, temp.AppendASCII("ThoronSetup.exe"))) {
++    return false;
++  }
++  base::CommandLine command(temp.AppendASCII("ThoronSetup.exe"));
++  command.AppendSwitch("way-back");
++  command.AppendSwitchPath("program-folder", program);
++  if (without_snapshot) {
++    command.AppendSwitch("without-snapshot");
++  }
++  if (crashed_starts) {
++    command.AppendSwitch("crashed-starts");
++  }
++  base::LaunchOptions options;
++  options.current_directory = temp;
++  return base::LaunchProcess(command, options).IsValid();
++}
++
 +}  // namespace
 +
 +std::optional<thoron_update::WayBackOffer> WayBackForPage() {
@@ -5384,28 +5424,31 @@ index 0000000000000000000000000000000000000000..944bead869413ae3db94aff266cb5171
 +      return WayBackStart::kNoSnapshot;
 +    }
 +  }
-+  // From a copy in a new temporary folder: the installer replaces the version
-+  // folder this one is in.
-+  RemoveWayBackCopies();
-+  base::FilePath temp;
-+  const base::FilePath setup = program.AppendASCII(version_info::GetVersionNumber())
-+                                   .AppendASCII("ThoronSetup.exe");
-+  if (!base::CreateNewTempDirectory(
-+          base::FilePath::FromASCII(thoron_update::kWayBackCopyPrefix).value(), &temp) ||
-+      !base::CopyFile(setup, temp.AppendASCII("ThoronSetup.exe"))) {
-+    return WayBackStart::kFailed;
-+  }
-+  base::CommandLine command(temp.AppendASCII("ThoronSetup.exe"));
-+  command.AppendSwitch("way-back");
-+  command.AppendSwitchPath("program-folder", program);
-+  if (without_snapshot) {
-+    command.AppendSwitch("without-snapshot");
-+  }
-+  base::LaunchOptions options;
-+  options.current_directory = temp;
-+  return base::LaunchProcess(command, options).IsValid() ? WayBackStart::kStarted
-+                                                          : WayBackStart::kFailed;
++  return LaunchWayBack(program, without_snapshot, /*crashed_starts=*/false)
++             ? WayBackStart::kStarted
++             : WayBackStart::kFailed;
 +}
++
++namespace {
++
++thoron_update::HandOff HandOffAfterCrashedStarts() {
++  const std::optional<thoron_update::WayBackOffer> offer = WayBackForPage();
++  if (!offer) {
++    return thoron_update::HandOff::kNoWayBack;
++  }
++  // The older version would open databases the newer one may have moved
++  // ahead (sql::MetaTable); call 7 asks the person about the profile first,
++  // which is not built yet.
++  if (offer->major) {
++    return thoron_update::HandOff::kAcrossMajor;
++  }
++  // Without the restore: the newer version never finished a start.
++  return LaunchWayBack(UserInstallFolder(), /*without_snapshot=*/true, /*crashed_starts=*/true)
++             ? thoron_update::HandOff::kStarted
++             : thoron_update::HandOff::kFailed;
++}
++
++}  // namespace
 +
 +bool WayBackRunsNow() {
 +  const base::FilePath program = UserInstallFolder();
@@ -5448,10 +5491,10 @@ index 0000000000000000000000000000000000000000..944bead869413ae3db94aff266cb5171
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b0009f87d786ef47e3eeb175a4dd1f169101e9f4
+index 0000000000000000000000000000000000000000..a727129023f45dc714c0b3a8eabda6b6d401b94e
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,147 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5497,10 +5540,14 @@ index 0000000000000000000000000000000000000000..b0009f87d786ef47e3eeb175a4dd1f16
 +// each start, after TakePendingSnapshot and before any profile is loaded: the
 +// start before is counted when it crashed (a crash report was written) before
 +// its first idle moment, and after three in a row a portable copy makes the
-+// version before the current one again. True when it did: the caller ends
-+// this start without a window, and the shutdown relaunches the version
-+// `current` names (FellBack). Only for the copy's own profile folder. Blocks;
-+// otherwise never stops the start.
++// version before the current one again, and a copy installed for this user
++// hands off to ThoronSetup's way back without the restore (design 7.6a, call
++// 7; not across a major version, whose question about the profile is not
++// built yet). True when it did either: the caller ends this start without a
++// window; the shutdown relaunches the version `current` names after a portable
++// fall-back (FellBack), and ThoronSetup starts Thoron once an installed copy
++// has gone back. Only for the copy's own profile folder. Blocks; otherwise
++// never stops the start.
 +bool GuardStart(const base::FilePath& user_data_dir);
 +
 +// P3.30: the start got to the browser's first idle moment (its first window
@@ -43640,10 +43687,10 @@ index 0000000000000000000000000000000000000000..c0d3378e76e75947e48d6d3c8c0523eb
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..9a7ae6d0bb664547e8444b1d1cb5866844dae740
+index 0000000000000000000000000000000000000000..e72d5a769ff9eefb9c9a9b05c75ba8b6c3bbad76
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,1256 @@
+@@ -0,0 +1,1272 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43747,6 +43794,14 @@ index 0000000000000000000000000000000000000000..9a7ae6d0bb664547e8444b1d1cb58668
 +// or the wait for Thoron to close stops it), and a start of Thoron meanwhile
 +// shows the window and ends. At the end it starts Thoron again once the browser
 +// has ended, unless the person stopped the wait for Thoron to close.
++//
++// --crashed-starts, with --way-back --without-snapshot (ROADMAP P3.30, design
++// 7.6a call 7): the way back the browser hands off to after three crashed
++// starts of the version installed (start_guard.h). Its words say why it runs,
++// and when it did not go back, that the next start tries again and how to go
++// back by hand (CrashedStartsMessage). It starts Thoron at its end only when
++// the copy runs the older release: the newer one crashes at start, and its
++// start would hand off again at once (WayBackStartsThoron).
 +//
 +// The build for tests (thoron_setup_for_tests, never shipped: its key is the
 +// published test key) also takes --from-folder <dir> (the release's files from
@@ -44464,7 +44519,10 @@ index 0000000000000000000000000000000000000000..9a7ae6d0bb664547e8444b1d1cb58668
 +    return Finish(kNotWentBack, "not_a_copy_for_this_user",
 +                  "Thoron Setup goes back only for a Thoron installed for this user.");
 +  }
-+  SetLabel(L"Going back to the version of Thoron before this one...");
++  const bool crashed_starts = Command().HasSwitch("crashed-starts");
++  SetLabel(crashed_starts ? L"Thoron did not start three times in a row. Going back to the "
++                            L"version of Thoron before this one..."
++                          : L"Going back to the version of Thoron before this one...");
 +  // The profiles of an installed copy: User Data beside Application.
 +  const base::FilePath user_data = program.DirName().AppendASCII("User Data");
 +  std::string older;
@@ -44584,9 +44642,14 @@ index 0000000000000000000000000000000000000000..9a7ae6d0bb664547e8444b1d1cb58668
 +      Finish(kNotWentBack, reason, "Nothing was changed: Thoron stays as it is.");
 +      break;
 +  }
++  if (crashed_starts) {
++    // The person did not ask for this way back: the words say why it ran.
++    g_state.message = base::UTF8ToWide(thoron_update::CrashedStartsMessage(result, stopped));
++  }
 +  // Thoron was told to close for the way back; a wait the person stopped ends
-+  // with Thoron still running.
-+  if (result.end != thoron_update::WayBackEnd::kStopped) {
++  // with Thoron still running. After crashed starts only the older release is
++  // started.
++  if (thoron_update::WayBackStartsThoron(result.end, crashed_starts)) {
 +    StartThoron(program);
 +  }
 +}
@@ -49203,10 +49266,10 @@ index 0000000000000000000000000000000000000000..d9a902481dc19b4b45e816a71bff9a3f
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/start_guard.cc b/components/thoron_update/start_guard.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a9d1441ae04322d6f6c89a18af6a7f696e5cb64d
+index 0000000000000000000000000000000000000000..7d2028bbd25ea983f2f48d1f86ff93f1bcbb67ea
 --- /dev/null
 +++ b/components/thoron_update/start_guard.cc
-@@ -0,0 +1,328 @@
+@@ -0,0 +1,353 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49419,7 +49482,8 @@ index 0000000000000000000000000000000000000000..a9d1441ae04322d6f6c89a18af6a7f69
 +                            const BuildVersion& running,
 +                            const base::FilePath& root,
 +                            const base::FilePath::StringType& browser_name,
-+                            const base::FilePath& crash_reports) {
++                            const base::FilePath& crash_reports,
++                            base::FunctionRef<HandOff()> hand_off) {
 +  StartGuardResult result;
 +  if (update_folder.empty()) {
 +    return result;
@@ -49466,7 +49530,31 @@ index 0000000000000000000000000000000000000000..a9d1441ae04322d6f6c89a18af6a7f69
 +  // start, with nothing counted.
 +  result.crashed = record.crashed;
 +
-+  if (record.crashed >= kCrashedStartsBeforeFallBack) {
++  if (record.crashed >= kCrashedStartsBeforeFallBack && root.empty()) {
++    // An installed copy: ThoronSetup's way back (design 7.6a, call 7).
++    const HandOff handed = hand_off();
++    if (handed == HandOff::kStarted) {
++      // The count is kept: a start after a way back that did not end in the
++      // older version (no network, ThoronSetup closed) hands off again. This
++      // start ends in an ordinary way.
++      record.phase = Phase::kEnded;
++      WriteStartGuard(update_folder, record);
++      Log(update_folder, "start_handed_off", running, record.crashed);
++      result.decision = GuardDecision::kHandedOff;
++      return result;
++    }
++    if (handed != HandOff::kFailed) {
++      record.phase = Phase::kNoWayBack;
++      WriteStartGuard(update_folder, record);
++      Log(update_folder, "start_no_way_back", running, record.crashed, std::nullopt,
++          handed == HandOff::kAcrossMajor ? "major_version" : "");
++      result.decision = GuardDecision::kNoWayBack;
++      return result;
++    }
++    // Not this time: the start goes on, watched, and the next one tries again.
++    Log(update_folder, "start_fall_back_failed", running, record.crashed, std::nullopt,
++        "setup_not_started");
++  } else if (record.crashed >= kCrashedStartsBeforeFallBack) {
 +    const std::optional<BuildVersion> back =
 +        WayBack(root, update_folder, running, browser_name);
 +    if (!back) {
@@ -49537,10 +49625,10 @@ index 0000000000000000000000000000000000000000..a9d1441ae04322d6f6c89a18af6a7f69
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/start_guard.h b/components/thoron_update/start_guard.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..f12e2c389f9645cec34a34e9e9289f1251bd8832
+index 0000000000000000000000000000000000000000..13ee883a997c44d5a47a7ee81b38b75bec5aabc2
 --- /dev/null
 +++ b/components/thoron_update/start_guard.h
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,207 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49554,6 +49642,7 @@ index 0000000000000000000000000000000000000000..f12e2c389f9645cec34a34e9e9289f12
 +#include <string_view>
 +
 +#include "base/files/file_path.h"
++#include "base/functional/function_ref.h"
 +#include "components/thoron_update/manifest.h"
 +
 +// A new version that crashes at start is not kept (ROADMAP P3.30).
@@ -49574,6 +49663,12 @@ index 0000000000000000000000000000000000000000..f12e2c389f9645cec34a34e9e9289f12
 +// that exact version, and takes the next release as usual. The copy alone
 +// decides this from what happened on its own PC: nothing in a manifest is read
 +// here (THREAT_MODEL U11).
++//
++// A copy installed for one user keeps no version before (design 7.6a): after
++// the same count its way back is ThoronSetup's (way_back.h, call 7), which
++// downloads the installer of the release the copy ran before. The browser
++// hands off to it and the start ends; the count is kept, so a start after a
++// way back that did not end in the older version hands off again.
 +//
 +// A record alone cannot tell a crash from a start ended from outside (a kill,
 +// a power cut, the session's end). The crash handler (Crashpad) can: it writes
@@ -49647,6 +49742,25 @@ index 0000000000000000000000000000000000000000..f12e2c389f9645cec34a34e9e9289f12
 +// report now.
 +LastStartEnd LastEndFromCrashReports(const StartGuardRecord& before, int64_t newest_report);
 +
++// What an installed copy's way back (ThoronSetup --way-back, way_back.h) did
++// when BeginStart asked for it.
++enum class HandOff {
++  // ThoronSetup runs the way back: this start ends without a window.
++  kStarted,
++  // The copy has no way back (no previous-release, not a copy installed for
++  // this user): as for a portable copy without one.
++  kNoWayBack,
++  // The way back would cross a Chromium major version. The first start of the
++  // older version would then have to ask about the profile before any is
++  // opened (design 7.6a, call 7), which is not built yet, so nothing goes back
++  // by itself: the older version would open databases the newer one may have
++  // moved ahead.
++  kAcrossMajor,
++  // ThoronSetup could not be started: this start goes on, watched, and the
++  // next one tries again.
++  kFailed,
++};
++
 +struct StartGuardResult {
 +  enum class Decision {
 +    // Nothing to watch: the version is good or was given up, or there is no
@@ -49661,6 +49775,10 @@ index 0000000000000000000000000000000000000000..f12e2c389f9645cec34a34e9e9289f12
 +    kFellBack,
 +    // Too many crashed starts and no way back: logged, no longer watched.
 +    kNoWayBack,
++    // An installed copy handed off to ThoronSetup's way back (HandOff::kStarted):
++    // the caller ends this start without a window and starts nothing;
++    // ThoronSetup starts Thoron once the copy runs the older release.
++    kHandedOff,
 +  };
 +  Decision decision = Decision::kNotWatched;
 +  // The crashed starts in a row, this start's count included.
@@ -49686,13 +49804,17 @@ index 0000000000000000000000000000000000000000..f12e2c389f9645cec34a34e9e9289f12
 +// back. Going back takes the update folder's lock (package.h) and writes the
 +// passed-over record before it switches; when another holds the lock, the
 +// record cannot be written or the switch fails, this start goes on watched and
-+// the next one tries again. Each step is one line in update.log with versions
-+// and counts. The reports are listed only for a version that is watched.
++// the next one tries again. For a copy without `root` (an installed one),
++// `hand_off` is called instead, only once the count is reached, and only it
++// decides whether there is a way back (HandOff). Each step is one line in
++// update.log with versions and counts. The reports are listed only for a
++// version that is watched.
 +StartGuardResult BeginStart(const base::FilePath& update_folder,
 +                            const BuildVersion& running,
 +                            const base::FilePath& root,
 +                            const base::FilePath::StringType& browser_name,
-+                            const base::FilePath& crash_reports);
++                            const base::FilePath& crash_reports,
++                            base::FunctionRef<HandOff()> hand_off);
 +
 +// The start of `running` got to its first idle moment (its first window, the
 +// session restored, the start's tasks run; or, in the background, the whole
@@ -49716,10 +49838,10 @@ index 0000000000000000000000000000000000000000..f12e2c389f9645cec34a34e9e9289f12
 +#endif  // COMPONENTS_THORON_UPDATE_START_GUARD_H_
 diff --git a/components/thoron_update/start_guard_unittest.cc b/components/thoron_update/start_guard_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..9ed6feb5d2c3e0447eb72475e63cd3928a78bf3a
+index 0000000000000000000000000000000000000000..9e7ac09a3d503a212aae242d43c746aa0608169b
 --- /dev/null
 +++ b/components/thoron_update/start_guard_unittest.cc
-@@ -0,0 +1,399 @@
+@@ -0,0 +1,509 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49753,6 +49875,12 @@ index 0000000000000000000000000000000000000000..9ed6feb5d2c3e0447eb72475e63cd392
 +
 +BuildVersion V(const char* text) {
 +  return *ParseBuildVersion(text);
++}
++
++// A portable copy has a way back of its own: ThoronSetup's is never asked for.
++HandOff NoHandOff() {
++  ADD_FAILURE() << "an installed copy's way back was asked for";
++  return HandOff::kNoWayBack;
 +}
 +
 +// A portable copy (swap.h): Application\<version>\thoron.exe for each version,
@@ -49796,7 +49924,7 @@ index 0000000000000000000000000000000000000000..9ed6feb5d2c3e0447eb72475e63cd392
 +  }
 +
 +  StartGuardResult Start(const char* running) {
-+    return BeginStart(update_, V(running), root_, kBrowser, reports_);
++    return BeginStart(update_, V(running), root_, kBrowser, reports_, &NoHandOff);
 +  }
 +
 +  // The start before crashed, then this one begins.
@@ -49883,7 +50011,7 @@ index 0000000000000000000000000000000000000000..9ed6feb5d2c3e0447eb72475e63cd392
 +
 +TEST_F(ThoronUpdateStartGuardTest, WithoutAnUpdateFolderNothingIsWatched) {
 +  const StartGuardResult result =
-+      BeginStart(base::FilePath(), V(kNew), root_, kBrowser, reports_);
++      BeginStart(base::FilePath(), V(kNew), root_, kBrowser, reports_, &NoHandOff);
 +  EXPECT_EQ(result.decision, GuardDecision::kNotWatched);
 +  EXPECT_FALSE(base::PathExists(update_));
 +}
@@ -50024,7 +50152,8 @@ index 0000000000000000000000000000000000000000..9ed6feb5d2c3e0447eb72475e63cd392
 +TEST_F(ThoronUpdateStartGuardTest, ACopyThatCannotGoBackSaysSoOnceAndStopsCounting) {
 +  auto start = [&] {
 +    Crash();
-+    return BeginStart(update_, V(kNew), base::FilePath(), kBrowser, reports_);
++    return BeginStart(update_, V(kNew), base::FilePath(), kBrowser, reports_,
++                      [] { return HandOff::kNoWayBack; });
 +  };
 +  for (int i = 0; i < 3; ++i) {
 +    start();
@@ -50036,6 +50165,109 @@ index 0000000000000000000000000000000000000000..9ed6feb5d2c3e0447eb72475e63cd392
 +  EXPECT_EQ(Count(Log(), "start_no_way_back"), 1u);
 +  EXPECT_EQ(CurrentVersion(root_), V(kNew));
 +  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPassedOverFile)));
++}
++
++// An installed copy (no `root`): after three crashed starts the browser hands
++// off to ThoronSetup's way back (design 7.6a, call 7), and a start after a way
++// back that did not end in the older version hands off again.
++TEST_F(ThoronUpdateStartGuardTest, AfterThreeCrashedStartsAnInstalledCopyHandsOffToSetup) {
++  int asked = 0;
++  auto start = [&](const char* running) {
++    return BeginStart(update_, V(running), base::FilePath(), kBrowser, reports_, [&] {
++      ++asked;
++      return HandOff::kStarted;
++    });
++  };
++  EXPECT_EQ(start(kNew).decision, GuardDecision::kWatched);
++  Crash();
++  EXPECT_EQ(start(kNew).crashed, 1);
++  Crash();
++  EXPECT_EQ(start(kNew).crashed, 2);
++  EXPECT_EQ(asked, 0);
++  Crash();
++  const StartGuardResult fourth = start(kNew);
++  EXPECT_EQ(fourth.decision, GuardDecision::kHandedOff);
++  EXPECT_EQ(fourth.crashed, 3);
++  EXPECT_EQ(asked, 1);
++  EXPECT_TRUE(RecordIs(kNew, 3, Phase::kEnded));
++  EXPECT_NE(Log().find(std::string("start_handed_off running=") + kNew + " crashed=3\n"),
++            std::string::npos);
++  // ThoronSetup writes passed-over itself, under the update lock; the guard
++  // does not, and switches nothing.
++  EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPassedOverFile)));
++  EXPECT_EQ(CurrentVersion(root_), V(kNew));
++
++  // The way back did not happen (no network, ThoronSetup closed): the next
++  // start, crash or not, hands off again with the count kept.
++  const StartGuardResult again = start(kNew);
++  EXPECT_EQ(again.decision, GuardDecision::kHandedOff);
++  EXPECT_EQ(again.crashed, 3);
++  EXPECT_EQ(asked, 2);
++  Crash();
++  EXPECT_EQ(start(kNew).decision, GuardDecision::kHandedOff);
++  EXPECT_EQ(asked, 3);
++
++  // It went back: the older version starts with a count of its own, and
++  // nothing is handed off.
++  const StartGuardResult older = start(kOld);
++  EXPECT_EQ(older.decision, GuardDecision::kWatched);
++  EXPECT_EQ(older.crashed, 0);
++  EXPECT_EQ(asked, 3);
++}
++
++TEST_F(ThoronUpdateStartGuardTest, AnInstalledCopyThatCannotStartSetupTriesAgainAtTheNextCrash) {
++  int asked = 0;
++  auto start = [&] {
++    Crash();
++    return BeginStart(update_, V(kNew), base::FilePath(), kBrowser, reports_, [&] {
++      ++asked;
++      return HandOff::kFailed;
++    });
++  };
++  start();
++  start();
++  start();
++  const StartGuardResult fourth = start();
++  EXPECT_EQ(fourth.decision, GuardDecision::kWatched);
++  EXPECT_EQ(asked, 1);
++  EXPECT_TRUE(RecordIs(kNew, 3, Phase::kStarting));
++  EXPECT_NE(Log().find(std::string("start_fall_back_failed running=") + kNew +
++                       " crashed=3 reason=setup_not_started\n"),
++            std::string::npos);
++  EXPECT_EQ(start().crashed, 4);
++  EXPECT_EQ(asked, 2);
++}
++
++TEST_F(ThoronUpdateStartGuardTest, AnInstalledCopyDoesNotGoBackAcrossAMajorVersionByItself) {
++  auto start = [&] {
++    Crash();
++    return BeginStart(update_, V(kNew), base::FilePath(), kBrowser, reports_,
++                      [] { return HandOff::kAcrossMajor; });
++  };
++  for (int i = 0; i < 3; ++i) {
++    start();
++  }
++  EXPECT_EQ(start().decision, GuardDecision::kNoWayBack);
++  EXPECT_NE(Log().find(std::string("start_no_way_back running=") + kNew +
++                       " crashed=3 reason=major_version\n"),
++            std::string::npos);
++  // Said once: the version is no longer watched.
++  EXPECT_EQ(start().decision, GuardDecision::kNotWatched);
++  EXPECT_EQ(Count(Log(), "start_no_way_back"), 1u);
++}
++
++// Nothing in a manifest or another copy's records reaches the decision: the
++// hand-off is asked for only by the count of this copy's own crashed starts.
++TEST_F(ThoronUpdateStartGuardTest, AnInstalledCopyIsNotHandedOffForStartsEndedFromOutside) {
++  int asked = 0;
++  for (int i = 0; i < 5; ++i) {
++    BeginStart(update_, V(kNew), base::FilePath(), kBrowser, reports_, [&] {
++      ++asked;
++      return HandOff::kStarted;
++    });
++  }
++  EXPECT_EQ(asked, 0);
++  EXPECT_EQ(Count(Log(), "start_ended_outside"), 4u);
 +}
 +
 +TEST_F(ThoronUpdateStartGuardTest, TheWayBackIsOnlyToAnOlderWholeVersionNotPassedOver) {
@@ -56406,10 +56638,10 @@ index 0000000000000000000000000000000000000000..385fe1fb124d1fc15e66c1eaba4992a7
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.cc b/components/thoron_update/way_back.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d3f8467377272bbc704a649b854fa79619ac3dc
+index 0000000000000000000000000000000000000000..6241679c1820d34f1cc8ac96e3576f97410d40cb
 --- /dev/null
 +++ b/components/thoron_update/way_back.cc
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,340 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -56702,13 +56934,60 @@ index 0000000000000000000000000000000000000000..1d3f8467377272bbc704a649b854fa79
 +  return finish(WayBackEnd::kBack);
 +}
 +
++bool WayBackStartsThoron(WayBackEnd end, bool crashed_starts) {
++  return crashed_starts ? end == WayBackEnd::kBack : end != WayBackEnd::kStopped;
++}
++
++std::string CrashedStartsMessage(const WayBackResult& result, bool stopped) {
++  const bool named = result.offer && !result.offer->left.thoron_version.empty() &&
++                     !result.offer->target.thoron_version.empty();
++  const std::string left =
++      named ? "Thoron " + result.offer->left.thoron_version : "This version of Thoron";
++  const std::string older =
++      named ? "Thoron " + result.offer->target.thoron_version : "the version of Thoron before it";
++  const std::string unfixed =
++      result.offer && result.offer->left.critical
++          ? " Until a newer release is installed, Thoron runs without the security fixes of " +
++                (named ? left : std::string("the release it left")) + "."
++          : std::string();
++  std::string text = left + " did not start three times in a row";
++  if (result.end == WayBackEnd::kBack) {
++    return text + ", so " + older + " is installed again." + unfixed;
++  }
++  text += ", and going back to " + older + " did not work: ";
++  switch (result.end) {
++    case WayBackEnd::kDownloadFailed:
++      text += stopped ? "it was stopped"
++                      : "it could not be downloaded, or it is not the installer recorded for it";
++      break;
++    case WayBackEnd::kStopped:
++      text += "it was stopped";
++      break;
++    case WayBackEnd::kBusy:
++    case WayBackEnd::kNoLock:
++      text += "another update of Thoron is running";
++      break;
++    case WayBackEnd::kInstallFailed:
++      text += "its installer did not install it (code " +
++              base::NumberToString(result.installer_code.value_or(-1)) + ")";
++      break;
++    default:
++      text += std::string(WayBackEndName(result.end));
++      break;
++  }
++  return text +
++         ". Nothing was changed. Thoron tries again at its next start. To go back by hand, "
++         "uninstall Thoron and keep its data, then run the installer of " +
++         older + "." + unfixed;
++}
++
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.h b/components/thoron_update/way_back.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..6370c3208ee562c3b25746f1ff3fdf5cc7864c5d
+index 0000000000000000000000000000000000000000..2801f251382f950f486b0ec938aa77fdd4991fed
 --- /dev/null
 +++ b/components/thoron_update/way_back.h
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,213 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -56904,15 +57183,30 @@ index 0000000000000000000000000000000000000000..6370c3208ee562c3b25746f1ff3fdf5c
 +                         const std::vector<std::string>& allowed_hosts,
 +                         const WayBackSteps& steps);
 +
++// P3.30, design 7.6a call 7: a way back that three crashed starts set off
++// (ThoronSetup --way-back --without-snapshot --crashed-starts). ThoronSetup
++// starts Thoron at its end only when the copy runs the older release then: the
++// newer one crashes at start, and its start would hand off again at once. The
++// About page's way back starts Thoron unless the person stopped the wait for
++// Thoron to close.
++bool WayBackStartsThoron(WayBackEnd end, bool crashed_starts);
++
++// The words ThoronSetup shows at the end of a way back that three crashed
++// starts set off: why it ran and what came of it; when it did not go back,
++// that the next start tries again and how to go back by hand. `stopped`: the
++// person closed the window during the download. When the release left was
++// critical, it says that the older release lacks its security fixes.
++std::string CrashedStartsMessage(const WayBackResult& result, bool stopped);
++
 +}  // namespace thoron_update
 +
 +#endif  // COMPONENTS_THORON_UPDATE_WAY_BACK_H_
 diff --git a/components/thoron_update/way_back_unittest.cc b/components/thoron_update/way_back_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..fcdb6494829d1544b2e6eb04ee9e80702c5a9a78
+index 0000000000000000000000000000000000000000..586692a19737fff87be2f59bed7c32eb0eb6ed6b
 --- /dev/null
 +++ b/components/thoron_update/way_back_unittest.cc
-@@ -0,0 +1,627 @@
+@@ -0,0 +1,685 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -57536,6 +57830,64 @@ index 0000000000000000000000000000000000000000..fcdb6494829d1544b2e6eb04ee9e8070
 +  lock.Close();
 +  EXPECT_NE(CheckWayBackAtStart(update_), WayBackAtStart::kRunning);
 +#endif
++}
++
++// P3.30, design 7.6a call 7: the way back three crashed starts set off.
++TEST(ThoronUpdateWayBackAfterCrashesTest, OnlyAWayBackThatWentBackStartsThoronAfterCrashedStarts) {
++  for (WayBackEnd end :
++       {WayBackEnd::kBack, WayBackEnd::kBusy, WayBackEnd::kNoLock, WayBackEnd::kNoWayBack,
++        WayBackEnd::kNotWritten, WayBackEnd::kSnapshotNotVerified, WayBackEnd::kDownloadFailed,
++        WayBackEnd::kStopped, WayBackEnd::kInstallFailed, WayBackEnd::kRestoreFailed}) {
++    // The newer version crashes at start: started again, it would hand off at once.
++    EXPECT_EQ(WayBackStartsThoron(end, /*crashed_starts=*/true), end == WayBackEnd::kBack)
++        << WayBackEndName(end);
++    // The About page's way back told Thoron to close; only a stopped wait leaves it running.
++    EXPECT_EQ(WayBackStartsThoron(end, /*crashed_starts=*/false), end != WayBackEnd::kStopped)
++        << WayBackEndName(end);
++  }
++}
++
++TEST(ThoronUpdateWayBackAfterCrashesTest, TheMessageSaysWhyWhatCameOfItAndTheWayByHand) {
++  WayBackResult result;
++  result.offer = WayBackOffer();
++  result.offer->left.thoron_version = "0.1.13";
++  result.offer->target.thoron_version = "0.1.12";
++  result.end = WayBackEnd::kBack;
++  EXPECT_EQ(CrashedStartsMessage(result, /*stopped=*/false),
++            "Thoron 0.1.13 did not start three times in a row, so Thoron 0.1.12 is installed "
++            "again.");
++  result.offer->left.critical = true;
++  EXPECT_NE(CrashedStartsMessage(result, false).find("without the security fixes of Thoron 0.1.13"),
++            std::string::npos);
++
++  result.end = WayBackEnd::kDownloadFailed;
++  const std::string failed = CrashedStartsMessage(result, false);
++  EXPECT_NE(failed.find("could not be downloaded"), std::string::npos) << failed;
++  EXPECT_NE(failed.find("Thoron tries again at its next start."), std::string::npos) << failed;
++  EXPECT_NE(failed.find("uninstall Thoron and keep its data, then run the installer of Thoron "
++                        "0.1.12."),
++            std::string::npos)
++      << failed;
++  EXPECT_NE(failed.find("without the security fixes of Thoron 0.1.13"), std::string::npos);
++  // The newer version cannot open its About page: no message sends the person there.
++  EXPECT_EQ(failed.find("About page"), std::string::npos);
++  EXPECT_NE(CrashedStartsMessage(result, /*stopped=*/true).find("it was stopped"),
++            std::string::npos);
++
++  result.end = WayBackEnd::kInstallFailed;
++  result.installer_code = 7;
++  EXPECT_NE(CrashedStartsMessage(result, false).find("its installer did not install it (code 7)"),
++            std::string::npos);
++
++  // Another update held the lock before the way back was read: no version is named.
++  WayBackResult busy;
++  busy.end = WayBackEnd::kBusy;
++  EXPECT_EQ(CrashedStartsMessage(busy, false),
++            "This version of Thoron did not start three times in a row, and going back to the "
++            "version of Thoron before it did not work: another update of Thoron is running. "
++            "Nothing was changed. Thoron tries again at its next start. To go back by hand, "
++            "uninstall Thoron and keep its data, then run the installer of the version of Thoron "
++            "before it.");
 +}
 +
 +}  // namespace

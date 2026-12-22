@@ -118,7 +118,7 @@ const HELP: [(&str, usize, u64); 12] = [
     ("windows-security-check", 1266, 0x57d3b1fbbf61dc57),
     ("adblock-proof", 3484, 0x20d02c3563b1e4ad),
     ("adblock-breakage", 3707, 0xc059f029a7776086),
-    ("ui-look-check", 1282, 0x48099115307c22b3),
+    ("ui-look-check", 2358, 0xfc62367f4c7dfcf1),
 ];
 
 /// FNV-1a (64 bits): the help pinned byte for byte without holding all of it here.

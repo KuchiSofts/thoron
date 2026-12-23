@@ -279,7 +279,7 @@ fn good() -> Map {
             "first_window": true, "snapshot": true, "starts": starts, "dialogs": 1,
             "window": true, "current": [OLD, NEW], "passed_over": NEW, "running": [OLD],
             "events": ["start_crashed", "start_crashed", "start_crashed", "start_asked", "start_fell_back"],
-            "asked": ["keep"], "start_guard": guard, "dialog_stayed": true, "bookmarks": after(),
+            "asked": ["keep"], "start_guard": guard, "bookmarks": after(),
             "local_state": kept.clone()
         }
     }))
@@ -312,7 +312,6 @@ fn all_well_gives_no_problem_and_presses_the_buttons_in_order() {
             "click 7020 102",
             "click 7021 102",
             "click 7031 101",
-            "click 7040 100",
             "click 7040 101",
         ]
     );
@@ -671,12 +670,7 @@ fn closed_after_the_second_question_is_as_keep() {
 }
 
 #[test]
-fn damaged_needs_the_dialog_to_stay_after_100_and_then_be_kept() {
-    let found = changed("damaged", "dialog_stayed", json!(false));
-    assert!(
-        found.contains(&"damaged: the dialog did not stay after 100 was pressed".to_string()),
-        "{found:?}"
-    );
+fn damaged_keeps_the_profile() {
     let found = changed("damaged", "bookmarks", json!(BEFORE));
     assert!(
         found.contains(&"damaged: Bookmarks does not hold https://example.com/after".to_string()),

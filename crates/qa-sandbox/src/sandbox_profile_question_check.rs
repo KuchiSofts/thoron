@@ -43,8 +43,8 @@ case gets a fresh copy of --portable with the version folder of --previous besid
               the switch asks again; 102 again lets the new version run alone, with no fallback and a start_good
     closed    the dialog is closed: the browser ends by itself and `start-guard` still says the start is at its
               second crash; the next start asks again and 101 falls back keeping the profile
-    damaged   one byte is added to the snapshot's copy of `Bookmarks` so it no longer verifies; the dialog comes,
-              100 leaves it there, then 101 falls back keeping the profile
+    damaged   one byte is added to the snapshot's copy of `Bookmarks` so it no longer verifies; the dialog comes
+              without the button of 100 (the picture shows it), and 101 falls back keeping the profile
 
 `--portable` is the portable package of the new version, its .zip or its folder; it is a build made for tests, and
 only a build made for tests has `--thoron-test-crash` (the switch ends a start in a crash, after the question would
@@ -488,8 +488,8 @@ fn closed(system: &dyn System, case: &str, root: &str) -> Step<Found> {
     Ok((2, fields))
 }
 
-/// `damaged`: one byte is added to the snapshot's copy of `Bookmarks`; 100 then leaves the question there and 101
-/// falls back keeping the profile.
+/// `damaged`: one byte is added to the snapshot's copy of `Bookmarks`; 101 falls back keeping the profile. 100 is not
+/// pressed: this question has no such button, and Windows ends a dialog that is told to press one it does not have.
 fn damaged(system: &dyn System, case: &str, root: &str, new: &str) -> Step<Found> {
     let bookmarks = logon::join(root, &format!(r"Snapshots\{}\Default\Bookmarks", label(new)));
     let mut bytes = system.read(&bookmarks).map_err(|e| logon::system_message(&e))?;
@@ -500,12 +500,8 @@ fn damaged(system: &dyn System, case: &str, root: &str, new: &str) -> Step<Found
     let Some(dialog) = question(system, case, root, &uc::quiet_flags())? else {
         return Ok((0, Vec::new()));
     };
-    system.click(dialog, BUTTON_PUT_BACK);
-    system.sleep(3000);
-    let mut fields = vec![("dialog_stayed", Ps::Bool(dialog_among(system) == Some(dialog)))];
     let window = answer(system, dialog, BUTTON_KEEP);
-    fields.extend(state(system, root, window));
-    Ok((1, fields))
+    Ok((1, state(system, root, window)))
 }
 
 fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
@@ -761,9 +757,6 @@ pub fn problems(r: &Results) -> Vec<String> {
     kept_profile(r, "closed", &new, &old, &mut out);
 
     // damaged
-    if !uc::yes(r, "damaged", "dialog_stayed") {
-        out.push("damaged: the dialog did not stay after 100 was pressed".into());
-    }
     kept_profile(r, "damaged", &new, &old, &mut out);
 
     out

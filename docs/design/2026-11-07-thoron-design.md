@@ -154,7 +154,9 @@ Debian/Ubuntu derivatives are best-effort.
   runs: sync to the pinned Chromium tag, apply the series,
   build, package, sign, and produce release metadata.
 - It writes `BUILDINFO.json` into every release: Chromium tag, our commit, depot_tools
-  revision, VS/SDK versions, GN args hash, and build timestamp.
+  revision, GN args hash and build timestamp. `thoron-build buildinfo` reads the Chromium revision
+  and compiler versions from the build tree. On Windows the out folder's environment file identifies
+  Visual Studio, MSVC and the SDK. The record omits installation paths and the rest of the environment.
 - Deterministic-build options are enabled where Chromium supports them, so a second builder can
   compare hashes later. That comparison is a stretch goal.
 

@@ -100,6 +100,34 @@ fn test_small_buttons_are_the_process_buttons_under_50_px_as_uia_buttons_printed
 }
 
 #[test]
+fn test_the_app_menu_button_is_found_by_its_class_whatever_it_says() {
+    let button =
+        |name: &str, class: &str, x: f64| Node::new("b").named(name).class(class).pid(PID).at(x, 40.0, 30.0, 28.0);
+    let toolbar = |menu: Node| {
+        browser(vec![Node::new("toolbar").kind(50021).pid(PID).with(vec![
+            button("Thoron", "LocationIconView", 100.0),
+            button("You", "AvatarToolbarButton", 700.0),
+            menu,
+        ])])
+    };
+    for name in ["Thoron", "Update", "Updates not verified", "Action required"] {
+        let world = toolbar(button(name, "BrowserAppMenuButton", 740.0));
+        let found = app_menu_button(&world, PID).unwrap();
+        assert_eq!(found["name"], json!(name));
+        assert_eq!(found["x"], json!(740));
+        assert!(app_menu_button(&world, OTHER).is_none());
+    }
+    // gone while it was read, not there, no desktop
+    assert!(app_menu_button(
+        &toolbar(button("Thoron", "BrowserAppMenuButton", 740.0).vanished()),
+        PID
+    )
+    .is_none());
+    assert!(app_menu_button(&browser(Vec::new()), PID).is_none());
+    assert!(app_menu_button(&browser(Vec::new()).without_root(), PID).is_none());
+}
+
+#[test]
 fn test_menu_items_are_waited_for_and_read_as_the_lines_of_uia_menu_items() {
     let item = |name: &str| Node::new("item").named(name).kind(MENU_ITEM).pid(PID).from(1.0);
     let world = browser(vec![Node::new("menu").kind(50009).pid(PID).with(vec![
@@ -297,4 +325,36 @@ fn test_parameters_bind_as_powershell_binds_them() {
     assert_eq!(bind(&args(&["-"]), &names), Ok(vec![Some("-".into()), None]));
     assert_eq!(int_param("Seconds", " 90 "), Ok(90));
     assert!(int_param("Seconds", "").is_err());
+}
+
+#[test]
+fn test_a_search_by_process_is_taken_apart_for_a_desktop_that_names_no_process() {
+    let (mine, items) = (Condition::ProcessId(PID), Condition::ControlType(MENU_ITEM));
+    assert_eq!(mine.of_process(), Some((PID, Condition::True)));
+    assert_eq!(Condition::And(&mine, &items).of_process(), Some((PID, items)));
+    assert_eq!(items.of_process(), None);
+    assert_eq!(Condition::True.of_process(), None);
+}
+
+#[test]
+fn test_only_the_unnamed_windows_of_the_process_are_searched() {
+    // (what it is, UI Automation's process, Windows' process)
+    let windows = vec![
+        ("mine", 0, Some(PID)),
+        ("another program's", 0, Some(PID + 1)),
+        ("one that is named", PID, Some(PID)),
+        ("no window", 0, None),
+        ("mine, closing", 0, Some(PID)),
+        ("my menu", 0, Some(PID)),
+    ];
+    let found = in_unnamed_windows(
+        windows,
+        PID,
+        |w| (w.1, w.2),
+        |w| match w.0 {
+            "mine, closing" => Err(Failure::new("FindAll", 2, "gone")),
+            _ => Ok(vec![*w]),
+        },
+    );
+    assert_eq!(found.iter().map(|w| w.0).collect::<Vec<_>>(), ["mine", "my menu"]);
 }

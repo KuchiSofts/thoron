@@ -426,6 +426,31 @@ fn the_release_speed_report_takes_no_switches() {
 }
 
 #[test]
+fn a_follow_link_list_with_one_address_is_refused_and_names_the_line() {
+    let tmp = Temp::new("follow-link");
+    let sites = tmp.0.join("sites.txt");
+    std::fs::write(&sites, "https://example.com/\n").unwrap();
+    let out = run(&[
+        "page-load",
+        "run",
+        "--browser",
+        "Thoron=b.exe",
+        "--sites",
+        sites.to_str().unwrap(),
+        "--online",
+        "--work",
+        "w",
+        "--follow-link",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    let said = text(&out.stderr);
+    assert!(
+        said.contains("sites.txt: line 1: write a page and the page it links to"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_replay_says_the_setting_its_archive_was_recorded_with() {
     let tmp = Temp::new("archive-setting");
     let archive = tmp.0.join("archive");

@@ -6,6 +6,8 @@
 
 use std::process::{Command, Output};
 
+use thoron_common::python::TempDir;
+
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-qa-linux");
 
 const CHECKS: [(&str, &str); 16] = [
@@ -166,26 +168,39 @@ fn the_refusals_of_the_checks_come_first() {
     assert!(
         text(&out.stderr).ends_with("error: --scheduled needs --per-user: only the per-user install has the timer\n")
     );
-    // the badge (P3.33) and two browsers at once (P3.36) are runs of their own
-    for other in ["--per-user", "--two-at-once"] {
-        let out = run(&[
-            "linux-browser-update-check",
-            "--archive",
-            "a",
-            "--deb",
-            "b",
-            "--root",
-            "c",
-            "--work",
-            "d",
-            "--linux-tools",
-            "e",
-            "--badge",
-            other,
-        ]);
-        assert_eq!(out.status.code(), Some(2));
-        assert!(text(&out.stderr)
-            .ends_with("error: --per-user, --badge and --two-at-once are runs of their own: give one of them\n"));
+    // the badge (P3.33), two browsers at once (P3.36), crashed starts (P3.30), the profile question (P3.52)
+    // and the About page's way back (P3.27) are runs of their own
+    let runs = [
+        "--per-user",
+        "--badge",
+        "--two-at-once",
+        "--crashed-starts",
+        "--profile-question",
+        "--go-back",
+    ];
+    for (i, first) in runs.iter().enumerate() {
+        for second in &runs[i + 1..] {
+            let out = run(&[
+                "linux-browser-update-check",
+                "--archive",
+                "a",
+                "--deb",
+                "b",
+                "--root",
+                "c",
+                "--work",
+                "d",
+                "--linux-tools",
+                "e",
+                first,
+                second,
+            ]);
+            assert_eq!(out.status.code(), Some(2), "{first} {second}");
+            assert!(text(&out.stderr).ends_with(
+                "error: --per-user, --badge, --two-at-once, --crashed-starts, --profile-question and --go-back are \
+                 runs of their own: give one of them\n"
+            ));
+        }
     }
     let out = run(&["linux-apt-repo-check", "--deb", "avx512=a.deb"]);
     assert_eq!(out.status.code(), Some(2));
@@ -208,6 +223,55 @@ fn the_refusals_of_the_checks_come_first() {
     let out = run(&["netlog-hosts", "--browser", "b", "--work", "w", "--pref", "no-value"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr).ends_with("error: argument --pref: 'no-value' is not NAME=VALUE\n"));
+}
+
+#[test]
+fn the_age_helper_prints_the_old_and_new_record() {
+    let tmp = TempDir::new("thoron-qa-linux-age-ok-").unwrap();
+    let path = tmp.path().join("Local State");
+    std::fs::write(
+        &path,
+        r#"{"thoron_update":{"last_verified":"verified 1\n"},"browser":{"x":1}}"#,
+    )
+    .unwrap();
+    let out = run(&["linux-browser-update-check", "age", path.to_str().unwrap(), "20"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    let said = text(&out.stdout);
+    assert!(said.contains("old:") && said.contains("verified 1"), "{said}");
+    assert!(said.contains("new:") && said.contains("verified "), "{said}");
+    let saved = thoron_common::pyjson::loads(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["browser"]["x"].as_int(), Some(1));
+}
+
+#[test]
+fn the_age_helper_refuses_a_file_without_the_record() {
+    let tmp = TempDir::new("thoron-qa-linux-age-").unwrap();
+    let path = tmp.path().join("Local State");
+    let original = r#"{"thoron_update":{"other":"x"}}"#;
+    std::fs::write(&path, original).unwrap();
+    let out = run(&["linux-browser-update-check", "age", path.to_str().unwrap(), "20"]);
+    assert_eq!(out.status.code(), Some(1));
+    let said = text(&out.stderr);
+    assert!(said.contains("thoron_update.last_verified"), "{said}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    let out = run(&["linux-browser-update-check", "age"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        text(&out.stderr).ends_with("usage: thoron-qa-linux linux-browser-update-check age <Local State> <days>\n"),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn the_browser_update_help_names_the_profile_question() {
+    let out = run(&["linux-browser-update-check", "-h"]);
+    assert_eq!(out.status.code(), Some(0));
+    let help = text(&out.stdout);
+    assert!(help.contains("--profile-question"), "{help}");
+    assert!(help.contains("--crashed-starts"), "{help}");
+    assert!(help.contains("--go-back"), "{help}");
+    assert!(help.contains("one Chromium major version higher"), "{help}");
 }
 
 /// argparse's subparsers: a word that is not `probe` is an invalid choice, and a probe's `--deb` is checked by its

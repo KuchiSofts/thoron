@@ -1,0 +1,18 @@
+# Links to follow and go back from (ROADMAP Q.12), for `thoron-qa-browser page-load run --follow-link --online`:
+# a page and a page of the same site it links to, in a menu that stays when the news on it changes.
+# The first seven have speculation rules, read in their source on 2026-12-23: WordPress's own rule, which
+# fetches a link's page when the button goes down on it ("conservative"). None of the pages looked at prerenders.
+# In two trial runs the next page was prefetched on six of the seven; techcrunch.com's was not.
+https://make.wordpress.org/core/ https://make.wordpress.org/core/handbook/
+https://developer.wordpress.org/ https://developer.wordpress.org/reference/
+https://techcrunch.com/ https://techcrunch.com/latest/
+https://css-tricks.com/ https://css-tricks.com/category/articles/
+https://variety.com/ https://variety.com/v/film/
+https://www.nasa.gov/ https://www.nasa.gov/news/
+https://www.rollingstone.com/ https://www.rollingstone.com/music/
+# No rules: pages for the back-forward cache, and to see that prefetch settings change nothing there.
+https://en.wikipedia.org/wiki/Web_browser https://en.wikipedia.org/wiki/World_Wide_Web
+https://docs.python.org/3/tutorial/index.html https://docs.python.org/3/tutorial/appetite.html
+https://developer.mozilla.org/en-US/docs/Web/JavaScript https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide
+https://www.w3.org/ https://www.w3.org/standards/
+https://news.ycombinator.com/ https://news.ycombinator.com/newest

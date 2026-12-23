@@ -7,6 +7,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use thoron_common::pyjson::{json, Value};
 
@@ -147,6 +148,27 @@ fn test_events_are_skipped_or_kept() {
         ws.events,
         vec![json!({"method": "Page.loadEventFired", "params": {"timestamp": 1.5}})]
     );
+}
+
+#[test]
+fn test_a_call_goes_to_the_session_set() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let got = seen.clone();
+    let (url, server) = devtools(move |msg| {
+        got.lock().unwrap().push(msg.clone());
+        text(&json!({"id": msg["id"], "result": {}}))
+    });
+    let mut ws = WebSocket::new(&url).unwrap();
+    ws.session = Some("S1".into());
+    ws.call("Page.enable", Value::Null).unwrap();
+    ws.session = None;
+    ws.call("Page.enable", Value::Null).unwrap();
+    ws.close();
+    let _ = server.join().unwrap();
+    let sent = seen.lock().unwrap();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0]["sessionId"], json!("S1"));
+    assert!(sent[1].get("sessionId").is_none());
 }
 
 #[test]

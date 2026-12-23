@@ -923,3 +923,93 @@ fn a_running_firefox_is_seen_by_its_lock_link_outside_windows() {
     fs::write(t.firefox.join(".parentlock"), b"").unwrap();
     assert!(!firefox_running(&t.firefox));
 }
+
+fn folder_link(link: &Path, target: &Path, junction: bool) -> bool {
+    if junction {
+        return cfg!(windows)
+            && std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .output()
+                .is_ok_and(|out| out.status.success());
+    }
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_dir(target, link).is_ok();
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link).is_ok();
+}
+
+fn remove_link(link: &Path) {
+    if fs::remove_dir(link).is_err() {
+        let _ = fs::remove_file(link);
+    }
+}
+
+#[test]
+fn test_a_sessions_folder_that_is_a_link_or_junction_is_refused() {
+    // THREAT_MODEL I4: nothing outside the two profiles is read or written through a link or junction.
+    let t = Import::new("links");
+    let outside = t.root.join("Outside");
+    fs::create_dir(&outside).unwrap();
+    let backups = t.root.join("Held backups");
+    fs::create_dir(&backups).unwrap();
+    let newest = packed(&format!(
+        r#"{{"windows": [{{"tabs": [{{"entries": [{}]}}]}}]}}"#,
+        page(1)
+    ));
+    fs::write(backups.join("recovery.jsonlz4"), &newest).unwrap();
+    let mut made = 0;
+    for junction in [false, true] {
+        // Destination Sessions folder as link or junction must be refused.
+        if !folder_link(&t.thoron.join("Sessions"), &outside, junction) {
+            continue;
+        }
+        made += 1;
+        let text = refusal(t.import(false));
+        remove_link(&t.thoron.join("Sessions"));
+        assert!(text.contains("link or junction"), "{text}");
+        assert!(fs::read_dir(&outside).unwrap().next().is_none());
+
+        // Source sessionstore-backups folder as link or junction must be refused.
+        assert!(folder_link(&t.firefox.join("sessionstore-backups"), &backups, junction));
+        let (picked, _, _) = newest_session(&t.firefox);
+        assert_eq!(
+            picked.as_deref(),
+            Some(t.firefox.join("sessionstore.jsonlz4").as_path())
+        );
+        let text = refusal(t.import(false));
+        remove_link(&t.firefox.join("sessionstore-backups"));
+        assert!(text.contains("link or junction"), "{text}");
+        assert!(!t.thoron.join("Sessions").exists());
+    }
+    if made == 0 {
+        eprintln!("this system can make no link to a folder: not checked");
+    }
+}
+
+#[test]
+fn test_a_session_file_that_is_a_link_is_passed_over() {
+    // THREAT_MODEL I4: a symlink session file in the Firefox profile is never followed.
+    let t = Import::new("file-link");
+    let outside = t.root.join("outside.jsonlz4");
+    let outside_data = packed(&format!(
+        r#"{{"windows": [{{"tabs": [{{"entries": [{}]}}]}}]}}"#,
+        page(9)
+    ));
+    fs::write(&outside, &outside_data).unwrap();
+    fs::remove_file(t.firefox.join("sessionstore.jsonlz4")).unwrap();
+    let link = t.firefox.join("sessionstore.jsonlz4");
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(&outside, &link).is_ok();
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(&outside, &link).is_ok();
+    if !made {
+        eprintln!("this system can make no link to a file: not checked");
+        return;
+    }
+    let (path, reading, _) = newest_session(&t.firefox);
+    assert!(path.is_none() && reading.is_none());
+    let text = refusal(t.import(false));
+    assert!(text.contains("no session to import"), "{text}");
+}

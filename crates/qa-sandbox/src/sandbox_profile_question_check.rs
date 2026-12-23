@@ -44,7 +44,8 @@ case gets a fresh copy of --portable with the version folder of --previous besid
     closed    the dialog is closed: the browser ends by itself and `start-guard` still says the start is at its
               second crash; the next start asks again and 101 falls back keeping the profile
     damaged   one byte is added to the snapshot's copy of `Bookmarks` so it no longer verifies; the dialog comes
-              without the button of 100 (the picture shows it), and 101 falls back keeping the profile
+              without the button of 100, so a press of it only closes the question; the next start asks again and
+              101 falls back keeping the profile
 
 `--portable` is the portable package of the new version, its .zip or its folder; it is a build made for tests, and
 only a build made for tests has `--thoron-test-crash` (the switch ends a start in a crash, after the question would
@@ -467,13 +468,13 @@ fn try_again(system: &dyn System, case: &str, root: &str) -> Step<Found> {
     Ok((2, state(system, root, window)))
 }
 
-/// `closed`: the first question is closed and the process ends by itself, leaving `start-guard` as the crash left
+/// `closed`: the first question is closed with `close` and the process ends by itself, leaving `start-guard` as the crash left
 /// it; the next start asks again and 101 falls back.
-fn closed(system: &dyn System, case: &str, root: &str) -> Step<Found> {
+fn closed(system: &dyn System, case: &str, root: &str, close: impl Fn(isize)) -> Step<Found> {
     let Some(dialog) = question(system, case, root, &uc::quiet_flags())? else {
         return Ok((0, Vec::new()));
     };
-    system.close_window(dialog);
+    close(dialog);
     let mut fields = vec![
         ("ended_after_close", Ps::Bool(uc::wait_gone(system, 30))),
         ("start_guard_after_close", start_guard(system, root)),
@@ -488,8 +489,9 @@ fn closed(system: &dyn System, case: &str, root: &str) -> Step<Found> {
     Ok((2, fields))
 }
 
-/// `damaged`: one byte is added to the snapshot's copy of `Bookmarks`; 101 falls back keeping the profile. 100 is not
-/// pressed: this question has no such button, and Windows ends a dialog that is told to press one it does not have.
+/// `damaged`: one byte is added to the snapshot's copy of `Bookmarks`. This question has no button 100, and Windows
+/// closes a dialog that is told to press one it lacks, so a press of 100 must be logged as `closed`; a browser that
+/// offers the damaged copy logs `put_back`. The next start asks again and 101 falls back keeping the profile.
 fn damaged(system: &dyn System, case: &str, root: &str, new: &str) -> Step<Found> {
     let bookmarks = logon::join(root, &format!(r"Snapshots\{}\Default\Bookmarks", label(new)));
     let mut bytes = system.read(&bookmarks).map_err(|e| logon::system_message(&e))?;
@@ -497,11 +499,7 @@ fn damaged(system: &dyn System, case: &str, root: &str, new: &str) -> Step<Found
     system
         .write_bytes(&bookmarks, &bytes)
         .map_err(|e| logon::system_message(&e))?;
-    let Some(dialog) = question(system, case, root, &uc::quiet_flags())? else {
-        return Ok((0, Vec::new()));
-    };
-    let window = answer(system, dialog, BUTTON_KEEP);
-    Ok((1, state(system, root, window)))
+    closed(system, case, root, |dialog| system.click(dialog, BUTTON_PUT_BACK))
 }
 
 fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
@@ -519,7 +517,7 @@ fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
             "put-back" => fallback(system, case, root, BUTTON_PUT_BACK)?,
             "keep" => fallback(system, case, root, BUTTON_KEEP)?,
             "try-again" => try_again(system, case, root)?,
-            "closed" => closed(system, case, root)?,
+            "closed" => closed(system, case, root, |dialog| system.close_window(dialog))?,
             _ => damaged(system, case, root, &new)?,
         };
         // what a question that did not come left behind
@@ -629,7 +627,7 @@ pub fn problems(r: &Results) -> Vec<String> {
         ("keep", &["keep"]),
         ("try-again", &["try_again", "try_again"]),
         ("closed", &["closed", "keep"]),
-        ("damaged", &["keep"]),
+        ("damaged", &["closed", "keep"]),
     ];
 
     for (case, want_asked) in wanted {

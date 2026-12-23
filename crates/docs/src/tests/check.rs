@@ -608,6 +608,118 @@ fn test_a_roadmap_dated_before_its_newest_task_note_is_a_problem() {
 }
 
 #[test]
+fn test_roadmap_lone_pipe_does_not_hide_later_table_errors() {
+    let t = Temp::new();
+    let file = t.write(
+        "ROADMAP.md",
+        &format!(
+            "Last updated: 2026-12-21\n{LEGEND}  |  \n\
+             ## Upstream issue map\n\
+             | #1 | one | P1.1 | ⬜ |\n"
+        ),
+    );
+    assert_eq!(
+        check_roadmap(&file).unwrap(),
+        ["ROADMAP.md:5: Upstream issue map names unknown task P1.1"]
+    );
+}
+
+#[test]
+fn test_roadmap_next_lists_only_open_tasks_including_inside_ranges() {
+    let t = Temp::new();
+    let file = t.write(
+        "ROADMAP.md",
+        &format!(
+            "Last updated: 2026-12-21\n{LEGEND}## Next\n\
+             | | Work | Tasks |\n\
+             |:-:|---|---|\n\
+             | 🔄 | Follow up on Q.2 | P2b.4 - P2b.5, Q.1 |\n\
+             | ⬜ | List with a literal \\| | P2b.4, Q.2, P3.7 |\n\
+             | ⬜ | Range | Q.1 - Q.3 |\n\
+             | ⬜ | Gap | Q.3-Q.5 |\n\
+             ## Tasks\n\
+             - [ ] **P2b.4** first · 🔄\n\
+             - [ ] **P2b.5** second · ⛔\n\
+             - [ ] **Q.1** open\n\
+             - [x] **Q.2** done\n\
+             - [ ] **Q.3** open\n\
+             - [ ] **Q.5** open\n"
+        ),
+    );
+    assert_eq!(
+        check_roadmap(&file).unwrap(),
+        [
+            "ROADMAP.md:7: Next lists completed task Q.2",
+            "ROADMAP.md:7: Next names unknown task P3.7",
+            "ROADMAP.md:8: Next lists completed task Q.2",
+            "ROADMAP.md:9: Next names unknown task Q.4",
+        ]
+    );
+}
+
+#[test]
+fn test_roadmap_now_and_later_follow_the_next_rules_and_each_row_icon_matches_its_tasks() {
+    let t = Temp::new();
+    let file = t.write(
+        "ROADMAP.md",
+        &format!(
+            "Last updated: 2026-12-21\n{LEGEND}## Now\n\
+             | | Work | Tasks |\n\
+             |:-:|---|---|\n\
+             | 🔄 | **Right**: in progress | Q.1, P2b.4 |\n\
+             | ⬜ | **Wrong icon**: one task is in progress | Q.1 - Q.3 |\n\
+             ## Next\n\
+             | 🔄 | **Wrong icon**: none started | Q.3 |\n\
+             ## Later\n\
+             | ⬜ | **Done**: finished | Q.2 |\n\
+             | ⬜ | **Unknown**: missing | Q.9 |\n\
+             | ⬜ | **Bad item**: not a task | soon |\n\
+             | ⛔ | **Right**: blocked | P2b.5 |\n\
+             ## Waiting on\n\
+             | ⬜ | **Left alone** | Q.2 |\n\
+             ## Tasks\n\
+             - [ ] **P2b.4** first · 🔄\n\
+             - [ ] **P2b.5** second · ⛔\n\
+             - [ ] **Q.1** open\n\
+             - [x] **Q.2** done\n\
+             - [ ] **Q.3** open\n"
+        ),
+    );
+    assert_eq!(
+        check_roadmap(&file).unwrap(),
+        [
+            "ROADMAP.md:7: Now lists completed task Q.2",
+            "ROADMAP.md:9: Next status is 🔄, but its tasks are ⬜",
+            "ROADMAP.md:11: Later lists completed task Q.2",
+            "ROADMAP.md:12: Later names unknown task Q.9",
+            "ROADMAP.md:13: Later needs a task ID or a range in one track, not 'soon'",
+        ]
+    );
+}
+
+#[test]
+fn test_roadmap_next_rejects_bad_ranges_and_stops_at_the_first_gap() {
+    let t = Temp::new();
+    let file = t.write(
+        "ROADMAP.md",
+        &format!(
+            "Last updated: 2026-12-21\n{LEGEND}## Next\n\
+             | ⬜ | Reversed | Q.3 - Q.1 |\n\
+             | ⬜ | Mixed | Q.1 - S.2 |\n\
+             | ⬜ | Too large | Q.1-Q.4294967296 |\n\
+             | ⬜ | Missing | Q.1-Q.4294967295 |\n\
+             - [ ] **Q.1** open\n"
+        ),
+    );
+    let problems = check_roadmap(&file).unwrap();
+    assert_eq!(problems.len(), 4);
+    assert!(problems[..3]
+        .iter()
+        .all(|p| p.contains("Next needs a task ID or a range")));
+    assert_eq!(problems[3], "ROADMAP.md:7: Next names unknown task Q.2");
+}
+
+#[test]
 fn test_roadmap_tables_must_match_task_statuses() {
     let t = Temp::new();
     let stale = t.write(

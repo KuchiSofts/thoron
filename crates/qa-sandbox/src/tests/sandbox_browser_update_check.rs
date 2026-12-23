@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::about_updater_states_check::{asks_relaunch, test_key, waits_its_turn, VARIANT};
+use thoron_qa::about_updater_states_check::{asks_relaunch, downloads_note, test_key, waits_its_turn, VARIANT};
 use thoron_qa::sandbox_install_check::Results;
 
 use super::fake_system::FakeSystem;
@@ -53,6 +53,11 @@ fn test_each_failure_is_named() {
         ("running_version", json!(OLDER), "relaunch: thoron.exe"),
         ("new_exe_left", json!(true), "still there"),
         ("text_after", json!("Thoron could not update"), "not up to date"),
+        (
+            "text_after",
+            json!("Nearly up to date! Relaunch Thoron to finish updating."),
+            "not up to date",
+        ),
         ("marker_kept", json!(false), "profile: the file"),
         ("compare_exit", json!(1), "thoron-profile-check"),
     ];
@@ -84,6 +89,9 @@ fn test_an_older_build_that_waited_its_turn_passes_and_one_without_the_take_up_t
     assert!(!waited_its_turn(&good()));
     assert!(!waited_its_turn(&with("take_up", Value::Null)));
     assert!(waits_its_turn(TAKE_UP_LINE) && !asks_relaunch(TAKE_UP_LINE));
+    for left in ["28 hours", "an hour"] {
+        assert!(waits_its_turn(&TAKE_UP_LINE.replace("48 hours", left)), "{left}");
+    }
     assert!(asks_relaunch("Nearly up to date! Relaunch Thoron to finish updating."));
     assert!(!waits_its_turn(
         "Nearly up to date! Relaunch Thoron to finish updating."
@@ -965,7 +973,8 @@ fn test_the_stand_in_serves_the_release_files_only() {
          GET {release}missing.exe HTTP/1.1\r\nHost: github.com\r\nConnection: close\r\n\r\n\
          HEAD {release}thoron-x-installer.exe HTTP/1.1\r\nHost: github.com\r\n\r\n"
     );
-    let server = serve_files(&www, &log).unwrap();
+    let over = temp.path().join("no-over");
+    let server = serve_files(&www, &over, &log).unwrap();
     let mut conn = TcpStream::connect(("127.0.0.1", server.port())).unwrap();
     conn.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
     conn.write_all(sent.as_bytes()).unwrap();
@@ -1038,6 +1047,30 @@ fn served_answer(server: &thoron_qa::http::Server, name: &str) -> Vec<u8> {
 }
 
 #[test]
+fn test_the_stand_in_serves_a_file_from_the_over_folder_first() {
+    let temp = Temp::new("www-over");
+    let www = temp.path().join("www");
+    let over = temp.path().join("out/www");
+    fs::create_dir_all(&www).unwrap();
+    fs::create_dir_all(&over).unwrap();
+    fs::write(www.join("x.exe"), b"from www x").unwrap();
+    fs::write(www.join("y.exe"), b"from www y").unwrap();
+    fs::write(over.join("x.exe"), b"from over x").unwrap();
+    let log = temp.path().join("served.txt");
+    let server = serve_files(&www, &over, &log).unwrap();
+    let x = String::from_utf8(served_answer(&server, "x.exe")).unwrap();
+    assert!(x.contains("\r\n\r\nfrom over x"), "{x}");
+    assert!(!x.contains("from www"), "{x}");
+    let y = String::from_utf8(served_answer(&server, "y.exe")).unwrap();
+    assert!(y.contains("\r\n\r\nfrom www y"), "{y}");
+    // a folder that is not there changes nothing: www answers as before
+    let missing = temp.path().join("no-over");
+    let server = serve_files(&www, &missing, &log).unwrap();
+    let y = String::from_utf8(served_answer(&server, "y.exe")).unwrap();
+    assert!(y.contains("\r\n\r\nfrom www y"), "{y}");
+}
+
+#[test]
 fn test_what_the_stand_ins_handler_raised_ends_the_connection_without_an_answer() {
     // do_GET raised: nothing more is sent, the connection ends, and the server reports it on stderr
     let temp = Temp::new("www-raised");
@@ -1047,7 +1080,8 @@ fn test_what_the_stand_ins_handler_raised_ends_the_connection_without_an_answer(
     // the log is a folder: open(LOG, "a") raises before the request is answered
     let folder = temp.path().join("served-folder");
     fs::create_dir_all(&folder).unwrap();
-    let server = serve_files(&www, &folder).unwrap();
+    let over = temp.path().join("no-over");
+    let server = serve_files(&www, &over, &folder).unwrap();
     assert_eq!(served_answer(&server, "x.exe"), b"");
     assert_eq!(served_answer(&server, "missing.exe"), b"");
     // a file the browser may not read: logged as found, then read_bytes() raises
@@ -1055,7 +1089,8 @@ fn test_what_the_stand_ins_handler_raised_ends_the_connection_without_an_answer(
     {
         use std::os::windows::fs::OpenOptionsExt;
         let log = temp.path().join("served.txt");
-        let server = serve_files(&www, &log).unwrap();
+        let over = temp.path().join("no-over");
+        let server = serve_files(&www, &over, &log).unwrap();
         let held = fs::OpenOptions::new()
             .read(true)
             .share_mode(0)
@@ -1165,6 +1200,36 @@ fn test_two_browsers_that_met_and_ended_with_one_update_pass() {
 }
 
 #[test]
+fn test_two_browsers_newer_than_0_1_11_download_the_release_once() {
+    // P3.42: 0.1.11's own browsers download it twice, a newer one only once
+    let (last, next) = ("160.0.8195.4500", "160.0.8195.4501");
+    let with = |older: &str, downloads: usize| {
+        let mut log = met_log().as_array().unwrap().clone();
+        for _ in 0..downloads {
+            log.push(json!("20261219T100020Z download_done version=160.0.8195.4502"));
+        }
+        let r = merge(&[
+            &two_at_once(),
+            &object(json!({"update_log": log, "current_before": [older], "current_after": [NEWER, older]})),
+        ]);
+        portable_problems(&r, older, NEWER)
+    };
+    assert_eq!(with(last, 2), Vec::<String>::new());
+    assert_eq!(with(next, 1), Vec::<String>::new());
+    // what was not counted is said
+    assert!(downloads_note(last).unwrap().contains(last));
+    assert_eq!(downloads_note(next), None);
+    for n in [0, 2] {
+        assert_eq!(
+            with(next, n),
+            [format!(
+                "two at once: update.log has {n} downloads (download_done), not one"
+            )]
+        );
+    }
+}
+
+#[test]
 fn test_what_went_wrong_with_two_at_once_is_named() {
     let failed = "The update couldn't be installed. Thoron keeps running the version it has.";
     let mut log = met_log().as_array().unwrap().clone();
@@ -1201,6 +1266,11 @@ fn test_what_went_wrong_with_two_at_once_is_named() {
         ),
         ("running_versions", json!([OLDER]), "relaunch: the copy runs"),
         ("text_after", json!("Thoron is out of date"), "not up to date"),
+        (
+            "text_after",
+            json!("Nearly up to date! Relaunch Thoron to finish updating."),
+            "not up to date",
+        ),
         ("second_start", json!(false), "did not both start"),
     ];
     for (field, value, words) in cases {

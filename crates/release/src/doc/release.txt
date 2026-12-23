@@ -31,8 +31,10 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                  measure regressed against docs/perf/baseline.json without an explanation in
                  docs/perf/EXPLAINED.md (Q.3);
                - a speed report is given (--perf-report) and its title does not name the Thoron version
-                 that is released. thoron-qa-browser update-perf begins a report with
-                 "# <after label> against <before label>", so run it with --after-label "Thoron <version>";
+                 that is released, or the comparison.json beside it does not list the three online suites
+                 (Speedometer 3.0, JetStream 2.1, MotionMark 1.3.1). thoron-qa-browser update-perf begins a
+                 report with "# <after label> against <before label>", so run it with --after-label
+                 "Thoron <version>";
                - an evidence file (--sandbox-evidence, --network-report, --update-check,
                  --installed-update-check, --soak, --bench) does not name the build's own browser binary
                  in its "binary_sha256" (a field of a JSON report, a line "binary_sha256: <hex>" of a

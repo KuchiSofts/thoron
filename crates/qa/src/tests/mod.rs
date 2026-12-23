@@ -30,6 +30,7 @@ mod shared_adblock;
 mod shared_checks;
 mod static_files;
 mod uia;
+mod way_back_page;
 #[cfg(windows)]
 mod win;
 mod wsl_test_vm;

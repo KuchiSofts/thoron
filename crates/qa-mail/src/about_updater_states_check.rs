@@ -23,12 +23,12 @@ use thoron_common::pyjson::{json, Value};
 use thoron_common::{sha256, tls};
 use thoron_qa::about_updater_check::READ_STATUS;
 pub use thoron_qa::about_updater_states_check::{
-    app_menu, is_app_menu_button, js_note, js_press_check_again, js_set_mode, js_switch, log_problems_of, BLOCKED,
-    CRITICAL, HALTED, MENU_ITEM, MENU_LABEL, MENU_TRIES, NOTE_OVERDUE, NOTE_VERIFIED, OFF_NOT_LOOKED, OFF_TOLD,
-    TAKE_UP, TELL_ONLY,
+    app_menu, js_note, js_press_check_again, js_set_mode, js_switch, log_problems_of, BLOCKED, CRITICAL, HALTED,
+    MENU_ITEM, MENU_LABEL, MENU_TRIES, NOTE_OVERDUE, NOTE_VERIFIED, OFF_NOT_LOOKED, OFF_TOLD, TAKE_UP, TELL_ONLY,
 };
 use thoron_qa::about_updater_states_check::{
-    bump, certificate, checking, entry, relaunch, signed, test_key, updating, GH_REPO, THORON_VERSION, VARIANT,
+    bump, certificate, checking, entry, relaunch, says_update, signed, test_key, updating, GH_REPO, THORON_VERSION,
+    VARIANT,
 };
 use thoron_qa::adblock_site_switch_check::{devtools_port, open};
 use thoron_qa::cdp::WebSocket;
@@ -52,8 +52,8 @@ pub fn manifest_path() -> String {
 
 /// The words of each case's line (any case; Python's re.I also takes the two Turkish i's for "i").
 pub const CASES: [(&str, &str); 6] = [
-    ("up to date", "up to date"),
-    ("no release", "up to date"),
+    ("up to date", "is up to date"),
+    ("no release", "is up to date"),
     ("error", "update server isn't available right now (HTTP 503)"),
     ("cannot verify", "couldn't verify the update information"),
     ("no package", "is available, but not yet for this type of computer"),
@@ -1246,8 +1246,9 @@ pub fn mode_cases(
         if downloaded || current != run.version || newer_made {
             problems.push("schedule: tell me installed or downloaded".into());
         }
-        // the badge's short label says "Update", not "Error" (browser_app_menu_button.cc)
-        if !pressed_on.iter().any(|b| b == MENU_LABEL) {
+        // the badge's short label says "Update", not "Error" (browser_app_menu_button.cc); from 0.1.13 the button's
+        // name says it beside "Thoron"
+        if !pressed_on.iter().any(|b| says_update(b)) {
             problems.push(format!(
                 "schedule: the app menu button is not {MENU_LABEL:?} ({})",
                 texts(&pressed_on)

@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 83% complete
 
-`█████████████████░░░` **249 of 301** tasks done · 37 in progress · updated 2026-12-23
+`█████████████████░░░` **250 of 301** tasks done · 36 in progress · updated 2026-12-23
 
 #### Phases
 
@@ -247,7 +247,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 61% | 11 / 18 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
-| 🔄 | **B** [Branding](ROADMAP.md#branding-b) | `██████████████████░░` 88% | 7 / 8 |
+| ✅ | **B** [Branding](ROADMAP.md#branding-b) | `████████████████████` 100% | 8 / 8 |
 | 🔄 | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `█████████████████░░░` 86% | 6 / 7 |
 
 #### Now
@@ -611,12 +611,12 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>B · Branding</b> · 7 / 8</summary>
+<summary>✅ <b>B · Branding</b> · 8 / 8</summary>
 
 - ✅ **B.1** Icon concepts (3 original concepts, previews at 16-256 px on light and dark backgrounds) and the owner's choice
 - ✅ **B.2** Final asset set: colour and mono SVG, PNG 16-512, multi-size `.ico`
 - ✅ **B.3** Chromium resource integration: product logos, `.ico`, installer images, Linux icons, About page and new-tab logo
-- 🔄 **B.4** Release-page and social preview visuals
+- ✅ **B.4** Release-page and social preview visuals
 - ✅ **B.5** File type icons: Thoron's own icons for the files it opens (PDF, HTML and HTM, XHTML, SHTML, SVG, WEBP, MHTML and the other types it registers), one professional set drawn with the Thoron icon, each type recognisable at a glance and sharp at every size Windows and Linux show (16 to 256 px, high-DPI screens, light and dark)
 - ✅ **B.6** A new Thoron icon: a deeper indigo, a look of its own, top quality, clear on every device, resolution and screen (16 to 1024 px, 100 to 400 % scaling, light and dark backgrounds, taskbar, Start menu, desktop, tabs); it uses the whole of its square where the system allows it (on the desktop it fills all the space it can, with no wasted margin)
 - ✅ **B.7** The Thoron icon as the loading animation: while a page loads, its tab shows the Thoron icon turning, smooth and sharp at every scale, instead of Chromium's spinner; the system's reduce-motion setting is followed

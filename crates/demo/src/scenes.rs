@@ -23,7 +23,6 @@ use crate::{launch_args, pure_path, site, MAIL, MAIL_PASSWORD, MAIL_USER, NEWS, 
 #[link(name = "user32")]
 extern "system" {
     fn PostMessageW(hwnd: Hwnd, message: u32, wparam: usize, lparam: isize) -> i32;
-    fn SetProcessDpiAwarenessContext(value: isize) -> i32;
 }
 
 #[link(name = "dwmapi")]
@@ -32,15 +31,6 @@ extern "system" {
 }
 
 const DWMWA_EXTENDED_FRAME_BOUNDS: u32 = 9;
-
-/// Per monitor v2: real pixels everywhere (as the Python recorder set it when loaded).
-pub fn dpi_aware() {
-    // SAFETY: a plain call with a constant (DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); it fails harmlessly
-    // when the process has its awareness already.
-    unsafe {
-        SetProcessDpiAwarenessContext(-4);
-    }
-}
 
 // ---------------------------------------------------------------- the browser
 

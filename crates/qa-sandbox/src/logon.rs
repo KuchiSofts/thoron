@@ -145,6 +145,8 @@ pub trait System {
     fn find_dialog(&self, pid: u32) -> Option<isize>;
     /// A task dialog's button pressed by its ID: TDM_CLICK_BUTTON sent to it.
     fn click(&self, dialog: isize, button: i32);
+    /// A picture of the window, as it draws itself, written to `file` as a PNG.
+    fn picture(&self, window: isize, file: &str) -> io::Result<()>;
     /// `Get-Process <name> -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }`: the ids of the processes of
     /// that name.
     fn pids(&self, name: &str) -> Vec<u32>;
@@ -478,6 +480,10 @@ impl System for Real {
 
     fn click(&self, dialog: isize, button: i32) {
         native::click(dialog, button);
+    }
+
+    fn picture(&self, window: isize, file: &str) -> io::Result<()> {
+        fs::write(file, native::picture(window)?)
     }
 
     fn pids(&self, name: &str) -> Vec<u32> {
@@ -1985,6 +1991,17 @@ mod native {
         thoron_qa::win::dialogs(pid).first().copied()
     }
 
+    /// The window's picture as a PNG.
+    pub fn picture(window: isize) -> std::io::Result<Vec<u8>> {
+        use thoron_qa::win;
+        let taken = win::capture(win::window_pid(window), window).map_err(std::io::Error::other)?;
+        Ok(thoron_qa_adblock_lists::pngfile::encode(
+            taken.w,
+            taken.h,
+            &taken.to_rgb(),
+        ))
+    }
+
     /// GetLongPathNameW: the path with its short names in their long form; None when Windows cannot say.
     pub fn long_path(path: &str) -> Option<String> {
         use windows::core::HSTRING;
@@ -2540,6 +2557,10 @@ mod native {
 
     pub fn find_dialog(_pid: u32) -> Option<isize> {
         None
+    }
+
+    pub fn picture(_window: isize) -> std::io::Result<Vec<u8>> {
+        Err(std::io::ErrorKind::Unsupported.into())
     }
 
     pub fn long_path(_path: &str) -> Option<String> {

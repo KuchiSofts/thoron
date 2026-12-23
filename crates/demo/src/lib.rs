@@ -271,7 +271,7 @@ pub fn connection_class(text: &str) -> &'static str {
 
 #[cfg(windows)]
 fn record_scene(a: &Options, work: &Path, out: &mut dyn Write) -> Result<()> {
-    scenes::dpi_aware();
+    thoron_qa::win::dpi_aware();
     match a.scene.as_str() {
         "probe" => scenes::probe(&a.browser, work, &a.out),
         "adblock" => scenes::adblock(&a.browser, work, &a.out.join("thoron-adblock.gif"), a.keep_frames, out),

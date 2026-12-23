@@ -535,6 +535,8 @@ fn test_a_started_program_is_waited_for_and_ended_as_stop_process_ends_it() {
     // a program still running has no exit code yet ($null)
     assert_eq!(system.exit_code(p), None);
     system.kill(p);
+    // kill waits 5 s at most, and a busy PC can need longer
+    assert!(system.wait(p, Some(10_000)));
     let killed = if cfg!(windows) { Some(-1) } else { None };
     assert_eq!(system.exit_code(p).filter(|_| cfg!(windows)), killed);
 

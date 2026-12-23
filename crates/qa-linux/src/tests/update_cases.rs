@@ -1373,6 +1373,8 @@ fn prepare_go_back_makes_the_two_later_archives_and_bookmarks() {
             .find(|m| m.0.name == format!("ThoronPortable/Application/{version}/thoron"))
             .unwrap();
         assert_eq!(program.1, format!("\x7fELF name={version}\0").as_bytes(), "{archive}");
+        // the machine's script reads the version to start from here
+        assert_eq!(&archive_version(&folder.join(archive)).unwrap(), version);
     }
     for which in ["before", "after"] {
         let bookmarks = std::fs::read_to_string(folder.join(format!("bookmarks-{which}"))).unwrap();

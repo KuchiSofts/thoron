@@ -21,7 +21,7 @@ Changes: [`CHANGELOG.md`](CHANGELOG.md) · Credits: [`CREDITS.md`](CREDITS.md)
 |:-:|---|---|
 | 🔄 | **The security release 0.1.12**, on Chromium 160.0.8195.80 | P2.38 |
 | 🔄 | **Measured speed**: page loads on real sites, memory with many tabs, video and graphics, JavaScript and CSS work | Q.11 - Q.15 |
-| 🔄 | **Hardening**: Chromium's own Rust parts turned on, exploit mitigations checked every release, parsers fuzzed, the settings import and the snapshots tightened | S.20, S.22, S.23, S.25 - S.27 |
+| 🔄 | **Hardening**: Chromium's own Rust parts turned on, exploit mitigations checked every release, parsers fuzzed | S.20, S.22, S.23 |
 | 🔄 | **Portable**: a launcher `.exe` that swaps in updates on start | P3.12 |
 
 ## Next

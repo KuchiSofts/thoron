@@ -89,6 +89,9 @@ fn test_an_older_build_that_waited_its_turn_passes_and_one_without_the_take_up_t
     assert!(!waited_its_turn(&good()));
     assert!(!waited_its_turn(&with("take_up", Value::Null)));
     assert!(waits_its_turn(TAKE_UP_LINE) && !asks_relaunch(TAKE_UP_LINE));
+    for left in ["28 hours", "an hour"] {
+        assert!(waits_its_turn(&TAKE_UP_LINE.replace("48 hours", left)), "{left}");
+    }
     assert!(asks_relaunch("Nearly up to date! Relaunch Thoron to finish updating."));
     assert!(!waits_its_turn(
         "Nearly up to date! Relaunch Thoron to finish updating."

@@ -77,7 +77,8 @@ pub fn seed_take_up_share(update_folder: &Path, share: f64) -> Result<()> {
 
 /// Whether an About page line says the copy waits its turn in the staged take-up.
 pub fn waits_its_turn(line: &str) -> bool {
-    line.to_lowercase().contains(TAKE_UP)
+    // a share of its own leaves any number of hours, or "an hour"; TAKE_UP is the longest wait
+    line.to_lowercase().contains("it installs by itself within ")
 }
 
 /// Whether an About page line asks for a relaunch (`"relaunch" in text.lower()`).

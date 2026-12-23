@@ -88,6 +88,12 @@ pub struct FakeSystem {
     /// What happens on a start, by its number: the program's own doing (files it writes, a browser it ends).
     #[allow(clippy::type_complexity)]
     pub on_start: Vec<(usize, Box<dyn Fn(&FakeSystem)>)>,
+    /// What happens when a dialog's button is pressed: the dialog, the button, and the doing.
+    #[allow(clippy::type_complexity)]
+    pub on_click: Vec<(isize, i32, Box<dyn Fn(&FakeSystem)>)>,
+    /// What happens when a window is closed: the window and the doing.
+    #[allow(clippy::type_complexity)]
+    pub on_close: Vec<(isize, Box<dyn Fn(&FakeSystem)>)>,
     /// Starts, by their number, that run until they are ended.
     pub running_starts: Vec<usize>,
     /// The version resource of programs, by path (the last one given for a path is its own).
@@ -125,7 +131,11 @@ pub struct FakeSystem {
     /// a sharing violation.
     pub held: RefCell<Vec<String>>,
     /// What a read of the app menu finds: the buttons pressed, the items, the notes.
-    pub menu: (Vec<String>, Vec<String>, Vec<String>),
+    #[allow(clippy::type_complexity)]
+    pub menu: RefCell<(Vec<String>, Vec<String>, Vec<String>)>,
+    /// What the next reads of the app menu find, in order; when empty, [`FakeSystem::menu`].
+    #[allow(clippy::type_complexity)]
+    pub menus: RefCell<Vec<(Vec<String>, Vec<String>, Vec<String>)>>,
     /// What happens when a program is started or run whose command line holds the text.
     #[allow(clippy::type_complexity)]
     pub on_args: Vec<(&'static str, Box<dyn Fn(&FakeSystem)>)>,
@@ -186,6 +196,8 @@ impl FakeSystem {
             web_texts: Vec::new(),
             spawns: Vec::new(),
             on_start: Vec::new(),
+            on_click: Vec::new(),
+            on_close: Vec::new(),
             running_starts: Vec::new(),
             versions: RefCell::new(Vec::new()),
             tasks: RefCell::new(Vec::new()),
@@ -201,7 +213,8 @@ impl FakeSystem {
             processes: RefCell::new(Vec::new()),
             waited: RefCell::new(Vec::new()),
             held: RefCell::new(Vec::new()),
-            menu: (Vec::new(), Vec::new(), Vec::new()),
+            menu: RefCell::new((Vec::new(), Vec::new(), Vec::new())),
+            menus: RefCell::new(Vec::new()),
             on_args: Vec::new(),
             done: RefCell::new(Vec::new()),
         }
@@ -610,6 +623,16 @@ impl System for FakeSystem {
 
     fn click(&self, dialog: isize, button: i32) {
         self.log(format!("click {dialog} {button}"));
+        for (d, b, act) in &self.on_click {
+            if *d == dialog && *b == button {
+                act(self);
+            }
+        }
+    }
+
+    fn picture(&self, window: isize, file: &str) -> io::Result<()> {
+        self.log(format!("picture {window} {file}"));
+        Ok(())
     }
 
     fn pids(&self, name: &str) -> Vec<u32> {
@@ -888,6 +911,11 @@ impl System for FakeSystem {
 
     fn close_window(&self, window: isize) {
         self.log(format!("close {window}"));
+        for (w, act) in &self.on_close {
+            if *w == window {
+                act(self);
+            }
+        }
         if self.closes {
             self.command_lines
                 .borrow_mut()
@@ -976,7 +1004,12 @@ impl System for FakeSystem {
 
     fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
         self.log(format!("app menu of {name}"));
-        self.menu.clone()
+        let mut menus = self.menus.borrow_mut();
+        if menus.is_empty() {
+            self.menu.borrow().clone()
+        } else {
+            menus.remove(0)
+        }
     }
 
     fn hold(&self, path: &str) -> io::Result<()> {

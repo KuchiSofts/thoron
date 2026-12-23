@@ -132,6 +132,15 @@ pub fn js_press_check_again() -> String {
     )
 }
 
+/// The About page's Relaunch button pressed as a person presses it: "pressed", or "hidden" when it is not shown.
+pub fn js_press_relaunch() -> String {
+    format!(
+        "(() => {{ {FIND_ALL} const b = all.find(el => el.id === 'relaunch'); \
+         if (!b || b.hidden || b.getBoundingClientRect().width === 0) return 'hidden'; \
+         b.click(); return 'pressed'; }})()"
+    )
+}
+
 // --- the update modes and the lines of the About page (ROADMAP P3.26, P3.29, P3.32, P3.33) --------------------------
 
 /// The About page's update mode switch set to `mode` as a person does (its change event): "set", or "no switch".
@@ -180,6 +189,11 @@ pub fn says_update(name: &str) -> bool {
     name.split(|c: char| !c.is_alphanumeric())
         .any(|word| word == MENU_LABEL)
 }
+
+/// The app menu's item of a copy that has not verified its update information for 14 days, before its date, and the
+/// button's short label for it (P3.44).
+pub const OVERDUE_MENU_ITEM: &str = "Updates not verified since ";
+pub const OVERDUE_MENU_LABEL: &str = "Updates not verified";
 /// How often a check reads the app menu before it says it found none.
 pub const MENU_TRIES: u32 = 4;
 /// The words of a copy newer than the release on offer, as a copy on a halted release is (P3.29).

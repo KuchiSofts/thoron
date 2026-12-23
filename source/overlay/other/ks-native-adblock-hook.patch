@@ -124,7 +124,7 @@ index 623a6c0ca8e4da89413ebcf486b50ce0dbff9632..fb730d9590235730c5ddc58bbc71b7a2
      std::ignore = crash_reporter::InitializeCrashpadWithEmbeddedHandler(
          /*initial_client=*/process_type.empty(),
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
-index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..005c1322d789b6be66a8a331510970d574ec1782 100644
+index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..a3eeff5bea128d4cb8e95ca72a406c8030c0383d 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
 @@ -201,9 +201,14 @@
@@ -172,6 +172,21 @@ index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..005c1322d789b6be66a8a331510970d5
    // On platforms that support the process rendezvous, acquire the process
    // singleton. In case of failure, it means there is already a running browser
    // instance that handled the command-line.
+@@ -1049,6 +1072,14 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
+ 
+     return process_singleton_result;
+   }
++
++  // Thoron (P3.52): this start holds the profiles and has read nothing of them.
++  // A restore that was cut off while it replaced files is finished first.
++#if BUILDFLAG(IS_WIN)
++  thoron_update_win::FinishRestore(user_data_dir);
++#elif BUILDFLAG(IS_LINUX)
++  thoron_update_linux::FinishRestore(user_data_dir);
++#endif
+ #endif
+ 
+ #if BUILDFLAG(IS_WIN)
 diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
 index 5794e6d1b5eb8486891daf388dbbf2807765f75b..dda773e51de8a669b0982e01a2c2a2a6b2963b95 100644
 --- a/chrome/app/generated_resources.grd
@@ -4874,10 +4889,10 @@ index 0000000000000000000000000000000000000000..7bd66aafb0c641b139eb98eef8e8d57c
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_BADGE_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.cc b/chrome/browser/thoron_update/thoron_update_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c3b81d0220de339c1148d1ad5faa2f3fe96d068a
+index 0000000000000000000000000000000000000000..aef1d3b580062cb1c6e267df1f92e1e1c5b4002d
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.cc
-@@ -0,0 +1,364 @@
+@@ -0,0 +1,371 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5173,6 +5188,13 @@ index 0000000000000000000000000000000000000000..c3b81d0220de339c1148d1ad5faa2f3f
 +  return client->get();
 +}
 +
++void FinishRestore(const base::FilePath& user_data_dir) {
++  // Any profile folder; only the copy's own is named in its log.
++  thoron_update::FinishRestore(user_data_dir, IsOwnUserDataDir(user_data_dir)
++                                                  ? ConfigForThisCopy().download_dir
++                                                  : base::FilePath());
++}
++
 +thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir) {
 +  // Another profile folder leaves the marker for the real one's start.
 +  if (!IsOwnUserDataDir(user_data_dir)) {
@@ -5244,10 +5266,10 @@ index 0000000000000000000000000000000000000000..c3b81d0220de339c1148d1ad5faa2f3f
 +}  // namespace thoron_update_linux
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.h b/chrome/browser/thoron_update/thoron_update_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..730930f27a27bc1b88b8c720fc9c140831cd00c9
+index 0000000000000000000000000000000000000000..9a8000d9df6b087bb4e39c05f5af7d17f6259760
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.h
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,109 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5285,6 +5307,11 @@ index 0000000000000000000000000000000000000000..730930f27a27bc1b88b8c720fc9c1408
 +// The folder with this copy's version folders and `current`, or an empty path
 +// for a copy the package manager installed.
 +base::FilePath SelfUpdatingFolder();
++
++// P3.52: puts the profiles in `user_data_dir` back once more when a restore was
++// cut off in the middle (snapshot.h, FinishRestore). Called once this start
++// holds them, before Local State is read. Blocks only then.
++void FinishRestore(const base::FilePath& user_data_dir);
 +
 +// P3.27: at the first start of a new major version, before any profile is
 +// loaded, the snapshot of the profiles in `user_data_dir` as the version before
@@ -5354,10 +5381,10 @@ index 0000000000000000000000000000000000000000..730930f27a27bc1b88b8c720fc9c1408
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..09a030dc85de544191b9fd863f5bc85ebf347e94
+index 0000000000000000000000000000000000000000..9ae1a3f19218a4c7533b009948078ec24d40ae4e
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,546 @@
+@@ -0,0 +1,553 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5710,6 +5737,13 @@ index 0000000000000000000000000000000000000000..09a030dc85de544191b9fd863f5bc85e
 +  return client->get();
 +}
 +
++void FinishRestore(const base::FilePath& user_data_dir) {
++  // Any profile folder; only the copy's own is named in its log.
++  thoron_update::FinishRestore(user_data_dir, IsOwnUserDataDir(user_data_dir)
++                                                  ? ConfigForThisCopy().download_dir
++                                                  : base::FilePath());
++}
++
 +thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir) {
 +  // Only the copy's own profile folder: the package's User Data of a portable
 +  // copy, the default one of an installed copy. Another (a --user-data-dir of
@@ -5906,10 +5940,10 @@ index 0000000000000000000000000000000000000000..09a030dc85de544191b9fd863f5bc85e
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..dfd24c77ab9e1e74c3d7fed651a40f114750b9f2
+index 0000000000000000000000000000000000000000..c1ee02ffd22c57ab3b7ee72408a5444a49ce13b3
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,157 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5943,6 +5977,11 @@ index 0000000000000000000000000000000000000000..dfd24c77ab9e1e74c3d7fed651a40f11
 +// variant, the installed version, installed or portable, where packages are
 +// downloaded. Exposed for tests.
 +thoron_update::UpdateClient::Config ConfigForThisCopy();
++
++// P3.52: puts the profiles in `user_data_dir` back once more when a restore was
++// cut off in the middle (snapshot.h, FinishRestore). Called once this start
++// holds them, before Local State is read. Blocks only then.
++void FinishRestore(const base::FilePath& user_data_dir);
 +
 +// P3.27: at the first start of a new major version, before any profile is
 +// loaded, the snapshot of the profiles in `user_data_dir` as the version before
@@ -48675,10 +48714,10 @@ index 0000000000000000000000000000000000000000..dc795d53cfb5ec0b86f6f7d80651d5df
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83e67bd3ab
+index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90d909da0e
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,977 @@
+@@ -0,0 +1,1045 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -48696,16 +48735,17 @@ index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
 +#include "base/files/important_file_writer.h"
++#include "base/functional/callback.h"
 +#include "base/functional/function_ref.h"
 +#include "base/json/json_reader.h"
 +#include "base/json/json_writer.h"
++#include "base/no_destructor.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
 +#include "base/threading/platform_thread.h"
 +#include "base/time/time.h"
 +#include "base/values.h"
 +#include "components/thoron_update/cli.h"
-+#include "components/thoron_update/package.h"
 +#include "components/thoron_update/update_log.h"
 +#include "crypto/hash.h"
 +#include "third_party/sqlite/sqlite3.h"
@@ -48748,6 +48788,10 @@ index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83
 +
 +// In the folder of the profiles while RestoreSnapshot works: its copies, and its lock.
 +constexpr char kRestoreFolder[] = "thoron-put-back";
++// Beside it from the first file replaced to the end: the label of the snapshot.
++constexpr char kRestoreRecord[] = "thoron-put-back-from";
++// What the browser that restores had under way itself may reach Local State this late.
++constexpr base::TimeDelta kOwnLocalState = base::Seconds(10);
 +// One that still runs after this hangs, and is ended as any browser that does not answer.
 +constexpr base::TimeDelta kMostRestoreTime = base::Hours(1);
 +constexpr int kMostReplaceTries = 6;
@@ -49139,14 +49183,22 @@ index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83
 +  return true;
 +}
 +
-+// What SQLite left beside the database that was at `path` belongs to that file.
-+bool RemoveBeside(const base::FilePath& path) {
-+  bool removed = true;
++// Moves what SQLite left beside the database `from` beside `to`: it belongs to that database, and
++// would be written into another one in its place.
++bool MoveBeside(const base::FilePath& from, const base::FilePath& to) {
 +  for (const base::FilePath::CharType* left :
 +       {FILE_PATH_LITERAL("-journal"), FILE_PATH_LITERAL("-wal"), FILE_PATH_LITERAL("-shm")}) {
-+    removed = base::DeleteFile(base::FilePath(path.value() + left)) && removed;
++    const base::FilePath path(from.value() + left);
++    if (base::PathExists(path) && !PutInPlace(path, base::FilePath(to.value() + left))) {
++      return false;
++    }
 +  }
-+  return removed;
++  return true;
++}
++
++base::RepeatingClosure& AfterReplacing() {
++  static base::NoDestructor<base::RepeatingClosure> after;
++  return *after;
 +}
 +
 +// Removes what the version that is left wrote and Chromium would read before the files `put_back`
@@ -49239,6 +49291,17 @@ index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83
 +                                        base::Time::Now() - info.last_modified < kMostRestoreTime);
 +}
 +
++base::File HoldProfiles(const base::FilePath& user_data, UpdateLock* taken) {
++  const base::FilePath copies = user_data.AppendASCII(kRestoreFolder);
++  base::File lock = TakeUpdateLock(copies, taken);
++  if (*taken == UpdateLock::kHeld) {
++    // When it began, for RestoreUnderWay: one that was cut off may have left the folder.
++    const base::Time now = base::Time::Now();
++    base::TouchFile(copies, now, now);
++  }
++  return lock;
++}
++
 +void EndRestore(const base::FilePath& user_data, base::File under_way) {
 +  // Windows removes no file that is open.
 +  under_way.Close();
@@ -49251,28 +49314,35 @@ index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83
 +                     base::File* under_way) {
 +  const base::FilePath copies = user_data.AppendASCII(kRestoreFolder);
 +  UpdateLock taken = UpdateLock::kNoFolder;
-+  base::File lock = TakeUpdateLock(copies, &taken);
++  base::File lock = HoldProfiles(user_data, &taken);
 +  if (taken == UpdateLock::kBusy || taken == UpdateLock::kNoFolder) {
 +    problems->push_back(taken == UpdateLock::kBusy
 +                            ? "the profile is being put back already"
 +                            : "a folder for the copies could not be made in the profile's");
 +    return false;
 +  }
-+  // When it began, for RestoreUnderWay: one that was cut off may have left the folder.
-+  const base::Time now = base::Time::Now();
-+  base::TouchFile(copies, now, now);
++  const base::FilePath record = user_data.AppendASCII(kRestoreRecord);
 +  // First every file is copied and the copy checked; only then is anything replaced.
-+  if (const std::optional<std::vector<std::string>> paths =
-+          VerifiedSnapshotFiles(folder, copies, problems)) {
++  std::optional<std::vector<std::string>> paths = VerifiedSnapshotFiles(folder, copies, problems);
++  if (paths && !base::ImportantFileWriter::WriteFileAtomically(
++                   record, folder.StripTrailingSeparators().BaseName().AsUTF8Unsafe())) {
++    problems->push_back("which snapshot is put back could not be written down");
++    paths.reset();
++  }
++  if (paths) {
 +    for (const std::string& path : *paths) {
 +      if (path == kLocalState) {
 +        continue;
 +      }
++      const base::FilePath copy = Under(copies, path);
 +      const base::FilePath to = Under(user_data, path);
-+      if (!PutInPlace(Under(copies, path), to)) {
++      // What is beside the newer file goes first: the older one is never there with it.
++      if (!MoveBeside(to, copy) || !PutInPlace(copy, to)) {
++        MoveBeside(copy, to);
 +        problems->push_back(path + ": could not be put back");
-+      } else if (!RemoveBeside(to)) {
-+        problems->push_back(path + ": what was beside it could not be removed");
++      }
++      if (AfterReplacing()) {
++        AfterReplacing().Run();
 +      }
 +    }
 +    for (const base::FilePath& profile : Profiles(user_data)) {
@@ -49286,12 +49356,47 @@ index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83
 +      problems->push_back(std::string(kLocalState) + ": could not be put back");
 +    }
 +  }
++  // Whole, or not and the caller says so: from here on the profiles may be opened.
++  base::DeleteFile(record);
 +  if (problems->empty() && under_way && lock.IsValid()) {
 +    *under_way = std::move(lock);
 +  } else {
 +    EndRestore(user_data, std::move(lock));
 +  }
 +  return problems->empty();
++}
++
++void FinishRestore(const base::FilePath& user_data, const base::FilePath& update_folder) {
++  const base::FilePath record = user_data.AppendASCII(kRestoreRecord);
++  if (!base::PathExists(record)) {
++    return;
++  }
++  std::string label;
++  base::File::Info written;
++  base::File::Info local_state;
++  std::string reason;
++  if (!base::ReadFileToStringWithMaxSize(record, &label, 100) || !IsLabel(label) ||
++      !base::GetFileInfo(record, &written)) {
++    reason = "unreadable";
++  } else if (base::GetFileInfo(user_data.AppendASCII(kLocalState), &local_state) &&
++             local_state.last_modified > written.last_modified + kOwnLocalState) {
++    reason = "opened_since";
++  }
++  if (!reason.empty()) {
++    base::DeleteFile(record);
++  } else if (std::vector<std::string> problems; !RestoreSnapshot(
++                 SnapshotsFolder(user_data).AppendASCII(label), user_data, &problems)) {
++    // shortcut: only the log says so; ask the person as after a crash if it is ever seen.
++    reason = "profile_not_put_back";
++  }
++  AppendUpdateLog(
++      update_folder,
++      UpdateLogLine(base::Time::Now(), reason.empty() ? "restore_finished" : "restore_not_finished",
++                    {{"reason", reason, UpdateLogKind::kCode}}));
++}
++
++void SetAfterReplacingForTesting(base::RepeatingClosure after) {
++  AfterReplacing() = std::move(after);
 +}
 +
 +bool RestoreLocalState(const base::FilePath& folder, const base::FilePath& user_data) {
@@ -49322,7 +49427,9 @@ index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83
 +}
 +
 +bool DeleteSnapshots(const base::FilePath& user_data) {
-+  bool gone = true;
++  // The record first: a restore that was cut off is not finished without its snapshot.
++  bool gone = base::DeleteFile(user_data.AppendASCII(kRestoreRecord));
++  gone = base::DeletePathRecursively(user_data.AppendASCII(kRestoreFolder)) && gone;
 +  // Every label begins so; a folder the person put there stays.
 +  base::FileEnumerator all(SnapshotsFolder(user_data), /*recursive=*/false,
 +                           base::FileEnumerator::DIRECTORIES, FILE_PATH_LITERAL("before-*"));
@@ -49658,10 +49765,10 @@ index 0000000000000000000000000000000000000000..6b6bb432c62bb9606d0a83f75c97ca83
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.h b/components/thoron_update/snapshot.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a70606e3aafa23c8d048e7bab86cf67f6b681f38
+index 0000000000000000000000000000000000000000..313bf71d4e5e965ecda3a4905268a22d135aa3ef
 --- /dev/null
 +++ b/components/thoron_update/snapshot.h
-@@ -0,0 +1,295 @@
+@@ -0,0 +1,320 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49677,8 +49784,10 @@ index 0000000000000000000000000000000000000000..a70606e3aafa23c8d048e7bab86cf67f
 +
 +#include "base/files/file.h"
 +#include "base/files/file_path.h"
++#include "base/functional/callback_forward.h"
 +#include "base/time/time.h"
 +#include "components/thoron_update/manifest.h"
++#include "components/thoron_update/package.h"
 +
 +// A copy of what matters most in every profile, taken before an update that
 +// changes the major version (ROADMAP P3.7), and put back by a rollback (P3.8):
@@ -49749,8 +49858,12 @@ index 0000000000000000000000000000000000000000..a70606e3aafa23c8d048e7bab86cf67f
 +// before it, or written into it, goes with the one that was there: what SQLite
 +// left beside a database (its rollback journal, its write-ahead log and that
 +// log's index: a browser that crashed leaves them), the open tabs since the
-+// snapshot, and encrypted bookmarks the snapshot has only in the clear. Local
-+// State is last (RestoreLocalState). `under_way`, when given, keeps a restore
++// snapshot, and encrypted bookmarks the snapshot has only in the clear. A
++// database keeps what is beside it when it cannot be replaced. Local State is
++// last (RestoreLocalState). From the first file replaced to the end a file in
++// `user_data` names the snapshot: cut off in between, the next start puts it
++// back once more (FinishRestore), which takes it from the folder of snapshots
++// (SnapshotsFolder). `under_way`, when given, keeps a restore
 +// that worked under way (RestoreUnderWay) until EndRestore: for a browser, whose
 +// last write of Local State comes later.
 +bool RestoreSnapshot(const base::FilePath& folder,
@@ -49765,7 +49878,25 @@ index 0000000000000000000000000000000000000000..a70606e3aafa23c8d048e7bab86cf67f
 +// and one that began more than an hour ago counts as a browser that hangs. One
 +// look at the disk when there is neither.
 +bool RestoreUnderWay(const base::FilePath& user_data);
++// Makes RestoreUnderWay true until EndRestore. A start that asks the person holds
++// it too (AskBeforeWayBack): it answers nothing either.
++base::File HoldProfiles(const base::FilePath& user_data, UpdateLock* taken);
 +void EndRestore(const base::FilePath& user_data, base::File under_way);
++
++// P3.52: puts the snapshot back once more when a restore was cut off (a kill, a
++// power cut) after it had replaced a file: the profiles would be part older,
++// part newer. For a start that holds the profiles' lock, before it reads
++// anything of them. One look at the disk when no restore was cut off. A browser
++// that knew nothing of this (0.1.12 and before) and ran since has written its
++// Local State: nothing is put back over what it did. update.log in
++// `update_folder` (none when empty) gets restore_finished, or
++// restore_not_finished with a fixed code: "unreadable", "opened_since" or
++// "profile_not_put_back"; the profiles then stay as they are. Blocks.
++void FinishRestore(const base::FilePath& user_data, const base::FilePath& update_folder);
++
++// For tests: runs after each file a restore replaced, as a power cut there
++// would find the profiles.
++void SetAfterReplacingForTesting(base::RepeatingClosure after);
 +
 +// P3.52: Local State of the snapshot in `folder` into `user_data`, with the
 +// profiles added since the snapshot. Without them the next profile the person
@@ -49805,7 +49936,8 @@ index 0000000000000000000000000000000000000000..a70606e3aafa23c8d048e7bab86cf67f
 +// P4.9: every snapshot of `user_data`, a half-made one too. A lock of a portable
 +// copy, and its removal, change the key of its passwords and cookies: a snapshot
 +// from before a lock holds them outside it, and in one from before a removal
-+// nothing opens them once it is put back. True when none is left. May block.
++// nothing opens them once it is put back. The copies of a restore that was cut
++// off go too. True when none is left. May block.
 +bool DeleteSnapshots(const base::FilePath& user_data);
 +
 +// Writes the marker for the next start into `update_folder`: the version that
@@ -49959,10 +50091,10 @@ index 0000000000000000000000000000000000000000..a70606e3aafa23c8d048e7bab86cf67f
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7baba5d2c17ab2cbbbe092415d38adc18ceb3e67
+index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd422f3b7d34
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,1548 @@
+@@ -0,0 +1,1670 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49972,6 +50104,7 @@ index 0000000000000000000000000000000000000000..7baba5d2c17ab2cbbbe092415d38adc1
 +#include <cstdlib>
 +#include <map>
 +#include <string>
++#include <utility>
 +#include <vector>
 +
 +#include "base/environment.h"
@@ -49982,6 +50115,7 @@ index 0000000000000000000000000000000000000000..7baba5d2c17ab2cbbbe092415d38adc1
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/json/json_reader.h"
 +#include "base/strings/string_number_conversions.h"
++#include "base/test/bind.h"
 +#include "base/time/time.h"
 +#include "base/values.h"
 +#include "components/thoron_update/update_log.h"
@@ -50086,10 +50220,15 @@ index 0000000000000000000000000000000000000000..7baba5d2c17ab2cbbbe092415d38adc1
 +  sqlite3_close(db);
 +}
 +
-+std::map<std::string, std::string> AllFiles(const base::FilePath& root) {
++// Every file under `root` but those in `except`, a folder.
++std::map<std::string, std::string> AllFiles(const base::FilePath& root,
++                                            const base::FilePath& except = base::FilePath()) {
 +  std::map<std::string, std::string> out;
 +  base::FileEnumerator found(root, /*recursive=*/true, base::FileEnumerator::FILES);
 +  for (base::FilePath path = found.Next(); !path.empty(); path = found.Next()) {
++    if (!except.empty() && except.IsParent(path)) {
++      continue;
++    }
 +    base::FilePath relative;
 +    root.AppendRelativePath(path, &relative);
 +    std::string content;
@@ -50277,6 +50416,11 @@ index 0000000000000000000000000000000000000000..7baba5d2c17ab2cbbbe092415d38adc1
 +  EXPECT_FALSE(VerifySnapshot(held, &problems));
 +  open.Close();
 +#endif
++
++  // What a restore that was cut off left holds passwords too.
++  ASSERT_TRUE(base::CreateDirectory(Copies()));
++  ASSERT_TRUE(base::WriteFile(Copies().AppendASCII("Login Data"), "older"));
++  ASSERT_TRUE(base::WriteFile(user_data_.AppendASCII("thoron-put-back-from"), "before-159.0.1.0"));
 +
 +  EXPECT_TRUE(DeleteSnapshots(user_data_));
 +  EXPECT_EQ(base::ComputeDirectorySize(snapshots), 0);
@@ -51448,6 +51592,116 @@ index 0000000000000000000000000000000000000000..7baba5d2c17ab2cbbbe092415d38adc1
 +  EXPECT_FALSE(base::PathExists(Copies()));
 +}
 +
++// P3.52: cut off after any file it replaced, a restore is finished by the next start: the profiles
++// are never left part older, part newer. The databases have what a crashed browser left beside
++// them, and no older one is ever there with it.
++TEST_F(ThoronUpdateSnapshotTest, ARestoreCutOffAfterAnyFileIsFinishedByTheNextStart) {
++  const base::FilePath from = SnapshotsFolder(user_data_);
++  const SnapshotReport report = TakeSnapshot(user_data_, from, "before-159");
++  ASSERT_TRUE(report.ok);
++  const std::map<std::string, std::string> before = AllFiles(user_data_);
++  for (const char* profile : {"Default", "Profile 1"}) {
++    const base::FilePath p = user_data_.AppendASCII(profile);
++    ASSERT_TRUE(base::WriteFile(p.AppendASCII("Bookmarks"), "newer"));
++    ASSERT_TRUE(base::WriteFile(p.AppendASCII("History"), "newer"));
++    ASSERT_TRUE(base::WriteFile(p.AppendASCII("History-journal"), "newer"));
++  }
++  ASSERT_TRUE(base::WriteFile(user_data_.AppendASCII("Local State"), "newer"));
++  std::vector<std::map<std::string, std::string>> cuts;
++  // The folder of the copies holds the mark of the restore, which nobody else can read.
++  SetAfterReplacingForTesting(
++      base::BindLambdaForTesting([&] { cuts.push_back(AllFiles(user_data_, Copies())); }));
++
++  std::vector<std::string> problems;
++  ASSERT_TRUE(RestoreSnapshot(report.folder, user_data_, &problems));
++  SetAfterReplacingForTesting({});
++  EXPECT_EQ(AllFiles(user_data_), before);
++  ASSERT_GT(cuts.size(), 3u);
++  const base::FilePath update = snapshots_.AppendASCII("Update");
++  for (const std::map<std::string, std::string>& cut : cuts) {
++    EXPECT_NE(cut, before);
++    EXPECT_EQ(cut.at("thoron-put-back-from"), "before-159");
++    for (const char* profile : {"Default/", "Profile 1/"}) {
++      const std::string history = std::string(profile) + "History";
++      if (before.contains(history)) {
++        EXPECT_EQ(cut.contains(history + "-journal"), cut.at(history) == "newer") << history;
++      }
++    }
++    ASSERT_TRUE(base::DeletePathRecursively(user_data_));
++    for (const auto& [name, content] : cut) {
++      const base::FilePath path = user_data_.AppendASCII(name).NormalizePathSeparators();
++      ASSERT_TRUE(base::CreateDirectory(path.DirName()));
++      ASSERT_TRUE(base::WriteFile(path, content));
++    }
++    FinishRestore(user_data_, update);
++    EXPECT_EQ(AllFiles(user_data_), before);
++  }
++  std::string log;
++  ASSERT_TRUE(base::ReadFileToString(update.AppendASCII("update.log"), &log));
++  EXPECT_NE(log.find(" restore_finished\n"), std::string::npos);
++  EXPECT_EQ(log.find("restore_not_finished"), std::string::npos);
++}
++
++// P3.52: what is not to be finished stays as it is, and is not looked at again.
++TEST_F(ThoronUpdateSnapshotTest, ARestoreIsNotFinishedOverWhatWasDoneSince) {
++  const base::FilePath from = SnapshotsFolder(user_data_);
++  ASSERT_TRUE(TakeSnapshot(user_data_, from, "before-159").ok);
++  const base::FilePath bookmarks = user_data_.AppendASCII("Default").AppendASCII("Bookmarks");
++  const base::FilePath record = user_data_.AppendASCII("thoron-put-back-from");
++  const base::FilePath update = snapshots_.AppendASCII("Update");
++  ASSERT_TRUE(base::WriteFile(bookmarks, "newer"));
++  const std::map<std::string, std::string> newer = AllFiles(user_data_);
++  const auto finish = [&](const std::string& label, base::TimeDelta record_age) {
++    EXPECT_TRUE(base::WriteFile(record, label));
++    const base::Time written = base::Time::Now() - record_age;
++    EXPECT_TRUE(base::TouchFile(record, written, written));
++    base::DeleteFile(update.AppendASCII("update.log"));
++    FinishRestore(user_data_, update);
++    EXPECT_EQ(AllFiles(user_data_), newer);
++    std::string log;
++    base::ReadFileToString(update.AppendASCII("update.log"), &log);
++    return log.substr(log.find(' ') + 1);
++  };
++  // A browser that does not know the record ran since: it wrote its Local State.
++  EXPECT_EQ(finish("before-159", base::Hours(1)), "restore_not_finished reason=opened_since\n");
++  // No label of a snapshot, and none there.
++  EXPECT_EQ(finish("../elsewhere", base::TimeDelta()), "restore_not_finished reason=unreadable\n");
++  EXPECT_EQ(finish("before-158", base::TimeDelta()),
++            "restore_not_finished reason=profile_not_put_back\n");
++  // Without a record nothing is done or said.
++  base::DeleteFile(update.AppendASCII("update.log"));
++  FinishRestore(user_data_, update);
++  EXPECT_FALSE(base::PathExists(update.AppendASCII("update.log")));
++}
++
++// P3.52: a database that cannot be replaced keeps its own journal.
++TEST_F(ThoronUpdateSnapshotTest, ADatabaseThatStaysKeepsWhatIsBesideIt) {
++  if (RunsAsRoot()) {
++    GTEST_SKIP() << "a folder's permissions do not keep root out";
++  }
++  const SnapshotReport report = TakeSnapshot(user_data_, snapshots_, "before-159");
++  ASSERT_TRUE(report.ok);
++  const base::FilePath history = user_data_.AppendASCII("Default").AppendASCII("History");
++  const base::FilePath journal = user_data_.AppendASCII("Default").AppendASCII("History-journal");
++  ASSERT_TRUE(base::WriteFile(history, "newer"));
++  ASSERT_TRUE(base::WriteFile(journal, "its own"));
++  for (const base::FilePath& stays : {history, journal}) {
++    std::vector<std::string> problems;
++    {
++      Undeletable held(stays);
++      ASSERT_TRUE(held.ok());
++      EXPECT_FALSE(RestoreSnapshot(report.folder, user_data_, &problems));
++    }
++    EXPECT_TRUE(std::ranges::contains(problems, "Default/History: could not be put back"));
++    std::string text;
++    ASSERT_TRUE(base::ReadFileToString(history, &text));
++    EXPECT_EQ(text, "newer");
++    ASSERT_TRUE(base::ReadFileToString(journal, &text));
++    EXPECT_EQ(text, "its own");
++    EXPECT_FALSE(base::PathExists(user_data_.AppendASCII("thoron-put-back-from")));
++  }
++}
++
 +TEST_F(ThoronUpdateSnapshotTest, LocalStateAloneCanBePutBackOnceMore) {
 +  const SnapshotReport report = TakeSnapshot(user_data_, snapshots_, "before-159");
 +  ASSERT_TRUE(report.ok);
@@ -52319,10 +52573,10 @@ index 0000000000000000000000000000000000000000..159eb33d126c30f3a24c7c5167312b04
 +#endif  // COMPONENTS_THORON_UPDATE_START_GUARD_H_
 diff --git a/components/thoron_update/start_guard_unittest.cc b/components/thoron_update/start_guard_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1cf7324df62027cbd578073714cb6db3d2c4985e
+index 0000000000000000000000000000000000000000..7272c3b7e81f332b88fbf501be2775f0343f8f6b
 --- /dev/null
 +++ b/components/thoron_update/start_guard_unittest.cc
-@@ -0,0 +1,990 @@
+@@ -0,0 +1,991 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -52842,7 +53096,6 @@ index 0000000000000000000000000000000000000000..1cf7324df62027cbd578073714cb6db3
 +    EXPECT_EQ(question.older, V(kOldMajor));
 +    EXPECT_EQ(question.snapshot, SnapshotTaken(WayBackSnapshot(user_data_, V(kNew))));
 +    EXPECT_FALSE(question.snapshot.is_null());
-+    EXPECT_FALSE(RestoreUnderWay(user_data_));
 +    EXPECT_EQ(question.problem, "");
 +    // Nothing changes before the answer.
 +    ExpectNothingChanged();
@@ -52999,6 +53252,8 @@ index 0000000000000000000000000000000000000000..1cf7324df62027cbd578073714cb6db3
 +    int asked = 0;
 +    const StartGuardResult result = StartAfterCrash(kNew, [&](const ProfileQuestion& question) {
 +      asked = question.crashed;
++      // A second start ends by itself while the question is open.
++      EXPECT_TRUE(RestoreUnderWay(user_data_));
 +      return answer;
 +    });
 +    EXPECT_EQ(asked, crashed);
@@ -53092,10 +53347,10 @@ index 0000000000000000000000000000000000000000..1cf7324df62027cbd578073714cb6db3
 +      EXPECT_EQ(Bookmarks(), "before");
 +      EXPECT_EQ(CurrentVersion(root_), V(kNew));
 +      EXPECT_FALSE(base::PathExists(update_.AppendASCII(kPassedOverFile)));
-+      // Whole, so other starts may open it.
-+      EXPECT_FALSE(RestoreUnderWay(user_data_));
 +      return then;
 +    });
++    // Whole, so other starts may open it.
++    EXPECT_FALSE(RestoreUnderWay(user_data_));
 +    EXPECT_EQ(problems, (std::vector<std::string>{"", "profile_put_back_io_error"}));
 +    EXPECT_EQ(result.put_back_from, then == ProfileAnswer::kTryAgain
 +                                        ? base::FilePath()
@@ -59741,10 +59996,10 @@ index 0000000000000000000000000000000000000000..9a311d5acf42bd9c05484e0e1dd0106a
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.cc b/components/thoron_update/way_back.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2e9522359be719cad1f44359652d0683a61e1c6e
+index 0000000000000000000000000000000000000000..afbb182a87dddcda8587319b7ab131cde95e937b
 --- /dev/null
 +++ b/components/thoron_update/way_back.cc
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,402 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -59895,7 +60150,11 @@ index 0000000000000000000000000000000000000000..2e9522359be719cad1f44359652d0683
 +  if (VerifySnapshot(snapshot, &problems)) {
 +    question.snapshot = SnapshotTaken(snapshot);
 +  }
++  // No other start opens the profiles meanwhile, or ends this one for not answering.
++  UpdateLock taken = UpdateLock::kNoFolder;
++  base::File held = HoldProfiles(user_data, &taken);
 +  const ProfileAnswer answer = ask(question);
++  EndRestore(user_data, std::move(held));
 +  const std::string running = ToString(question.running);
 +  const std::string crashed = base::NumberToString(question.crashed);
 +  const std::string back = ToString(question.older);

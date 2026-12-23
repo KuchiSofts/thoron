@@ -408,8 +408,10 @@ so where it was started from and opens the new version once more.
 
 Every file is copied beside the profile and checked before the first one is replaced, so a damaged snapshot or
 a full disk changes nothing. While the question is open or the profile is being put back, a second start of
-Thoron ends by itself. A start that was cut off in the middle changes nothing by itself: the next one clears what it
-left and asks again.
+Thoron ends by itself. If the PC goes off while files are being replaced, the next start puts the whole snapshot
+back before it opens anything, and `update.log` says `restore_finished`. If the PC goes off before that, nothing was
+changed. A file that another program holds open is tried for a moment and then left as it is, with what belongs to
+it; Thoron tells you that the profile is not whole and asks again.
 
 `update.log` has one line for each step: `start_crashed` for a counted crash, `start_asked` with the answer
 (`put_back`, `keep`, `try_again`, `closed` or `not_asked`), `start_handed_off` or `start_fell_back` for a way

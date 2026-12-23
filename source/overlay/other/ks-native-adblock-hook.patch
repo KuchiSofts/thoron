@@ -59392,7 +59392,7 @@ index 0000000000000000000000000000000000000000..e2997dd107ffe1bd553d3b536e4a0c73
 +
 +bool IsPlainFile(const base::FilePath& path) {
 +#if BUILDFLAG(IS_POSIX)
-+  stat_wrapper_t info;
++  base::stat_wrapper_t info;
 +  return base::File::Lstat(path, &info) == 0 && S_ISREG(info.st_mode);
 +#else
 +  // base::IsLink is the attribute check for links and junctions; a OneDrive

@@ -278,6 +278,29 @@ impl Update {
         let archive = pl::build(&path, &dir.join("dist"), "linux-x64-avx2", pl::EPOCH, Some(&updater)).unwrap();
         Update { dir, archive }
     }
+
+    fn changed_zip_problems(&self, edit: impl FnOnce(&mut Vec<(ZipInfo, Vec<u8>)>)) -> Vec<String> {
+        let made = pl::update_zip(&self.archive, &self.dir.join("out")).unwrap();
+        let bad = self.dir.join("bad").join(made.file_name().unwrap());
+        fs::create_dir_all(bad.parent().unwrap()).unwrap();
+        let mut z = zip::open(&made).unwrap();
+        let mut entries = z
+            .infos
+            .clone()
+            .into_iter()
+            .map(|info| {
+                let data = z.read(&info, None).unwrap();
+                (info, data)
+            })
+            .collect();
+        edit(&mut entries);
+        let mut out = zip::Writer::create(&bad, false).unwrap();
+        for (info, data) in entries {
+            out.writestr(info, &data).unwrap();
+        }
+        out.close().unwrap();
+        pl::update_zip_problems(&bad, &self.archive).unwrap()
+    }
 }
 
 #[test]
@@ -322,26 +345,16 @@ fn test_it_holds_the_version_folder_with_its_modes() {
 #[test]
 fn test_a_zip_with_other_bytes_or_files_is_found() {
     let u = Update::new();
-    let made = pl::update_zip(&u.archive, &u.dir.join("out")).unwrap();
-    let bad = u.dir.join("bad").join(made.file_name().unwrap());
-    fs::create_dir_all(bad.parent().unwrap()).unwrap();
     let prefix = format!("ThoronPortable/Application/{VERSION}/");
-    let mut z = zip::open(&made).unwrap();
-    let mut out = zip::Writer::create(&bad, false).unwrap();
-    for info in z.infos.clone() {
-        let data = z.read(&info, None).unwrap();
-        let data = if info.filename == format!("{prefix}resources.pak") {
-            b"changed".to_vec()
-        } else {
-            data
-        };
-        out.writestr(info, &data).unwrap();
-    }
-    let mut extra = ZipInfo::new(&format!("{prefix}extra.so"), zip::date_time(1_767_225_600)).unwrap();
-    extra.external_attr = 0o600 << 16;
-    out.writestr(extra, b"x").unwrap();
-    out.close().unwrap();
-    let problems = pl::update_zip_problems(&bad, &u.archive).unwrap();
+    let problems = u.changed_zip_problems(|entries| {
+        for (info, data) in entries.iter_mut() {
+            if info.filename == format!("{prefix}resources.pak") {
+                *data = b"changed".to_vec();
+            }
+        }
+        let extra = ZipInfo::new(&format!("{prefix}extra.so"), zip::date_time(1_767_225_600)).unwrap();
+        entries.push((extra, b"x".to_vec()));
+    });
     assert!(
         problems
             .iter()
@@ -354,6 +367,99 @@ fn test_a_zip_with_other_bytes_or_files_is_found() {
             .any(|p| p.contains("not in the .tar.xz") && p.contains("extra.so")),
         "{problems:?}"
     );
+}
+
+#[test]
+fn update_zip_checks_unix_modes_even_when_every_byte_matches() {
+    let u = Update::new();
+    for (suffix, mode) in [
+        ("/thoron", 0o100644),
+        ("/thoron_update", 0o100644),
+        ("/resources.pak", 0o100755),
+        ("/libEGL.so", 0o104644),
+        ("/", 0o040644),
+    ] {
+        let problems = u.changed_zip_problems(|entries| {
+            let (info, _) = entries
+                .iter_mut()
+                .find(|(info, _)| info.filename.ends_with(suffix))
+                .unwrap();
+            info.external_attr = (mode << 16) | (info.external_attr & 0xffff);
+        });
+        assert!(
+            problems.iter().any(|p| p.contains("mode") && p.contains(suffix)),
+            "{suffix}: {problems:?}"
+        );
+    }
+}
+
+#[test]
+fn update_zip_checks_types_and_directories() {
+    let u = Update::new();
+    for kind in [0o040000, 0o010000, 0o120000] {
+        let problems = u.changed_zip_problems(|entries| {
+            let (info, _) = entries
+                .iter_mut()
+                .find(|(info, _)| info.filename.ends_with("/thoron"))
+                .unwrap();
+            info.external_attr = (kind | 0o755) << 16;
+        });
+        assert!(problems.iter().any(|p| p.contains("/thoron")), "{kind:o}: {problems:?}");
+    }
+    for change in ["not Unix", "wrong type", "data", "extra", "missing"] {
+        let problems = u.changed_zip_problems(|entries| {
+            let at = entries.iter().position(|(info, _)| info.is_dir()).unwrap();
+            match change {
+                "not Unix" => entries[at].0.create_system = 0,
+                "wrong type" => entries[at].0.external_attr = (0o100755 << 16) | 0x10,
+                "data" => entries[at].1.push(1),
+                "extra" => {
+                    let mut extra = entries[at].clone();
+                    extra.0.filename.push_str("extra/");
+                    entries.push(extra);
+                }
+                "missing" => {
+                    entries.remove(at);
+                }
+                _ => unreachable!(),
+            }
+        });
+        assert!(!problems.is_empty(), "{change}");
+    }
+}
+
+#[test]
+fn update_zip_rejects_duplicate_files_and_directories() {
+    let u = Update::new();
+    for dir in [true, false] {
+        let problems = u.changed_zip_problems(|entries| {
+            let pair = entries.iter().find(|(info, _)| info.is_dir() == dir).unwrap().clone();
+            entries.push(pair);
+        });
+        assert!(problems.iter().any(|p| p.contains("duplicate")), "{problems:?}");
+    }
+}
+
+#[test]
+fn duplicate_tar_entries_fail_the_audit_and_get_no_update_zip() {
+    let u = Update::new();
+    let bad = u.dir.join("bad").join(u.archive.file_name().unwrap());
+    fs::create_dir_all(bad.parent().unwrap()).unwrap();
+    let duplicate = Header::new(&format!("ThoronPortable/Application/{VERSION}/resources.pak"));
+    rewritten(&u.archive, &bad, &[(duplicate, Some(b"PAK".to_vec()))]);
+    let problems = pl::audit(&bad, None).unwrap();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("duplicate") && p.contains("resources.pak")),
+        "{problems:?}"
+    );
+    let error = pl::update_zip(&bad, &u.dir.join("duplicate")).unwrap_err();
+    assert!(
+        error.0.contains("duplicate") && error.0.contains("resources.pak"),
+        "{error}"
+    );
+    assert!(!u.dir.join("duplicate").exists());
 }
 
 #[test]

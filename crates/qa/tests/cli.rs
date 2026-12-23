@@ -64,7 +64,7 @@ fn each_command_has_the_python_tools_help() {
 /// Each command's help as a fixed width prints it: its length in bytes and its FNV-1a hash.
 const HELP: [(&str, usize, u64); 5] = [
     ("cdp", 960, 0x324b351eb0a46f27),
-    ("bench", 5433, 0x3a928e70cc02c55a),
+    ("bench", 6760, 0x0cef24f74c64143f),
     ("sandbox-install-check", 4490, 0x2b3b0f676ba2f625),
     ("wsl-test-vm", 1281, 0xc0b8f0ab7a764c93),
     ("linux-package-check", 3953, 0xa0962dcd211081b8),
@@ -123,6 +123,46 @@ fn required_arguments_are_asked_for_as_argparse_asks() {
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr)
         .contains("argument --machine: invalid choice: 'Ubuntu' (choose from thoron-test-2404, thoron-test-2604)"));
+}
+
+#[test]
+fn different_sites_needs_tabs() {
+    let out = run(&[
+        "bench",
+        "--browser",
+        "b.exe",
+        "--work",
+        "w",
+        "--out",
+        "o.json",
+        "--different-sites",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).ends_with("thoron-qa bench: --different-sites needs --tabs\n"));
+}
+
+#[test]
+fn busy_tabs_is_checked_before_anything_starts() {
+    let base = ["bench", "--browser", "b.exe", "--work", "w", "--out", "o.json"];
+    for (more, said) in [
+        (vec!["--busy-tabs", "0"], "thoron-qa bench: --busy-tabs is 1 or more\n"),
+        (
+            vec!["--busy-tabs", "2", "--tabs", "20"],
+            "thoron-qa bench: --busy-tabs measures only the CPU: give it alone\n",
+        ),
+        (
+            vec!["--busy-tabs", "2", "--profile-windows"],
+            "thoron-qa bench: --busy-tabs measures only the CPU: give it alone\n",
+        ),
+        (
+            vec!["--busy-tabs", "2", "--profiles"],
+            "thoron-qa bench: --busy-tabs measures only the CPU: give it alone\n",
+        ),
+    ] {
+        let out = run(&[&base[..], &more[..]].concat());
+        assert_eq!(out.status.code(), Some(2), "{more:?}");
+        assert_eq!(text(&out.stderr), said, "{more:?}");
+    }
 }
 
 #[test]

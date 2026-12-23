@@ -145,6 +145,8 @@ pub trait System {
     fn find_dialog(&self, pid: u32) -> Option<isize>;
     /// A task dialog's button pressed by its ID: TDM_CLICK_BUTTON sent to it.
     fn click(&self, dialog: isize, button: i32);
+    /// A picture of the window, as it draws itself, written to `file` as a PNG.
+    fn picture(&self, window: isize, file: &str) -> io::Result<()>;
     /// `Get-Process <name> -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }`: the ids of the processes of
     /// that name.
     fn pids(&self, name: &str) -> Vec<u32>;
@@ -247,9 +249,6 @@ pub trait System {
     fn run_output(&self, program: &str, args: &[&str]) -> io::Result<Vec<u8>>;
     /// `Set-Date -Adjust`: Windows' clock moved by `seconds` (SetSystemTime; ROADMAP P3.32). Only in the Sandbox.
     fn move_clock(&self, seconds: i64) -> io::Result<()>;
-    /// The cost of the computer's connection as Windows' network list gives it to Chromium and ThoronSetup
-    /// (`INetworkCostManager::GetCost` with no address, NLM_CONNECTION_COST_* flags); None when it cannot be asked.
-    fn network_cost(&self) -> Option<u32>;
     /// The app menu of the processes named `name` read by UI Automation, up to MENU_TRIES times, as a person
     /// opens it (ROADMAP P3.33): the names of the buttons pressed to open it, its items, and what stopped a read.
     fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>);
@@ -481,6 +480,10 @@ impl System for Real {
 
     fn click(&self, dialog: isize, button: i32) {
         native::click(dialog, button);
+    }
+
+    fn picture(&self, window: isize, file: &str) -> io::Result<()> {
+        fs::write(file, native::picture(window)?)
     }
 
     fn pids(&self, name: &str) -> Vec<u32> {
@@ -730,10 +733,6 @@ impl System for Real {
 
     fn let_go(&self) {
         self.held.borrow_mut().clear();
-    }
-
-    fn network_cost(&self) -> Option<u32> {
-        native::network_cost()
     }
 
     fn app_menu(&self, name: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
@@ -1876,28 +1875,6 @@ mod native {
         }
     }
 
-    /// `INetworkCostManager::GetCost` with no address, as Chromium's NetworkCostChangeNotifierWin and ThoronSetup's
-    /// `Metered()` ask it; None when the network list cannot be asked.
-    pub fn network_cost() -> Option<u32> {
-        use windows::Win32::Networking::NetworkListManager::{INetworkCostManager, NetworkListManager};
-        use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
-        // its own thread: the logon's thread may be in another apartment already
-        std::thread::spawn(|| {
-            // SAFETY: COM is started on this new thread before the network list is made; the cost is a local
-            // written by GetCost; the interface is released when it goes out of scope, on this thread.
-            unsafe {
-                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-                let costs: INetworkCostManager = CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL).ok()?;
-                let mut cost = 0u32;
-                costs.GetCost(&mut cost, std::ptr::null()).ok()?;
-                Some(cost)
-            }
-        })
-        .join()
-        .ok()
-        .flatten()
-    }
-
     /// The shell's CopyHere of a zip's items into a folder, on a thread of its own in a single-threaded apartment
     /// (as PowerShell's), which then serves the shell's messages for `serve`: the shell may copy on after the call
     /// returned. Err: the words of what threw.
@@ -2012,6 +1989,17 @@ mod native {
 
     pub fn find_dialog(pid: u32) -> Option<isize> {
         thoron_qa::win::dialogs(pid).first().copied()
+    }
+
+    /// The window's picture as a PNG.
+    pub fn picture(window: isize) -> std::io::Result<Vec<u8>> {
+        use thoron_qa::win;
+        let taken = win::capture(win::window_pid(window), window).map_err(std::io::Error::other)?;
+        Ok(thoron_qa_adblock_lists::pngfile::encode(
+            taken.w,
+            taken.h,
+            &taken.to_rgb(),
+        ))
     }
 
     /// GetLongPathNameW: the path with its short names in their long form; None when Windows cannot say.
@@ -2523,10 +2511,6 @@ mod native {
         Err(std::io::Error::other("only on Windows"))
     }
 
-    pub fn network_cost() -> Option<u32> {
-        None
-    }
-
     pub fn shell_copy_here(_zip: &str, _folder: &str, _serve: std::time::Duration) -> Result<(), String> {
         Err(super::NULL_METHOD.into())
     }
@@ -2573,6 +2557,10 @@ mod native {
 
     pub fn find_dialog(_pid: u32) -> Option<isize> {
         None
+    }
+
+    pub fn picture(_window: isize) -> std::io::Result<Vec<u8>> {
+        Err(std::io::ErrorKind::Unsupported.into())
     }
 
     pub fn long_path(_path: &str) -> Option<String> {

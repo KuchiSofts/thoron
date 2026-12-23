@@ -358,7 +358,9 @@ the package once and installed it (`apply_package ... result=done code=0`) and a
 look ended `busy` with no line. Its page opened again: it downloaded the package, the install answered
 `result=already_current code=11`, and its line asked for a relaunch as well, not that the update couldn't be
 installed. Both closed, the launcher started 160.0.8195.4501, `current` named it and then 160.0.8195.4500, no
-staging folder was left, and its About page said "Thoron is up to date". Pass.
+staging folder was left, and its About page said "Thoron is up to date". Pass. Since Thoron 0.1.12 the second
+browser asks first what the copy starts already, so it downloads nothing (P3.42; the same check on 2026-12-22 with
+test-key packages of 160.0.8195.4501 and 160.0.8195.4502: one `download_done` in `update.log`). Pass.
 
 ## 6. Not there yet
 

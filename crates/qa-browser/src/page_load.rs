@@ -448,6 +448,10 @@ pub fn unrecorded_next<'a>(links: &'a [(String, String)], titles: &BTreeMap<Stri
 /// How long the pointer rests on the link before the click.
 pub const HOVER_SECONDS: f64 = 0.5;
 
+/// How long the button is held, as a person holds it. A link opens when it is let go, and a "conservative"
+/// speculation rule (the one WordPress sites have) starts its prefetch when it goes down.
+pub const PRESS_SECONDS: f64 = 0.1;
+
 /// The script that finds the first visible link to `next`, scrolls it to the middle of the window, and returns
 /// JSON text `{x, y}` of its middle, `{"newTab": true}` when the only links to it open a new tab, or `""` when
 /// there is no such link.
@@ -1377,11 +1381,12 @@ fn follow_link(
         json!({"type": "mouseMoved", "x": x, "y": y}),
     )?;
     py::sleep(HOVER_SECONDS);
-    let clicked_at = page_number(ws, NOW)?;
     ws.call(
         "Input.dispatchMouseEvent",
         json!({"type": "mousePressed", "x": x, "y": y, "button": "left", "clickCount": 1}),
     )?;
+    py::sleep(PRESS_SECONDS);
+    let clicked_at = page_number(ws, NOW)?;
     ws.call(
         "Input.dispatchMouseEvent",
         json!({"type": "mouseReleased", "x": x, "y": y, "button": "left", "clickCount": 1}),

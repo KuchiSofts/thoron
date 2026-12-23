@@ -942,3 +942,12 @@ fn test_the_scripts_keep_the_restore_and_read_the_next_page() {
     assert!(pl::NEXT_READ.contains("deliveryType"));
     assert!(pl::NEXT_READ.contains("takeRecords"));
 }
+
+#[test]
+fn the_list_of_links_to_follow_is_read() {
+    let links = pl::read_links(include_str!("../../../../tools/qa/sites/follow-link-12.txt")).unwrap();
+    assert_eq!(links.len(), 12);
+    for (page, next) in &links {
+        assert_eq!(pl::origin_of(page), pl::origin_of(next), "{page}");
+    }
+}

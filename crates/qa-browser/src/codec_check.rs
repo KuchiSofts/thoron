@@ -32,6 +32,8 @@ back of the loop). For each clip it records:
     picture   the mean brightness of the frame, drawn into a small canvas: a black picture is #1271
     decoder   the decoder the browser chose, from DevTools' Media domain (kVideoDecoderName; a platform decoder
               is the graphics adapter's own, in hardware)
+    cpu       percent of the whole processor that the browser's whole process tree took over the counted
+              seconds, for comparing two browsers or two settings (never a reason to fail)
 
 A clip passes when it plays without an error, about as many frames as its rate are shown, its picture is not
 black, and at most --drops percent of its frames are dropped. With --adapter all it runs once on every graphics
@@ -411,6 +413,22 @@ pub fn gpu_page(port: u16) -> Result<String> {
     py::text_for_re(&read?)
 }
 
+/// The CPU time of the tree as percent of the whole processor over `elapsed` seconds: None when `elapsed` or
+/// `cpus` is not above 0, or when a process of the tree ended meanwhile and `after` is below `before`.
+pub fn cpu_pct(before: f64, after: f64, elapsed: f64, cpus: f64) -> Option<f64> {
+    if elapsed <= 0.0 || cpus <= 0.0 || after < before {
+        return None;
+    }
+    Some((after - before) / elapsed / cpus * 100.0)
+}
+
+/// The CPU seconds of `root` and the processes below it, None when they could not be read.
+fn tree_cpu(root: u64) -> Option<f64> {
+    thoron_qa::bench::processes()
+        .ok()
+        .and_then(|procs| thoron_qa::bench::total(&procs, root, "cpu").ok())
+}
+
 /// `json.loads(raw) if raw else None` of what the page's result() gave: any value JSON holds (None for none).
 fn read_result(ws: &mut WebSocket) -> Result<Value> {
     let raw = value(ws, "window.result ? window.result() : ''")?;
@@ -420,8 +438,8 @@ fn read_result(ws: &mut WebSocket) -> Result<Value> {
     util::loads_or(&raw, "null")
 }
 
-/// One clip in a tab of its own; what the page said, with the decoder.
-fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Value> {
+/// One clip in a tab of its own; what the page said, with the decoder and the tree's CPU during the count.
+fn play(port: u16, site_port: u16, clip: &str, seconds: f64, root: u64) -> Result<Value> {
     let target = thoron_qa::adblock_site_switch_check::open(port, "about:blank")?;
     let mut ws = WebSocket::of_target(&target, 30.0)?;
     ws.keep_events = true;
@@ -434,9 +452,13 @@ fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Value> {
         // counted from WARMUP s on, so that neither the start nor the jump back of the loop (the clips are 8 s)
         // is in it: what is measured is steady playback
         py::sleep(WARMUP);
+        let before = tree_cpu(root);
+        let t_before = py::monotonic();
         let first = read_result(&mut ws)?;
         py::sleep(seconds);
         let mut got = read_result(&mut ws)?;
+        let after = tree_cpu(root);
+        let t_after = py::monotonic();
         if !got.is_null() && !first.is_null() {
             // `got[key] -= first.get(key, 0)`
             for key in ["total", "dropped"] {
@@ -458,6 +480,13 @@ fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Value> {
             };
             map.extend(decoder_of(&ws.events)?);
         }
+        if let (Some(before), Some(after)) = (before, after) {
+            if let Some(pct) = cpu_pct(before, after, t_after - t_before, py::cpu_count() as f64) {
+                if let Value::Map(map) = &mut got {
+                    map.insert("cpu_pct".into(), json!(py::round(pct, 2)));
+                }
+            }
+        }
         Ok(got)
     })();
     ws.close();
@@ -467,6 +496,28 @@ fn play(port: u16, site_port: u16, clip: &str, seconds: f64) -> Result<Value> {
         }
         other => other,
     }
+}
+
+/// The line printed for one clip: pass or fail, its decoder and counted frames, and its CPU when it was read.
+pub fn clip_line(clip: &str, problems: &[String], shown: &Map) -> String {
+    let said = |key: &str| shown.get(key).map_or_else(|| "?".to_string(), py::str);
+    let mut line = format!(
+        "  {}  {clip}: {}{}, {} of {} frames dropped, brightness {}",
+        if problems.is_empty() { "PASS" } else { "FAIL" },
+        said("decoder"),
+        if py::truthy_of(shown.get("hardware")) {
+            " (hardware)"
+        } else {
+            ""
+        },
+        said("dropped"),
+        said("total"),
+        fixed(shown.get("bright").map_or(-1.0, number), 0)
+    );
+    if let Some(cpu) = shown.get("cpu_pct") {
+        line.push_str(&format!(", {} % CPU", fixed(number(cpu), 1)));
+    }
+    line
 }
 
 /// One run of every clip on one adapter (None: the browser's own choice).
@@ -516,7 +567,7 @@ pub fn run_adapter(
         );
         result.insert("active".into(), active);
         for clip in clips {
-            let got = play(found, site.port, clip, seconds)?;
+            let got = play(found, site.port, clip, seconds, u64::from(proc.pid()))?;
             let problems = clip_problems(clip, &got, seconds, drops)?;
             if let Some(Value::Map(all)) = result.get_mut("clips") {
                 all.insert(clip.as_str().into(), got.clone());
@@ -530,21 +581,7 @@ pub fn run_adapter(
             } else {
                 Map::new()
             };
-            let said = |key: &str| shown.get(key).map_or_else(|| "?".to_string(), py::str);
-            let _ = writeln!(
-                out,
-                "  {}  {clip}: {}{}, {} of {} frames dropped, brightness {}",
-                if problems.is_empty() { "PASS" } else { "FAIL" },
-                said("decoder"),
-                if py::truthy_of(shown.get("hardware")) {
-                    " (hardware)"
-                } else {
-                    ""
-                },
-                said("dropped"),
-                said("total"),
-                fixed(shown.get("bright").map_or(-1.0, number), 0)
-            );
+            let _ = writeln!(out, "{}", clip_line(clip, &problems, &shown));
             for f in &problems {
                 let _ = writeln!(out, "        {f}");
             }

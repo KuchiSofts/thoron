@@ -24,6 +24,7 @@ pub mod pages;
 pub mod sandbox_browser_update_check;
 pub mod sandbox_chrome_passwords_check;
 pub mod sandbox_first_run_check;
+pub mod sandbox_go_back_check;
 pub mod sandbox_guides_check;
 pub mod sandbox_import_chrome_firefox_check;
 pub mod sandbox_import_extensions_check;
@@ -35,6 +36,7 @@ pub mod sandbox_policy_netlog;
 pub mod sandbox_portable_drive_check;
 pub mod sandbox_portable_passphrase_check;
 pub mod sandbox_portable_traces;
+pub mod sandbox_profile_question_check;
 pub mod sandbox_settings_import_check;
 pub mod sandbox_smartscreen_check;
 pub mod sandbox_start_guard_check;
@@ -54,6 +56,7 @@ pub const CHECKS: &[(&str, &str, Main)] = &[
     ("sandbox-browser-update-check", sandbox_browser_update_check::DOC, sandbox_browser_update_check::main),
     ("sandbox-chrome-passwords-check", sandbox_chrome_passwords_check::DOC, sandbox_chrome_passwords_check::main),
     ("sandbox-first-run-check", sandbox_first_run_check::DOC, sandbox_first_run_check::main),
+    ("sandbox-go-back-check", sandbox_go_back_check::DOC, sandbox_go_back_check::main),
     ("sandbox-guides-check", sandbox_guides_check::DOC, sandbox_guides_check::main),
     ("sandbox-import-chrome-firefox-check", sandbox_import_chrome_firefox_check::DOC, sandbox_import_chrome_firefox_check::main),
     ("sandbox-import-extensions-check", sandbox_import_extensions_check::DOC, sandbox_import_extensions_check::main),
@@ -65,6 +68,7 @@ pub const CHECKS: &[(&str, &str, Main)] = &[
     ("sandbox-portable-drive-check", sandbox_portable_drive_check::DOC, sandbox_portable_drive_check::main),
     ("sandbox-portable-passphrase-check", sandbox_portable_passphrase_check::DOC, sandbox_portable_passphrase_check::main),
     ("sandbox-portable-traces", sandbox_portable_traces::DOC, sandbox_portable_traces::main),
+    ("sandbox-profile-question-check", sandbox_profile_question_check::DOC, sandbox_profile_question_check::main),
     ("sandbox-settings-import-check", sandbox_settings_import_check::DOC, sandbox_settings_import_check::main),
     ("sandbox-smartscreen-check", sandbox_smartscreen_check::DOC, sandbox_smartscreen_check::main),
     ("sandbox-start-guard-check", sandbox_start_guard_check::DOC, sandbox_start_guard_check::main),
@@ -84,6 +88,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         guide_setpw::INSIDE,
         sandbox_browser_update_check::INSIDE,
         sandbox_first_run_check::INSIDE,
+        sandbox_go_back_check::INSIDE,
         sandbox_import_chrome_firefox_check::INSIDE,
         sandbox_import_extensions_check::INSIDE,
         sandbox_import_tabs_check::INSIDE,
@@ -93,6 +98,7 @@ pub fn inside_commands() -> Vec<shared::Inside> {
         sandbox_portable_drive_check::INSIDE,
         sandbox_portable_passphrase_check::INSIDE,
         sandbox_portable_traces::INSIDE,
+        sandbox_profile_question_check::INSIDE,
         sandbox_import_guide_check::INSIDE,
         sandbox_thoron_setup_check::INSIDE,
         sandbox_settings_import_check::INSIDE,

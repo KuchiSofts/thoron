@@ -985,6 +985,9 @@ fn the_crashed_starts_script_runs_in_a_window_through_the_launcher() {
         assert!(written.contains(words), "{words}");
     }
     assert!(!written.contains("--headless"));
+    // the release after the crashed one draws a share of its own
+    let (_, next) = written.split_once("step \"next release\"").unwrap();
+    assert!(next.contains("as_tester cp \"$W/take-up-now\" \"$APP/Update/take-up\""));
 }
 
 #[test]
@@ -1373,6 +1376,8 @@ fn prepare_go_back_makes_the_two_later_archives_and_bookmarks() {
             .find(|m| m.0.name == format!("ThoronPortable/Application/{version}/thoron"))
             .unwrap();
         assert_eq!(program.1, format!("\x7fELF name={version}\0").as_bytes(), "{archive}");
+        // the machine's script reads the version to start from here
+        assert_eq!(&archive_version(&folder.join(archive)).unwrap(), version);
     }
     for which in ["before", "after"] {
         let bookmarks = std::fs::read_to_string(folder.join(format!("bookmarks-{which}"))).unwrap();
@@ -1399,6 +1404,7 @@ fn the_go_back_script_runs_the_cases_that_are_judged() {
     ] {
         assert!(script.contains(&format!("\"$out/$c-{file}\"")), "{file}");
     }
+    assert!(script.contains("mkdir -p \"${PKG%/*}\""));
     // it goes back on a restart of its own: a person's copy, with no switch of the way back given to it
     for word in ["--thoron-go-back", "--thoron-test-crash", "--headless"] {
         assert!(!script.contains(word), "{word}");

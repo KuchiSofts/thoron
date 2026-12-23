@@ -758,6 +758,8 @@ echo $? > "$out/compare_exit"
 
 step "next release"
 cp "$W/www-after"/* "$W/www/"
+# each release draws a share of its own: 0 again, so this one installs at once too (ROADMAP P3.29)
+as_tester cp "$W/take-up-now" "$APP/Update/take-up"
 start_thoron next
 drive update 900 update-after
 drive relaunch 120
@@ -1068,6 +1070,7 @@ for c in go-back called-off put-back damaged no-copy per-user; do
   use_copy "$copy"
   if [ "$copy" != per-user ]; then
     rm -rf /home/tester/p/ThoronPortable
+    as_tester mkdir -p "${PKG%/*}"  # the per-user copy's turn took it away
     cp -a "/home/tester/kept-$copy" /home/tester/p/ThoronPortable
   fi
   [ "$c" = damaged ] && printf ' ' >> "$PKG/Snapshots/before-$major/Default/Bookmarks"

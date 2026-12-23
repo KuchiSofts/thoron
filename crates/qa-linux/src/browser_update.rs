@@ -79,6 +79,9 @@ pub fn relabelled(data: &[u8], old: &str, new: &str) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// The file of a package that names its version.
+const CURRENT: &str = "ThoronPortable/Application/current";
+
 /// The portable package with its version folder named `newer` (`thoron-qa-mail about-updater-states-check` does the
 /// same for the Windows .zip); when `relabel`, the program `<newer>/thoron` tells the version `newer` too.
 pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path, relabel: bool) -> Result<PathBuf> {
@@ -104,7 +107,11 @@ pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path,
             // wrote those, the Rust check never did)
             member.pax.clear();
             if member.is_file() {
-                if relabel && member.name == program {
+                if member.name == CURRENT {
+                    // the package's own version, which its launcher starts
+                    let text = String::from_utf8_lossy(data).replace(version, newer);
+                    out.add_data(&member, text.as_bytes())?;
+                } else if relabel && member.name == program {
                     out.add_data(&member, &relabelled(data, version, newer)?)?;
                 } else {
                     out.add_data(&member, data)?;
@@ -123,12 +130,11 @@ pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path,
 pub fn archive_version(archive: &Path) -> Result<String> {
     let raw = pl::read_tar_xz(archive).map_err(|e| value_error(e.0))?;
     let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
-    let name = "ThoronPortable/Application/current";
     let (member, data) = members
         .iter()
         .rev()
-        .find(|m| m.0.name == name)
-        .ok_or_else(|| Error::Key(format!("\"filename '{name}' not found\"")))?;
+        .find(|m| m.0.name == CURRENT)
+        .ok_or_else(|| Error::Key(format!("\"filename '{CURRENT}' not found\"")))?;
     if !member.is_file() {
         return Err(value_error("the package has no Application/current"));
     }

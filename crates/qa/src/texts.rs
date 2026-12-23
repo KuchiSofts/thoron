@@ -67,6 +67,10 @@ name is unreachable, while the one-site run is not, so the two keys' results als
 background traffic and are not to be compared with each other. Site isolation gives each tab its own renderer
 as it does for a person's tabs; the result's key is then memory_<N>_tabs_<N>_sites_mb. Without it the N tabs
 are pages of one site (the default).
+--busy-tabs N measures only the idle CPU with N tabs in the background whose pages run a timer and an animation,
+one still page in front (idle_cpu_<N>_busy_tabs_pct): the browser is meant to throttle such tabs, so the value
+should stay near 0. A run fails when a busy tab is not in the background. It is measured in the first minute,
+before Chromium's stronger throttling of tabs hidden for five minutes starts.
     thoron-qa bench --browser <out>\Chrome-bin\thoron.exe --work C:\thoron-build\bench --runs 5 --warmup 1
         --series 3 --out docs/perf/<name>.json --md docs/perf/<name>.md
     thoron-qa bench --browser <exe> --work <dir> --tabs 50 --setting tools/qa/settings/<name>.json --out <file>

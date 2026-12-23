@@ -189,8 +189,8 @@ no `--way-back`, naming the copy with `--program-folder`, against the signed man
 installer) while `next` is paused before launching its installer and holds the update lock: it must stop with
 exit 15 ("Another update of this Thoron is running") and write `setup_ended scheduled=no exit=15 reason=busy`
 into `update.log`; once `next` returns, the same hand run runs once more and must end with exit 4
-(`download_failed`) and no `busy` line, proving the lock let go (ROADMAP P3.46; unit-tested, waiting for its
-Sandbox run).
+(`download_failed`) and no `busy` line, proving the lock let go (ROADMAP P3.46; passed on the installer of the
+0.1.12 build).
 
 The shipped `ThoronSetup.exe` holds Thoron's key, not the test key, and has none of the switches only the build for tests takes, so it
 only ever asks github.com. In the Sandbox it could not be pointed at a stand-in: Windows resolved no name

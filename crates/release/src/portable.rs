@@ -35,7 +35,8 @@ pub const UPDATER: &str = "thoron_update.exe";
 pub const BUILT_LAUNCHER: &str = "thoron_launcher.exe";
 /// and PROFILE_DIR, which only the launcher makes
 pub const TOP: &[&str] = &[LAUNCHER, README, VARIANT_FILE, BROWSER_DIR];
-/// the ones the launcher knows
+/// The ones a package is made for. Not win-x64-avx512, which the launcher knows too: suspended tabs crash in that
+/// build (upstream #1278, ROADMAP P5.5), so that is fixed and tested before it is added here.
 pub const VARIANTS: &[&str] = &["win-x64-avx2", "win-x64-sse4", "win-arm64-armv8"];
 /// 1980-01-01 00:00:00 UTC: the earliest time a .zip can hold
 pub const EPOCH: i64 = 315_532_800;

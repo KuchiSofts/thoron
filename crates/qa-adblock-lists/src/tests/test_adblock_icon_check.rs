@@ -356,7 +356,7 @@ fn test_the_title_bars_shield_takes_a_real_press() {
     assert_eq!(found.len(), 1);
     assert!(found[0].contains("top edge does not work over the shield"));
     // no answer from the window
-    assert_eq!(ic::title_bar_problems(kind, -1, -1, (-1, -1)).len(), 2);
+    assert_eq!(ic::title_bar_problems(kind, 0, 0, (0, 0)).len(), 2);
 }
 
 #[test]

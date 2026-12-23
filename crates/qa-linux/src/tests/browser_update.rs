@@ -40,7 +40,8 @@ pub(super) fn package(path: &Path, link: bool) -> PathBuf {
         t.add(&folder).unwrap();
         let mut program = tar::Header::new(&format!("ThoronPortable/Application/{OLDER}/thoron"));
         program.mode = 0o755;
-        t.add_data(&program, b"\x7fELF").unwrap();
+        let program_data = format!("\x7fELF name={OLDER}\0");
+        t.add_data(&program, program_data.as_bytes()).unwrap();
         if link {
             // the real package has none; the rename keeps one
             let mut hard = tar::Header::new(&format!("ThoronPortable/Application/{OLDER}/thoron-link"));
@@ -105,7 +106,7 @@ fn test_the_next_version_is_the_same_files_under_its_folder() {
     let tmp = Temp::new("rename");
     let src = package(&tmp.path().join("old.tar.xz"), true);
     assert_eq!(archive_version(&src).unwrap(), OLDER);
-    let new = renamed_archive(&src, OLDER, NEWER, &tmp.path().join("new.tar.xz")).unwrap();
+    let new = renamed_archive(&src, OLDER, NEWER, &tmp.path().join("new.tar.xz"), false).unwrap();
     let raw = pl::read_tar_xz(&new).unwrap();
     let members = pl::tar_members(&raw).unwrap();
     let names: Vec<&str> = members.iter().map(|m| m.0.name.as_str()).collect();
@@ -113,7 +114,7 @@ fn test_the_next_version_is_the_same_files_under_its_folder() {
     assert!(!names.iter().any(|n| n.contains(&format!("/{OLDER}"))));
     let member = |name: &str| members.iter().find(|m| m.0.name == name).unwrap();
     let program = member(&format!("ThoronPortable/Application/{NEWER}/thoron"));
-    assert_eq!(program.1, b"\x7fELF");
+    assert_eq!(program.1, format!("\x7fELF name={OLDER}\0").as_bytes());
     assert_eq!(
         member(&format!("ThoronPortable/Application/{NEWER}/thoron-link"))
             .0
@@ -121,6 +122,48 @@ fn test_the_next_version_is_the_same_files_under_its_folder() {
         format!("ThoronPortable/Application/{NEWER}/thoron")
     );
     assert_eq!(member("ThoronPortable/thoron").0.mode & 0o777, 0o755);
+}
+
+#[test]
+fn test_the_program_tells_the_version_it_is_relabelled_to() {
+    let data = format!("\x7fELF {OLDER}\0 160.0.0.0 {OLDER}");
+    let got = relabelled(data.as_bytes(), OLDER, NEWER).unwrap();
+    assert_eq!(got, format!("\x7fELF {NEWER}\0 160.0.0.0 {NEWER}").as_bytes());
+    let error = relabelled(b"nothing here", OLDER, NEWER).unwrap_err();
+    assert!(error.to_string().contains("does not name"), "{error}");
+    let error = relabelled(data.as_bytes(), OLDER, "160.0.8195.45011").unwrap_err();
+    assert!(error.to_string().contains("length"), "{error}");
+}
+
+#[test]
+fn test_the_later_release_in_the_crash_case_program_names_its_version() {
+    let tmp = Temp::new("relabel-archive");
+    let src = package(&tmp.path().join("old.tar.xz"), false);
+    let new = renamed_archive(&src, OLDER, NEWER, &tmp.path().join("new.tar.xz"), true).unwrap();
+    let raw = pl::read_tar_xz(&new).unwrap();
+    let members = pl::tar_members(&raw).unwrap();
+    let program = members
+        .iter()
+        .find(|m| m.0.name == format!("ThoronPortable/Application/{NEWER}/thoron"))
+        .unwrap();
+    assert_eq!(program.1, format!("\x7fELF name={NEWER}\0").as_bytes());
+}
+
+#[test]
+fn test_the_usual_run_does_not_change_the_version_the_program_tells() {
+    let tmp = Temp::new("usual-version");
+    let src = package(&tmp.path().join("old.tar.xz"), false);
+    let folder = tmp.path().join("m");
+    prepare(&src, &folder, &test_key()).unwrap();
+    let package = folder.join("www").join(format!("thoron-{NEWER}-{VARIANT}-update.zip"));
+    let mut z = zip::open(&package).unwrap();
+    let program = z
+        .getinfo(&format!("ThoronPortable/Application/{NEWER}/thoron"))
+        .unwrap()
+        .clone();
+    let bytes = z.read(&program, None).unwrap();
+    assert_eq!(bytes, format!("\x7fELF name={OLDER}\0").as_bytes());
+    assert!(!String::from_utf8_lossy(&bytes).contains(NEWER));
 }
 
 #[test]

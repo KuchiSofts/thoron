@@ -1,0 +1,5 @@
+{
+  "name": "back-forward-cache-off",
+  "about": "ROADMAP Q.12, the control: going back loads the page again instead of showing the one kept in memory (content/public/common/content_switches.cc, kDisableBackForwardCache)",
+  "switches": ["--disable-back-forward-cache"]
+}

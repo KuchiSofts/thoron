@@ -101,6 +101,9 @@ fn bench_main(argv: &[String]) -> ExitCode {
         Opt::new("--setting", Kind::Text)
             .help("a setting under test: a file of tools/qa/settings (its switches and preferences)"),
         Opt::new("--tabs", Kind::Int).help("measure only the memory with this many tabs (2 or more)"),
+        Opt::new("--busy-tabs", Kind::Int).help(
+            "measure only the CPU with this many tabs in the background running timers and animations (1 or more)",
+        ),
         Opt::new("--different-sites", Kind::Flag)
             .help("with --tabs: each tab a page of its own site, site-<i>.test on this PC"),
     ];
@@ -118,6 +121,16 @@ fn bench_main(argv: &[String]) -> ExitCode {
     }
     if a.flag("--different-sites") && a.int("--tabs").is_none() {
         eprintln!("thoron-qa bench: --different-sites needs --tabs");
+        return ExitCode::from(2);
+    }
+    if a.int("--busy-tabs").is_some_and(|n| n < 1) {
+        eprintln!("thoron-qa bench: --busy-tabs is 1 or more");
+        return ExitCode::from(2);
+    }
+    if a.int("--busy-tabs").is_some()
+        && (a.int("--tabs").is_some() || a.flag("--profile-windows") || a.flag("--profiles"))
+    {
+        eprintln!("thoron-qa bench: --busy-tabs measures only the CPU: give it alone");
         return ExitCode::from(2);
     }
     // the setting file's switches and --browser-arg are one setting; a flags file the browser would read, or a
@@ -142,6 +155,7 @@ fn bench_main(argv: &[String]) -> ExitCode {
         profile_windows: a.flag("--profile-windows"),
         series: a.int("--series").unwrap_or(1),
         tabs: a.int("--tabs"),
+        busy_tabs: a.int("--busy-tabs"),
         different_sites: a.flag("--different-sites"),
         label: a.get("--label").unwrap_or_default().to_string(),
         out: path(&a, "--out"),

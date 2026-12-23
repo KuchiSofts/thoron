@@ -11,8 +11,10 @@
 //! contentful paint of cold loads, of the first browser of each run (Thoron goes first), over the pages the
 //! baseline measured: the same pages on both sides. A page that reported no such paint is not measured, and never
 //! counts as a page that took 0 ms. The two runs must be alike, or their numbers say nothing about the browser:
-//! both replayed from a recording (a live network decides part of an online run), and the release's run must have
-//! measured every page the baseline measured. A slower release is explained by a line of
+//! both replayed from a recording (a live network decides part of an online run), both made with the same network
+//! setting (a replay blocks every other host name, `--online` does not, and a run without the `network` field
+//! counts as not blocked), and the release's run must have measured every page the baseline measured. A slower
+//! release is explained by a line of
 //! `docs/perf/EXPLAINED.md` that names the Thoron version and `page_load_cold_lcp`:
 //!
 //! ```text
@@ -159,10 +161,41 @@ pub fn setting(results: &Value, label: Option<&str>) -> Option<String> {
     Some(record.get("name").map(Value::py_str).unwrap_or_default())
 }
 
+/// Whether a run made every other host name unreachable (a replay's `"network": "blocked"`). A run without the
+/// field (as the tools wrote before it), `--online`'s `"network": "online"`, or any other value is not blocked.
+pub fn network_blocked(results: &Value) -> bool {
+    results.get("network").and_then(Value::as_str) == Some("blocked")
+}
+
+/// How a refusal names a run's network setting.
+fn network_name(results: &Value) -> &'static str {
+    match results.get("network").and_then(Value::as_str) {
+        Some("blocked") => "blocked",
+        Some("online") => "online",
+        _ => "not blocked (no \"network\" field)",
+    }
+}
+
 /// Why the new run may not ship against the previous one (empty: it may): the two browsers compared were not
-/// measured with the same setting under test, the new run did not measure a page the previous run measured, or it
-/// is slower by more than the limit.
+/// measured with the same setting under test or network setting, the new run did not measure a page the previous
+/// run measured, or it is slower by more than the limit.
 pub fn compare(new: &Value, previous: &Value, label: Option<&str>, limit_pct: f64) -> Vec<String> {
+    if new.get("navigation").is_some() || previous.get("navigation").is_some() {
+        return vec![
+            "page-load compare does not judge follow-link runs yet: it compares the first page's cold LCP \
+             only; compare plain page-load runs"
+                .to_string(),
+        ];
+    }
+    if network_blocked(new) != network_blocked(previous) {
+        return vec![format!(
+            "the new run was measured with the network {} and the previous one with the network {}: compare runs \
+             made with the same network setting (a replay blocks every other host name, --online does not); run the \
+             previous release again with the same tools",
+            network_name(new),
+            network_name(previous)
+        )];
+    }
     // the whole record: two sets of --switch are both named "switches"
     let record = |run: &Value| browser(run, label).and_then(|b| b.get("setting")).cloned();
     if record(new) != record(previous) {
@@ -188,9 +221,9 @@ pub fn compare(new: &Value, previous: &Value, label: Option<&str>, limit_pct: f6
 }
 
 /// Why the two runs cannot be compared: one was not replayed from a recording or its first browser was measured
-/// with a setting under test, the release's run loaded each page
-/// fewer times than the baseline did (a median of fewer loads is a rougher number), or it did not measure a page
-/// the baseline measured (the median of fewer pages is the median of other pages).
+/// with a setting under test, the two were measured with different network settings, the release's run loaded
+/// each page fewer times than the baseline did (a median of fewer loads is a rougher number), or it did not
+/// measure a page the baseline measured (the median of fewer pages is the median of other pages).
 pub fn unlike(baseline: &Value, results: &Value) -> Vec<String> {
     let mut out = Vec::new();
     for (what, run) in [("the baseline", baseline), ("the release's run", results)] {
@@ -205,6 +238,20 @@ pub fn unlike(baseline: &Value, results: &Value) -> Vec<String> {
                  ships, without --setting"
             ));
         }
+        if run.get("navigation").is_some() {
+            out.push(format!(
+                "{what} followed a link to the next page and went back (--follow-link): measure the plain page loads"
+            ));
+        }
+    }
+    if network_blocked(baseline) != network_blocked(results) {
+        out.push(format!(
+            "the baseline was measured with the network {} and the release's run with the network {}: run the \
+             previous release again with the same tools so both runs have the same network setting (a replay blocks \
+             every other host name, --online does not)",
+            network_name(baseline),
+            network_name(results)
+        ));
     }
     let loads = |run: &Value| run.get("runs").and_then(number).unwrap_or(0.0);
     if loads(results) < loads(baseline) {

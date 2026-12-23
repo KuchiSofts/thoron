@@ -82,6 +82,42 @@ fn test_the_clips_cover_the_codecs_of_the_reports() {
     assert_eq!(sizes, ["1920x1080", "3840x2160"]);
 }
 
+#[test]
+fn test_the_cpu_of_a_stretch() {
+    assert_eq!(cc::cpu_pct(1.0, 3.0, 2.0, 4.0), Some(25.0));
+    assert_eq!(cc::cpu_pct(2.0, 1.0, 2.0, 4.0), None);
+    assert_eq!(cc::cpu_pct(1.0, 2.0, 0.0, 4.0), None);
+    assert_eq!(cc::cpu_pct(1.0, 2.0, 2.0, 0.0), None);
+}
+
+#[test]
+fn test_a_clip_line_names_the_cpu_only_when_it_was_read() {
+    let mut shown = Map::new();
+    shown.insert("decoder".into(), json!("D3D11VideoDecoder"));
+    shown.insert("hardware".into(), json!(true));
+    shown.insert("dropped".into(), json!(2));
+    shown.insert("total".into(), json!(300));
+    shown.insert("bright".into(), json!(127));
+    let line = cc::clip_line("x.mp4", &[], &shown);
+    assert_eq!(
+        line,
+        "  PASS  x.mp4: D3D11VideoDecoder (hardware), 2 of 300 frames dropped, brightness 127"
+    );
+    shown.insert("cpu_pct".into(), json!(12.34));
+    let line = cc::clip_line("x.mp4", &[], &shown);
+    assert_eq!(
+        line,
+        "  PASS  x.mp4: D3D11VideoDecoder (hardware), 2 of 300 frames dropped, brightness 127, 12.3 % CPU"
+    );
+    let failed = cc::clip_line(
+        "x.mp4",
+        &["x.mp4: the picture is black (brightness 0.0)".into()],
+        &shown,
+    );
+    assert!(failed.starts_with("  FAIL  x.mp4: "), "{failed}");
+    assert!(failed.ends_with(", 12.3 % CPU"), "{failed}");
+}
+
 /// What the page said of another shape ends as Python 3.12 ended it (its words recorded).
 #[test]
 fn test_answers_of_another_shape_end_as_python_ended() {

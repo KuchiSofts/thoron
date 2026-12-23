@@ -165,6 +165,31 @@ fn test_markdown_names_the_floor() {
 }
 
 #[test]
+fn test_markdown_names_the_floor_of_a_busy_tabs_measure() {
+    let md = to_markdown(&results(vec![
+        ("browser", json!("thoron")),
+        ("version", json!("158")),
+        (
+            "idle_cpu_20_busy_tabs_pct",
+            Value::Map(summarise(&[0.10, 0.14, 0.12], 0.1).unwrap()),
+        ),
+    ]));
+    assert!(
+        md.contains(
+            "idle_cpu_20_busy_tabs_pct is near 0, so it also counts as repeatable when its runs are within 0.1 \
+             of each other (they were within 0.04)."
+        ),
+        "{md}"
+    );
+}
+
+#[test]
+fn test_a_busy_tabs_measure_near_zero_has_the_idle_cpu_floor() {
+    assert_eq!(repeatable_floor("idle_cpu_20_busy_tabs_pct"), 0.1);
+    assert_eq!(repeatable_floor("memory_20_tabs_mb"), 0.0);
+}
+
+#[test]
 fn test_needs_three_runs() {
     assert!(matches!(summarise(&[1.0, 2.0], 0.0), Err(Error::Bench(_))));
 }
@@ -257,6 +282,51 @@ fn test_the_first_ping_is_timed_with_the_fine_clock() {
 }
 
 #[test]
+fn test_a_page_server_counts_the_different_pages_that_pinged() {
+    let server = PingServer::new().unwrap();
+    let ping = server.url("ping");
+    let one = [("Referer", "http://site-1.test:1/page?1")];
+    let two = [("Referer", "http://site-2.test:1/page?2")];
+    http::fetch("GET", &ping, None, &one, 5.0).unwrap();
+    http::fetch("GET", &ping, None, &one, 5.0).unwrap();
+    http::fetch("GET", &ping, None, &two, 5.0).unwrap();
+    http::get(&server.url("page"), 5.0).unwrap();
+    assert_eq!(server.loaded(), 2);
+}
+
+#[test]
+fn test_the_busy_page_pings_only_while_hidden_and_keeps_its_work() {
+    let html = busy_page();
+    assert!(html.contains("setInterval"), "timer");
+    assert!(html.contains("requestAnimationFrame"), "frame loop");
+    assert!(
+        html.contains("@keyframes") && html.contains("animation:"),
+        "css animation"
+    );
+    assert!(html.contains("visibilitychange"), "visibility change");
+    assert_eq!(html.matches("/ping").count(), 1, "{html}");
+    let at = html.find("/ping").unwrap();
+    let start = html[..at].rfind('\n').map_or(0, |i| i + 1);
+    let end = html[at..].find('\n').map_or(html.len(), |i| at + i);
+    let line = &html[start..end];
+    assert!(
+        line.contains("document.hidden") && line.contains("fetch('/ping')"),
+        "{line}"
+    );
+}
+
+#[test]
+fn test_the_page_server_serves_the_busy_page_at_busy_and_the_still_page_elsewhere() {
+    let server = PingServer::new().unwrap();
+    let busy = String::from_utf8(http::get(&server.url("busy?3"), 5.0).unwrap()).unwrap();
+    let still = String::from_utf8(http::get(&server.url("page"), 5.0).unwrap()).unwrap();
+    assert_eq!(busy, busy_page());
+    assert_eq!(still, page());
+    assert!(busy.contains("requestAnimationFrame"));
+    assert!(!still.contains("requestAnimationFrame"));
+}
+
+#[test]
 fn test_each_start_opens_a_copy_of_the_one_prepared_profile() {
     let tmp = Temp::new("bench-copies");
     let work = tmp.path().to_path_buf();
@@ -307,6 +377,10 @@ impl Pages for Never {
     fn first_ping(&self) -> Option<f64> {
         None
     }
+
+    fn loaded(&self) -> usize {
+        0
+    }
 }
 
 #[test]
@@ -347,6 +421,173 @@ fn test_a_template_that_fails_is_stopped_and_removed() {
         assert_eq!(fs::read_dir(&work).unwrap().count(), 0, "{name}");
         assert_eq!(*stopped.borrow(), if name == "launch" { 0 } else { 1 }, "{name}");
     }
+}
+
+/// A page server that names its pages after the path asked for, for the memory run's addresses.
+struct Named;
+
+impl Pages for Named {
+    fn url(&self, name: &str) -> String {
+        format!("http://127.0.0.1:1/{name}")
+    }
+
+    fn wait(&self, _: f64) -> bool {
+        true
+    }
+
+    fn first_ping(&self) -> Option<f64> {
+        None
+    }
+
+    fn loaded(&self) -> usize {
+        0
+    }
+}
+
+#[test]
+fn test_the_memory_run_starts_on_a_site_of_its_own() {
+    let tmp = Temp::new("bench-memory-sites");
+    for (sites, want) in [
+        (true, "http://site-0.test:1/page?0"),
+        (false, "http://127.0.0.1:1/page?0"),
+    ] {
+        let seen: Rc<RefCell<Vec<Vec<String>>>> = Rc::default();
+        let recorded = seen.clone();
+        let env = Env {
+            ping_server: Box::new(|| Ok(Box::new(Named) as Box<dyn Pages>)),
+            launch: Box::new(move |_, _, urls, _| {
+                recorded.borrow_mut().push(urls.to_vec());
+                Err(Error::Os("stop here".into()))
+            }),
+            ..Env::default()
+        };
+        // the harness's own measures, as main calls them: only the launch is replaced
+        let measure = if sites { &env.run_memory_sites } else { &env.run_memory };
+        let err = measure(&env, Path::new("thoron.exe"), tmp.path(), 1, 1).unwrap_err();
+        assert_eq!(err.to_string(), "stop here");
+        assert_eq!(seen.borrow()[0], vec![want.to_string()]);
+    }
+}
+
+#[test]
+fn test_a_site_address_names_a_site_of_its_own() {
+    assert_eq!(
+        site_url("http://127.0.0.1:8123/page?7", 7).unwrap(),
+        "http://site-7.test:8123/page?7"
+    );
+    assert_eq!(
+        site_url("http://127.0.0.1:9000/page?12", 12).unwrap(),
+        "http://site-12.test:9000/page?12"
+    );
+    let err = site_url("http://example.com/page?1", 1).unwrap_err();
+    assert!(matches!(err, Error::Bench(_)));
+    assert!(err.to_string().contains("http://example.com/page?1"), "{err}");
+}
+
+#[test]
+fn test_tab_addresses_are_a_site_of_their_own() {
+    let urls = tab_urls(&Named, 3, true).unwrap();
+    assert_eq!(
+        urls,
+        vec![
+            "http://site-0.test:1/page?0",
+            "http://site-1.test:1/page?1",
+            "http://site-2.test:1/page?2",
+        ]
+    );
+    let distinct: std::collections::HashSet<&String> = urls.iter().collect();
+    assert_eq!(distinct.len(), urls.len());
+    let urls = tab_urls(&Named, 3, false).unwrap();
+    assert_eq!(
+        urls,
+        vec![
+            "http://127.0.0.1:1/page?0",
+            "http://127.0.0.1:1/page?1",
+            "http://127.0.0.1:1/page?2",
+        ]
+    );
+}
+
+#[test]
+fn test_a_memory_run_fails_when_the_tabs_did_not_load_their_pages() {
+    let tmp = Temp::new("bench-memory-unloaded");
+    let env = Env {
+        ping_server: Box::new(|| Ok(Box::new(Named) as Box<dyn Pages>)),
+        launch: Box::new(|_, _, _, _| Ok(Process::fake(1))),
+        sleep: Box::new(|_| {}),
+        stop: Box::new(|_, _| {}),
+        ..Env::default()
+    };
+    let err = run_memory_with(&env, Path::new("thoron.exe"), tmp.path(), 1, 1, 0.0, false).unwrap_err();
+    assert_eq!(err.to_string(), "only 0 of the 1 tabs loaded their page");
+}
+
+/// A page server that says `loaded` pages pinged, for the busy-tab run's failure.
+struct Loaded(usize);
+
+impl Pages for Loaded {
+    fn url(&self, name: &str) -> String {
+        format!("http://127.0.0.1:1/{name}")
+    }
+
+    fn wait(&self, _: f64) -> bool {
+        true
+    }
+
+    fn first_ping(&self) -> Option<f64> {
+        None
+    }
+
+    fn loaded(&self) -> usize {
+        self.0
+    }
+}
+
+#[test]
+fn test_a_busy_tab_run_fails_when_a_busy_tab_is_not_in_the_background() {
+    let tmp = Temp::new("bench-busy-short");
+    let devtools = http::Server::start(|_, reply| {
+        let _ = reply.send(200, &[("Content-Type", "application/json")], b"{}");
+    })
+    .unwrap();
+    let port = devtools.port();
+    let sleeps: Rc<RefCell<Vec<f64>>> = Rc::default();
+    let slept = sleeps.clone();
+    let env = Env {
+        ping_server: Box::new(|| Ok(Box::new(Loaded(2)) as Box<dyn Pages>)),
+        launch: Box::new(move |_, profile, _, _| {
+            fs::write(profile.join("DevToolsActivePort"), format!("{port}\n")).unwrap();
+            Ok(Process::fake(1))
+        }),
+        sleep: Box::new(move |seconds| slept.borrow_mut().push(seconds)),
+        stop: Box::new(|_, _| {}),
+        ..Env::default()
+    };
+    let err = run_busy_tabs_with(&env, Path::new("thoron.exe"), tmp.path(), 1, 2, 30.0, 5.0).unwrap_err();
+    assert_eq!(err.to_string(), "only 1 of the 2 busy tabs are in the background");
+    assert_eq!(*sleeps.borrow(), vec![5.0]);
+}
+
+#[test]
+fn test_the_launch_maps_test_names_to_this_pc() {
+    let args = launch_command(
+        Path::new("thoron.exe"),
+        Path::new("p"),
+        &["http://site-0.test:1/page?0".into()],
+        false,
+    );
+    let rule = "--host-resolver-rules=MAP *.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1";
+    assert_eq!(args.iter().filter(|a| a.as_str() == rule).count(), 1);
+    let no_https_first = format!("--disable-features={}", crate::adblock_cosmetic_check::NO_HTTPS_FIRST);
+    assert_eq!(args.iter().filter(|a| a.as_str() == no_https_first.as_str()).count(), 1);
+    let args = launch_command(
+        Path::new("thoron.exe"),
+        Path::new("p"),
+        &["http://127.0.0.1:1/page".into()],
+        false,
+    );
+    assert!(!args.iter().any(|a| a.contains("--host-resolver-rules")));
+    assert!(!args.iter().any(|a| a.contains("--disable-features")));
 }
 
 #[test]
@@ -395,6 +636,8 @@ fn options(work: &Path, out: &Path, runs: i64, startup_runs: i64, warmup: i64) -
         profile_windows: false,
         series: 1,
         tabs: None,
+        busy_tabs: None,
+        different_sites: false,
         label: String::new(),
         out: out.to_path_buf(),
         md: None,
@@ -647,6 +890,7 @@ fn test_many_tabs_measure_only_the_memory_with_them() {
             seen.borrow_mut().push(tabs);
             Ok(vec![10.0 * tabs as f64; runs as usize])
         }),
+        run_memory_sites: Box::new(|_, _, _, _, _| panic!("only the one-site memory is measured")),
         ..Env::default()
     };
     let out = tmp.path().join("r.json");
@@ -670,6 +914,83 @@ fn test_many_tabs_measure_only_the_memory_with_them() {
         "startup_4_profiles_ms",
         "setting",
     ] {
+        assert!(written.get(key).is_none(), "{key}");
+    }
+}
+
+#[test]
+fn test_busy_tabs_measures_only_the_idle_cpu_with_them() {
+    let tmp = Temp::new("bench-busy-tabs");
+    let asked: Rc<RefCell<Vec<(i64, i64)>>> = Rc::default();
+    let seen = asked.clone();
+    let env = Env {
+        run_startup: Box::new(|_, _, _, _| panic!("only the busy-tab CPU is measured")),
+        run_memory: Box::new(|_, _, _, _, _| panic!("only the busy-tab CPU is measured")),
+        run_memory_sites: Box::new(|_, _, _, _, _| panic!("only the busy-tab CPU is measured")),
+        run_idle_cpu: Box::new(|_, _, _, _| panic!("only the busy-tab CPU is measured")),
+        run_busy_tabs: Box::new(move |_, _, _, runs, tabs| {
+            seen.borrow_mut().push((tabs, runs));
+            Ok(vec![0.1; runs as usize])
+        }),
+        run_startup_profiles: Box::new(|_, _, _, _| panic!("only the busy-tab CPU is measured")),
+        run_startup_profile_windows: Box::new(|_, _, _, _| panic!("only the busy-tab CPU is measured")),
+        ..Env::default()
+    };
+    let out = tmp.path().join("r.json");
+    let mut a = options(tmp.path(), &out, 3, 30, 1);
+    a.busy_tabs = Some(20);
+    a.profiles = true;
+    let (mut printed, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(
+        main(&env, &a, &mut printed, &mut err),
+        0,
+        "{}",
+        String::from_utf8_lossy(&err)
+    );
+    assert_eq!(*asked.borrow(), vec![(20, 4)]);
+    let written = py::loads(&fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(written["idle_cpu_20_busy_tabs_pct"]["median"], json!(0.1));
+    for key in [
+        "startup_ms",
+        "memory_1_tab_mb",
+        "memory_20_tabs_mb",
+        "idle_cpu_pct",
+        "startup_4_profiles_ms",
+    ] {
+        assert!(written.get(key).is_none(), "{key}");
+    }
+}
+
+#[test]
+fn test_different_sites_measure_the_tabs_on_sites_of_their_own() {
+    let tmp = Temp::new("bench-tabs-sites");
+    let asked: Rc<RefCell<Vec<i64>>> = Rc::default();
+    let seen = asked.clone();
+    let env = Env {
+        run_startup: Box::new(|_, _, _, _| panic!("only the memory is measured")),
+        run_idle_cpu: Box::new(|_, _, _, _| panic!("only the memory is measured")),
+        run_memory: Box::new(|_, _, _, _, _| panic!("only the different-sites memory is measured")),
+        run_memory_sites: Box::new(move |_, _, _, runs, tabs| {
+            seen.borrow_mut().push(tabs);
+            Ok(vec![10.0 * tabs as f64; runs as usize])
+        }),
+        ..Env::default()
+    };
+    let out = tmp.path().join("r.json");
+    let mut a = options(tmp.path(), &out, 3, 30, 1);
+    a.tabs = Some(50);
+    a.different_sites = true;
+    let (mut printed, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(
+        main(&env, &a, &mut printed, &mut err),
+        0,
+        "{}",
+        String::from_utf8_lossy(&err)
+    );
+    assert_eq!(*asked.borrow(), vec![50]);
+    let written = py::loads(&fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!(written["memory_50_tabs_50_sites_mb"]["median"], json!(500.0));
+    for key in ["memory_50_tabs_mb", "memory_20_tabs_mb", "startup_ms"] {
         assert!(written.get(key).is_none(), "{key}");
     }
 }

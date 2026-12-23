@@ -81,6 +81,7 @@ pub mod setting;
 pub mod static_files;
 pub mod texts;
 pub mod uia;
+pub mod way_back_page;
 #[cfg(windows)]
 pub mod win;
 pub mod wsl_test_vm;

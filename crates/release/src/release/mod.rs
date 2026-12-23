@@ -1267,7 +1267,17 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     if let (Some(report), Some(thoron)) = (&a.perf_report, thoron.as_deref()) {
         add("performance report", perf_report_problems(&a.repo, report, thoron));
     }
-    add("memory", short_soak_problems(a.soak.as_deref(), &version)?);
+    add(
+        "memory",
+        short_soak_problems(
+            a.soak.as_deref(),
+            &version,
+            &a.repo,
+            &tags,
+            thoron.as_deref(),
+            &a.variant,
+        )?,
+    );
     add(
         "sandbox",
         sandbox_evidence_problems(a.sandbox_evidence.as_deref(), &version, &a.platform)?,

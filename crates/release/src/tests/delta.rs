@@ -245,3 +245,44 @@ fn test_the_status_of_a_crashed_program_as_python_gives_it() {
         assert_eq!(done.returncode(), -9);
     }
 }
+
+#[test]
+fn test_a_link_or_junction_is_refused() {
+    // THREAT_MODEL U9: delta building refuses links and junctions inside a version folder.
+    let tmp = Temp::new("delta-link");
+    let root = folder(&tmp, "old", OLD, &[("thoron.exe", b"launcher")]);
+    let outside = tmp.join("outside");
+    put(&outside.join("secret.dat"), b"outside");
+    let mut checked = 0;
+
+    let file_link = root.join("link.exe");
+    #[cfg(windows)]
+    let made_file = std::os::windows::fs::symlink_file(outside.join("secret.dat"), &file_link).is_ok();
+    #[cfg(unix)]
+    let made_file = std::os::unix::fs::symlink(outside.join("secret.dat"), &file_link).is_ok();
+    if made_file {
+        checked += 1;
+        let err = dl::files(&root).unwrap_err();
+        assert!(err.0.contains("is a link"), "{}", err.0);
+        let _ = fs::remove_file(&file_link);
+    }
+
+    let dir_link = root.join("sub");
+    #[cfg(windows)]
+    let made_dir = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(&dir_link)
+        .arg(&outside)
+        .output()
+        .is_ok_and(|out| out.status.success());
+    #[cfg(unix)]
+    let made_dir = std::os::unix::fs::symlink(&outside, &dir_link).is_ok();
+    if made_dir {
+        checked += 1;
+        let err = dl::files(&root).unwrap_err();
+        let _ = fs::remove_dir(&dir_link).or_else(|_| fs::remove_file(&dir_link));
+        assert!(err.0.contains("is a link"), "{}", err.0);
+    }
+
+    assert!(checked > 0, "expected at least one link or junction check to run");
+}

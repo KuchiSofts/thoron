@@ -161,7 +161,8 @@ fn on_case_start(s: &FakeSystem, pid: u32, dialog: isize) {
 
 /// The Sandbox with both packages and every case answered well: the starts are, in order, the four starts that
 /// make each case ready and then the starts of the case itself (put-back 4, keep 9, try-again 14 and 15, closed 20
-/// and 21, damaged 26).
+/// and 21, damaged 26
+/// and 27).
 fn good_sandbox() -> FakeSystem {
     let mut system = FakeSystem::sandbox();
     system.put(r"C:\ThoronTest\in\portable.zip", b"PK");
@@ -193,6 +194,7 @@ fn good_sandbox() -> FakeSystem {
     on_start.push((21, Box::new(|s: &FakeSystem| on_case_start(s, 4000, 7031))));
     add_ready_starts(&mut on_start, 22, "damaged");
     on_start.push((26, Box::new(|s: &FakeSystem| on_case_start(s, 4000, 7040))));
+    on_start.push((27, Box::new(|s: &FakeSystem| on_case_start(s, 4000, 7041))));
     system.on_start = on_start;
 
     system.on_click = vec![
@@ -223,8 +225,13 @@ fn good_sandbox() -> FakeSystem {
         ),
         (
             7040,
+            BUTTON_PUT_BACK,
+            Box::new(|s: &FakeSystem| close_question(s, "damaged", 7040)),
+        ),
+        (
+            7041,
             BUTTON_KEEP,
-            Box::new(|s: &FakeSystem| back(s, "damaged", 7040, "keep", false)),
+            Box::new(|s: &FakeSystem| back(s, "damaged", 7041, "keep", false)),
         ),
     ];
     system.on_close = vec![(7030, Box::new(|s: &FakeSystem| close_question(s, "closed", 7030)))];
@@ -276,10 +283,11 @@ fn good() -> Map {
             "bookmarks": after(), "local_state": kept.clone()
         },
         "damaged": {
-            "first_window": true, "snapshot": true, "starts": starts, "dialogs": 1,
+            "first_window": true, "snapshot": true, "starts": starts, "dialogs": 2,
             "window": true, "current": [OLD, NEW], "passed_over": NEW, "running": [OLD],
-            "events": ["start_crashed", "start_crashed", "start_crashed", "start_asked", "start_fell_back"],
-            "asked": ["keep"], "start_guard": guard, "dialog_stayed": true, "bookmarks": after(),
+            "events": ["start_crashed", "start_crashed", "start_crashed", "start_asked", "start_asked",
+                       "start_fell_back"],
+            "asked": ["closed", "keep"], "start_guard": guard, "bookmarks": after(),
             "local_state": kept.clone()
         }
     }))
@@ -313,7 +321,7 @@ fn all_well_gives_no_problem_and_presses_the_buttons_in_order() {
             "click 7021 102",
             "click 7031 101",
             "click 7040 100",
-            "click 7040 101",
+            "click 7041 101",
         ]
     );
     assert!(done.iter().any(|line| line == "close 7030"));
@@ -328,6 +336,7 @@ fn all_well_gives_no_problem_and_presses_the_buttons_in_order() {
             r"7030 C:\ThoronTest\out\question-closed.png",
             r"7031 C:\ThoronTest\out\question-closed.png",
             r"7040 C:\ThoronTest\out\question-damaged.png",
+            r"7041 C:\ThoronTest\out\question-damaged.png",
         ]
     );
     assert_eq!(done.last().map(String::as_str), Some("Stop-Computer -Force"));
@@ -416,7 +425,7 @@ fn a_case_whose_dialog_never_comes_does_not_stop_the_others() {
     );
     assert_eq!(r["keep"]["dialogs"], json!(1));
     assert_eq!(r["try-again"]["asked"], json!(["try_again", "try_again"]));
-    assert_eq!(r["damaged"]["asked"], json!(["keep"]));
+    assert_eq!(r["damaged"]["asked"], json!(["closed", "keep"]));
 }
 
 #[test]
@@ -671,12 +680,9 @@ fn closed_after_the_second_question_is_as_keep() {
 }
 
 #[test]
-fn damaged_needs_the_dialog_to_stay_after_100_and_then_be_kept() {
-    let found = changed("damaged", "dialog_stayed", json!(false));
-    assert!(
-        found.contains(&"damaged: the dialog did not stay after 100 was pressed".to_string()),
-        "{found:?}"
-    );
+fn damaged_is_not_offered_and_keeps_the_profile() {
+    let found = changed("damaged", "asked", json!(["put_back"]));
+    assert!(found.iter().any(|p| p.starts_with("damaged: asked is")), "{found:?}");
     let found = changed("damaged", "bookmarks", json!(BEFORE));
     assert!(
         found.contains(&"damaged: Bookmarks does not hold https://example.com/after".to_string()),

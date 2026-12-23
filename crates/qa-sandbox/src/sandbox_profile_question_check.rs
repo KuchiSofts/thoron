@@ -607,8 +607,12 @@ fn bookmarks_problem(r: &Results, case: &str, after: bool, out: &mut Vec<String>
 fn kept_profile(r: &Results, case: &str, new: &str, old: &str, out: &mut Vec<String>) {
     old_runs(r, case, new, old, out);
     bookmarks_problem(r, case, true, out);
-    if case_text(r, case, "local_state").is_none() {
-        out.push(format!("{case}: Local State could not be read"));
+    match case_text(r, case, "local_state") {
+        None => out.push(format!("{case}: Local State could not be read")),
+        Some(state) if !state.contains(MARK_AFTER_UPDATE) => {
+            out.push(format!("{case}: Local State does not hold {MARK_AFTER_UPDATE}"));
+        }
+        Some(_) => {}
     }
     let events = uc::texts(r, case, "events");
     if events.iter().any(|e| e.as_str() == "local_state_put_back") {
@@ -640,6 +644,9 @@ pub fn problems(r: &Results) -> Vec<String> {
         for (i, start) in made.iter().enumerate() {
             if !start_yes(start, "report") {
                 out.push(format!("{case}: start {} left no new crash report", i + 1));
+            }
+            if !start_yes(start, "ended") {
+                out.push(format!("{case}: start {} crashed and did not end", i + 1));
             }
         }
         if !uc::yes(r, case, "first_window") {

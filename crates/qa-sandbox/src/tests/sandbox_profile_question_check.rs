@@ -237,6 +237,7 @@ fn good() -> Map {
         {"report": true, "ended": true},
         {"report": true, "ended": true}
     ]);
+    let kept = format!("{{\"{MARK_AFTER_UPDATE}\": true}}");
     let guard = format!("{NEW} 2 starting 0");
     object(json!({
         "done": true,
@@ -255,7 +256,7 @@ fn good() -> Map {
             "window": true, "current": [OLD, NEW], "passed_over": NEW, "running": [OLD],
             "events": ["start_crashed", "start_crashed", "start_crashed", "start_asked", "start_fell_back"],
             "asked": ["keep"], "start_guard": guard.clone(),
-            "bookmarks": after(), "local_state": "{}"
+            "bookmarks": after(), "local_state": kept.clone()
         },
         "try-again": {
             "first_window": true, "snapshot": true, "starts": starts.clone(), "dialogs": 2,
@@ -263,7 +264,7 @@ fn good() -> Map {
             "events": ["start_crashed", "start_crashed", "start_crashed", "start_asked", "start_crashed",
                        "start_asked", "start_good"],
             "asked": ["try_again", "try_again"], "start_guard": guard.clone(),
-            "bookmarks": after(), "local_state": "{}"
+            "bookmarks": after(), "local_state": kept.clone()
         },
         "closed": {
             "first_window": true, "snapshot": true, "starts": starts.clone(), "dialogs": 2,
@@ -272,14 +273,14 @@ fn good() -> Map {
                        "start_fell_back"],
             "asked": ["closed", "keep"], "start_guard": guard.clone(),
             "start_guard_after_close": guard.clone(), "ended_after_close": true,
-            "bookmarks": after(), "local_state": "{}"
+            "bookmarks": after(), "local_state": kept.clone()
         },
         "damaged": {
             "first_window": true, "snapshot": true, "starts": starts, "dialogs": 1,
             "window": true, "current": [OLD, NEW], "passed_over": NEW, "running": [OLD],
             "events": ["start_crashed", "start_crashed", "start_crashed", "start_asked", "start_fell_back"],
             "asked": ["keep"], "start_guard": guard, "dialog_stayed": true, "bookmarks": after(),
-            "local_state": "{}"
+            "local_state": kept.clone()
         }
     }))
 }
@@ -695,6 +696,11 @@ fn a_file_that_cannot_be_read_is_a_problem_never_a_pass() {
         found.contains(&"put-back: Local State could not be read".to_string()),
         "{found:?}"
     );
+    let found = changed("keep", "local_state", json!("{}"));
+    assert_eq!(found, [format!("keep: Local State does not hold {MARK_AFTER_UPDATE}")]);
+    let mut hung = good();
+    hung.get_mut("keep").unwrap()["starts"][1]["ended"] = json!(false);
+    assert_eq!(problems(&hung), ["keep: start 2 crashed and did not end"]);
     let found = changed("keep", "passed_over", Value::Null);
     assert!(
         found.contains(&"keep: passed-over could not be read".to_string()),

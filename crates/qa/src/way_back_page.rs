@@ -48,7 +48,7 @@ const CONFIRM: &str = "el.id === 'thoronWayBackConfirm'";
 const CANCEL: &str = "el.matches('#thoronWayBackDialog .cancel-button')";
 
 /// The way back as the page shows it, as JSON: the row (`label`, `help`, `no_copy`, `failed`) and the warning over
-/// it (`title`, `body`, `confirm`), "" for what is not on the page.
+/// it (`title`, `body`, `confirm`), "" for what is not on the page; `about` is the page's version line, always there.
 pub fn js_way_back() -> String {
     format!(
         "(() => {{ {FIND_ALL} const at = (id) => all.find(el => el.id === id); \
@@ -56,7 +56,8 @@ pub fn js_way_back() -> String {
          el.textContent.trim().replace(/\\s+/g, ' ') : ''; \
          const label = at('thoronWayBackLabel'); const dialog = at('thoronWayBackDialog'); \
          const part = (found) => dialog ? [...dialog.querySelectorAll(found)].map(text).join(' ') : ''; \
-         return JSON.stringify({{label: text(label), help: text(label && label.nextElementSibling), \
+         const about = all.find(el => el.classList.contains('secondary') && /\\d+\\.\\d+\\.\\d+/.test(el.textContent)); \
+         return JSON.stringify({{about: text(about), label: text(label), help: text(label && label.nextElementSibling), \
          no_copy: text(at('thoronWayBackNoCopy')), failed: text(at('thoronWayBackFailed')), \
          title: part('[slot=title]'), body: part('[slot=body] p'), confirm: text(at('thoronWayBackConfirm'))}}); }})()"
     )
@@ -281,6 +282,30 @@ pub struct Expected<'a> {
     pub no_copy: bool,
 }
 
+/// Where [`shown`] has the day the snapshot was taken.
+const DAY: &str = "<day>";
+
+/// `text` with the first day in it, as ", on 2026-12-22,", named [`DAY`].
+fn without_day(text: &str) -> String {
+    const BEFORE: &str = ", on ";
+    for (at, _) in text.match_indices(BEFORE) {
+        let (head, rest) = text.split_at(at + BEFORE.len());
+        let is_day = |day: &str| {
+            day.bytes().enumerate().all(|(i, b)| {
+                if i == 4 || i == 7 {
+                    b == b'-'
+                } else {
+                    b.is_ascii_digit()
+                }
+            })
+        };
+        if rest.get(..10).is_some_and(is_day) {
+            return format!("{head}{DAY}{}", &rest[10..]);
+        }
+    }
+    text.into()
+}
+
 /// What the page shows at each step (step, key, text) when all is as `want` says.
 fn shown(want: &Expected) -> Vec<(&'static str, &'static str, String)> {
     let (new, old) = (want.new, want.old);
@@ -291,8 +316,8 @@ fn shown(want: &Expected) -> Vec<(&'static str, &'static str, String)> {
     );
     let no_copy = if want.no_copy {
         format!(
-            "There is no copy of your profile from before the update to Thoron {new}, so your profile stays as it is if \
-             you go back."
+            "There is no copy of your profile from before the update to Thoron {new}, so it cannot be put back if you go \
+             back."
         )
     } else {
         String::new()
@@ -317,8 +342,9 @@ fn shown(want: &Expected) -> Vec<(&'static str, &'static str, String)> {
     let profile = if want.major && !want.no_copy {
         format!(
             "Your bookmarks, settings, saved passwords, history, cookies, autofill data, address bar suggestions, most \
-             visited sites and open tabs are put back as they were before the update to Thoron {new}, and what changed \
-             in them since then is lost. The rest of your profile stays as it is now, and site icons may be lost. "
+             visited sites and open tabs are put back as they were before the update to Thoron {new}, on {DAY}, and \
+             what changed in them since then is lost. The rest of your profile stays as it is now; an extension added \
+             or updated since may have to be installed again, and site icons may be lost. "
         )
     } else {
         String::new()
@@ -339,9 +365,9 @@ fn shown(want: &Expected) -> Vec<(&'static str, &'static str, String)> {
             "body",
             format!(
                 "No snapshot of your profile from before Thoron {new} can be verified, so the profile cannot be put \
-                 back. If you go back anyway, Thoron {old} keeps your profile as it is, but erases what the newer \
-                 version moved ahead in some of its databases: autofill data, site icons and top sites. Everything \
-                 else is kept."
+                 back. If you go back anyway, Thoron {old} keeps your profile, but empties what the newer version \
+                 moved ahead in some of its databases (autofill data, site icons, top sites), and may not show \
+                 history, passwords or cookies it cannot read."
             ),
         ));
     }
@@ -362,7 +388,8 @@ pub fn as_wanted(want: &Expected) -> Value {
     }
     for (step, key, text) in shown(want) {
         let mut part = seen.get(step).cloned().unwrap_or_else(|| json!({}));
-        part.set(key, json!(text));
+        part.set(key, json!(text.replace(DAY, "2026-12-22")));
+        part.set("about", json!(format!("Version {}", want.old)));
         seen.set(step, part);
     }
     seen
@@ -376,10 +403,14 @@ pub fn problems(seen: &Value, want: &Expected) -> Vec<String> {
     }
     let empty = json!({});
     for (step, key, expected) in shown(want) {
-        let got = text_of(seen.get(step).unwrap_or(&empty), key);
+        let got = without_day(text_of(seen.get(step).unwrap_or(&empty), key));
         if got != expected {
             out.push(format!("{step}: {key} is {got:?}, not {expected:?}"));
         }
+    }
+    // an older version's page that offers nothing must not be one that did not come up
+    if text_of(seen.get("page_after").unwrap_or(&empty), "about").is_empty() {
+        out.push("page_after: the About page shows no version".into());
     }
     for (key, expected) in versions(want) {
         let got = text_of(seen, key);

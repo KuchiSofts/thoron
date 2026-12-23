@@ -41,7 +41,7 @@ struct Browser {
 impl Browser {
     fn offer(&self) -> Value {
         if self.old {
-            return json!({"label": "", "help": "", "no_copy": "", "failed": "", "title": "", "body": "", "confirm": ""});
+            return json!({"about": "Version 1.2.3", "label": "", "help": "", "no_copy": "", "failed": "", "title": "", "body": "", "confirm": ""});
         }
         let mut body = format!(
             "Thoron closes and starts again as Thoron {OLD}. Thoron {NEW} is skipped until a newer release comes out. "
@@ -49,9 +49,9 @@ impl Browser {
         if self.major && !self.no_copy {
             body += &format!(
                 "Your bookmarks, settings, saved passwords, history, cookies, autofill data, address bar suggestions, \
-                 most visited sites and open tabs are put back as they were before the update to Thoron {NEW}, and \
-                 what changed in them since then is lost. The rest of your profile stays as it is now, and site icons \
-                 may be lost. "
+                 most visited sites and open tabs are put back as they were before the update to Thoron {NEW}, on \
+                 2026-12-20, and what changed in them since then is lost. The rest of your profile stays as it is now; \
+                 an extension added or updated since may have to be installed again, and site icons may be lost. "
             );
         }
         body += &format!("Thoron {OLD} lacks the fixes of Thoron {NEW}.");
@@ -61,9 +61,9 @@ impl Browser {
                 "Go back without a snapshot?".into(),
                 format!(
                     "No snapshot of your profile from before Thoron {NEW} can be verified, so the profile cannot be \
-                     put back. If you go back anyway, Thoron {OLD} keeps your profile as it is, but erases what the \
-                     newer version moved ahead in some of its databases: autofill data, site icons and top sites. \
-                     Everything else is kept."
+                     put back. If you go back anyway, Thoron {OLD} keeps your profile, but empties what the newer \
+                     version moved ahead in some of its databases (autofill data, site icons, top sites), and may not \
+                     show history, passwords or cookies it cannot read."
                 ),
                 "Go back anyway",
             ),
@@ -71,13 +71,14 @@ impl Browser {
         };
         let no_copy = if self.no_copy {
             format!(
-                "There is no copy of your profile from before the update to Thoron {NEW}, so your profile stays as it \
-                 is if you go back."
+                "There is no copy of your profile from before the update to Thoron {NEW}, so it cannot be put back if \
+                 you go back."
             )
         } else {
             String::new()
         };
         json!({
+            "about": "Version 1.2.3",
             "label": format!("Go back to Thoron {OLD}"),
             "help": format!("The version this copy ran before Thoron {NEW}. It is still in this copy's folder, so nothing is downloaded."),
             "no_copy": no_copy, "failed": "", "title": title, "body": body, "confirm": confirm
@@ -609,4 +610,19 @@ fn each_part_of_what_is_left_is_judged() {
         change(&mut left);
         assert_eq!(copy_problems(&left, want), std::slice::from_ref(said));
     }
+}
+
+#[test]
+fn an_older_page_that_did_not_come_up_is_no_page_that_offers_nothing() {
+    let want = Expected {
+        act: Act::GoBack,
+        new: NEW,
+        old: OLD,
+        major: true,
+        no_copy: false,
+    };
+    let mut seen = as_wanted(&want);
+    assert_eq!(problems(&seen, &want), Vec::<String>::new());
+    seen["page_after"]["about"] = json!("");
+    assert_eq!(problems(&seen, &want), ["page_after: the About page shows no version"]);
 }

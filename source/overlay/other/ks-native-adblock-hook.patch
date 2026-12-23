@@ -59122,7 +59122,7 @@ index 0000000000000000000000000000000000000000..b9244ef4cbb9ebb1508efdcbd8a948db
 +// A plain file: not a link, a folder, a pipe or a device (THREAT_MODEL I4).
 +bool IsPlainFile(const base::FilePath& path) {
 +#if BUILDFLAG(IS_POSIX)
-+  stat_wrapper_t info;
++  base::stat_wrapper_t info;
 +  return base::File::Lstat(path, &info) == 0 && S_ISREG(info.st_mode);
 +#else
 +  // base::IsLink is the attribute check for links and junctions; a OneDrive

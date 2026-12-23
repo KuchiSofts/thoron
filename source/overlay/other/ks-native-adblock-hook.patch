@@ -50123,7 +50123,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd422f3b7d34
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,1693 @@
+@@ -0,0 +1,1711 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -51492,6 +51492,24 @@ index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd42
 +  EXPECT_EQ(text, "newer");
 +  // Nothing half done is left.
 +  EXPECT_FALSE(base::PathExists(Copies()));
++}
++
++// P3.52: the newer file goes only when the older one takes its place in the same step.
++TEST_F(ThoronUpdateSnapshotTest, AFileWhoseCopyIsGoneStays) {
++  const SnapshotReport report = TakeSnapshot(user_data_, snapshots_, "before-159");
++  ASSERT_TRUE(report.ok);
++  const base::FilePath bookmarks = user_data_.AppendASCII("Default").AppendASCII("Bookmarks");
++  ASSERT_TRUE(base::WriteFile(bookmarks, "newer"));
++  SetAtEachStepForTesting(base::BindLambdaForTesting([&] {
++    ASSERT_TRUE(base::DeleteFile(Copies().AppendASCII("Default").AppendASCII("Bookmarks")));
++  }));
++  std::vector<std::string> problems;
++  EXPECT_FALSE(RestoreSnapshot(report.folder, user_data_, &problems));
++  SetAtEachStepForTesting({});
++  EXPECT_EQ(problems, std::vector<std::string>({"Default/Bookmarks: could not be put back"}));
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(bookmarks, &text));
++  EXPECT_EQ(text, "newer");
 +}
 +
 +// P3.52: Chromium 160 writes bookmarks and tabs twice and reads the encrypted files first, and of

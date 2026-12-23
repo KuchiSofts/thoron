@@ -220,6 +220,45 @@ fn test_pipeline_apply_without_tree_as_python() {
     assert_eq!(err.replace("\r\n", "\n"), expected);
 }
 
+#[test]
+fn buildinfo_requires_the_environment_beside_the_build_args() {
+    let t = Temp::new("toolchain");
+    let src = t.0.join("src");
+    let out = src.join("out/release");
+    fs::create_dir_all(&out).unwrap();
+    fs::create_dir_all(src.join("chrome")).unwrap();
+    fs::write(src.join("chrome/VERSION"), "MAJOR=160\nMINOR=0\nBUILD=8195\nPATCH=80\n").unwrap();
+    fs::write(out.join("args.gn"), "target_cpu = \"x64\"\n").unwrap();
+    fs::write(out.join("environment.x64"), "TEMP=private-folder\0\0").unwrap();
+    let record = t.0.join("BUILDINFO.json");
+    let (code, stdout, stderr) = run(&[
+        "pipeline",
+        "buildinfo",
+        "--root",
+        t.0.to_str().unwrap(),
+        "--src",
+        src.to_str().unwrap(),
+        "--repo",
+        t.0.to_str().unwrap(),
+        "--upstream-ref",
+        "u",
+        "--variant",
+        "win-x64-avx2",
+        "--args",
+        out.join("args.gn").to_str().unwrap(),
+        "--out",
+        record.to_str().unwrap(),
+        "--started",
+        "1",
+        "--finished",
+        "2",
+    ]);
+    assert!(stderr.contains("environment.x64"), "{stderr}");
+    assert_eq!((code, stdout.as_str()), (Some(1), ""));
+    assert!(!stderr.contains("private-folder"));
+    assert!(!record.exists());
+}
+
 /// BUILDINFO's times as Python's datetime gives them on this system (Windows: 1970 to 3000 only).
 #[test]
 fn test_buildinfo_time_out_of_range_as_python() {
@@ -232,7 +271,6 @@ fn test_buildinfo_time_out_of_range_as_python() {
     )
     .unwrap();
     fs::write(t.0.join("args.gn"), "").unwrap();
-    fs::write(t.0.join("toolchain.json"), "{}").unwrap();
     let p = |name: &str| t.0.join(name).to_string_lossy().into_owned();
     let (code, out, err) = run(&[
         "buildinfo",
@@ -245,11 +283,9 @@ fn test_buildinfo_time_out_of_range_as_python() {
         "--upstream-ref",
         "u",
         "--variant",
-        "v",
+        "win-x64-avx2",
         "--args",
         &p("args.gn"),
-        "--toolchain",
-        &p("toolchain.json"),
         "--out",
         &p("o.json"),
         "--started",

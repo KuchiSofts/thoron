@@ -44,6 +44,16 @@ fn test_every_case_has_a_line_to_look_for() {
     assert!(checking().is_match("Checking for updates"));
     assert!(checking().is_match("CHECK\u{130}NG"));
     assert!(!checking().is_match("Thoron is up to date"));
+    assert!(up_to_date("Thoron is up to date"));
+    assert!(!up_to_date("Nearly up to date! Relaunch Thoron to finish updating."));
+    for (name, says) in [
+        ("Update", true),
+        ("Thoron (Update is available)", true),
+        ("Updates not verified", false),
+        ("Thoron", false),
+    ] {
+        assert_eq!(says_update(name), says, "{name}");
+    }
 }
 
 #[test]

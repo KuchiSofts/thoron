@@ -35,6 +35,8 @@ pub struct WebSocket {
     /// [`WebSocket::events`], as the checks' recording connections do; `thoron-qa cdp` itself drops them.
     pub keep_events: bool,
     pub events: Vec<Value>,
+    /// The flat session (DevTools' `sessionId`) every call goes to; None: the connection's own target.
+    pub session: Option<String>,
 }
 
 /// The host and port of a `ws://` address, and its path.
@@ -101,6 +103,7 @@ impl WebSocket {
             next_id: 0,
             keep_events: false,
             events: Vec::new(),
+            session: None,
         };
         ws.sock.write_all(
             format!(
@@ -202,7 +205,11 @@ impl WebSocket {
         } else {
             params
         };
-        py::dumps(&json!({"id": self.next_id, "method": method, "params": params}))
+        let mut msg = json!({"id": self.next_id, "method": method, "params": params});
+        if let Some(session) = &self.session {
+            msg.set("sessionId", json!(session));
+        }
+        py::dumps(&msg)
     }
 
     /// `ws.call(method, **params)`: the call's result ({} when it has none); [`Error::Runtime`] with DevTools'
@@ -247,6 +254,7 @@ impl WebSocket {
             next_id: 0,
             keep_events: false,
             events: Vec::new(),
+            session: None,
         };
         std::thread::spawn(move || loop {
             match reader.recv().and_then(|text| py::loads(&text)) {
@@ -268,6 +276,7 @@ impl WebSocket {
                 next_id: self.next_id,
                 keep_events: false,
                 events: Vec::new(),
+                session: None,
             },
             inbox: rx,
             events: Vec::new(),

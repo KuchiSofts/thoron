@@ -118,6 +118,10 @@ the step that downloads the bundled uBlock Origin package fails; it accepts a co
 
 ## 5. Check the build
 
+Write `BUILDINFO.json` with `thoron-build buildinfo` as in [the Windows guide](WINDOWS.md#9-check-the-build),
+using this build's paths and Linux variant. On Linux the command runs `clang --version` and `rustc --version`
+from the trusted Chromium tree and reads `build/util/LASTCHANGE`. It skips the Windows tool versions.
+
 Run the smoke test with a fresh profile. On Linux it proves the sandbox from `/proc`: every renderer
 must run under a seccomp-BPF filter and in its own PID namespace.
 
@@ -187,7 +191,8 @@ thoron-release portable-linux build --deb out/thoron-m158-avx2/thoron-browser_<v
 
 A release also gets `thoron-<version>-<variant>-update.zip`, the same version folder as a `.zip`, because the
 browser's updater opens no `.tar.xz` (`thoron-release portable-linux update-zip --archive <the .tar.xz> --dist
-<folder>`, which `thoron-release release` runs too and which checks the `.zip` holds the `.tar.xz`'s files byte for byte);
+<folder>`, which `thoron-release release` runs too; it checks that the `.zip` holds the `.tar.xz`'s files byte for byte, each
+once and with its Unix mode);
 the update manifest names it. `thoron-qa-linux linux-browser-update-check` updates a portable copy from its About
 page, and a per-user install from its About page or through its daily timer's own command, on a clean Ubuntu
 machine as a user without sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
@@ -203,7 +208,8 @@ UI DevTools (`--enable-ui-devtools`), and the open menu is read from the window'
 chrome://accessibility, both on 127.0.0.1 inside the machine. `--two-at-once` starts two browsers of one portable
 copy (the launcher, and the version's own program with a second profile) and opens both About pages together:
 one installs, the other finds the copy busy (`update.lock`; a run without `busy` in update.log fails), opens
-its page again, and its install finds the version current (exit 11) and asks for a relaunch; the copy ends with
+its page again and asks for a relaunch: with a build newer than Thoron 0.1.11 without a second download, with an
+older one after an install that finds the version current (exit 11) (ROADMAP P3.42); the copy ends with
 one whole update, the next version's folder holding the same files byte for byte (ROADMAP P3.36). The stand-in
 sends the `.zip` at about 30 MB a second, so the two looks meet. The copy's own view after the relaunch (its
 About page up to date) is shown on Windows only, where two builds are used; here the next version is the same

@@ -172,13 +172,19 @@ index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..a3eeff5bea128d4cb8e95ca72a406c80
    // On platforms that support the process rendezvous, acquire the process
    // singleton. In case of failure, it means there is already a running browser
    // instance that handled the command-line.
-@@ -1049,6 +1072,14 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
+@@ -1049,6 +1072,20 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
  
      return process_singleton_result;
    }
 +
 +  // Thoron (P3.52): this start holds the profiles and has read nothing of them.
-+  // A restore that was cut off while it replaced files is finished first.
++  // A restore that was cut off while it replaced files is finished first, and
++  // one that began since the look above has the profiles.
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++  if (thoron_update::RestoreUnderWay(user_data_dir)) {
++    return content::RESULT_CODE_NORMAL_EXIT;
++  }
++#endif
 +#if BUILDFLAG(IS_WIN)
 +  thoron_update_win::FinishRestore(user_data_dir);
 +#elif BUILDFLAG(IS_LINUX)
@@ -48717,7 +48723,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90d909da0e
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,1045 @@
+@@ -0,0 +1,1068 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -48745,6 +48751,7 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +#include "base/threading/platform_thread.h"
 +#include "base/time/time.h"
 +#include "base/values.h"
++#include "build/build_config.h"
 +#include "components/thoron_update/cli.h"
 +#include "components/thoron_update/update_log.h"
 +#include "crypto/hash.h"
@@ -48790,6 +48797,8 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +constexpr char kRestoreFolder[] = "thoron-put-back";
 +// Beside it from the first file replaced to the end: the label of the snapshot.
 +constexpr char kRestoreRecord[] = "thoron-put-back-from";
++// How often a restore that was cut off is tried.
++constexpr int kMostFinishTries = 3;
 +// What the browser that restores had under way itself may reach Local State this late.
 +constexpr base::TimeDelta kOwnLocalState = base::Seconds(10);
 +// One that still runs after this hangs, and is ended as any browser that does not answer.
@@ -49196,9 +49205,9 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +  return true;
 +}
 +
-+base::RepeatingClosure& AfterReplacing() {
-+  static base::NoDestructor<base::RepeatingClosure> after;
-+  return *after;
++base::RepeatingClosure& AtEachStep() {
++  static base::NoDestructor<base::RepeatingClosure> step;
++  return *step;
 +}
 +
 +// Removes what the version that is left wrote and Chromium would read before the files `put_back`
@@ -49329,6 +49338,10 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +    problems->push_back("which snapshot is put back could not be written down");
 +    paths.reset();
 +  }
++#if BUILDFLAG(IS_POSIX)
++  // On the disk before the first file is replaced, also where the file system keeps no order.
++  base::File(user_data, base::File::FLAG_OPEN | base::File::FLAG_READ).Flush();
++#endif
 +  if (paths) {
 +    for (const std::string& path : *paths) {
 +      if (path == kLocalState) {
@@ -49337,12 +49350,16 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +      const base::FilePath copy = Under(copies, path);
 +      const base::FilePath to = Under(user_data, path);
 +      // What is beside the newer file goes first: the older one is never there with it.
-+      if (!MoveBeside(to, copy) || !PutInPlace(copy, to)) {
++      const bool alone = MoveBeside(to, copy);
++      if (AtEachStep()) {
++        AtEachStep().Run();
++      }
++      if (!alone || !PutInPlace(copy, to)) {
 +        MoveBeside(copy, to);
 +        problems->push_back(path + ": could not be put back");
 +      }
-+      if (AfterReplacing()) {
-+        AfterReplacing().Run();
++      if (AtEachStep()) {
++        AtEachStep().Run();
 +      }
 +    }
 +    for (const base::FilePath& profile : Profiles(user_data)) {
@@ -49355,9 +49372,10 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +    if (problems->empty() && !RestoreLocalState(folder, user_data)) {
 +      problems->push_back(std::string(kLocalState) + ": could not be put back");
 +    }
++    // Whole, or not and the caller says so: from here on the profiles may be opened. One that
++    // replaced nothing leaves the record of a restore that was cut off before it.
++    base::DeleteFile(record);
 +  }
-+  // Whole, or not and the caller says so: from here on the profiles may be opened.
-+  base::DeleteFile(record);
 +  if (problems->empty() && under_way && lock.IsValid()) {
 +    *under_way = std::move(lock);
 +  } else {
@@ -49384,10 +49402,21 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +  }
 +  if (!reason.empty()) {
 +    base::DeleteFile(record);
-+  } else if (std::vector<std::string> problems; !RestoreSnapshot(
-+                 SnapshotsFolder(user_data).AppendASCII(label), user_data, &problems)) {
-+    // shortcut: only the log says so; ask the person as after a crash if it is ever seen.
-+    reason = "profile_not_put_back";
++  } else {
++    // shortcut: a snapshot the command line took from another folder is not found here.
++    const base::FilePath snapshot = SnapshotsFolder(user_data).AppendASCII(label);
++    std::vector<std::string> problems;
++    // Another program may hold a file for a moment, and there is no later time for this.
++    for (int tries = 1; !RestoreSnapshot(snapshot, user_data, &problems); ++tries) {
++      if (tries == kMostFinishTries) {
++        // shortcut: only the log says so; ask the person as after a crash if it is ever seen.
++        reason = "profile_not_put_back";
++        base::DeleteFile(record);
++        break;
++      }
++      base::PlatformThread::Sleep(base::Seconds(1));
++      problems.clear();
++    }
 +  }
 +  AppendUpdateLog(
 +      update_folder,
@@ -49395,8 +49424,8 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +                    {{"reason", reason, UpdateLogKind::kCode}}));
 +}
 +
-+void SetAfterReplacingForTesting(base::RepeatingClosure after) {
-+  AfterReplacing() = std::move(after);
++void SetAtEachStepForTesting(base::RepeatingClosure step) {
++  AtEachStep() = std::move(step);
 +}
 +
 +bool RestoreLocalState(const base::FilePath& folder, const base::FilePath& user_data) {
@@ -49894,9 +49923,9 @@ index 0000000000000000000000000000000000000000..313bf71d4e5e965ecda3a4905268a22d
 +// "profile_not_put_back"; the profiles then stay as they are. Blocks.
 +void FinishRestore(const base::FilePath& user_data, const base::FilePath& update_folder);
 +
-+// For tests: runs after each file a restore replaced, as a power cut there
-+// would find the profiles.
-+void SetAfterReplacingForTesting(base::RepeatingClosure after);
++// For tests: runs before and after each file a restore replaces, as a power cut
++// there would find the profiles.
++void SetAtEachStepForTesting(base::RepeatingClosure step);
 +
 +// P3.52: Local State of the snapshot in `folder` into `user_data`, with the
 +// profiles added since the snapshot. Without them the next profile the person
@@ -50094,7 +50123,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd422f3b7d34
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,1670 @@
+@@ -0,0 +1,1693 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -51609,14 +51638,18 @@ index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd42
 +  ASSERT_TRUE(base::WriteFile(user_data_.AppendASCII("Local State"), "newer"));
 +  std::vector<std::map<std::string, std::string>> cuts;
 +  // The folder of the copies holds the mark of the restore, which nobody else can read.
-+  SetAfterReplacingForTesting(
++  SetAtEachStepForTesting(
 +      base::BindLambdaForTesting([&] { cuts.push_back(AllFiles(user_data_, Copies())); }));
 +
 +  std::vector<std::string> problems;
 +  ASSERT_TRUE(RestoreSnapshot(report.folder, user_data_, &problems));
-+  SetAfterReplacingForTesting({});
++  SetAtEachStepForTesting({});
 +  EXPECT_EQ(AllFiles(user_data_), before);
 +  ASSERT_GT(cuts.size(), 3u);
++  // Between the two steps of a database it is still the newer one, without its journal.
++  EXPECT_TRUE(std::ranges::any_of(cuts, [](const auto& cut) {
++    return cut.at("Default/History") == "newer" && !cut.contains("Default/History-journal");
++  }));
 +  const base::FilePath update = snapshots_.AppendASCII("Update");
 +  for (const std::map<std::string, std::string>& cut : cuts) {
 +    EXPECT_NE(cut, before);
@@ -51624,7 +51657,7 @@ index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd42
 +    for (const char* profile : {"Default/", "Profile 1/"}) {
 +      const std::string history = std::string(profile) + "History";
 +      if (before.contains(history)) {
-+        EXPECT_EQ(cut.contains(history + "-journal"), cut.at(history) == "newer") << history;
++        EXPECT_TRUE(cut.at(history) == "newer" || !cut.contains(history + "-journal")) << history;
 +      }
 +    }
 +    ASSERT_TRUE(base::DeletePathRecursively(user_data_));
@@ -51633,6 +51666,8 @@ index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd42
 +      ASSERT_TRUE(base::CreateDirectory(path.DirName()));
 +      ASSERT_TRUE(base::WriteFile(path, content));
 +    }
++    ASSERT_TRUE(base::CreateDirectory(Copies()));
++    ASSERT_TRUE(base::WriteFile(Copies().AppendASCII("Local State"), "half"));
 +    FinishRestore(user_data_, update);
 +    EXPECT_EQ(AllFiles(user_data_), before);
 +  }
@@ -51672,6 +51707,23 @@ index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd42
 +  base::DeleteFile(update.AppendASCII("update.log"));
 +  FinishRestore(user_data_, update);
 +  EXPECT_FALSE(base::PathExists(update.AppendASCII("update.log")));
++}
++
++// P3.52: a try that replaced nothing leaves the next start the restore that was cut off.
++TEST_F(ThoronUpdateSnapshotTest, ATryThatReplacesNothingKeepsTheRecordOfACutOffRestore) {
++  const SnapshotReport report = TakeSnapshot(user_data_, SnapshotsFolder(user_data_), "before-159");
++  ASSERT_TRUE(report.ok);
++  const base::FilePath record = user_data_.AppendASCII("thoron-put-back-from");
++  ASSERT_TRUE(base::WriteFile(record, "before-159"));
++  const base::FilePath in_the_way =
++      Copies().AppendASCII("Profile 1").AppendASCII("Sessions").AppendASCII("Session_1");
++  ASSERT_TRUE(base::CreateDirectory(in_the_way.AppendASCII("full")));
++  std::vector<std::string> problems;
++  EXPECT_FALSE(RestoreSnapshot(report.folder, user_data_, &problems));
++  EXPECT_TRUE(base::PathExists(record));
++  problems.clear();
++  EXPECT_TRUE(RestoreSnapshot(report.folder, user_data_, &problems));
++  EXPECT_FALSE(base::PathExists(record));
 +}
 +
 +// P3.52: a database that cannot be replaced keeps its own journal.
@@ -59999,7 +60051,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..afbb182a87dddcda8587319b7ab131cde95e937b
 --- /dev/null
 +++ b/components/thoron_update/way_back.cc
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,405 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -60145,16 +60197,19 @@ index 0000000000000000000000000000000000000000..afbb182a87dddcda8587319b7ab131cd
 +                               const base::FilePath& user_data,
 +                               ProfileQuestion question,
 +                               AskAboutProfile ask) {
++  // For an hour no other start opens the profiles, or ends this one for not answering.
++  UpdateLock taken = UpdateLock::kNoFolder;
++  base::File held = HoldProfiles(user_data, &taken);
 +  const base::FilePath snapshot = WayBackSnapshot(user_data, question.running);
 +  std::vector<std::string> problems;
 +  if (VerifySnapshot(snapshot, &problems)) {
 +    question.snapshot = SnapshotTaken(snapshot);
 +  }
-+  // No other start opens the profiles meanwhile, or ends this one for not answering.
-+  UpdateLock taken = UpdateLock::kNoFolder;
-+  base::File held = HoldProfiles(user_data, &taken);
 +  const ProfileAnswer answer = ask(question);
-+  EndRestore(user_data, std::move(held));
++  // Busy: the command line puts the profile back now, and the folder is its own.
++  if (taken != UpdateLock::kBusy) {
++    EndRestore(user_data, std::move(held));
++  }
 +  const std::string running = ToString(question.running);
 +  const std::string crashed = base::NumberToString(question.crashed);
 +  const std::string back = ToString(question.older);

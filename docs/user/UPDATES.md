@@ -410,8 +410,13 @@ Every file is copied beside the profile and checked before the first one is repl
 a full disk changes nothing. While the question is open or the profile is being put back, a second start of
 Thoron ends by itself. If the PC goes off while files are being replaced, the next start puts the whole snapshot
 back before it opens anything, and `update.log` says `restore_finished`. If the PC goes off before that, nothing was
-changed. A file that another program holds open is tried for a moment and then left as it is, with what belongs to
-it; Thoron tells you that the profile is not whole and asks again.
+changed. The repair is tried three times. If it still can't be done (the disk is full, or the snapshot no longer
+verifies), the log says `restore_not_finished` and Thoron opens the profile as it is, part older and part newer:
+close it and put the snapshot back with the command line (below). A snapshot that the command line took from another
+folder is put back by running that command again.
+
+A file that another program holds open is tried for a moment and then left as it is, with what belongs to it; Thoron
+tells you that the profile is not whole and asks again.
 
 `update.log` has one line for each step: `start_crashed` for a counted crash, `start_asked` with the answer
 (`put_back`, `keep`, `try_again`, `closed` or `not_asked`), `start_handed_off` or `start_fell_back` for a way

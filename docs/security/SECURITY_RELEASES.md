@@ -232,7 +232,10 @@ Commands are run from the repository root in the build window of
     autoninja -j 12 -C <out dir> chrome mini_installer thoron_launcher thoron_update_cli
     ```
 
-11. Write the build record: `thoron-build pipeline buildinfo ...` (`WINDOWS.md`, section 9).
+11. Write each variant's build record with `thoron-build pipeline buildinfo` ([Windows guide, section 9](../build/WINDOWS.md#9-check-the-build)).
+    Use that variant's `args.gn` and the trusted tree that built it. The command runs the tree's compilers
+    with `--version`. On Windows, compare `visual_studio`, `msvc` and `windows_sdk` in the record with
+    the include and library paths in the out folder's `environment.x64` or `environment.arm64`.
     It names the source of the build: the source tag (`v<Thoron version>`), the commit under it and the
     Chromium tag. Build from a tree with nothing uncommitted, or step 13 refuses the record.
 
@@ -249,8 +252,13 @@ Commands are run from the repository root in the build window of
     folder cannot become the portable package, when `CREDITS.md` or `NOTICE` are not current, when
     `CHANGELOG.md` is not in its short form or lists no change for the release, and when the wiki pages
     fail the linter or do not name the version. It asks for a soak of this build of at least 1 hour
-    (`--soak`; no option leaves it out; run it as `thoron-qa-browser soak --duration 1h --interval 2m`, since
-    a run is judged on 20 settled samples and the default of one each 5 minutes gives an hour too few), and it stops while the release before, or any release below this
+    (`--soak`; no option leaves it out; run it as `thoron-qa-browser soak --duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>`, since
+    a run is judged on 20 settled samples and the default of one each 5 minutes gives an hour too few, and
+    running beside the previous release's package of the same variant (its `Chrome-bin\thoron.exe`) judges the
+    new build on the difference beyond the noise of both while never passing a solo leak unless the baseline
+    fails solo too, ROADMAP Q.17; `prepare --soak` checks `Baseline build` and `baseline_binary_sha256` against
+    the newest earlier follow-up record's `build` and `binaries[<variant>]`, still accepts a solo report when no
+    previous release exists, and keeps the 8 hour follow-up soak as a solo run without `--baseline`), and it stops while the release before, or any release below this
     one that has a record in `docs/perf/follow-up/`, still owes one of its long measurements (section 4.3).
     It also refuses evidence that did not run the build's own browser binary, a launcher or an updater that
     is older than the version, a `ThoronSetup.exe` of another version, and an installer or a browser folder
@@ -443,7 +451,7 @@ stopped without a new build:
 | Credits (ROADMAP **L.3**) | `thoron-release release prepare` | The contributor list in `CREDITS.md` is the one made now; every origin and licence of the patch inventory is in `CREDITS.md` and `NOTICE` |
 | Changelog and wiki (ROADMAP **D.10**, **D.9**) | `thoron-release release prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |
 | The build starts, the sandbox is in force, nothing crashes | `thoron-browser-checks smoke` | `SMOKE: PASSED` |
-| Memory, the short soak (ROADMAP **Q.4**) | `thoron-qa-browser soak` on the build for at least 1 hour, given to `thoron-release release prepare --soak` | `SOAK: PASSED`, of this build, at least 1 hour, without a setting under test (`--setting`); no option of `prepare` leaves it out. The full soak follows the release (section 4.3) |
+| Memory, the short soak (ROADMAP **Q.4**, **Q.17**) | `thoron-qa-browser soak --duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>` on the build for at least 1 hour, given to `thoron-release release prepare --soak` | `SOAK: PASSED`, of this build, at least 1 hour, without a setting under test (`--setting`), with `Baseline build` and `baseline_binary_sha256` matching the newest earlier follow-up record's `build` and `binaries[<variant>]` (a solo report is still accepted when no previous release exists); no option of `prepare` leaves it out. The full 8 hour soak follows the release as a solo run (section 4.3) |
 | The release before owes nothing (section 4.3) | `thoron-release follow-up check --repo .` (also run by `thoron-release release prepare` for the newest release tag and for every record of a version below the one it prepares) | Its record in `docs/perf/follow-up/` has no owed item and no failed item without a note |
 | The evidence is of this build, by its binary (ROADMAP **Q.16**) | `thoron-release release prepare` | Every evidence file names the SHA-256 of the build's own browser binary (`binary_sha256`); `ThoronSetup.exe` holds the version of `chrome/VERSION`; the launcher and the updater are newer than `chrome/VERSION` |
 | No file of another version | `thoron-release release prepare`, for the browser folder and the installer's `chrome.7z` | One version folder, the build's, and no `<four numbers>.manifest` of another version |
@@ -480,7 +488,7 @@ held every release back. Nothing is left out, it is only moved, and the release 
 | `soak`: the full soak, for each variant (ROADMAP **Q.4**) | `thoron-qa-browser soak` on the release's build, 8 hours | `SOAK: PASSED`, of the release's build, at least 8 hours, without a setting under test (`--setting`) |
 | `bench`: the benchmark, for each variant (ROADMAP **Q.3**) | `thoron-qa bench --series 3` on the release's build | The result names the release's build (`version`) and was made without a setting under test (`--setting`, `--browser-arg`); no measure regressed against `docs/perf/baseline.json`, or `docs/perf/EXPLAINED.md` explains it for the version |
 | `perf-report`: the before-and-after speed report, once for the release (ROADMAP **Q.9**) | `thoron-qa-browser update-perf run --after-label "Thoron <version>"` (it takes no setting or extra switch, refuses a result file measured with a setting, and refuses to start while either browser would read a `thoron-flags.conf`) | A `.md` report in `docs/perf/` whose title names the release, committed with its charts |
-| `page-load`: the page loads, once for the release, from 0.1.11 on (ROADMAP **Q.11**) | `thoron-qa-browser page-load run --archive <recording> --json` on the release's build, the release's own browser first | The run names the release's build, its first browser ran without a setting under test (`--setting`), it is replayed from the recording, loaded each page at least as often as the kept run (`docs/perf/page-load-baseline.json`) and measured every page of it; the kept run is of the newest release before whose page loads stand; the median largest contentful paint of cold loads is not more than 5 % slower, or `docs/perf/EXPLAINED.md` explains `page_load_cold_lcp` for the version |
+| `page-load`: the page loads, once for the release, from 0.1.11 on (ROADMAP **Q.11**) | `thoron-qa-browser page-load run --archive <recording> --json` on the release's build, the release's own browser first | The run names the release's build, its first browser ran without a setting under test (`--setting`), it is replayed from the recording with every other host name unreachable (`"network": "blocked"`), loaded each page at least as often as the kept run (`docs/perf/page-load-baseline.json`) and measured every page of it; the kept run is of the newest release before whose page loads stand and was measured with the same network setting (a run without the `network` field counts as not blocked; if it differs, run the previous release again with the same tools); the median largest contentful paint of cold loads is not more than 5 % slower, or `docs/perf/EXPLAINED.md` explains `page_load_cold_lcp` for the version |
 
 - `prepare` writes the release's record, `docs/perf/follow-up/<Thoron version>.json`, with one entry for each
   item: `owed`, `passed` (with a short summary of the evidence and the SHA-256 of the evidence file) or
@@ -514,6 +522,11 @@ held every release back. Nothing is left out, it is only moved, and the release 
   before it, or of no build. A run that is refused, or an item set failed, leaves the kept run as it was, so
   the release after a failed one is still held to the last run that passed. The first kept run is the one of
   0.1.10, which did not owe the item: it is measured with the same tool and committed by hand.
+- The kept run and the release's run must be measured with the same network setting: a replay blocks every
+  other host name (`"network": "blocked"`), and a run made with older tools or with `--online` has no such
+  block (a run without the field counts as not blocked). The follow-up runs the previous release again in the
+  same session with the same tools, so both runs match; when they do not, the gate refuses the run and says to
+  run the previous release again with the same tools.
 
 - A measurement that fails is recorded as failed, with one line that says what is done about it, and the
   fix goes into the next update:
@@ -584,7 +597,7 @@ and the cause becomes a roadmap task.
 [ ] thoron-qa-portable profile-rehearsal on a copy of a real profile: everything kept
 [ ] thoron-release follow-up check --repo .: the release before owes nothing
 [ ] Every report given to prepare was taken after the build was last made (a build made again: run them again)
-[ ] thoron-qa-browser soak on this build, 1 h or more (--duration 1h --interval 2m): SOAK: PASSED, given to prepare --soak
+[ ] thoron-qa-browser soak on this build, 1 h or more (--duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>; solo still accepted when no previous release exists): SOAK: PASSED, given to prepare --soak
 [ ] thoron-qa bench (offline) compared with the last release, given to prepare --bench, or owed afterwards
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
 [ ] thoron-release release prepare with --security and --highlights: no problem; NOTES.md names the fixes, in-the-wild ones first

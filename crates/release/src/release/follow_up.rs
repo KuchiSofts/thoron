@@ -826,6 +826,81 @@ pub fn release_problems(repo: &Path, thoron: &str) -> Vec<String> {
     }
 }
 
+/// What the newest earlier release's follow-up record says of its browser binary for one variant, used to verify
+/// the baseline of a paired 1 h soak (ROADMAP Q.17).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreviousBaseline {
+    pub thoron: String,
+    pub build: String,
+    pub binary: String,
+}
+
+/// The expected baseline build and browser binary hash for a paired 1 h soak (ROADMAP Q.17): taken from the
+/// newest earlier release's follow-up record (the same set of earlier releases [`gate_problems`] checks).
+/// Returns an explanation when no earlier record exists, the newest earlier record is missing or unreadable, or
+/// it names no `binaries[variant]`.
+pub fn previous_baseline(
+    repo: &Path,
+    tags: &[String],
+    preparing: Option<&str>,
+    variant: &str,
+) -> Result<PreviousBaseline, String> {
+    let limit = preparing.and_then(|v| version::thoron_key(v).ok());
+    let mut versions: Vec<String> = version::latest_thoron(tags)
+        .into_iter()
+        .filter(|v| match (limit, version::thoron_key(v)) {
+            (Some(limit), Ok(key)) => key < limit,
+            _ => true,
+        })
+        .collect();
+    for path in glob(&records_folder(repo), "*.json") {
+        let file = name_of(&path);
+        let Some(thoron) = file.strip_suffix(".json").filter(|v| is_plain_version(v)) else {
+            continue;
+        };
+        let below = match (limit, version::thoron_key(thoron)) {
+            (Some(limit), Ok(key)) => key < limit,
+            _ => true,
+        };
+        if below && !versions.iter().any(|v| v == thoron) {
+            versions.push(thoron.to_string());
+        }
+    }
+    versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());
+    let Some(thoron) = versions.pop() else {
+        return Err(
+            "a paired soak needs a previous release's follow-up record in docs/perf/follow-up/: run a solo soak when \
+             there is no previous release"
+                .into(),
+        );
+    };
+    let name = record_name(&thoron);
+    let record = match read(repo, &thoron) {
+        Ok(Some(record)) => record,
+        Ok(None) => {
+            return Err(format!(
+                "the paired soak needs the previous release's follow-up record ({name}), which is missing"
+            ))
+        }
+        Err(why) => {
+            return Err(format!(
+                "the previous release's follow-up record ({name}) cannot be read: {why}"
+            ))
+        }
+    };
+    match record.binaries.get(variant) {
+        Some(hash) if is_sha256(hash) => Ok(PreviousBaseline {
+            thoron: record.thoron,
+            build: record.build,
+            binary: hash.clone(),
+        }),
+        _ => Err(format!(
+            "{name} names no browser binary (binaries.{variant}) for {variant}, so a paired soak cannot be verified \
+             against it"
+        )),
+    }
+}
+
 /// The gate `follow-up` of `prepare`: why Thoron `preparing` may not be released yet. The newest release among
 /// `tags` must owe nothing, and so must every record the repository holds of a version below `preparing`,
 /// whatever the tags say: a release that was published from its draft has its tag on GitHub, and here only once

@@ -1,0 +1,5 @@
+{
+  "name": "local-compile-hints-off",
+  "about": "ROADMAP Q.15, a control: V8 local compile hints off, to show what Chromium's default local compile hints are worth (third_party/blink/common/features.cc:1807, on by default)",
+  "switches": ["--disable-features=LocalCompileHints"]
+}

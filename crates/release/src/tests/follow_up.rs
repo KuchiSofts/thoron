@@ -20,6 +20,9 @@ const FIRST: &str = "0.1.10";
 const SECOND: &str = "0.1.11";
 const SSE4: &str = "win-x64-sse4";
 const RECORD: &str = "docs/perf/follow-up/0.1.10.json";
+/// The comparison.json beside a speed report that holds the three online suites.
+const ONLINE_SUITES: &str =
+    "{\"online\": [{\"key\": \"speedometer3\"}, {\"key\": \"jetstream2\"}, {\"key\": \"motionmark\"}]}\n";
 const OWED: &str = concat!(
     "{\n",
     "  \"schema\": 1,\n",
@@ -400,6 +403,7 @@ mod before_publishing_tests {
             "docs/perf/report.md",
             "\n# Thoron 0.1.10 (AVX2) against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n- Faster.\n",
         );
+        f.repo_file("docs/perf/report/comparison.json", ONLINE_SUITES);
         f.passes(&argv!["--perf-report", "docs/perf/report.md"]);
     }
 }
@@ -438,6 +442,7 @@ mod record_written_tests {
             report,
             "# Thoron 0.1.10 against Thoron 0.1.9\n\n## Summary\n\n- No regression.\n",
         );
+        f.repo_file("docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json", ONLINE_SUITES);
         // the fixture's usual command line: a soak of 8 h and a benchmark
         let (code, out, err) = f.prepare(&argv!["--perf-report", report]);
         assert_eq!(code, 0, "{out}{err}");
@@ -936,6 +941,38 @@ mod page_load_tests {
     }
 
     #[test]
+    fn test_a_run_of_older_tools_is_refused_until_the_previous_release_is_run_again_with_the_same_tools() {
+        let f = owing_page_loads();
+        let blocked = RUN.replace(
+            "\"mode\": \"replay\", ",
+            "\"mode\": \"replay\", \"network\": \"blocked\", ",
+        );
+        // the kept run has no network field (it counts as not blocked), so the blocked new run is refused
+        let (code, out, err) = record_second(&f, &blocked);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains("the baseline was measured with the network not blocked")
+                && err.contains("the release's run with the network blocked")
+                && err.contains("run the previous release again with the same tools"),
+            "{err}"
+        );
+        assert_eq!(page_load_state(&f), "page-load owed");
+        // running the previous release again with the same tools gives both runs the blocked network
+        let before = RUN.replace("158.0.8127.3000", "158.0.8127.2900").replace(
+            "\"mode\": \"replay\", ",
+            "\"mode\": \"replay\", \"network\": \"blocked\", ",
+        );
+        f.repo_file(BASELINE, &before);
+        let (code, out, err) = record_second(&f, &blocked);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            page_load_state(&f).starts_with("page-load passed:"),
+            "{}",
+            page_load_state(&f)
+        );
+    }
+
+    #[test]
     fn test_without_the_run_of_the_release_before_nothing_is_compared() {
         let f = owing_page_loads();
         fs::remove_file(f.repo.join(BASELINE)).unwrap();
@@ -992,6 +1029,39 @@ mod page_load_tests {
             &argv!["record", "--repo", f.repo, "--version", FIRST, "--page-load", run],
             "Thoron 0.1.10 does not owe the page loads: the releases from 0.1.11 on do (--page-load)",
         );
+    }
+
+    #[test]
+    fn test_a_follow_link_run_is_never_taken_by_the_release_gate() {
+        use crate::page_load_gate as gate;
+        let plain = thoron_common::pyjson::loads(RUN).unwrap();
+        let follow = thoron_common::pyjson::loads(&RUN.replace(
+            "\"mode\": \"replay\", ",
+            "\"mode\": \"replay\", \"navigation\": \"follow-link\", ",
+        ))
+        .unwrap();
+        assert_eq!(
+            gate::unlike(&follow, &plain),
+            vec![
+                "the baseline followed a link to the next page and went back (--follow-link): measure the plain \
+                 page loads"
+                    .to_string(),
+            ]
+        );
+        assert_eq!(
+            gate::unlike(&plain, &follow),
+            vec![
+                "the release's run followed a link to the next page and went back (--follow-link): measure the \
+                 plain page loads"
+                    .to_string(),
+            ]
+        );
+        assert_eq!(gate::unlike(&follow, &follow).len(), 2);
+        let refused = "page-load compare does not judge follow-link runs yet: it compares the first page's cold \
+                        LCP only; compare plain page-load runs";
+        assert_eq!(gate::compare(&follow, &plain, None, 5.0), vec![refused.to_string()]);
+        assert_eq!(gate::compare(&plain, &follow, None, 5.0), vec![refused.to_string()]);
+        assert_eq!(gate::compare(&follow, &follow, None, 5.0), vec![refused.to_string()]);
     }
 
     #[test]
@@ -1163,6 +1233,7 @@ mod record_command_tests {
             report,
             "# Thoron 0.1.10 against Thoron 0.1.9\n\n## Summary\n\n- No regression.\n",
         );
+        f.repo_file("docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json", ONLINE_SUITES);
         let out = recorded(
             &f,
             &argv![
@@ -1221,6 +1292,91 @@ mod record_command_tests {
                 "--bench",
                 evidence(&g, "slower.json", &slower_bench())
             ],
+        );
+    }
+
+    #[test]
+    fn test_a_speed_report_whose_comparison_lists_the_three_online_suites_is_recorded() {
+        let f = owing();
+        let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
+        f.repo_file(
+            report,
+            "# Thoron 0.1.10 against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n## Summary\n\n- No regression.\n",
+        );
+        f.repo_file("docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json", ONLINE_SUITES);
+        recorded(&f, &argv!["--perf-report", report]);
+        assert_eq!(
+            states(&record_of(&f)),
+            [
+                "soak win-x64-avx2 owed".to_string(),
+                "bench win-x64-avx2 owed".to_string(),
+                format!("perf-report passed: {report}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_a_speed_report_whose_comparison_lists_no_online_suite_is_refused() {
+        let f = owing();
+        let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
+        f.repo_file(
+            report,
+            "# Thoron 0.1.10 against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n## Summary\n\n- No regression.\n",
+        );
+        f.repo_file(
+            "docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json",
+            "{\"online\": [], \"offline\": [{\"key\": \"startup_ms\"}]}\n",
+        );
+        not_recorded(
+            &f,
+            &argv!["--perf-report", report],
+            "the before-and-after speed report: 2026-12-17-0.1.9-to-0.1.10.md: \
+             2026-12-17-0.1.9-to-0.1.10/comparison.json lists no online suites; a release's speed report needs \
+             Speedometer 3.0, JetStream 2.1 and MotionMark 1.3.1: run thoron-qa-browser update-perf again, without \
+             --offline-only",
+        );
+    }
+
+    #[test]
+    fn test_a_speed_report_whose_comparison_lacks_a_suite_is_refused_and_names_it() {
+        // update-perf leaves out a suite that gave no score, as JetStream 2 did in four of five starts on 0.1.9
+        let f = owing();
+        let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
+        f.repo_file(
+            report,
+            "# Thoron 0.1.10 against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n## Summary\n\n- No regression.\n\n\
+             ## Online suites\n\n- Speedometer 3.0 and MotionMark 1.3.1.\n",
+        );
+        f.repo_file(
+            "docs/perf/2026-12-17-0.1.9-to-0.1.10/comparison.json",
+            "{\"online\": [{\"key\": \"speedometer3\"}, {\"key\": \"motionmark\"}], \"offline\": []}\n",
+        );
+        not_recorded(
+            &f,
+            &argv!["--perf-report", report],
+            "the before-and-after speed report: 2026-12-17-0.1.9-to-0.1.10.md: \
+             2026-12-17-0.1.9-to-0.1.10/comparison.json lacks JetStream 2.1; a release's speed report needs \
+             Speedometer 3.0, JetStream 2.1 and MotionMark 1.3.1: run thoron-qa-browser update-perf again, without \
+             --offline-only",
+        );
+    }
+
+    #[test]
+    fn test_a_speed_report_without_its_comparison_json_is_refused() {
+        // its ## Online suites section does not say which suites gave a score, so it is not read
+        let f = owing();
+        let report = "docs/perf/2026-12-17-0.1.9-to-0.1.10.md";
+        f.repo_file(
+            report,
+            "# Thoron 0.1.10 against Thoron 0.1.9 (ROADMAP Q.9), 2026-12-17\n\n## Summary\n\n- No regression.\n\n\
+             ## Online suites\n\n- Speedometer 3.0.\n",
+        );
+        not_recorded(
+            &f,
+            &argv!["--perf-report", report],
+            "the before-and-after speed report: 2026-12-17-0.1.9-to-0.1.10.md: \
+             2026-12-17-0.1.9-to-0.1.10/comparison.json is not beside the report, so its online suites are not \
+             known; keep the report's folder with it, as thoron-qa-browser update-perf writes them",
         );
     }
 

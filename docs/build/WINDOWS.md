@@ -379,16 +379,27 @@ your cookies and saved passwords.
 
 ## 9. Check the build
 
-Write the build record. It holds no personal paths; check it before sharing it.
+Write the build record before changing the tree or updating its compilers. Give `--src` the trusted
+Chromium tree that built this variant and `--args` the `args.gn` in that build's out folder.
 
 ```powershell
 thoron-build pipeline buildinfo --root $env:THORON_BUILD_ROOT --src $env:THORON_BUILD_ROOT\chromium\src `
     --repo . --upstream-ref "gz83 M156.0.8078.28 de9a1bc6" --variant win-x64-avx2 `
-    --args <out dir>\args.gn --toolchain toolchain.json --started <epoch> --finished <epoch> `
+    --args <out dir>\args.gn --started <epoch> --finished <epoch> `
     --out <out dir>\BUILDINFO.json
 ```
 
-`toolchain.json` lists the tool versions from the table below.
+The command reads Visual Studio, MSVC and the Windows SDK from the include and library paths in
+`environment.x64` beside `args.gn` (`environment.arm64` for ARM64). A custom Visual Studio install
+folder must identify the version, for example `2022\Community` or `18\Community`. The command
+stops if it cannot identify one toolchain. It never takes the compiler from the saved `PATH`. It reads
+`args.gn` strictly, so give it the file `thoron-build release-args compose` wrote, and it refuses an
+`args.gn` that sets `clang_base_path` or `rust_sysroot_absolute`, because the record names the tree's
+own compilers.
+
+It runs `clang-cl --version` and `rustc --version` from the tree's `third_party\llvm-build\Release+Asserts\bin`
+and `third_party\rust-toolchain\bin` and reads `build\util\LASTCHANGE`. Check the record before
+sharing it. Keep the environment file private.
 
 Then run the smoke test. It starts the browser with a fresh, throwaway profile, always with the
 sandbox on, and checks JavaScript, WebGL, H.264, HEVC, AV1 and JPEG XL, and that nothing crashed:
@@ -469,4 +480,4 @@ and upstream commit from [`source/UPSTREAM.json`](../../source/UPSTREAM.json) (t
    Use `thoron-release version thoron --src <chromium src> --to <0.MINOR.PATCH> --rebuild 0 --repo .` to give the tree its Thoron version (`docs/security/SECURITY_RELEASES.md`, step 8); it reads the release tags of `--repo`, takes only the version right after the newest release, and raises a tree once for each release.
 
 5. Compose and check `args.gn` from the materialized tree (`other\AVX2\win_AVX2_args.gn` for AVX2, `other\SSE4.2\win64_SSE4.2_args.gn` for SSE4 (`args_SSE4.2.gn` beside it is the Linux file), or `arm\win_ARM_args.gn` for ARM64), run `gn gen`, and build `chrome mini_installer` as in section 8.
-6. Run the smoke test from section 9 (`thoron-browser-checks smoke`). Release packaging, signing and evidence checks are documented in [`docs/security/SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md) and [`docs/release/TOOLS.md`](../release/TOOLS.md).
+6. Write the build record and run the smoke test as in section 9. Use the current tree, upstream revision, variant and out folder. Release packaging, signing and evidence checks are documented in [`docs/security/SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md) and [`docs/release/TOOLS.md`](../release/TOOLS.md).

@@ -11,8 +11,8 @@ use std::process::ExitCode;
 use thoron_common::pyargs::{self as args, Kind, Namespace, Opt, Stop};
 use thoron_qa_browser::{
     codec_check, cookie_persistence_check, credits_check, glic_check, internal_scheme_check, language_detect_check,
-    online_bench, page_load, password_check, rust_readers_check, safe_browsing_check, sandbox_check, site_crash_check,
-    soak, update_perf, video_check,
+    online_bench, page_load, password_check, restored_tab_check, rust_readers_check, safe_browsing_check,
+    sandbox_check, site_crash_check, soak, update_perf, video_check,
 };
 
 const PROGRAM: &str = "thoron-qa-browser";
@@ -33,6 +33,7 @@ Thoron's checks of browser features and performance (tools/qa), 1:1 with the Pyt
     glic-check                Chromium's Gemini plumbing is not loaded or shown
     language-detect-check     a page's language is found without a download
     cookie-persistence-check  sign-ins survive restarts and updates
+    restored-tab-check        a discarded tab comes back with its scroll and form input
     site-crash-check          does a site crash the browser's page, online
     password-check            passwords are saved, kept and filled in again
     rust-readers-check        the Rust JPEG, ICO and Brotli readers match the C++ ones
@@ -139,6 +140,17 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 ExitCode::from(1)
             })
     };
+    let link_pairs = |a: &Namespace| -> Result<Vec<(String, String)>, ExitCode> {
+        let file = path(a, "--sites");
+        let text = std::fs::read_to_string(&file).map_err(|e| {
+            eprintln!("{}: {e}", file.display());
+            ExitCode::from(2)
+        })?;
+        page_load::read_links(&text).map_err(|e| {
+            eprintln!("{}: {e}", file.display());
+            ExitCode::from(2)
+        })
+    };
     match action {
         "record" => {
             let opts = [
@@ -147,11 +159,21 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 Opt::new("--archive", Kind::Text).required(),
                 Opt::new("--work", Kind::Text).required(),
                 Opt::new("--setting", Kind::Text).help("a setting under test for the recording browser"),
+                Opt::new("--follow-link", Kind::Flag)
+                    .help("each line of --sites holds a page and the page it links to: click the link, then go back"),
             ];
             let a = parse!("page-load record", page_load::DOC, opts, rest);
-            let sites = match sites(&a) {
-                Ok(sites) => sites,
-                Err(code) => return code,
+            let sites = if a.flag("--follow-link") {
+                let pairs = match link_pairs(&a) {
+                    Ok(pairs) => pairs,
+                    Err(code) => return code,
+                };
+                page_load::link_pages(&pairs)
+            } else {
+                match sites(&a) {
+                    Ok(sites) => sites,
+                    Err(code) => return code,
+                }
             };
             let setting = match a
                 .get("--setting")
@@ -187,6 +209,8 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 Opt::new("--report", Kind::Text),
                 Opt::new("--setting", Kind::List)
                     .help("label=file: the browser of that label runs with a setting under test; may be repeated"),
+                Opt::new("--follow-link", Kind::Flag)
+                    .help("each line of --sites holds a page and the page it links to: click the link, then go back"),
             ];
             let a = parse!("page-load run", page_load::DOC, opts, rest);
             if a.flag("--online") == a.get("--archive").is_some() {
@@ -219,9 +243,24 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                     }
                 }
             }
-            let sites = match sites(&a) {
-                Ok(sites) => sites,
-                Err(code) => return code,
+            let (sites, next_pages) = if a.flag("--follow-link") {
+                let pairs = match link_pairs(&a) {
+                    Ok(pairs) => pairs,
+                    Err(code) => return code,
+                };
+                let mut pages = Vec::new();
+                let mut nexts = Vec::new();
+                for (page, next) in pairs {
+                    pages.push(page);
+                    nexts.push(next);
+                }
+                (pages, Some(nexts))
+            } else {
+                let sites = match sites(&a) {
+                    Ok(sites) => sites,
+                    Err(code) => return code,
+                };
+                (sites, None)
             };
             let options = page_load::RunOptions {
                 browsers,
@@ -232,6 +271,7 @@ fn page_load_main(argv: &[String]) -> ExitCode {
                 json: a.get("--json").map(PathBuf::from),
                 report: a.get("--report").map(PathBuf::from),
                 settings,
+                next_pages,
             };
             finish(page_load::run(&options, &mut io::stdout(), &mut io::stderr()))
         }
@@ -302,6 +342,8 @@ fn soak_main(argv: &[String]) -> ExitCode {
         ),
         Opt::new("--csv", Kind::Text).help("every sample (default: soak.csv in --work)"),
         Opt::new("--report", Kind::Text).help("the short report (default: soak.txt in --work)"),
+        Opt::new("--baseline", Kind::Text)
+            .help("previous release's browser, soaked beside --browser at the same time (ROADMAP Q.17)"),
         Opt::new("--setting", Kind::Text).help("a setting under test: a file of tools/qa/settings"),
     ];
     let a = parse!("soak", soak::DOC, opts, argv);
@@ -332,6 +374,7 @@ fn soak_main(argv: &[String]) -> ExitCode {
     }
     let options = soak::Options {
         browser: path(&a, "--browser"),
+        baseline: a.get("--baseline").map(PathBuf::from),
         work: path(&a, "--work"),
         duration: lengths[0],
         interval: lengths[1],
@@ -590,6 +633,23 @@ fn cookie_persistence_check_main(argv: &[String]) -> ExitCode {
     ))
 }
 
+fn restored_tab_check_main(argv: &[String]) -> ExitCode {
+    let opts = [
+        Opt::new("--browser", Kind::Text).required(),
+        Opt::new("--work", Kind::Text)
+            .required()
+            .help("scratch folder for the throwaway profile"),
+        Opt::new("--report", Kind::Text).help("write the Markdown report here"),
+    ];
+    let a = parse!("restored-tab-check", restored_tab_check::DOC, opts, argv);
+    let options = restored_tab_check::Options {
+        browser: path(&a, "--browser"),
+        work: path(&a, "--work"),
+        report: a.get("--report").map(PathBuf::from),
+    };
+    finish(restored_tab_check::main(&options, &mut io::stdout(), &mut io::stderr()))
+}
+
 fn site_crash_check_main(argv: &[String]) -> ExitCode {
     let opts = [
         Opt::new("--browser", Kind::Text).required(),
@@ -753,6 +813,7 @@ fn main() -> ExitCode {
         "glic-check" => glic_check_main(rest),
         "language-detect-check" => language_detect_check_main(rest),
         "cookie-persistence-check" => cookie_persistence_check_main(rest),
+        "restored-tab-check" => restored_tab_check_main(rest),
         "site-crash-check" => site_crash_check_main(rest),
         "password-check" => password_check_main(rest),
         "rust-readers-check" => rust_readers_check_main(rest),

@@ -19,7 +19,19 @@ fn test_every_ported_option_has_a_picture() {
             "classic-omnibox",
             "rectangular-tabs",
             "tab-width-120",
-            "link-menu"
+            "link-menu",
+            "message",
+            "message-info-bar",
+            "message-click",
+            "message-find",
+            "message-then-find",
+            "message-bubble",
+            "message-side-panel",
+            "message-narrow",
+            "message-full-screen",
+            "message-full-screen-panel",
+            "message-rtl",
+            "message-updated"
         ]
     );
     let switches = |name: &str| ui::CONFIGS.iter().find(|(n, _)| *n == name).unwrap().1;

@@ -57,13 +57,22 @@ only a gross leak rises above the noise, and the limit in MB per hour is what de
 
     thoron-qa-browser soak --browser <out>\Chrome-bin\thoron.exe --work <scratch dir> [--duration 8h] [--interval 5m]
         [--threshold 10] [--tabs 6] [--settle 10s] [--csv <file>] [--report <file>]
-        [--setting tools/qa/settings/<name>.json]
+        [--baseline <previous release browser>] [--setting tools/qa/settings/<name>.json]
 Exit status 0 only when the run passes. Run nothing heavy beside it. The run is headless, like the other checks:
 a leak that needs a visible window is outside it. The report names the build and, on the line "binary_sha256:",
 the SHA-256 of the browser binary that ran (chrome.dll of the version folder on Windows, the program itself on
 Linux): thoron-release takes it only for the build's own binary (ROADMAP Q.16). On Windows start the copy that
 ships, <out>\Chrome-bin\thoron.exe (or the installed Application\thoron.exe): the out dir's thoron.exe runs the
 unsigned chrome.dll, which is not the release's.
+
+--baseline <browser> runs the previous release's browser beside --browser at the same time on the same PC, each
+on its own throwaway profile and local server (ROADMAP Q.17, for the 1 h gate soak). Both binaries' hashes, both
+trends, both solo verdicts and the difference (new minus baseline) go into one report; the baseline's CSV is
+written beside --csv with "-baseline" before its extension. The paired run fails when either browser crashes,
+exits early, misses its pages or takes fewer than 20 settled samples, or when either holds: (a) the new build
+grows faster than the baseline by more than --threshold, beyond three times the combined scatter of both (and at
+least 5 MB), and still climbs faster by more than half the threshold in the final quarter; or (b) the new build's
+own solo verdict is a leak while the baseline's own solo verdict in the same run is not.
 
 --setting <file> soaks the build with a setting under test of tools/qa/settings (ROADMAP Q.13): its switches and
 its preferences, written into the new profile first. The report names it on the line "Setting under test:", and
@@ -247,6 +256,70 @@ pub fn analyse(samples: &[(f64, f64)], threshold: f64) -> Verdict {
     }
 }
 
+/// What `analyse_paired` found when the new build ran beside the previous release (ROADMAP Q.17).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PairedVerdict {
+    pub judged: bool,
+    pub leak: bool,
+    /// New build grew faster than baseline by more than `threshold`, beyond the combined noise floor, and still
+    /// climbed faster in the final quarter.
+    pub diff_leak: bool,
+    /// New build's own solo verdict is a leak while the baseline's own solo verdict in the same run is not.
+    pub solo_only_leak: bool,
+    /// Shared judged duration in hours (the shorter of the two halves).
+    pub hours: f64,
+    /// New build slope minus baseline slope, in MB per hour.
+    pub slope_diff: f64,
+    /// Extra growth of the new build over the baseline across `hours`, in MB.
+    pub growth_diff: f64,
+    /// Combined scatter of both builds in quadrature: sqrt(new^2 + baseline^2), in MB.
+    pub noise: f64,
+    /// Noise floor: max(NOISE_TIMES * noise, NOISE_FLOOR_MB), in MB.
+    pub floor: f64,
+    /// Smallest slope difference the run can detect above the combined noise floor (`floor / hours`), in MB per hour.
+    pub detectable_diff: f64,
+    /// New build final-quarter slope minus baseline final-quarter slope, in MB per hour.
+    pub tail_diff: f64,
+    pub threshold: f64,
+}
+
+/// Judge a paired soak run (ROADMAP Q.17): fails when either holds: (a) the new build grows faster than the
+/// baseline by more than `candidate.threshold`, beyond the combined noise of both, and still climbs faster in the
+/// final quarter; or (b) the new build's own solo verdict is a leak while the baseline's own solo verdict in the
+/// same run is not.
+pub fn analyse_paired(candidate: &Verdict, baseline: &Verdict) -> PairedVerdict {
+    if !candidate.judged || !baseline.judged {
+        return PairedVerdict {
+            threshold: candidate.threshold,
+            ..PairedVerdict::default()
+        };
+    }
+    let slope_diff = candidate.slope - baseline.slope;
+    let hours = candidate.hours.min(baseline.hours);
+    let growth_diff = slope_diff * hours;
+    let noise = candidate.noise.hypot(baseline.noise);
+    let floor = max(NOISE_TIMES * noise, NOISE_FLOOR_MB);
+    let detectable_diff = if hours > 0.0 { floor / hours } else { 0.0 };
+    let tail_diff = candidate.tail_slope - baseline.tail_slope;
+    let threshold = candidate.threshold;
+    let diff_leak = slope_diff > threshold && growth_diff > floor && tail_diff > threshold / 2.0;
+    let solo_only_leak = candidate.leak && !baseline.leak;
+    PairedVerdict {
+        judged: true,
+        leak: diff_leak || solo_only_leak,
+        diff_leak,
+        solo_only_leak,
+        hours,
+        slope_diff,
+        growth_diff,
+        noise,
+        floor,
+        detectable_diff,
+        tail_diff,
+        threshold,
+    }
+}
+
 /// Wait until count() has stood still for `quiet` seconds. False when `limit` seconds pass first.
 pub fn wait_quiet(
     count: &mut dyn FnMut() -> Result<usize>,
@@ -420,8 +493,8 @@ pub struct SoakResult {
     pub setting: String,
 }
 
-/// Why a run fails (empty: it passes).
-pub fn problems(result: &SoakResult) -> Vec<String> {
+/// Operational problems of a run (everything except the leak verdict itself).
+fn operational_problems(result: &SoakResult) -> Vec<String> {
     let mut out = result.errors.clone();
     let (opened, loaded) = (result.opened, result.loaded);
     if opened == 0 || (loaded as f64) < LOADED_SHARE * opened as f64 {
@@ -444,7 +517,15 @@ pub fn problems(result: &SoakResult) -> Vec<String> {
             "only {} settled sample(s), {MIN_SETTLED} are needed: run longer, or with a shorter --interval",
             v.samples
         ));
-    } else if v.leak {
+    }
+    out
+}
+
+/// Why a run fails (empty: it passes).
+pub fn problems(result: &SoakResult) -> Vec<String> {
+    let mut out = operational_problems(result);
+    let v = &result.verdict;
+    if v.judged && v.leak {
         out.push(format!(
             "memory keeps growing: {:+.1} MB per hour over the second half of the run ({:+.1} MB in {:.2} h, noise \
              floor {:.1} MB), and still {:+.1} MB per hour in the final quarter; the limit is {} MB per hour",
@@ -457,6 +538,198 @@ pub fn problems(result: &SoakResult) -> Vec<String> {
         ));
     }
     out
+}
+
+/// What a paired run found (ROADMAP Q.17): the new build and the baseline build run side by side.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PairedSoakResult {
+    pub candidate: SoakResult,
+    pub baseline: SoakResult,
+    pub verdict: PairedVerdict,
+}
+
+/// Why a paired soak run fails (empty: it passes). Either browser failing operationally fails the run; memory
+/// growth fails when either (a) the new build grows faster than the baseline by more than the limit beyond the
+/// combined noise of both, or (b) the new build fails the solo leak rule while the baseline passes in the same run.
+pub fn paired_problems(result: &PairedSoakResult) -> Vec<String> {
+    let mut out = Vec::new();
+    for problem in operational_problems(&result.candidate) {
+        out.push(format!("new: {problem}"));
+    }
+    for problem in operational_problems(&result.baseline) {
+        out.push(format!("baseline: {problem}"));
+    }
+    let v = &result.verdict;
+    if v.judged {
+        if v.diff_leak {
+            out.push(format!(
+                "new build grows faster than baseline: {:+.1} MB per hour over the second half ({:+.1} MB in {:.2} h, \
+                 combined noise floor {:.1} MB; new {:+.1}, baseline {:+.1}), and still {:+.1} MB per hour faster in the \
+                 final quarter; the limit is {} MB per hour",
+                v.slope_diff,
+                v.growth_diff,
+                v.hours,
+                v.floor,
+                result.candidate.verdict.slope,
+                result.baseline.verdict.slope,
+                v.tail_diff,
+                py::format_g(v.threshold)
+            ));
+        }
+        if v.solo_only_leak {
+            let cv = &result.candidate.verdict;
+            let bv = &result.baseline.verdict;
+            out.push(format!(
+                "new build fails the solo leak rule while baseline passes in the same run (new {:+.1} MB per hour, \
+                 {:+.1} MB in {:.2} h, floor {:.1} MB; baseline {:+.1} MB per hour, {:+.1} MB, floor {:.1} MB)",
+                cv.slope, cv.growth, cv.hours, cv.floor, bv.slope, bv.growth, bv.floor
+            ));
+        }
+    }
+    out
+}
+
+/// The memory summary lines of one side of a soak report (without the heading or verdict).
+fn memory_lines(result: &SoakResult) -> Vec<String> {
+    let v = &result.verdict;
+    let mut lines = vec![format!("  with the tabs open: at most {:.1}", result.peak)];
+    if v.judged {
+        let slopes: Vec<String> = TYPES
+            .iter()
+            .zip(result.slopes)
+            .map(|(t, s)| format!("{t} {s:+.2}"))
+            .collect();
+        lines.extend([
+            format!(
+                "  settled: first sample {:.1}, median of the second half {:.1}",
+                v.first, v.level
+            ),
+            format!(
+                "  trend over the second half ({:.2} h, {} samples): {:+.2} MB per hour, {:+.1} MB in all",
+                v.hours, v.judged_samples, v.slope, v.growth
+            ),
+            format!(
+                "  scatter of the settled samples {:.2}, noise floor {:.1}",
+                v.noise, v.floor
+            ),
+            format!("  trend over the final quarter: {:+.2} MB per hour", v.tail_slope),
+            format!("  trend by process type, MB per hour: {}", slopes.join(", ")),
+        ]);
+    }
+    lines
+}
+
+/// The short report of a paired soak run (ROADMAP Q.17): both binaries' hashes, both trends and the difference.
+pub fn paired_report(result: &PairedSoakResult) -> String {
+    fn non_empty(s: &str) -> &str {
+        if s.is_empty() {
+            "unknown"
+        } else {
+            s
+        }
+    }
+    let c = &result.candidate;
+    let b = &result.baseline;
+    let v = &result.verdict;
+    let mut lines = vec![
+        format!(
+            "Soak: {:.2} h, {} rounds of {} tabs, {} pages opened, {} finished their work, {} settled samples \
+             (paired)",
+            c.seconds / 3600.0,
+            c.rounds,
+            c.tabs,
+            c.opened,
+            c.loaded,
+            c.verdict.samples
+        ),
+        format!("Build: {}", non_empty(&c.build)),
+        thoron_qa::binary::line(&c.binary),
+        format!(
+            "Baseline soak: {:.2} h, {} rounds of {} tabs, {} pages opened, {} finished their work, {} settled samples",
+            b.seconds / 3600.0,
+            b.rounds,
+            b.tabs,
+            b.opened,
+            b.loaded,
+            b.verdict.samples
+        ),
+        format!("Baseline build: {}", non_empty(&b.build)),
+        format!("baseline_binary_sha256: {}", non_empty(&b.binary)),
+    ];
+    if !c.setting.is_empty() {
+        lines.push(format!("Setting under test: {}", c.setting));
+    }
+    if let Some(last) = c.unforced.last() {
+        lines.push(format!(
+            "Note (new): before {} settled sample(s), {last}",
+            c.unforced.len()
+        ));
+    }
+    if let Some(last) = b.unforced.last() {
+        lines.push(format!(
+            "Note (baseline): before {} settled sample(s), {last}",
+            b.unforced.len()
+        ));
+    }
+    fn solo_verdict_word(v: &Verdict) -> &'static str {
+        if !v.judged {
+            "not judged"
+        } else if v.leak {
+            "leak"
+        } else {
+            "pass"
+        }
+    }
+    lines.push("Private memory of the new build's process tree, in MB:".to_string());
+    lines.extend(memory_lines(c));
+    lines.push(format!("  solo verdict: {}", solo_verdict_word(&c.verdict)));
+    lines.push("Private memory of the baseline build's process tree, in MB:".to_string());
+    lines.extend(memory_lines(b));
+    lines.push(format!("  solo verdict: {}", solo_verdict_word(&b.verdict)));
+    if v.judged {
+        let diff_slopes: Vec<String> = TYPES
+            .iter()
+            .enumerate()
+            .map(|(i, t)| format!("{t} {:+.2}", c.slopes[i] - b.slopes[i]))
+            .collect();
+        lines.extend([
+            "Difference (new minus baseline):".to_string(),
+            format!(
+                "  trend over the second half ({:.2} h): {:+.2} MB per hour, {:+.1} MB in all",
+                v.hours, v.slope_diff, v.growth_diff
+            ),
+            format!(
+                "  combined scatter {:.2}, noise floor {:.1} (smallest detectable difference: {:.1} MB per hour)",
+                v.noise, v.floor, v.detectable_diff
+            ),
+            format!("  trend over the final quarter: {:+.2} MB per hour", v.tail_diff),
+            format!("  trend by process type, MB per hour: {}", diff_slopes.join(", ")),
+            format!(
+                "Limit: +{} MB per hour above baseline (above the combined noise floor and still climbing faster in \
+                 the final quarter), or new build failing solo while baseline passes",
+                py::format_g(v.threshold)
+            ),
+        ]);
+    }
+    let found = paired_problems(result);
+    let verdict = if found.is_empty() {
+        "SOAK: PASSED".to_string()
+    } else {
+        format!("SOAK: FAILED ({} problem(s))", found.len())
+    };
+    lines.extend(found);
+    lines.push(verdict);
+    lines.join("\n")
+}
+
+/// The CSV path for the baseline side of a paired soak: `<stem>-baseline.<ext>` beside `csv`.
+pub fn baseline_csv_path(csv: &Path) -> PathBuf {
+    let stem = csv.file_stem().and_then(|s| s.to_str()).unwrap_or("soak");
+    let file_name = match csv.extension().and_then(|e| e.to_str()) {
+        Some(ext) if !ext.is_empty() => format!("{stem}-baseline.{ext}"),
+        _ => format!("{stem}-baseline.csv"),
+    };
+    csv.with_file_name(file_name)
 }
 
 // The build of a browser folder or program: the benchmark names it too, so it is the harness's.
@@ -1371,6 +1644,8 @@ pub fn run(s: &Setup, say: &mut dyn FnMut(&str)) -> Result<SoakResult> {
 /// The command line.
 pub struct Options {
     pub browser: PathBuf,
+    /// Optional previous release browser soaked alongside `browser` (ROADMAP Q.17).
+    pub baseline: Option<PathBuf>,
     pub work: PathBuf,
     pub duration: f64,
     pub interval: f64,
@@ -1385,14 +1660,109 @@ pub struct Options {
 /// `main()` once the command line is read: the run, its report printed and written; the exit code.
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let browser = thoron_common::paths::resolve(&a.browser);
-    // a flags file the browser would read, or a setting that would give it a switch twice, stops the run first
+    let baseline = a.baseline.as_deref().map(thoron_common::paths::resolve);
+    // in paired mode, fail fast if either browser path is missing so the other half does not run for an hour alone
+    if let Some(ref base) = baseline {
+        if !browser.is_file() {
+            return util::complain(err, &Error::Os(format!("browser not found: {}", browser.display())));
+        }
+        if !base.is_file() {
+            return util::complain(
+                err,
+                &Error::Os(format!("baseline browser not found: {}", base.display())),
+            );
+        }
+    }
+    // a flags file either browser would read, or a setting that would give it a switch twice, stops the run first
     let checked = thoron_qa::setting::refuse_flags_files(&browser)
+        .and_then(|()| match &baseline {
+            Some(base) => thoron_qa::setting::refuse_flags_files(base),
+            None => Ok(()),
+        })
         .and_then(|()| a.setting.args(&launch_args(&browser, Path::new("profile"), &[])))
         .and_then(|_| Ok(std::fs::create_dir_all(&a.work)?));
     if let Err(e) = checked {
         return util::complain(err, &e);
     }
     let csv = a.csv.clone().unwrap_or_else(|| a.work.join("soak.csv"));
+    let path = a.report.clone().unwrap_or_else(|| a.work.join("soak.txt"));
+    if let Some(base) = baseline {
+        let base_csv = baseline_csv_path(&csv);
+        let clean = Setting::default();
+        let cand_setup = Setup {
+            browser: &browser,
+            work: &a.work,
+            duration: a.duration,
+            interval: a.interval,
+            threshold: a.threshold,
+            tabs: a.tabs,
+            csv: &csv,
+            dwell: 2.0,
+            settle: a.settle,
+            setting: &a.setting,
+        };
+        let base_setup = Setup {
+            browser: &base,
+            work: &a.work,
+            duration: a.duration,
+            interval: a.interval,
+            threshold: a.threshold,
+            tabs: a.tabs,
+            csv: &base_csv,
+            dwell: 2.0,
+            settle: a.settle,
+            setting: &clean,
+        };
+        let (cand_res, base_res) = std::thread::scope(|scope| {
+            let (tx, rx) = std::sync::mpsc::channel::<String>();
+            let tx_cand = tx.clone();
+            let tx_base = tx;
+            let cand_thread = scope.spawn(move || {
+                let mut say = |line: &str| {
+                    let _ = tx_cand.send(format!("[new] {line}"));
+                };
+                run(&cand_setup, &mut say)
+            });
+            let base_thread = scope.spawn(move || {
+                let mut say = |line: &str| {
+                    let _ = tx_base.send(format!("[baseline] {line}"));
+                };
+                run(&base_setup, &mut say)
+            });
+            for line in rx {
+                let _ = writeln!(out, "{line}");
+                let _ = out.flush();
+            }
+            let c = cand_thread
+                .join()
+                .unwrap_or_else(|_| Err(soak_error("new build soak thread panicked".into())));
+            let b = base_thread
+                .join()
+                .unwrap_or_else(|_| Err(soak_error("baseline soak thread panicked".into())));
+            (c, b)
+        });
+        let candidate = match cand_res {
+            Ok(result) => result,
+            Err(e) => return util::complain(err, &e),
+        };
+        let baseline = match base_res {
+            Ok(result) => result,
+            Err(e) => return util::complain(err, &e),
+        };
+        let verdict = analyse_paired(&candidate.verdict, &baseline.verdict);
+        let paired = PairedSoakResult {
+            candidate,
+            baseline,
+            verdict,
+        };
+        let text = paired_report(&paired);
+        if let Err(e) = files::write_text_newline(&path, &format!("{text}\n"), "\n") {
+            return util::complain(err, &e.into());
+        }
+        let _ = writeln!(out, "{text}");
+        let _ = out.flush();
+        return if paired_problems(&paired).is_empty() { 0 } else { 1 };
+    }
     let setup = Setup {
         browser: &browser,
         work: &a.work,
@@ -1415,7 +1785,6 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(e) => return util::complain(err, &e),
     };
     let text = report(&result);
-    let path = a.report.clone().unwrap_or_else(|| a.work.join("soak.txt"));
     if let Err(e) = files::write_text_newline(&path, &format!("{text}\n"), "\n") {
         return util::complain(err, &e.into());
     }

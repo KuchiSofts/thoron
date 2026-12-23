@@ -2,8 +2,8 @@
 // LICENSE file.
 
 //! The Python tests of the commands (online-bench, soak, sandbox-check, codec-check, video-check, safe-browsing-check,
-//! credits-check, glic-check, language-detect-check, cookie-persistence-check, site-crash-check and password-check)
-//! under the same names, and the ones for what this crate does itself. None starts a browser.
+//! credits-check, glic-check, language-detect-check, cookie-persistence-check, restored-tab-check, site-crash-check
+//! and password-check) under the same names, and the ones for what this crate does itself. None starts a browser.
 
 use std::path::PathBuf;
 
@@ -17,6 +17,7 @@ mod test_language_detect_check;
 mod test_online_bench;
 mod test_page_load;
 mod test_password_check;
+mod test_restored_tab_check;
 mod test_rust_readers_check;
 mod test_safe_browsing_check;
 mod test_sandbox_check;

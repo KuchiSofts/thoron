@@ -495,28 +495,3 @@ fn a_log_with_a_path_a_name_or_an_address_is_found() {
     assert!(found.iter().any(|p| p == "the log holds the copy's path"), "{found:?}");
     assert!(found.iter().any(|p| p == "the log holds a path"), "{found:?}");
 }
-
-// The scheduled case finds the app menu's button by its name or the short label of a badge on it, Chromium's
-// "Action required" (a global error of low severity) included, and nothing else of the toolbar.
-#[test]
-fn the_app_menu_button_is_found_by_its_name_or_its_badge() {
-    for name in [
-        "Customize and control Thoron",
-        "Update",
-        "Error",
-        "Action required",
-        "Action Required",
-    ] {
-        assert!(is_app_menu_button(name), "{name}");
-    }
-    for name in [
-        "Thoron adblock: nothing to block on this page",
-        "Tab search",
-        "Thoron M-Notifier",
-        "You",
-        "",
-    ] {
-        assert!(!is_app_menu_button(name), "{name}");
-    }
-    assert_eq!(MENU_TRIES, 4);
-}

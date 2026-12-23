@@ -12,9 +12,9 @@ body:
         [ARM beta checklist](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/ARM_BETA_CHECKLIST.md).
 
         - Test on the new profile Thoron creates, and never start it with `--no-sandbox`.
-        - Write nothing personal here: no names, account names, e-mail addresses, serial numbers, PC names or IP addresses.
-        - Attach no crash dump (`.dmp`), no log and no file from a profile. They can hold passwords.
         - A security problem does not belong here. Report it privately: https://github.com/KuchiSofts/thoron/security/advisories/new
+        - Attach no crash dump (`.dmp`), no log and no file from a profile. They can hold passwords, cookies and history. Describe a crash in words ([how](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/CRASH_TRIAGE.md)).
+        - Write nothing personal here: no names, account names, e-mail addresses, serial numbers, PC names or IP addresses.
   - type: dropdown
     id: platform
     attributes:
@@ -46,8 +46,8 @@ body:
     id: version
     attributes:
       label: Thoron version
-      description: "From chrome://version, with the Chromium version (step A4)."
-      placeholder: "Thoron 0.1.x, Chromium 159.0.8154.x"
+      description: "From the About page (chrome://settings/help or thoron://settings/help) or chrome://version (step A4)."
+      placeholder: "Thoron 0.1.x, Chromium 160.0.8195.x"
     validations:
       required: true
   - type: dropdown
@@ -55,7 +55,8 @@ body:
     attributes:
       label: Package
       options:
-        - Installer (Windows)
+        - ThoronSetup-arm64.exe (Windows)
+        - Full installer (Windows)
         - Portable .zip (Windows)
         - .deb (Linux)
         - Portable .tar.xz (Linux)
@@ -89,6 +90,7 @@ body:
       render: text
       value: |
         A2 installs and starts:
+        A4 About page and version:
         A5 sandbox page:
         B1 smoke page:
         B2 graphics feature status:
@@ -123,6 +125,7 @@ body:
     id: sandbox
     attributes:
       label: Text of chrome://sandbox (step A5)
+      description: "Replace your user name in any path with <name>."
       render: text
   - type: textarea
     id: gpu
@@ -142,13 +145,13 @@ body:
     id: optional
     attributes:
       label: Optional results
-      description: "Protected video plays or does not play; what thoron-browser-checks smoke printed; benchmark results (Speedometer 3, JetStream 2, MotionMark)."
+      description: "Protected video plays or does not play; Site Isolation status from chrome://process-internals; output of thoron-browser-checks smoke or thoron-qa-browser sandbox-check; benchmark results (Speedometer 3, JetStream 2, MotionMark). Replace your user name in any path with <name>."
   - type: checkboxes
     id: confirm
     attributes:
       label: Before you send
       options:
-        - label: I tested on a new profile and never started Thoron with --no-sandbox.
+        - label: I tested on a new profile and never started Thoron with --no-sandbox (the optional sandbox-check control run aside).
           required: true
         - label: This report holds nothing personal (no names, accounts, e-mail addresses, serial numbers, PC names or IP addresses).
           required: true

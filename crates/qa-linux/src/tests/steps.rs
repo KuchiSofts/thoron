@@ -560,6 +560,29 @@ mod portable_lock {
     }
 
     #[test]
+    fn test_only_the_key_of_a_value_opens_it() {
+        use base64::Engine;
+        let text = |key: [u8; 32]| base64::engine::general_purpose::STANDARD.encode(key);
+        let sealed = |plain: &[u8]| sealed_with(&text([1; 32]), plain).unwrap();
+        // Chromium's own value counts among all of them, and no lock's key opens it
+        let values = [
+            (
+                "Login Data:logins.password_value".to_string(),
+                vec![sealed(b"one"), b"v10chromiums".to_vec()],
+            ),
+            ("Cookies:cookies.encrypted_value".to_string(), vec![sealed(b"")]),
+        ];
+        assert_eq!(opened_by(&text([1; 32]), &values), (2, 3));
+        assert_eq!(opened_by(&text([2; 32]), &values), (0, 3));
+        // no key was kept, a key that is none, a value cut short
+        assert_eq!(opened_by("None", &values), (0, 3));
+        assert_eq!(opened_by("not base64", &values), (0, 3));
+        assert_eq!(sealed_with("None", b"one"), None);
+        let short = [("Cookies:cookies.encrypted_value".to_string(), vec![b"t10abc".to_vec()])];
+        assert_eq!(opened_by(&text([1; 32]), &short), (0, 1));
+    }
+
+    #[test]
     fn test_questions_are_counted_by_kind() {
         let log: Vec<String> = [
             "ZENITY [--entry] [--hide-text]",

@@ -39,29 +39,46 @@ fn make_src(tmp: &Path) -> PathBuf {
     src
 }
 
-#[allow(clippy::too_many_arguments)]
-fn collect(
-    tmp: &Path,
-    src: &Path,
-    repo: &Path,
-    upstream_ref: &str,
-    variant: &str,
-    args_text: &str,
-    toolchain: &Value,
-    times: (f64, f64),
-) -> Value {
-    bi::collect(&bi::Inputs {
-        build_root: tmp,
+const REVISION: &str = "0123456789abcdef0123456789abcdef01234567-refs/branch-heads/8195@{#1756}";
+const X64: &str = concat!(
+    "TEMP=private-folder\0PATH=VS2026/VC/Tools/MSVC/14.51.36231/bin\0",
+    "INCLUDE=private-folder\\Microsoft Visual Studio\\2022\\Community\\VC\\Tools\\MSVC\\14.43.34808\\include;",
+    "Windows Kits\\10\\Include\\10.0.28000.0\\shared;Windows Kits\\10\\Include\\10.0.28000.0\\um\0",
+    "LIB=private-folder/2022/Community/VC/Tools/MSVC/14.43.34808/lib/x64;Windows Kits/10/Lib/10.0.28000.0/ucrt/x64\0\0"
+);
+
+fn compiler(path: &str) -> String {
+    format!("{path}{}", std::env::consts::EXE_SUFFIX)
+}
+
+fn inputs<'a>(src: &'a Path, repo: &'a Path, args: &'a Path) -> bi::Inputs<'a> {
+    write(args, "is_official_build = true\n");
+    write(&args.with_file_name("environment.x64"), X64);
+    write(&src.join("build/util/LASTCHANGE"), format!("LASTCHANGE={REVISION}\r\n"));
+    write(
+        &src.join(compiler("third_party/llvm-build/Release+Asserts/bin/clang-cl")),
+        "",
+    );
+    write(&src.join(compiler("third_party/rust-toolchain/bin/rustc")), "");
+    bi::Inputs {
+        build_root: src.parent().unwrap().parent().unwrap(),
         src,
         thoron_repo: repo,
-        upstream_ref,
-        variant,
-        args_text,
-        toolchain,
-        started: times.0,
-        finished: times.1,
-    })
-    .expect("collect")
+        upstream_ref: "u",
+        variant: "win-x64-avx2",
+        args,
+        started: 1_700_000_000.0,
+        finished: 1_700_003_600.5,
+    }
+}
+
+fn probe(exe: &Path) -> py::Result<String> {
+    if exe.ends_with(compiler("third_party/rust-toolchain/bin/rustc")) {
+        Ok("rustc 1.102.0-nightly (b8794ab3b 2026-11-27)\r\n".into())
+    } else {
+        assert!(exe.ends_with(compiler("third_party/llvm-build/Release+Asserts/bin/clang-cl")));
+        Ok("clang version 24.0.0git (private-folder 87a9299d09d9)\r\nInstalledDir: private-folder\r\n".into())
+    }
 }
 
 /// What `source_problems` of `thoron-release release` asks of a record (ROADMAP L.2).
@@ -132,18 +149,9 @@ fn test_the_source_of_a_release_build_is_named_by_its_two_tags() {
     let repo = GitRepo::new();
     repo.write("a.txt", b"x\n");
     let commit = repo.commit("init");
-    let record = || {
-        collect(
-            tmp.path(),
-            &src,
-            &repo.path,
-            "x",
-            "v",
-            "",
-            &Value::Map(Default::default()),
-            (1.0, 2.0),
-        )
-    };
+    let args = src.join("out/release/args.gn");
+    let input = inputs(&src, &repo.path, &args);
+    let record = || bi::collect_with(&input, probe).unwrap();
     let info = record();
     assert_eq!(
         (
@@ -194,23 +202,9 @@ fn test_collect_has_schema_and_no_personal_paths() {
     let repo = GitRepo::new();
     repo.write("a.txt", b"x\n");
     repo.commit("init");
-    let toolchain = Value::Map(
-        vec![
-            ("vs".into(), Value::str("C:\\Users\\Someone\\VS")), // privacy-check: allow
-            ("sdk".into(), Value::str("10.0.28000.0")),
-        ]
-        .into(),
-    );
-    let info = collect(
-        tmp.path(),
-        &make_src(tmp.path()),
-        &repo.path,
-        "gz83 M156.0.8078.28 de9a1bc6",
-        "win-x64-avx2",
-        "is_official_build = true\n",
-        &toolchain,
-        (1_700_000_000.0, 1_700_003_600.5),
-    );
+    let src = make_src(tmp.path());
+    let args = src.join("out/release/args.gn");
+    let info = bi::collect_with(&inputs(&src, &repo.path, &args), probe).unwrap();
     let keys: Vec<&str> = info
         .as_map()
         .unwrap()
@@ -229,8 +223,196 @@ fn test_collect_has_schema_and_no_personal_paths() {
     assert!(text_of(&info, "started_utc").as_str().unwrap().ends_with('Z'));
     assert_eq!(text_of(&info, "started_utc"), Value::str("2023-11-14T22:13:20Z"));
     let dumped = pyjson::dumps(&info, Style::default().indent(0));
-    assert!(!dumped.contains("Someone"));
+    assert!(!dumped.contains("private-folder"));
     assert!(!dumped.contains(&py::show(tmp.path()).replace('\\', "\\\\")));
+    let tools = info.get("toolchain").unwrap();
+    assert_eq!(tools.as_map().unwrap().len(), 6);
+    for (key, expected) in [
+        ("visual_studio", "2022 Community"),
+        ("msvc", "14.43.34808"),
+        ("windows_sdk", "10.0.28000.0"),
+        ("clang", "24.0.0git (87a9299d09d9)"),
+        ("rustc", "1.102.0-nightly (b8794ab3b 2026-11-27)"),
+        ("chromium_lastchange", REVISION),
+    ] {
+        assert_eq!(text_of(tools, key), Value::str(expected), "{key}");
+    }
+}
+
+#[test]
+fn arm64_uses_its_own_environment_even_when_x64_is_present() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/arm/args.gn");
+    let mut input = inputs(&src, tmp.path(), &args);
+    input.variant = "win-arm64-armv8";
+    write(&args, "target_os = \"win\"\ntarget_cpu = \"arm64\"\n");
+    let missing = bi::collect_with(&input, probe).unwrap_err();
+    assert!(missing.message.contains("environment.arm64"));
+    for folder in ["18", "VS2026"] {
+        write(
+            &args.with_file_name("environment.arm64"),
+            format!(
+            "Include={folder}/Community/VC/Tools/MSVC/14.51.36231/include;Windows Kits/10/Include/10.0.28000.0/um\0\0"
+        ),
+        );
+        let info = bi::collect_with(&input, probe).unwrap();
+        let tools = info.get("toolchain").unwrap();
+        assert_eq!(text_of(tools, "visual_studio"), Value::str("2026 Community"));
+        assert_eq!(text_of(tools, "msvc"), Value::str("14.51.36231"));
+    }
+    input.variant = "win-x64-sse4";
+    assert!(bi::collect_with(&input, probe)
+        .unwrap_err()
+        .message
+        .contains("target_cpu"));
+}
+
+#[test]
+fn linux_reads_clang_and_rust_without_a_windows_environment() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/linux/args.gn");
+    let mut input = inputs(&src, tmp.path(), &args);
+    input.variant = "linux-x64-avx2";
+    std::fs::remove_file(args.with_file_name("environment.x64")).unwrap();
+    let clang = compiler("third_party/llvm-build/Release+Asserts/bin/clang");
+    write(&src.join(&clang), "");
+    let info = bi::collect_with(&input, |exe| {
+        if exe.ends_with(&clang) {
+            Ok("clang version 24.0.0\n".into())
+        } else {
+            probe(exe)
+        }
+    })
+    .unwrap();
+    let tools = info.get("toolchain").unwrap();
+    assert_eq!(tools.as_map().unwrap().len(), 3);
+    assert_eq!(text_of(tools, "clang"), Value::str("24.0.0"));
+    assert_eq!(text_of(tools, "chromium_lastchange"), Value::str(REVISION));
+    assert!(tools.get("rustc").is_some());
+}
+
+#[test]
+fn bad_or_ambiguous_evidence_stops_before_running_a_compiler() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/release/args.gn");
+    let input = inputs(&src, tmp.path(), &args);
+    let failure = || {
+        bi::collect_with(&input, |_| panic!("unexpected compiler"))
+            .unwrap_err()
+            .message
+    };
+    let env = args.with_file_name("environment.x64");
+    for bad in [
+        X64.trim_end_matches('\0').to_owned(),
+        X64.replace("2022", "private-folder"),
+        X64.replacen("2022\\Community", "custom", 1)
+            .replacen("14.43.34808", "14.51.36231", 1),
+        X64.replacen("14.43.34808", "14.51.36231", 1),
+        X64.replacen("28000", "26100", 1),
+        X64.replace("10.0.28000.0", "unknown"),
+    ] {
+        write(&env, bad);
+        let message = failure();
+        assert!(message.contains("environment.x64"));
+        assert!(!message.contains("private-folder"));
+    }
+    write(&env, X64);
+    let revision = src.join("build/util/LASTCHANGE");
+    for bad in [
+        "",
+        "LASTCHANGE=private-folder",
+        &format!("LASTCHANGE={REVISION}\nLASTCHANGE={REVISION}"),
+    ] {
+        write(&revision, bad);
+        let message = failure();
+        assert!(message.contains("LASTCHANGE"));
+        assert!(!message.contains("private-folder"));
+    }
+}
+
+#[test]
+fn insiders_edition_branch_point_revisions_and_outside_compilers() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/release/args.gn");
+    let input = inputs(&src, tmp.path(), &args);
+    write(
+        &args.with_file_name("environment.x64"),
+        "INCLUDE=18/Insiders/VC/Tools/MSVC/14.51.36231/include;Windows Kits/10/Include/10.0.28000.0/um\0\0",
+    );
+    let info = bi::collect_with(&input, probe).unwrap();
+    let tools = info.get("toolchain").unwrap();
+    assert_eq!(text_of(tools, "visual_studio"), Value::str("2026 Insiders"));
+    write(&args.with_file_name("environment.x64"), X64);
+
+    let branch_point = "0123456789abcdef0123456789abcdef01234567-refs/branch-heads/8195_1@{#3}";
+    write(
+        &src.join("build/util/LASTCHANGE"),
+        format!("LASTCHANGE={branch_point}\n"),
+    );
+    let info = bi::collect_with(&input, probe).unwrap();
+    assert_eq!(
+        text_of(info.get("toolchain").unwrap(), "chromium_lastchange"),
+        Value::str(branch_point)
+    );
+
+    for key in ["clang_base_path", "rust_sysroot_absolute"] {
+        write(&args, format!("is_official_build = true\n{key} = \"private-folder\"\n"));
+        let message = bi::collect_with(&input, |_| panic!("unexpected compiler"))
+            .unwrap_err()
+            .message;
+        assert!(message.contains("a compiler outside the tree"), "{message}");
+        assert!(message.contains(key));
+        assert!(!message.contains("private-folder"));
+    }
+}
+
+#[test]
+fn a_compiler_that_cannot_run_gives_the_generic_error() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/release/args.gn");
+    let input = inputs(&src, tmp.path(), &args);
+    // The tree's clang-cl is an empty file here, so the real probe cannot run it.
+    let message = bi::collect(&input).unwrap_err().message;
+    assert!(message.contains("clang-cl --version failed"), "{message}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_compiler_linked_from_outside_the_tree_is_not_run() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/linux/args.gn");
+    let mut input = inputs(&src, tmp.path(), &args);
+    input.variant = "linux-x64-avx2";
+    let outside = tmp.path().join("elsewhere-clang");
+    write(&outside, "");
+    let clang = src.join("third_party/llvm-build/Release+Asserts/bin/clang");
+    std::os::unix::fs::symlink(&outside, &clang).unwrap();
+    let message = bi::collect_with(&input, |_| panic!("unexpected compiler"))
+        .unwrap_err()
+        .message;
+    assert!(message.contains("cannot find clang in the Chromium tree"), "{message}");
+}
+
+#[test]
+fn failed_or_unrecognised_compiler_output_stays_private() {
+    let tmp = Temp::new("thoron-test-");
+    let src = make_src(tmp.path());
+    let args = src.join("out/release/args.gn");
+    let input = inputs(&src, tmp.path(), &args);
+    for bad in [
+        Ok("clang version private-folder".into()),
+        Err(py::Failure::new("OSError", "private-folder")),
+    ] {
+        let error = bi::collect_with(&input, |_| bad.clone()).unwrap_err();
+        assert!(error.message.contains("clang-cl --version"));
+        assert!(!error.message.contains("private-folder"));
+    }
 }
 
 #[test]
@@ -250,7 +432,11 @@ fn test_paths_anywhere_in_any_string_are_scrubbed() {
         .into(),
     );
     let src = make_src(tmp.path());
-    let info = collect(tmp.path(), &src, tmp.path(), "x", "v", &args, &toolchain, (1.0, 2.0));
+    assert!(!bi::scrub_all(&toolchain, &posix).py_str().contains("omeone"));
+    let file = src.join("out/release/args.gn");
+    let input = inputs(&src, tmp.path(), &file);
+    write(&file, &args);
+    let info = bi::collect_with(&input, probe).unwrap();
     let dumped = pyjson::dumps(&info, Style::default().indent(0));
     assert!(!dumped.contains("omeone"));
     assert!(!dumped.contains(&posix));

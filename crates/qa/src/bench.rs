@@ -29,8 +29,11 @@ pub const REPEATABLE_PCT: f64 = 3.0;
 /// Measures near 0 that are also repeatable when their runs are this close, in the measure's own unit.
 pub const REPEATABLE_FLOOR: [(&str, f64); 1] = [("idle_cpu_pct", 0.1)];
 
-/// The floor of `key` in [`REPEATABLE_FLOOR`], 0 for the others.
+/// The floor of `key` in [`REPEATABLE_FLOOR`], 0 for the others. The idle CPU with busy background tabs
+/// (idle_cpu_<n>_busy_tabs_pct) has that of the idle CPU.
 pub fn repeatable_floor(key: &str) -> f64 {
+    let busy = key.starts_with("idle_cpu_") && key.ends_with("_busy_tabs_pct");
+    let key = if busy { "idle_cpu_pct" } else { key };
     REPEATABLE_FLOOR
         .iter()
         .find(|(k, _)| *k == key)
@@ -45,6 +48,32 @@ pub fn page() -> String {
          </p><script>addEventListener('load', () => fetch('/ping').catch(() => {{}}));</script></body></html>",
         "Lorem ipsum dolor sit amet. ".repeat(200)
     )
+}
+
+/// The page of one busy background tab: a turning box, a 10 ms timer that counts up and writes its count into
+/// the page, and an animation frame loop. It calls `/ping` only while `document.hidden` is true, at load and at
+/// every `visibilitychange`, so a `/ping` from it says that the tab is in the background.
+pub fn busy_page() -> String {
+    r#"<!doctype html><html><head><meta charset='utf-8'><title>bench busy</title>
+<style>
+@keyframes turn { to { transform: rotate(360deg); } }
+#box { width: 40px; height: 40px; background: #468; animation: turn 1s linear infinite; }
+</style></head><body><h1>Thoron bench busy</h1><div id="box"></div><p id="count">0</p>
+<script>
+let count = 0;
+setInterval(() => {
+  count += 1;
+  document.getElementById('count').textContent = count;
+}, 10);
+const frame = () => { requestAnimationFrame(frame); };
+requestAnimationFrame(frame);
+const ping = () => {
+  if (document.hidden) fetch('/ping').catch(() => {});
+};
+addEventListener('load', ping);
+addEventListener('visibilitychange', ping);
+</script></body></html>"#
+        .to_string()
 }
 
 /// Start-up varies most from one run to the next: on this PC, quiet, single starts spread with a standard
@@ -299,8 +328,9 @@ pub fn to_markdown(results: &Map) -> String {
             ));
         }
     }
-    for (key, floor) in REPEATABLE_FLOOR {
-        if let Some(s) = results.get(key).filter(|s| s.is_object()) {
+    for (key, s) in results {
+        let floor = key.as_str().map_or(0.0, repeatable_floor);
+        if floor > 0.0 && s.is_object() {
             out.push(String::new());
             out.push(format!(
                 "{key} is near 0, so it also counts as repeatable when its runs are within {} of each other (they \
@@ -374,7 +404,8 @@ impl PingServer {
         let seen = ping.clone();
         let loaded: Loaded = Arc::new(Mutex::new(LoadedPages::default()));
         let counted = loaded.clone();
-        let body = page();
+        let still = page();
+        let busy = busy_page();
         let server = Server::start(move |request, reply| {
             if request.method != "GET" {
                 let _ = reply.send_error(501, Some(&format!("Unsupported method ('{}')", request.method)));
@@ -392,8 +423,10 @@ impl PingServer {
                     .unwrap_or_else(|e| e.into_inner())
                     .add(request.header("Referer"));
                 (b"ok", "text/plain")
+            } else if request.path.starts_with("/busy") {
+                (busy.as_bytes(), "text/html; charset=utf-8")
             } else {
-                (body.as_bytes(), "text/html; charset=utf-8")
+                (still.as_bytes(), "text/html; charset=utf-8")
             };
             reply.send_response(200);
             reply.send_header("Content-Type", kind);
@@ -630,6 +663,7 @@ pub struct Env {
     pub run_memory: Box<dyn Fn(&Env, &Path, &Path, i64, i64) -> Result<Vec<f64>>>,
     pub run_memory_sites: Box<dyn Fn(&Env, &Path, &Path, i64, i64) -> Result<Vec<f64>>>,
     pub run_idle_cpu: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
+    pub run_busy_tabs: Box<dyn Fn(&Env, &Path, &Path, i64, i64) -> Result<Vec<f64>>>,
     pub run_startup_profiles: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
     pub run_startup_profile_windows: Box<dyn Fn(&Env, &Path, &Path, i64) -> Result<Vec<f64>>>,
 }
@@ -652,6 +686,9 @@ impl Default for Env {
                 run_memory_with(env, browser, work, runs, tabs, 20.0, true)
             }),
             run_idle_cpu: Box::new(|env, browser, work, runs| run_idle_cpu_with(env, browser, work, runs, 30.0, 15.0)),
+            run_busy_tabs: Box::new(|env, browser, work, runs, tabs| {
+                run_busy_tabs_with(env, browser, work, runs, tabs, 30.0, 15.0)
+            }),
             run_startup_profiles: Box::new(|env, browser, work, runs| {
                 run_startup_profiles_with(env, browser, work, runs, 60.0)
             }),
@@ -1189,6 +1226,49 @@ pub fn run_idle_cpu_with(
     Ok(values)
 }
 
+/// The CPU the browser's whole tree takes, in % of the whole processor, over `seconds`, one value a run, with
+/// `tabs` tabs in the background whose pages run a timer and an animation and one still page in front. A run
+/// fails when a busy tab is not in the background.
+pub fn run_busy_tabs_with(
+    env: &Env,
+    browser: &Path,
+    work: &Path,
+    runs: i64,
+    tabs: i64,
+    seconds: f64,
+    settle: f64,
+) -> Result<Vec<f64>> {
+    let (mut values, cpus) = (Vec::new(), py::cpu_count() as f64);
+    for _ in 0..runs.max(0) {
+        let profile = new_profile("bench-", work, &["Default"])?;
+        let server = (env.ping_server)()?;
+        let mut urls = Vec::new();
+        for i in 0..tabs.max(1) {
+            urls.push(server.url(&format!("busy?{i}")));
+        }
+        urls.push(server.url("page"));
+        let mut proc = (env.launch)(browser, &profile, &urls[..1], true)?;
+        let measured = (|| -> Result<f64> {
+            open_tabs(&profile, &urls[1..], 30.0)?;
+            (env.sleep)(settle);
+            let loaded = server.loaded() as i64;
+            if loaded < tabs + 1 {
+                let busy = (loaded - 1).max(0);
+                return Err(Error::Bench(format!(
+                    "only {busy} of the {tabs} busy tabs are in the background"
+                )));
+            }
+            let before = total(&processes()?, proc.pid() as u64, "cpu")?;
+            (env.sleep)(seconds);
+            let after = total(&processes()?, proc.pid() as u64, "cpu")?;
+            Ok((after - before) / seconds / cpus * 100.0)
+        })();
+        (env.stop)(&mut proc, &profile);
+        values.push(measured?);
+    }
+    Ok(values)
+}
+
 /// The build version of a browser folder (Chrome-bin): the one folder beside the program named like
 /// 158.0.8127.3010; empty when there is not exactly one.
 pub fn build_of(browser: &Path) -> String {
@@ -1281,6 +1361,9 @@ pub struct Options {
     pub series: i64,
     /// Only the memory with this many tabs (`--tabs`): memory_<n>_tabs_mb.
     pub tabs: Option<i64>,
+    /// Only the CPU with this many tabs in the background running timers and animations (`--busy-tabs`):
+    /// idle_cpu_<n>_busy_tabs_pct.
+    pub busy_tabs: Option<i64>,
     /// With `--tabs`, each tab a page of its own site (`--different-sites`): memory_<n>_tabs_<n>_sites_mb.
     pub different_sites: bool,
     pub label: String,
@@ -1348,11 +1431,13 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
             format!("memory_{n}_tabs_mb")
         }
     });
-    let mut keys = match &many {
-        Some(key) => vec![key.as_str()],
-        None => vec!["startup_ms", "memory_1_tab_mb", "memory_20_tabs_mb", "idle_cpu_pct"],
+    let busy = a.busy_tabs.map(|n| format!("idle_cpu_{n}_busy_tabs_pct"));
+    let mut keys = match (&busy, &many) {
+        (Some(key), _) => vec![key.as_str()],
+        (None, Some(key)) => vec![key.as_str()],
+        (None, None) => vec!["startup_ms", "memory_1_tab_mb", "memory_20_tabs_mb", "idle_cpu_pct"],
     };
-    if a.profiles && many.is_none() {
+    if a.profiles && many.is_none() && busy.is_none() {
         keys.push("startup_4_profiles_ms");
     }
     let measure = |key: &str| -> Result<Vec<f64>> {
@@ -1366,6 +1451,9 @@ pub fn main(env: &Env, a: &Options, out: &mut dyn Write, err: &mut dyn Write) ->
                 } else {
                     (env.run_memory)(env, &a.browser, &a.work, a.runs + a.warmup, a.tabs.unwrap_or(20))
                 }
+            }
+            key if busy.as_deref() == Some(key) => {
+                (env.run_busy_tabs)(env, &a.browser, &a.work, a.runs + a.warmup, a.busy_tabs.unwrap_or(20))
             }
             "idle_cpu_pct" => (env.run_idle_cpu)(env, &a.browser, &a.work, a.runs + a.warmup),
             _ => (env.run_startup_profiles)(env, &a.browser, &a.work, a.runs + a.warmup),

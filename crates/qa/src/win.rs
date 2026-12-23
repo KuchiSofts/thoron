@@ -69,6 +69,8 @@ extern "system" {
     fn IsWindowVisible(hwnd: Hwnd) -> i32;
     fn GetClassNameW(hwnd: Hwnd, name: *mut u16, size: i32) -> i32;
     fn GetWindowRect(hwnd: Hwnd, rect: *mut Rect) -> i32;
+    fn GetWindowLongW(hwnd: Hwnd, index: i32) -> i32;
+    fn SetProcessDpiAwarenessContext(value: isize) -> i32;
     fn ScreenToClient(hwnd: Hwnd, point: *mut Point) -> i32;
     fn PostMessageW(hwnd: Hwnd, message: u32, wparam: usize, lparam: isize) -> i32;
     fn SendMessageW(hwnd: Hwnd, message: u32, wparam: usize, lparam: isize) -> isize;
@@ -133,13 +135,20 @@ pub const WM_GETTEXT: u32 = 0x000d;
 pub const WM_GETTEXTLENGTH: u32 = 0x000e;
 pub const WM_CHAR: u32 = 0x0102;
 pub const WM_COMMAND: u32 = 0x0111;
+const WM_KEYDOWN: u32 = 0x0100;
+const WM_KEYUP: u32 = 0x0101;
+const VK_ESCAPE: usize = 0x1B;
 pub const WM_MOUSEMOVE: u32 = 0x0200;
 pub const WM_LBUTTONDOWN: u32 = 0x0201;
 pub const WM_LBUTTONUP: u32 = 0x0202;
 pub const MK_LBUTTON: usize = 0x0001;
 pub const WM_CLOSE: u32 = 0x0010;
 pub const WM_NCHITTEST: u32 = 0x0084;
+/// [`hit_test`]'s answer of a window that lets the press through, to the window of its thread under it.
+pub const HTTRANSPARENT: i64 = -1;
 const SMTO_ABORTIFHUNG: u32 = 0x0002;
+const GWL_EXSTYLE: i32 = -20;
+const WS_EX_TRANSPARENT: i32 = 0x20;
 const PW_RENDERFULLCONTENT: u32 = 2;
 
 unsafe extern "system" fn collect(hwnd: Hwnd, found: isize) -> i32 {
@@ -172,6 +181,21 @@ pub fn window_pid(hwnd: Hwnd) -> u32 {
 pub fn is_visible(hwnd: Hwnd) -> bool {
     // SAFETY: plain call on a window handle; a handle that is gone gives false.
     unsafe { IsWindowVisible(hwnd) != 0 }
+}
+
+/// Whether a window never takes the mouse (WS_EX_TRANSPARENT), as Chromium's status bubble and tooltips do.
+pub fn ignores_mouse(hwnd: Hwnd) -> bool {
+    // SAFETY: plain call on a window handle; a handle that is gone gives 0.
+    unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT != 0 }
+}
+
+/// Per monitor v2: this process sees real pixels everywhere, as the browser and UI Automation do.
+pub fn dpi_aware() {
+    // SAFETY: a plain call with a constant (DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); it fails harmlessly
+    // when the process has its awareness already.
+    unsafe {
+        SetProcessDpiAwarenessContext(-4);
+    }
 }
 
 /// A window's class name (up to 63 characters, as the checks read it).
@@ -329,8 +353,8 @@ pub fn click(hwnd: Hwnd, x: i32, y: i32) {
 }
 
 /// What `hwnd` answers Windows asking what is at a point on the screen (WM_NCHITTEST): 1 (HTCLIENT) where a press
-/// goes to the window's own content, 2 (HTCAPTION) on its title bar, which a press drags. The real mouse is not
-/// moved; -1 when the window did not answer within 5 s.
+/// goes to the window's own content, 2 (HTCAPTION) on its title bar, which a press drags, -1 ([`HTTRANSPARENT`])
+/// where a press goes through it, 0 (HTNOWHERE) also when it did not answer within 5 s. The real mouse is not moved.
 pub fn hit_test(hwnd: Hwnd, x: i32, y: i32) -> i64 {
     let mut result = 0usize;
     // SAFETY: `result` is a valid usize the call writes the answer into; the message carries no pointer.
@@ -346,10 +370,28 @@ pub fn hit_test(hwnd: Hwnd, x: i32, y: i32) -> i64 {
         )
     };
     if sent == 0 {
-        return -1;
+        return 0;
     }
     // the answer is a small signed number (HTERROR is -2)
     result as isize as i64
+}
+
+/// A command of the browser's own menus (its number in chrome/app/chrome_command_ids.h) sent to its window, as a
+/// menu sends it: it needs neither the focus nor the real keyboard.
+pub fn command(hwnd: Hwnd, id: u16) {
+    // SAFETY: PostMessageW copies its arguments.
+    unsafe {
+        PostMessageW(hwnd, WM_COMMAND, usize::from(id), 0);
+    }
+}
+
+/// Esc sent to `hwnd`, which closes the menu it has open; the real keyboard is not used.
+pub fn escape(hwnd: Hwnd) {
+    // SAFETY: PostMessageW copies its arguments; the numbers are those a real Esc brings (one press, scan code 1).
+    unsafe {
+        PostMessageW(hwnd, WM_KEYDOWN, VK_ESCAPE, 0x0001_0001);
+        PostMessageW(hwnd, WM_KEYUP, VK_ESCAPE, 0xC001_0001_u32 as i32 as isize);
+    }
 }
 
 /// `hwnd` asked to close, as its close button does; the real mouse is not moved.
@@ -445,6 +487,19 @@ pub struct Button {
     pub h: i64,
 }
 
+impl Button {
+    fn of(b: &Value) -> Button {
+        let number = |k: &str| b.get(k).and_then(Value::as_i64).unwrap_or(0);
+        Button {
+            name: b.get("name").map(py::str).unwrap_or_default(),
+            x: number("x"),
+            y: number("y"),
+            w: number("w"),
+            h: number("h"),
+        }
+    }
+}
+
 /// The small buttons (under 50 px high) of the process's windows, by UI Automation ([`uia::small_buttons`]), in
 /// the tree's order, as the script printed them.
 pub fn small_buttons(pid: u32) -> Result<Vec<Value>> {
@@ -454,20 +509,28 @@ pub fn small_buttons(pid: u32) -> Result<Vec<Value>> {
 /// The small buttons (under 50 px high) of the process's windows, by UI Automation ([`uia::small_buttons`]), in
 /// the order of the screen: top to bottom, then left to right.
 pub fn buttons(pid: u32) -> Result<Vec<Button>> {
-    let items = small_buttons(pid)?;
-    let number = |b: &Value, k: &str| b.get(k).and_then(Value::as_i64).unwrap_or(0);
-    let mut buttons: Vec<Button> = items
-        .iter()
-        .map(|b| Button {
-            name: b.get("name").map(py::str).unwrap_or_default(),
-            x: number(b, "x"),
-            y: number(b, "y"),
-            w: number(b, "w"),
-            h: number(b, "h"),
-        })
-        .collect();
+    let mut buttons: Vec<Button> = small_buttons(pid)?.iter().map(Button::of).collect();
     buttons.sort_by_key(|b| (b.y, b.x));
     Ok(buttons)
+}
+
+/// The app menu's button of the process's window ([`uia::app_menu_button`]).
+pub fn app_menu_button(pid: u32) -> Result<Option<Button>> {
+    with_desktop(60.0, move |desktop| {
+        uia::app_menu_button(desktop, pid).as_ref().map(Button::of)
+    })
+}
+
+/// Whether the process shows a view of this class of Chromium's ("FindBarView"), asked for up to 6 s.
+pub fn shows_view(pid: u32, class: &'static str) -> Result<bool> {
+    with_desktop(60.0, move |desktop| {
+        (0..12).any(|i| {
+            if i > 0 {
+                py::sleep(0.5);
+            }
+            uia::shows_view(desktop, pid, class)
+        })
+    })
 }
 
 /// The names of the menu items the process shows, waited for up to 6 s ([`uia::menu_items`]).

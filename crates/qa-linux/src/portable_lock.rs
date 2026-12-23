@@ -10,8 +10,11 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::{json, Value};
+use thoron_key_ceremony::crypto::{aes_gcm_decrypt, aes_gcm_encrypt};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::linux_keyring_check::SavedPassword;
 use thoron_qa::linux_package_check::{read, wsl_path};
@@ -100,6 +103,34 @@ pub fn tags_problems(tags: &[(String, Vec<String>)], want: &[&str]) -> Vec<Strin
         }
     }
     out
+}
+
+/// Local State's former key: 32 bytes in base64.
+fn key_of(text: &str) -> Option<[u8; 32]> {
+    STANDARD.decode(text).ok()?.try_into().ok()
+}
+
+/// `plain` as a lock with `key` keeps it: "t10", a 12-byte nonce, then the text and its tag, AES-256-GCM
+/// (components/thoron_portable_key/reencrypt_linux.cc). The nonce is fixed: one value for each made-up key.
+pub fn sealed_with(key: &str, plain: &[u8]) -> Option<Vec<u8>> {
+    let nonce = [7u8; 12];
+    let body = aes_gcm_encrypt(&key_of(key)?, &nonce, plain, b"");
+    Some([b"t10".as_slice(), &nonce, &body].concat())
+}
+
+/// How many of `values` the lock with `key` wrote (`sealed_with`), and how many there are.
+pub fn opened_by(key: &str, values: &[(String, Vec<Vec<u8>>)]) -> (usize, usize) {
+    let opens = |value: &&Vec<u8>| {
+        let nonce = value.get(3..15).and_then(|n| n.try_into().ok());
+        tag_of(value) == "t10"
+            && key_of(key)
+                .zip(nonce)
+                .is_some_and(|(key, nonce): ([u8; 32], [u8; 12])| {
+                    aes_gcm_decrypt(&key, &nonce, &value[15..], b"").is_some()
+                })
+    };
+    let all = || values.iter().flat_map(|(_, found)| found);
+    (all().filter(opens).count(), all().count())
 }
 
 /// How many times the stand-in zenity was asked for `kind` (--entry, --error, --question).
@@ -294,6 +325,22 @@ mod probe {
                 }
             }
             Ok(out)
+        }
+
+        /// The password of `entry` put back under `key` while the browser is closed, as a removal leaves one it could
+        /// not turn. True when one row was written.
+        pub fn seal_password(&self, key: &str, entry: &SavedPassword) -> Result<bool> {
+            let Some(sealed) = sealed_with(key, entry.password.as_bytes()) else {
+                return Ok(false);
+            };
+            let db = Connection::open(&self.data.join("Default").join("Login Data"), false).map_err(db_error)?;
+            let rows = db
+                .run(
+                    "UPDATE logins SET password_value=? WHERE username_value=?",
+                    &[sqlite::Value::Blob(sealed), entry.username.into()],
+                )
+                .map_err(db_error)?;
+            Ok(rows == 1)
         }
 
         pub fn tags(&self) -> Result<Vec<(String, Vec<String>)>> {
@@ -935,6 +982,7 @@ mod probe {
             }
 
             // remove
+            let locked_values = copy.values()?;
             b = Some(copy.open(&[NEW_PASSPHRASE])?);
             let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
             let run = |expression: &str| evaluate(&tab, expression);
@@ -955,11 +1003,14 @@ mod probe {
             let readable = browser.readable()?;
             let jar = cookies(browser)?;
             close(&mut b);
+            // the counter-check of the relock step: the key it tries there is the one this lock had
+            let former_key = py::str_of(py::get_of(&state, "former_key")?);
+            let (opened, all) = opened_by(&former_key, &locked_values);
             notes.insert(
                 "remove".into(),
                 json!(format!(
-                    "{} / {}",
-                    py::str(&py::slice_to(&removed, 90)?),
+                    "the kept key opens {opened} of the lock's {all} values / {} / {}",
+                    py::str(&py::slice_to(&removed, 60)?),
                     tags_json(&back)
                 )),
             );
@@ -1004,6 +1055,13 @@ mod probe {
                     "the copy's key was not kept for reading".into(),
                 );
             }
+            if all == 0 || opened != all {
+                add(
+                    &mut problems,
+                    "remove",
+                    format!("the kept key opens {opened} of the {all} values the lock had"),
+                );
+            }
             if !py::truthy_of(py::get_of(&pending, "remove_proof")?) {
                 add(&mut problems, "remove", "the page's request carries no proof".into());
             }
@@ -1043,6 +1101,13 @@ mod probe {
 
             // relock
             let former = py::get_of(&copy.local_state()?, "former_key")?.cloned();
+            if !copy.seal_password(&former_key, &FIXED_PASSWORD)? {
+                add(
+                    &mut problems,
+                    "relock",
+                    "no password could be put back under the former key".into(),
+                );
+            }
             b = Some(copy.open(&[])?);
             let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
             let run = |expression: &str| evaluate(&tab, expression);
@@ -1059,10 +1124,11 @@ mod probe {
             py::sleep(5.0);
             close(&mut b);
             let tags = copy.tags()?;
+            let (opened, all) = opened_by(&former_key, &copy.values()?);
             notes.insert(
                 "relock".into(),
                 json!(format!(
-                    "{} / {}",
+                    "the removed lock's key opens {opened} of the new lock's {all} values / {} / {}",
                     py::str(&py::slice_to(&relocked, 60)?),
                     tags_json(&tags)
                 )),
@@ -1083,6 +1149,13 @@ mod probe {
             }
             for issue in tags_problems(&tags, &["t10"]) {
                 add(&mut problems, "relock", issue);
+            }
+            if all == 0 || opened != 0 {
+                add(
+                    &mut problems,
+                    "relock",
+                    format!("the removed lock's key opens {opened} of the new lock's {all} values"),
+                );
             }
             for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
                 if !has_password(&readable, &entry)? {

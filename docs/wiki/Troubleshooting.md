@@ -167,11 +167,11 @@ administrators open it. The extensions and their data are still there.
 
 1. Close Thoron.
 2. Right-click **Start** and open **Terminal (Admin)**, with the same Windows account that uses Thoron.
-3. In a PowerShell tab, run this line. It gives the files in the profile the ordinary permissions of its folder and
-   deletes nothing:
+3. In a PowerShell tab, run this line. It looks for what got those permissions in the profile, gives it the
+   ordinary permissions of its folder, and deletes nothing:
 
    ```powershell
-   icacls "$env:LOCALAPPDATA\Thoron\User Data" /reset /T /C /Q
+   Get-ChildItem "$env:LOCALAPPDATA\Thoron\User Data" -Recurse -Force | Where-Object { (Get-Acl -LiteralPath $_.FullName).AreAccessRulesProtected } | ForEach-Object { icacls $_.FullName /reset /T /C /Q }
    ```
 
    For a portable copy, put the path of its own `User Data` folder there instead.

@@ -32,7 +32,7 @@ Windows and Linux), so a release has, beside the .tar.xz people download, `thoro
 the version folder of the same package (`ThoronPortable/Application/<version>/...`), in the .tar.xz's order,
 dated 1980-01-01, the Unix modes kept, and no links (the updater refuses them). The update manifest's `portable`
 entry of a Linux variant names that file (ROADMAP P3.23); `update-zip` checks it holds the .tar.xz's files byte
-for byte.
+for byte, and that each entry is there once, a file or a folder as in the .tar.xz, with its Unix mode.
 
 The .tar.xz is packed by the system's liblzma (Windows' own tar.exe, xz on Linux), single-threaded at preset 9:
 the encoder Python's lzma module used, so the bytes are Python's where that liblzma encodes as the one Python

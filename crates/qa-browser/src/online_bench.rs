@@ -150,7 +150,7 @@ pub fn run_suite(browser: &Path, name: &str, work: &Path) -> Result<f64> {
 }
 
 /// The command line of a suite's browser, before its setting.
-fn suite_args(browser: &Path, profile: &Path, url: &str) -> Vec<String> {
+pub(crate) fn suite_args(browser: &Path, profile: &Path, url: &str) -> Vec<String> {
     let mut args = vec![
         util::text(browser),
         format!("--user-data-dir={}", util::text(profile)),

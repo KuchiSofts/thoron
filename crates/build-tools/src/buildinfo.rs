@@ -13,6 +13,8 @@ use crate::py::{self, Failure, Result};
 use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Style, Value};
 
+mod toolchain;
+
 pub const DESCRIPTION: &str = "\
 Write BUILDINFO.json: exactly what a Thoron build was made from, with no personal data.
 
@@ -23,9 +25,12 @@ It names the source a release is built from (ROADMAP L.2): `source_tag` is the t
 build is released under (`v` and Thoron's own version; null while that version is not set), `thoron_commit`
 the commit the tag is put on, and `chromium_tag` Chromium's own version, which is its tag. The release
 script refuses a build whose record does not name them.
-    thoron-build buildinfo --root C:\\thoron-build --src C:\\thoron-build\\chromium\\src
-        --repo . --upstream-ref \"gz83 M156.0.8078.28 de9a1bc6\" --variant win-x64-avx2
-        --args out\\thoron\\args.gn --toolchain toolchain.json --started EPOCH --finished EPOCH --out BUILDINFO.json";
+
+Use the trusted Chromium tree that built this variant. The command runs its Clang and rustc with
+--version, reads build/util/LASTCHANGE and, on Windows, reads environment.x64 or environment.arm64
+beside the given args.gn.
+    thoron-build buildinfo --root ROOT --src SRC --repo . --upstream-ref REF --variant win-x64-avx2
+        --args OUT_DIR/args.gn --started EPOCH --finished EPOCH --out BUILDINFO.json";
 
 /// A user folder at the start of a path.
 const USER_DIR: &str = r"(?i)^(?:[a-z]:/+users/|/home/|/users/|/mnt/[a-z]/users/)"; // privacy-check: allow
@@ -121,7 +126,7 @@ pub fn scrub(text: &str, build_root: &str) -> String {
     replace_spans(&text, &spans, "<redacted>")
 }
 
-fn scrub_all(value: &Value, build_root: &str) -> Value {
+pub(crate) fn scrub_all(value: &Value, build_root: &str) -> Value {
     match value {
         Value::Str(s) => Value::from(scrub(&s.to_string_lossy(), build_root)),
         Value::List(items) => Value::List(items.iter().map(|v| scrub_all(v, build_root)).collect()),
@@ -404,8 +409,7 @@ pub struct Inputs<'a> {
     pub thoron_repo: &'a Path,
     pub upstream_ref: &'a str,
     pub variant: &'a str,
-    pub args_text: &'a str,
-    pub toolchain: &'a Value,
+    pub args: &'a Path,
     pub started: f64,
     pub finished: f64,
 }
@@ -415,29 +419,16 @@ fn optional(value: Option<String>) -> Value {
 }
 
 pub fn collect(i: &Inputs) -> Result<Value> {
+    collect_with(i, toolchain::probe)
+}
+
+pub(crate) fn collect_with(i: &Inputs, probe: impl Fn(&Path) -> Result<String>) -> Result<Value> {
+    let started = utc(i.started)?;
+    let finished = utc(i.finished)?;
+    let args_text = py::read_text(i.args)?;
+    let toolchain = toolchain::read(i, &args_text, probe)?;
     let root = py::show(i.build_root);
     let depot = i.build_root.join("depot_tools");
-    let Value::Map(tool_pairs) = i.toolchain else {
-        return Err(Failure::new(
-            "AttributeError",
-            format!("'{}' object has no attribute 'items'", i.toolchain.type_name()),
-        ));
-    };
-    let toolchain = Value::Map(
-        tool_pairs
-            .iter()
-            .map(|(k, v)| {
-                (
-                    k.clone(),
-                    if let Value::Str(s) = v {
-                        Value::from(redact(&s.to_string_lossy(), &root))
-                    } else {
-                        v.clone()
-                    },
-                )
-            })
-            .collect(),
-    );
     let (system, release, cpus) = host();
     let info = Value::Map(
         vec![
@@ -464,10 +455,10 @@ pub fn collect(i: &Inputs) -> Result<Value> {
                     Value::Null
                 },
             ),
-            ("gn_args_sha256".into(), Value::from(gn_args_digest(i.args_text))),
+            ("gn_args_sha256".into(), Value::from(gn_args_digest(&args_text))),
             (
                 "gn_args".into(),
-                Value::List(arg_lines(i.args_text).into_iter().map(Value::from).collect()),
+                Value::List(arg_lines(&args_text).into_iter().map(Value::from).collect()),
             ),
             ("toolchain".into(), toolchain),
             (
@@ -481,8 +472,8 @@ pub fn collect(i: &Inputs) -> Result<Value> {
                     .into(),
                 ),
             ),
-            ("started_utc".into(), Value::from(utc(i.started)?)),
-            ("finished_utc".into(), Value::from(utc(i.finished)?)),
+            ("started_utc".into(), Value::from(started)),
+            ("finished_utc".into(), Value::from(finished)),
             ("duration_s".into(), whole_seconds(i.finished - i.started)?),
         ]
         .into(),
@@ -515,7 +506,6 @@ pub fn parser(prog: &str) -> Parser {
         "--upstream-ref",
         "--variant",
         "--args",
-        "--toolchain",
         "--out",
     ]
     .into_iter()
@@ -538,16 +528,13 @@ pub fn main(prog: &str, argv: &[String]) -> u8 {
         .collect();
     let path = |name: &str| PathBuf::from(py::path_str(a.get(name).unwrap_or("")));
     let run = || -> Result<String> {
-        let toolchain = pyjson::loads(&py::read_text(&path("--toolchain"))?)?;
-        let args_text = py::read_text(&path("--args"))?;
         let info = collect(&Inputs {
             build_root: &path("--root"),
             src: &path("--src"),
             thoron_repo: &path("--repo"),
             upstream_ref: a.get("--upstream-ref").unwrap_or(""),
             variant: a.get("--variant").unwrap_or(""),
-            args_text: &args_text,
-            toolchain: &toolchain,
+            args: &path("--args"),
             started: times[0],
             finished: times[1],
         })?;

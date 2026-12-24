@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 83% complete
 
-`█████████████████░░░` **251 of 301** tasks done · 35 in progress · updated 2026-12-23
+`█████████████████░░░` **251 of 301** tasks done · 35 in progress · updated 2026-12-25
 
 #### Phases
 

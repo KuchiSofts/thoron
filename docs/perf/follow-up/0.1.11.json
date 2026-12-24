@@ -10,22 +10,30 @@
     {
       "item": "soak",
       "variant": "win-x64-avx2",
-      "state": "owed"
+      "state": "passed",
+      "summary": "8.00 h; trend over the second half +1.17 MB per hour",
+      "sha256": "d873b053f260507b9efa05992dd7c194bbe9ef35bc0611131adb49379e6f462f"
     },
     {
       "item": "bench",
       "variant": "win-x64-avx2",
-      "state": "owed"
+      "state": "passed",
+      "summary": "no regression against docs/perf/baseline.json that docs/perf/EXPLAINED.md does not explain",
+      "sha256": "653e58877aa8b5a516a33bca1a67ac42862d6f36c7c031d323bbbba742b9cc34"
     },
     {
       "item": "soak",
       "variant": "win-x64-sse4",
-      "state": "owed"
+      "state": "passed",
+      "summary": "8.00 h; trend over the second half +2.09 MB per hour",
+      "sha256": "193dfe897bdbec1e4be167ddcade2e8f9a6e4c35b156bd8ca67e3d135fc0ae2d"
     },
     {
       "item": "bench",
       "variant": "win-x64-sse4",
-      "state": "owed"
+      "state": "passed",
+      "summary": "no regression against docs/perf/baseline.json that docs/perf/EXPLAINED.md does not explain",
+      "sha256": "3323ba4b8df2ee1cccafdbbc1b888dd67634419e5c186de2017b2caac52da591"
     },
     {
       "item": "perf-report",
@@ -33,7 +41,9 @@
     },
     {
       "item": "page-load",
-      "state": "owed"
+      "state": "passed",
+      "summary": "median cold largest contentful paint 204 ms over 25 page(s), 204 ms for build 160.0.8195.1901 (docs/perf/page-load-baseline.json)",
+      "sha256": "3a3363b8ae1125088423019a83a21162be3ae07b2453cc5dd9a42227f647d8e6"
     }
   ]
 }

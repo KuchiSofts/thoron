@@ -1,0 +1,351 @@
+{
+ "mode": "replay",
+ "network": "blocked",
+ "runs": 10,
+ "pages": 25,
+ "browsers": {
+  "Thoron 0.1.10": {
+   "version": "160.0.8195.1901",
+   "summary": {
+    "cold": {
+     "fcp": 170.0,
+     "lcp": 204.0,
+     "load": 313.8
+    },
+    "warm": {
+     "fcp": 148.0,
+     "lcp": 206.0,
+     "load": 307.0
+    }
+   },
+   "missing_responses": 717,
+   "sites": {
+    "https://en.wikipedia.org/wiki/Web_browser": {
+     "cold": {
+      "fcp": 170.0,
+      "lcp": 170.0,
+      "load": 265.5
+     },
+     "warm": {
+      "fcp": 170.0,
+      "lcp": 170.0,
+      "load": 194.3
+     },
+     "failed": 0
+    },
+    "https://www.youtube.com/": {
+     "cold": {
+      "fcp": 334.0,
+      "lcp": 910.0,
+      "load": 800.1
+     },
+     "warm": {
+      "fcp": 116.0,
+      "lcp": 666.0,
+      "load": 588.6
+     },
+     "failed": 0
+    },
+    "https://github.com/rust-lang/rust": {
+     "cold": {
+      "fcp": 298.0,
+      "lcp": 298.0,
+      "load": 356.5
+     },
+     "warm": {
+      "fcp": 284.0,
+      "lcp": 284.0,
+      "load": 348.4
+     },
+     "failed": 0
+    },
+    "https://www.bbc.com/news": {
+     "cold": {
+      "fcp": 116.0,
+      "lcp": 122.0,
+      "load": 535.5
+     },
+     "warm": {
+      "fcp": 120.0,
+      "lcp": 124.0,
+      "load": 585.9
+     },
+     "failed": 0
+    },
+    "https://lobste.rs/": {
+     "cold": {
+      "fcp": 188.0,
+      "lcp": 188.0,
+      "load": 173.3
+     },
+     "warm": {
+      "fcp": 182.0,
+      "lcp": 182.0,
+      "load": 168.4
+     },
+     "failed": 0
+    },
+    "https://discuss.python.org/": {
+     "cold": {
+      "fcp": 48.0,
+      "lcp": 48.0,
+      "load": 365.7
+     },
+     "warm": {
+      "fcp": 48.0,
+      "lcp": 48.0,
+      "load": 359.4
+     },
+     "failed": 0
+    },
+    "https://www.walmart.com/": {
+     "cold": {
+      "fcp": 96.0,
+      "lcp": 96.0,
+      "load": 799.8
+     },
+     "warm": {
+      "fcp": 60.0,
+      "lcp": 260.0,
+      "load": 584.9
+     },
+     "failed": 0
+    },
+    "https://www.cnn.com/": {
+     "cold": {
+      "fcp": 272.0,
+      "lcp": 346.0,
+      "load": 843.5
+     },
+     "warm": {
+      "fcp": 272.0,
+      "lcp": 340.0,
+      "load": 836.6
+     },
+     "failed": 0
+    },
+    "https://www.themoviedb.org/movie/278-the-shawshank-redemption": {
+     "cold": {
+      "fcp": 200.0,
+      "lcp": 230.0,
+      "load": 313.8
+     },
+     "warm": {
+      "fcp": 202.0,
+      "lcp": 234.0,
+      "load": 307.0
+     },
+     "failed": 0
+    },
+    "https://www.microsoft.com/en-us/": {
+     "cold": {
+      "fcp": 1032.0,
+      "lcp": 1318.0,
+      "load": 1348.3
+     },
+     "warm": {
+      "fcp": 1042.0,
+      "lcp": 1282.0,
+      "load": 1304.9
+     },
+     "failed": 0
+    },
+    "https://www.apple.com/": {
+     "cold": {
+      "fcp": 122.0,
+      "lcp": 198.0,
+      "load": 286.5
+     },
+     "warm": {
+      "fcp": 120.0,
+      "lcp": 206.0,
+      "load": 296.2
+     },
+     "failed": 0
+    },
+    "https://developer.mozilla.org/en-US/docs/Web/JavaScript": {
+     "cold": {
+      "fcp": 206.0,
+      "lcp": 206.0,
+      "load": 155.3
+     },
+     "warm": {
+      "fcp": 206.0,
+      "lcp": 206.0,
+      "load": 155.7
+     },
+     "failed": 0
+    },
+    "https://www.nasa.gov/": {
+     "cold": {
+      "fcp": 164.0,
+      "lcp": 168.0,
+      "load": 1167.1
+     },
+     "warm": {
+      "fcp": 166.0,
+      "lcp": 166.0,
+      "load": 1180.8
+     },
+     "failed": 0
+    },
+    "https://www.theverge.com/": {
+     "cold": {
+      "fcp": 220.0,
+      "lcp": 224.0,
+      "load": 784.8
+     },
+     "warm": {
+      "fcp": 64.0,
+      "lcp": 240.0,
+      "load": 453.6
+     },
+     "failed": 0
+    },
+    "https://www.espn.com/": {
+     "cold": {
+      "fcp": 330.0,
+      "lcp": 330.0,
+      "load": 614.2
+     },
+     "warm": {
+      "fcp": 338.0,
+      "lcp": 338.0,
+      "load": 548.1
+     },
+     "failed": 0
+    },
+    "https://www.ikea.com/us/en/": {
+     "cold": {
+      "fcp": 146.0,
+      "lcp": 398.0,
+      "load": 912.1
+     },
+     "warm": {
+      "fcp": 148.0,
+      "lcp": 402.0,
+      "load": 905.7
+     },
+     "failed": 0
+    },
+    "https://www.w3.org/": {
+     "cold": {
+      "fcp": 132.0,
+      "lcp": 132.0,
+      "load": 124.8
+     },
+     "warm": {
+      "fcp": 136.0,
+      "lcp": 136.0,
+      "load": 129.1
+     },
+     "failed": 0
+    },
+    "https://docs.python.org/3/tutorial/index.html": {
+     "cold": {
+      "fcp": 200.0,
+      "lcp": 200.0,
+      "load": 201.0
+     },
+     "warm": {
+      "fcp": 192.0,
+      "lcp": 192.0,
+      "load": 195.9
+     },
+     "failed": 0
+    },
+    "https://www.rust-lang.org/": {
+     "cold": {
+      "fcp": 136.0,
+      "lcp": 136.0,
+      "load": 149.2
+     },
+     "warm": {
+      "fcp": 138.0,
+      "lcp": 138.0,
+      "load": 150.9
+     },
+     "failed": 0
+    },
+    "https://www.theguardian.com/international": {
+     "cold": {
+      "fcp": 152.0,
+      "lcp": 222.0,
+      "load": 295.3
+     },
+     "warm": {
+      "fcp": 152.0,
+      "lcp": 222.0,
+      "load": 287.2
+     },
+     "failed": 0
+    },
+    "https://www.weather.gov/": {
+     "cold": {
+      "fcp": 130.0,
+      "lcp": 162.0,
+      "load": 199.1
+     },
+     "warm": {
+      "fcp": 132.0,
+      "lcp": 164.0,
+      "load": 202.8
+     },
+     "failed": 0
+    },
+    "https://www.openstreetmap.org/": {
+     "cold": {
+      "fcp": 212.0,
+      "lcp": 262.0,
+      "load": 205.1
+     },
+     "warm": {
+      "fcp": 210.0,
+      "lcp": 266.0,
+      "load": 204.0
+     },
+     "failed": 0
+    },
+    "https://www.twitch.tv/": {
+     "cold": {
+      "fcp": 34.0,
+      "lcp": 686.0,
+      "load": 796.2
+     },
+     "warm": {
+      "fcp": 40.0,
+      "lcp": 670.0,
+      "load": 825.4
+     },
+     "failed": 0
+    },
+    "https://www.yahoo.com/": {
+     "cold": {
+      "fcp": 198.0,
+      "lcp": 204.0,
+      "load": 301.6
+     },
+     "warm": {
+      "fcp": 146.0,
+      "lcp": 146.0,
+      "load": 169.6
+     },
+     "failed": 0
+    },
+    "https://news.ycombinator.com/": {
+     "cold": {
+      "fcp": 52.0,
+      "lcp": 52.0,
+      "load": 40.8
+     },
+     "warm": {
+      "fcp": 48.0,
+      "lcp": 48.0,
+      "load": 41.0
+     },
+     "failed": 0
+    }
+   }
+  }
+ }
+}

@@ -630,6 +630,15 @@ lock=$(readlink -- "$data/SingletonLock" 2>/dev/null)
 if [ -n "$lock" ] && [ "${lock%-*}" = "$(uname -n)" ] && kill -0 "${lock##*-}" 2>/dev/null; then
   exec "$program" --user-data-dir="$data" "$@"
 fi
+# the browser ended with $1: why the copy cannot be unlocked is said, when that is it
+ended() {
+  if [ "$1" = 82 ]; then
+    why=$(head -c 2000 -- "$data/Thoron Unlock Problem" 2>/dev/null)
+    rm -f -- "$data/Thoron Unlock Problem"
+    say "${why:-this copy cannot be unlocked.}"
+  fi
+  exit "$1"
+}
 # a locked copy without its key file: the person chooses (the key file put back from a backup, or a start without what
 # it kept locked, which the browser then sets aside, not deleted)
 without_key() {
@@ -642,7 +651,8 @@ without_key() {
     say "$text Start it with --thoron-portable-start-without-key to do without them."
     exit 82
   fi
-  exec "$program" --user-data-dir="$data" --thoron-portable-start-without-key "$@"
+  "$program" --user-data-dir="$data" --thoron-portable-start-without-key "$@"
+  ended "$?"
 }
 # ".new" and ".old": a change of the passphrase that was cut short, which the browser finishes or takes back
 if [ ! -f "$data/Thoron Portable Key" ] && [ ! -f "$data/Thoron Portable Key.new" ] &&
@@ -705,12 +715,7 @@ while [ "$rc" = 83 ] || [ "$rc" = 81 ]; do
   rc=$?
   [ "$rc" != 99 ] || exit 0
 done
-if [ "$rc" = 82 ]; then
-  why=$(head -c 2000 -- "$data/Thoron Unlock Problem" 2>/dev/null)
-  rm -f -- "$data/Thoron Unlock Problem"
-  say "${why:-this copy cannot be unlocked.}"
-fi
-exit "$rc"
+ended "$rc"
 "#;
 
 /// install-for-this-user (P3.10): the folder's Thoron installed for the current user only.

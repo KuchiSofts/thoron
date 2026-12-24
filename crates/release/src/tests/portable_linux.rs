@@ -838,6 +838,20 @@ mod on_linux {
     }
 
     #[test]
+    fn test_a_start_without_the_key_file_that_fails_says_why() {
+        let l = Locked::new();
+        fs::remove_file(l.data.join("Thoron Portable Key")).unwrap();
+        fs::write(l.data.join("Local State"), r#"{"thoron_portable":{"locked":true}}"#).unwrap();
+        let out = l.run_it(&[], &[82]);
+        assert_eq!(out.status.code(), Some(82));
+        assert!(l
+            .lines("ZENITY")
+            .iter()
+            .any(|line| line.contains("[--error]") && line.contains("[--text=the key file is damaged.]")));
+        assert!(!l.data.join("Thoron Unlock Problem").exists());
+    }
+
+    #[test]
     fn test_a_copy_that_was_never_locked_starts_without_a_question() {
         let l = Locked::new();
         fs::remove_file(l.data.join("Thoron Portable Key")).unwrap();

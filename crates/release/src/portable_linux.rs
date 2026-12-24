@@ -644,7 +644,9 @@ without_key() {
   fi
   exec "$program" --user-data-dir="$data" --thoron-portable-start-without-key "$@"
 }
-if [ ! -f "$data/Thoron Portable Key" ]; then
+# ".new" and ".old": a change of the passphrase that was cut short, which the browser finishes or takes back
+if [ ! -f "$data/Thoron Portable Key" ] && [ ! -f "$data/Thoron Portable Key.new" ] &&
+   [ ! -f "$data/Thoron Portable Key.old" ]; then
   if grep -q '"thoron_portable":{[^}]*"locked":true' "$data/Local State" 2>/dev/null; then
     without_key "This copy was locked with a passphrase, and its key file \"Thoron Portable Key\" is missing. Put it back from a backup of this copy, or start Thoron without its saved passwords and sign-ins." "$@"
   fi
@@ -693,11 +695,15 @@ while [ "$rc" = 83 ] || [ "$rc" = 81 ]; do
     echo "Thoron: that passphrase does not open this copy." >&2
     [ "$tries" -lt 5 ] || { say "that passphrase does not open this copy."; exit 81; }
   fi
-  secret=$(ask) || exit 0
-  # printf is built into the shell, so what was typed is in no process's command line
-  printf 'passphrase\n%s' "$secret" | "$program" --user-data-dir="$data" --thoron-portable-secret-fd=0 "$@"
+  # What was typed is only in the left side's own process, which ends once it wrote it; printf is built into the
+  # shell, so it is in no process's command line. The browser starts at the line "start", which comes only when the
+  # question was answered (read takes no byte after it); 99: it was not.
+  ( typed=$(ask) && printf 'start\npassphrase\n%s' "$typed" ) | (
+    IFS= read -r go || exit 99
+    exec "$program" --user-data-dir="$data" --thoron-portable-secret-fd=0 "$@"
+  )
   rc=$?
-  secret=
+  [ "$rc" != 99 ] || exit 0
 done
 if [ "$rc" = 82 ]; then
   why=$(head -c 2000 -- "$data/Thoron Unlock Problem" 2>/dev/null)

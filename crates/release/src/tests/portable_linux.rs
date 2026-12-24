@@ -781,6 +781,28 @@ mod on_linux {
     }
 
     #[test]
+    fn test_what_was_typed_is_only_in_a_process_that_ends() {
+        // the script itself waits while the browser runs, so no variable of its own may hold it
+        let holders: Vec<&str> = pl::LAUNCHER_TEXT.lines().filter(|l| l.contains("$(ask)")).collect();
+        assert_eq!(holders.len(), 1);
+        assert!(holders[0].trim_start().starts_with("( typed=$(ask) && printf "), "{}", holders[0]);
+    }
+
+    #[test]
+    fn test_a_passphrase_change_cut_short_is_left_to_the_browser() {
+        for left in ["Thoron Portable Key.new", "Thoron Portable Key.old"] {
+            let l = Locked::new();
+            fs::rename(l.data.join("Thoron Portable Key"), l.data.join(left)).unwrap();
+            fs::write(l.data.join("Local State"), r#"{"thoron_portable":{"locked":true}}"#).unwrap();
+            let out = l.run_it(&["the passphrase"], &[83, 0]);
+            assert_eq!(out.status.code(), Some(0), "{left}: {}", text(&out.stderr));
+            assert!(!l.lines("ZENITY").iter().any(|line| line.contains("[--question]")), "{left}");
+            assert!(!l.lines("ARGS").iter().any(|line| line.contains("start-without-key")), "{left}");
+            assert_eq!(l.lines("INPUT"), vec!["INPUT passphrase|the passphrase"], "{left}");
+        }
+    }
+
+    #[test]
     fn test_five_wrong_ones_stop_with_81() {
         let l = Locked::new();
         let typed: Vec<String> = (0..5).map(|n| format!("wrong {n}")).collect();

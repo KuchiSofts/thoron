@@ -616,7 +616,8 @@ BREAKPAD_DUMP_LOCATION="$here/User Data/Crash Reports"
 export BREAKPAD_DUMP_LOCATION
 # a copy locked with a passphrase (ROADMAP P4.9): asked for here and handed to the browser on its input, never on its
 # command line. The browser stops with 81 for a passphrase that does not open the copy (asked again), 82 when the
-# copy cannot be unlocked (said on stderr) and 83 when it was started without what was asked here.
+# copy cannot be unlocked (said on stderr), 83 when it was started without what was asked here and 84 when the
+# passphrase is right but opens none of the saved values (asked whether to start without them).
 desktop() { [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v "$1" > /dev/null 2>&1; }
 say() {
   echo "Thoron: $1" >&2
@@ -641,8 +642,8 @@ ended() {
 }
 # a locked copy without its key file: the person chooses (the key file put back from a backup, or a start without what
 # it kept locked, which the browser then sets aside, not deleted)
-without_key() {
-  text="$1"; shift
+start_without() {
+  text="$1"
   if desktop zenity; then
     zenity --question --title=Thoron --text="$text" --ok-label="Start without them" --cancel-label=Quit 2> /dev/null || exit 0
   elif desktop kdialog; then
@@ -651,6 +652,9 @@ without_key() {
     say "$text Start it with --thoron-portable-start-without-key to do without them."
     exit 82
   fi
+}
+without_key() {
+  start_without "$1"; shift
   "$program" --user-data-dir="$data" --thoron-portable-start-without-key "$@"
   ended "$?"
 }
@@ -696,25 +700,34 @@ ask() {
 }
 # first without a question: a PC remembered in this user's keyring opens the copy, and 83 means the passphrase is
 # needed
-"$program" --user-data-dir="$data" "$@" < /dev/null
-rc=$?
-tries=0
-while [ "$rc" = 83 ] || [ "$rc" = 81 ]; do
-  if [ "$rc" = 81 ]; then
-    tries=$((tries + 1))
-    echo "Thoron: that passphrase does not open this copy." >&2
-    [ "$tries" -lt 5 ] || { say "that passphrase does not open this copy."; exit 81; }
-  fi
-  # What was typed is only in the left side's own process, which ends once it wrote it; printf is built into the
-  # shell, so it is in no process's command line. The browser starts at the line "start", which comes only when the
-  # question was answered (read takes no byte after it); 99: it was not.
-  ( typed=$(ask) && printf 'start\npassphrase\n%s' "$typed" ) | (
-    IFS= read -r go || exit 99
-    exec "$program" --user-data-dir="$data" --thoron-portable-secret-fd=0 "$@"
-  )
+unlock() {
+  "$program" --user-data-dir="$data" "$@" < /dev/null
   rc=$?
-  [ "$rc" != 99 ] || exit 0
-done
+  tries=0
+  while [ "$rc" = 83 ] || [ "$rc" = 81 ]; do
+    if [ "$rc" = 81 ]; then
+      tries=$((tries + 1))
+      echo "Thoron: that passphrase does not open this copy." >&2
+      [ "$tries" -lt 5 ] || { say "that passphrase does not open this copy."; exit 81; }
+    fi
+    # What was typed is only in the left side's own process, which ends once it wrote it; printf is built into the
+    # shell, so it is in no process's command line. The browser starts at the line "start", which comes only when the
+    # question was answered (read takes no byte after it); 99: it was not.
+    ( typed=$(ask) && printf 'start\npassphrase\n%s' "$typed" ) | (
+      IFS= read -r go || exit 99
+      exec "$program" --user-data-dir="$data" --thoron-portable-secret-fd=0 "$@"
+    )
+    rc=$?
+    [ "$rc" != 99 ] || exit 0
+  done
+}
+unlock "$@"
+if [ "$rc" = 84 ]; then
+  why=$(head -c 2000 -- "$data/Thoron Unlock Problem" 2>/dev/null)
+  rm -f -- "$data/Thoron Unlock Problem"
+  start_without "${why:-The passphrase is right, but this copy's saved passwords and sign-ins are under another key.}"
+  unlock --thoron-portable-start-without-key "$@"
+fi
 ended "$rc"
 "#;
 

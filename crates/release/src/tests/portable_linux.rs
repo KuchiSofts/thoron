@@ -674,7 +674,7 @@ mod on_linux {
                     "case \"$*\" in *--thoron-portable-secret-fd=0*) printf \"INPUT %s\\n\" \"$(cat | tr \"\\n\" \"|\")\" >> \"$LOG\" ;; esac\n",
                     "printf \"DUMPS %s\\n\" \"$BREAKPAD_DUMP_LOCATION\" >> \"$LOG\"\n",
                     "code=$(head -n 1 \"$CODES\"); sed -i 1d \"$CODES\"\n",
-                    "[ \"$code\" != 82 ] || printf \"the key file is damaged.\" > \"$PROBLEM\"\n",
+                    "case \"$code\" in 82|84) printf \"the key file is damaged.\" > \"$PROBLEM\" ;; esac\n",
                     "exit \"${code:-0}\"\n",
                 ),
             );
@@ -822,6 +822,26 @@ mod on_linux {
             .lines("ZENITY")
             .iter()
             .any(|line| line.contains("[--error]") && line.contains("[--text=the key file is damaged.]")));
+        assert!(!l.data.join("Thoron Unlock Problem").exists());
+    }
+
+    #[test]
+    fn test_a_key_that_opens_nothing_asks_and_starts_without_them() {
+        let l = Locked::new();
+        let out = l.run_it(&["the passphrase", "the passphrase"], &[83, 84, 83, 0]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert!(l
+            .lines("ZENITY")
+            .iter()
+            .any(|line| line.contains("[--question]") && line.contains("[--text=the key file is damaged.]")));
+        let args = l.lines("ARGS");
+        assert_eq!(args.len(), 4);
+        assert!(!args[0].contains("start-without-key") && !args[1].contains("start-without-key"));
+        assert!(args[2].contains("[--thoron-portable-start-without-key] [--flag] [two words]"));
+        assert!(args[3].contains(
+            "[--thoron-portable-secret-fd=0] [--thoron-portable-start-without-key] [--flag] [two words]"
+        ));
+        assert_eq!(l.lines("INPUT").len(), 2);
         assert!(!l.data.join("Thoron Unlock Problem").exists());
     }
 

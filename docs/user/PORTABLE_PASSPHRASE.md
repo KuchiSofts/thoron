@@ -113,7 +113,8 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   desktop dialog (zenity or kdialog, whichever the desktop has), or the terminal. Type the passphrase or the
   recovery key in the same field. What you type goes to Thoron on its input, never on its command line, so other
   programs on the PC do not see it in the list of processes. Start the copy with that file, not with the program
-  inside `Application`, which only says it is locked.
+  inside `Application`, which only says it is locked. When Thoron starts again by itself (**Relaunch** after an
+  update), there is no terminal to ask in: without zenity and kdialog, start the copy again by hand.
 - The first start after the lock encrypts the saved passwords, cookies and cards again (and sign-in tokens
   and Autofill's other saved values). Linux keeps no key of its own for a portable copy, so the lock gives the
   copy a new key. At that start Thoron first makes a copy of each database, checks that the copy is the same,

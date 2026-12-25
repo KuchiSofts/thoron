@@ -531,8 +531,9 @@ The calls:
    same warning about the databases when the versions differ in their Chromium major. When the
    release left was `critical`, the message says that the older version lacks its security fixes.
    Built 2026-12-22, the hand-off: `ThoronSetup --way-back --without-snapshot --crashed-starts`. Until
-   the question is built, nothing goes back by itself across a Chromium major version
-   (`start_no_way_back reason=major_version`), so no profile meets an older major without the person.
+   the question is built (P3.52), nothing goes back by itself across a Chromium major version
+   (`start_no_way_back reason=major_version`), so no profile meets an older major without the person. This
+   holds for a portable copy too, which has its older version at hand but the same profile.
    A way back that did not end in the older version is not tried again at once: the next start opens
    the newer version, watched with the count kept, and only a start right after another crashed one hands off again. So a
    person who closed Setup to keep the newer version, or a release whose installer can no longer be
@@ -545,8 +546,8 @@ The calls:
    folder and is the administrator's: the docs say how to reinstall the older release and keep the
    profile. A `.deb` copy: the APT repository keeps one version, so its way back is the older
    release's `.deb` from GitHub, installed with `apt install ./<file> --allow-downgrades`, by hand. A
-   Linux per-user install keeps its version folders like a portable copy, but has no crash fall-back
-   yet (P3.30).
+   Linux per-user install keeps its version folders like a portable copy, and falls back like one
+   (P3.30).
 
 Security (THREAT_MODEL U3, U11): the way back adds one path to an older version. No manifest can
 start it, the file is the one a verified manifest named for this copy's own earlier release, and only

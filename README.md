@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 86% complete
 
-`█████████████████░░░` **261 of 304** tasks done · 33 in progress · updated 2026-12-25
+`█████████████████░░░` **261 of 305** tasks done · 33 in progress · updated 2026-12-25
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 89% | 39 / 44 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████████░░░░` 78% | 40 / 51 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████░░░░░` 77% | 40 / 52 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 92% | 84 / 91 |
 
@@ -360,7 +360,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 40 / 51</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 40 / 52</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -413,6 +413,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ⬜ **P3.49** The copy's serial as the replay floor for installs: each part of a copy refuses a replayed manifest only against its own serial (the browser's in `Local State`, ThoronSetup's in the program folder), so a manifest one part refuses can still be acted on by another: shown, downloaded or installed, or noted in the take-up record. P3.44 made the copy's `update-serial` (the highest serial any part accepted, in the update folder) the floor for renewing `last-verified` only
 - ✅ **P3.50** Chromium's `DeleteOldVersions` looks for `old_chrome*.exe`, while Thoron's installer renames `thoron.exe` to `old_thoron.exe` at an in-use update (`kChromeOldExe`): the older version's folder is then deleted as a stray one, without the check that none of its programs or libraries is in use, and `old_thoron.exe` stays until the next install
 - 🔄 **P3.51** The app menu's button says "Update" or "Updates not verified" and the menu does not say why while Safety Hub has a notice of its own ("Safe Browsing is off"): Chromium's menu shows the first of the two only. And a screen reader hears only the button's text, not the name the button is given ("Thoron (Update is available)")
+- ⬜ **P3.52** After three crashed starts of a new Chromium major version no copy goes back by itself, because the older version would open profiles the newer one may have changed: some of its databases it would erase, others it could not read. The person has to decide about the profile first (design doc 7.6a, call 7; split from P3.30)
 
 </details>
 <details>

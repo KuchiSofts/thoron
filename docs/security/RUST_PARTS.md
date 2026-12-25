@@ -90,5 +90,8 @@ On Thoron 0.1.10 (AVX2, 160.0.8195.1901), 37 pictures and the Brotli pair:
 | ICO | 14 of 16 icons the same pixel for pixel; two damaged test icons differ entirely: `wrong-frame-dimensions.ico` (C++ draws nothing, Rust a picture) and `bug653075.ico` (199 of 289 pixels) |
 
 So Thoron 0.1.11 turns on the Brotli reader only. The JPEG and ICO readers stay at Chromium's default, off, and
-the check runs again on each Chromium version; a reader is turned on when it passes. Speedometer 3, JetStream 2
-and the page loads of 0.1.11 are measured against 0.1.10 after it is out, and the results are added here.
+the check runs again on each Chromium version; a reader is turned on when it passes.
+
+Measured after 0.1.11 was out, against 0.1.10 on the same PC (2026-12-25), all within noise: Speedometer 3 31.6 for
+both, JetStream 2 387.9 against 386.6, and over the 25 kept pages a median cold largest contentful paint of 204 ms for
+both ([the report](../perf/2026-12-25-0.1.10-to-0.1.11.md), [the page loads](../perf/page-load-baseline.json)).

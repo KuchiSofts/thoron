@@ -785,7 +785,11 @@ mod on_linux {
         // the script itself waits while the browser runs, so no variable of its own may hold it
         let holders: Vec<&str> = pl::LAUNCHER_TEXT.lines().filter(|l| l.contains("$(ask)")).collect();
         assert_eq!(holders.len(), 1);
-        assert!(holders[0].trim_start().starts_with("( typed=$(ask) && printf "), "{}", holders[0]);
+        assert!(
+            holders[0].trim_start().starts_with("( typed=$(ask) && printf "),
+            "{}",
+            holders[0]
+        );
     }
 
     #[test]
@@ -796,8 +800,14 @@ mod on_linux {
             fs::write(l.data.join("Local State"), r#"{"thoron_portable":{"locked":true}}"#).unwrap();
             let out = l.run_it(&["the passphrase"], &[83, 0]);
             assert_eq!(out.status.code(), Some(0), "{left}: {}", text(&out.stderr));
-            assert!(!l.lines("ZENITY").iter().any(|line| line.contains("[--question]")), "{left}");
-            assert!(!l.lines("ARGS").iter().any(|line| line.contains("start-without-key")), "{left}");
+            assert!(
+                !l.lines("ZENITY").iter().any(|line| line.contains("[--question]")),
+                "{left}"
+            );
+            assert!(
+                !l.lines("ARGS").iter().any(|line| line.contains("start-without-key")),
+                "{left}"
+            );
             assert_eq!(l.lines("INPUT"), vec!["INPUT passphrase|the passphrase"], "{left}");
         }
     }
@@ -838,9 +848,8 @@ mod on_linux {
         assert_eq!(args.len(), 4);
         assert!(!args[0].contains("start-without-key") && !args[1].contains("start-without-key"));
         assert!(args[2].contains("[--thoron-portable-start-without-key] [--flag] [two words]"));
-        assert!(args[3].contains(
-            "[--thoron-portable-secret-fd=0] [--thoron-portable-start-without-key] [--flag] [two words]"
-        ));
+        assert!(args[3]
+            .contains("[--thoron-portable-secret-fd=0] [--thoron-portable-start-without-key] [--flag] [two words]"));
         assert_eq!(l.lines("INPUT").len(), 2);
         assert!(!l.data.join("Thoron Unlock Problem").exists());
     }

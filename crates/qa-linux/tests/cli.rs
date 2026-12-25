@@ -10,7 +10,7 @@ use thoron_common::python::TempDir;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-qa-linux");
 
-const CHECKS: [(&str, &str); 16] = [
+const CHECKS: [(&str, &str); 17] = [
     (
         "linux-about-updater-check",
         "The About page and the updater of a Linux copy",
@@ -35,6 +35,10 @@ const CHECKS: [(&str, &str); 16] = [
     (
         "linux-portable-lock-check",
         "A Linux portable copy locked with a passphrase",
+    ),
+    (
+        "linux-portable-lock-edges-check",
+        "A locked Linux portable copy when something goes wrong",
     ),
     ("linux-portable-update", "The update of a Linux portable copy"),
     (
@@ -283,6 +287,7 @@ fn a_probe_is_argparses_subcommand() {
         "linux-dark-mode-check",
         "linux-keyring-check",
         "linux-portable-lock-check",
+        "linux-portable-lock-edges-check",
         "linux-settings-import-check",
     ] {
         let out = run(&[check, "bad"]);

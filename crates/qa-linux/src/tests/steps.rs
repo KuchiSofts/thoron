@@ -608,6 +608,8 @@ mod portable_lock {
     fn test_the_stand_in_zenity_types_one_line_and_never_the_command_line() {
         assert!(FAKE_ZENITY.contains("head -n 1 \"$TYPED\""));
         assert!(FAKE_ZENITY.contains("printf '%s\\n' \"$line\""));
+        // a question is answered "start without them" unless the check says Quit
+        assert!(FAKE_ZENITY.contains("exit \"${ANSWER:-0}\""));
         assert!(!SCRIPT.contains(PASSPHRASE));
     }
 
@@ -617,6 +619,65 @@ mod portable_lock {
         assert_eq!(unique.len(), STEPS.len());
         assert!(STEPS.contains(&"unlock"));
         assert!(!ARGS.join(" ").contains("--no-sandbox"));
+    }
+}
+
+mod portable_lock_edges {
+    use crate::portable_lock_edges::*;
+
+    #[test]
+    fn test_the_script_is_the_lock_check_s_with_its_own_probe_strace_and_the_holder() {
+        let script = script();
+        assert!(script.contains("' linux-portable-lock-edges-check probe --tools"));
+        assert!(!script.contains("linux-portable-lock-check"));
+        assert!(script.contains("gnome-keyring libsecret-tools strace > "), "{script}");
+        // root's holder runs before the probe and ends after it, and Local State is writable again
+        let at = |text: &str| script.find(text).unwrap_or_else(|| panic!("no {text}"));
+        assert!(at("holder=$!") < at("dbus-run-session") && at("dbus-run-session") < at("kill \"$holder\""));
+        assert!(at("kill \"$holder\"; chattr -i") < at("echo done > \"$out/reached\""));
+        assert!(!script.contains(crate::portable_lock::PASSPHRASE));
+    }
+
+    #[test]
+    fn test_strace_holds_only_the_deletion_of_the_key_file_before_or_after_it() {
+        let key = "/home/tester/a b/User Data/Thoron Portable Key";
+        let before = strace(Hold::Before, key, "/tmp/log");
+        assert_eq!(before[..6], ["strace", "-f", "-o", "/tmp/log", "-P", key]);
+        assert!(
+            before.contains(&"inject=unlink,unlinkat:delay_enter=600000000".to_string()),
+            "{before:?}"
+        );
+        let after = strace(Hold::After, key, "/tmp/log");
+        assert!(
+            after.contains(&"inject=unlink,unlinkat:delay_exit=600000000".to_string()),
+            "{after:?}"
+        );
+    }
+
+    #[test]
+    fn test_a_process_s_session_and_its_readable_memory_are_read_from_proc() {
+        // the fourth field after the name; a name may hold spaces and brackets
+        assert_eq!(session_of("17 (a) b) S 1 17 12 0 -1 4194560"), Some(12));
+        assert_eq!(session_of("17"), None);
+        assert_eq!(
+            readable_mapping("55d0c000-55d0e000 rw-p 00000000 00:00 0   [heap]"),
+            Some((0x55d0c000, 0x2000))
+        );
+        assert_eq!(readable_mapping("55d0c000-55d0e000 ---p 00000000 00:00 0"), None);
+        assert_eq!(readable_mapping(""), None);
+        assert_eq!(copies(b"a key, a key", b"key"), 2);
+        assert_eq!(copies(b"ke", b"key"), 0);
+    }
+
+    #[test]
+    fn test_every_step_is_reported_and_described() {
+        let unique: std::collections::BTreeSet<&str> = STEPS.iter().copied().collect();
+        assert_eq!(unique.len(), STEPS.len());
+        for step in STEPS {
+            assert!(DOC.contains(&format!("\n    {step} ")), "{step}");
+        }
+        // the report prints the launcher's output under this name
+        assert!(!STEPS.contains(&"launcher"));
     }
 }
 

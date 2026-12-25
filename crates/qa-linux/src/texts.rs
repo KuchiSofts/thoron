@@ -1461,11 +1461,62 @@ echo done > "$out/reached"
 /// `thoron-qa-linux linux-portable-lock-check`: FAKE_ZENITY.
 pub const PORTABLE_LOCK_FAKE_ZENITY: &str = r#"#!/bin/sh
 printf 'ZENITY' >> "$ZENITY_LOG"; for a in "$@"; do printf ' [%s]' "$a" >> "$ZENITY_LOG"; done; echo >> "$ZENITY_LOG"
-case "$*" in *--entry*) ;; *) exit 0 ;; esac
+case "$*" in *--entry*) ;; *) exit "${ANSWER:-0}" ;; esac
 line=$(head -n 1 "$TYPED")
 [ -n "$line" ] || exit 1
 sed -i 1d "$TYPED"
 printf '%s\n' "$line"
+"#;
+
+/// The help of `thoron-qa-linux linux-portable-lock-edges-check`.
+pub const PORTABLE_LOCK_EDGES_DOC: &str = r#"A locked Linux portable copy when something goes wrong: a start cut short, a drive that refuses a write, links, and
+values its key does not open (ROADMAP P4.9 on Linux). Run on Windows.
+
+The machine, the package, the keyring and the stand-in for zenity are those of linux-portable-lock-check, which is
+about the lock's usual life; this one starts from a copy locked the same way. Steps:
+
+    seed       a password, a second one under Chromium's fixed key and a cookie are saved, and the copy is locked
+    memory     while the locked copy runs, the memory of the launcher's shell is read (/proc/<pid>/mem) and holds
+               the passphrase nowhere, nor its end; as a control the same search finds the package's path there
+    held       a removal of the lock is asked for, and Local State cannot be written (root makes it immutable for that
+               start): the start says so on stderr, the key file stays, and the values are under the copy's key
+    before     the same request again: the browser is killed (SIGKILL) as it asks the system to delete the key file.
+               Local State on the drive has the key by then, and the key file is there; the next start asks for the
+               passphrase and removes the lock, the one after it asks nothing, and both passwords read
+    after      locked and removed again, the browser killed right after the key file was deleted: the next start
+               asks nothing and both passwords read
+    stray      locked again (so the lock has a pre-lock file) and started; one byte of one saved password is changed
+               and the pre-lock file deleted: the next start asks only for the passphrase, says on stderr that
+               values were taken out, the other password and the cookie read, a whole copy of Login Data is kept
+               and chrome://thoron-portable names it; the start after it takes nothing out
+    named      a Login Data that is a link, then a Login Data For Account that is no database: stderr names each
+    nothing    the lock removed, set again, and the databases of the lock before it put in place with the pre-lock
+               file deleted: the passphrase opens none of them. With Quit every file is as it was; the browser started
+               without the launcher's question ends with 84 and the reason on stderr; "start without them"
+               asks for the passphrase once more, keeps a whole copy of each database and starts
+    linked     the profile folder replaced by a link to a folder elsewhere and the key file deleted: "start without
+               them" ends with 82 and a window that says why, and the databases are byte for byte as they were
+
+`before` and `after` are real kills: strace holds the browser at the system call that deletes the key file, before
+it is made or after it (delay_enter, delay_exit), and the check kills it there. strace is installed in the test
+machine.
+
+    thoron-qa-linux linux-portable-lock-edges-check --archive <thoron-*-linux-x64-*-portable.tar.xz>
+        --deb <thoron-browser_*.deb> --root <test machines folder> --work <scratch> [--machine thoron-test-2604]
+(The .deb only brings the libraries the browser needs, as a desktop has them, and is removed again.)
+Exit status 0 only when every step passes.
+"#;
+
+/// `thoron-qa-linux linux-portable-lock-edges-check`: root's part of its `held` step, before the probe: while the file
+/// `hold` is there, Local State is immutable, and `held` says so.
+pub const PORTABLE_LOCK_EDGES_HOLDER: &str = r#"state="/home/tester/Downloads/thoron/ThoronPortable/User Data/Local State"
+rm -f "$out/hold" "$out/held"
+( while sleep 0.2; do
+    if [ -e "$out/hold" ] && [ ! -e "$out/held" ]; then chattr +i "$state" && : > "$out/held"
+    elif [ ! -e "$out/hold" ] && [ -e "$out/held" ]; then chattr -i "$state" && rm -f "$out/held"
+    fi
+  done ) 2> "$out/holder.txt" &
+holder=$!
 "#;
 
 /// The help of `thoron-qa-linux linux-portable-update`.

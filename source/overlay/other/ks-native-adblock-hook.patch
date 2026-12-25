@@ -124,7 +124,7 @@ index 623a6c0ca8e4da89413ebcf486b50ce0dbff9632..fb730d9590235730c5ddc58bbc71b7a2
      std::ignore = crash_reporter::InitializeCrashpadWithEmbeddedHandler(
          /*initial_client=*/process_type.empty(),
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
-index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..1e7b8f22ec3fb4e9ec68203715e47f3c5317c78a 100644
+index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..d117a8e30e6ee674771561917631a17be31150ad 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
 @@ -201,9 +201,18 @@
@@ -242,7 +242,7 @@ index a6086876f801e1444f86b24a32ec2fa3c38f6a45..88ded9041df7ed9584b5f93e1efed1bc
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..b72b9943c224638e0a6d11ed83269c845dcff116 100644
+index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..175a1f1a777dd6dbf415c722f25cdaa9b096cf19 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
 @@ -80,13 +80,19 @@
@@ -414,7 +414,7 @@ index d61ebdb994f36aef57f88ce4d93fff7f724bdd16..a2a1bdc4549d94ac5de90d3f58d2c0e8
    }
    if (use_aura) {
 diff --git a/chrome/browser/about_flags.cc b/chrome/browser/about_flags.cc
-index 173754b3f946823c254530b01a97e963d04f0fd7..ba9d6f5d7e1303038a71ca118714d24b761c8ae7 100644
+index 46564cc4d757f89bf7ab18f8a76046f2ea2878b1..0814efde1dffd930dac99f2b53be4e7a060bce86 100644
 --- a/chrome/browser/about_flags.cc
 +++ b/chrome/browser/about_flags.cc
 @@ -190,6 +190,8 @@
@@ -3351,10 +3351,10 @@ index 0000000000000000000000000000000000000000..78da5f9d7bec5bffc0a8958fd2c745af
 +}
 diff --git a/chrome/browser/thoron_portable/unlock_dialog_win.cc b/chrome/browser/thoron_portable/unlock_dialog_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..d99c59d9e8c6d591b5ed6e8578cbcc521619a01f
+index 0000000000000000000000000000000000000000..5736567e1ce70557ba048f19c108315e5b4b50b3
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_dialog_win.cc
-@@ -0,0 +1,313 @@
+@@ -0,0 +1,316 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3618,16 +3618,19 @@ index 0000000000000000000000000000000000000000..d99c59d9e8c6d591b5ed6e8578cbcc52
 +             nullptr,
 +             only_from_values
 +                 // Local State does not say the copy is locked, but its
-+                 // saved passwords and cookies have no key beside them.
++                 // saved passwords and cookies have no key beside them this
++                 // account opens.
 +                 ? L"This portable copy looks locked with a passphrase: its "
 +                   L"saved passwords and sign-ins are encrypted, but neither "
 +                   L"its key file (\"Thoron Portable Key\" in its User Data "
-+                   L"folder) nor the key an unlocked copy keeps in its \"Local "
-+                   L"State\" file is there.\n\nIf you locked this copy, "
++                   L"folder) nor, in its \"Local State\" file, a key this "
++                   L"Windows account can open is there.\n\nIf this copy was "
++                   L"locked when you last used it, "
 +                   L"choose No to quit and put the key file back from a "
-+                   L"backup.\n\nIf you never locked it, its \"Local State\" "
-+                   L"file was lost or damaged: choose Yes to start. The saved "
-+                   L"passwords and sign-ins stay unreadable, and new ones are "
++                   L"backup.\n\nIf you removed its lock on another PC or "
++                   L"Windows account, or never locked it (its \"Local State\" "
++                   L"file was then lost or damaged), choose Yes to start. The "
++                   L"saved passwords and sign-ins stay unreadable, and new ones are "
 +                   L"kept for this PC and this Windows account only."
 +                 : L"This portable copy was locked with a passphrase, but its "
 +                   L"key file (\"Thoron Portable Key\" in its User Data "
@@ -3729,10 +3732,10 @@ index 0000000000000000000000000000000000000000..8b5fccbf12be6eb074e237b23b776910
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_DIALOG_WIN_H_
 diff --git a/chrome/browser/thoron_portable/unlock_linux.cc b/chrome/browser/thoron_portable/unlock_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb255cd1946f
+index 0000000000000000000000000000000000000000..20bce87403f85509c77e550ad2e10d80630ba331
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_linux.cc
-@@ -0,0 +1,481 @@
+@@ -0,0 +1,609 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -3742,6 +3745,7 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +#include <unistd.h>
 +
 +#include <array>
++#include <cerrno>
 +#include <cstdio>
 +#include <memory>
 +#include <optional>
@@ -3753,13 +3757,20 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +#include "base/base64.h"
 +#include "base/command_line.h"
 +#include "base/containers/span.h"
++#include "base/files/file.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
++#include "base/files/important_file_writer.h"
++#include "base/json/json_reader.h"
++#include "base/json/json_writer.h"
 +#include "base/no_destructor.h"
++#include "base/base_paths.h"
++#include "base/path_service.h"
 +#include "base/posix/eintr_wrapper.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/utf_string_conversions.h"
++#include "base/values.h"
 +#include "components/os_crypt/async/browser/thoron_profile_key.h"
 +#include "components/prefs/pref_service.h"
 +#include "components/thoron_portable_key/key_file.h"
@@ -3789,13 +3800,24 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +  if (!message.empty()) {
 +    fprintf(stderr, "Thoron: %.*s\n", static_cast<int>(message.size()), message.data());
 +    // for the launcher's dialog when no terminal shows stderr; it holds no secret
-+    if (code == kExitCannotUnlock && g_user_data_dir) {
++    if ((code == kExitCannotUnlock || code == kExitOpensNothing) && g_user_data_dir) {
 +      base::WriteFile(g_user_data_dir->Append(kProblemFile), message);
 +    }
 +  }
 +  g_quit = true;
 +  g_exit_code = code;
 +  return UnlockResult::kQuit;
++}
++
++// The only good copy of a database could be neither set aside nor marked to be
++// kept: with the browser started, Chromium would make a new database and the
++// next start would wipe the copy.
++UnlockResult QuitForCopyAtRisk() {
++  return Quit(kExitCannotUnlock,
++              "a database of this copy is damaged or missing, and its good copy (a file whose name ends in "
++              "\".thoron-before-lock\" or \".thoron-restore\") could neither be put back nor kept safe, so Thoron "
++              "quits before anything is lost. Check that the drive is not full, read-only or damaged and that no "
++              "other program uses this copy's folder, then start Thoron again.");
 +}
 +
 +std::string_view ReadProblemText(const tpk::StoredKeyFile& stored) {
@@ -3874,13 +3896,25 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +  return out;
 +}
 +
++// The files that could not be done, one a line.
++void PrintFailed(const tpk::ReencryptCounts& counts) {
++  for (const base::FilePath& file : counts.failed) {
++    fprintf(stderr, "Thoron: not done: %s\n", file.value().c_str());
++  }
++  if (!counts.failed.empty()) {
++    fprintf(stderr,
++            "Thoron: a profile, a \"Network\" folder or a database that is a link is refused: put the real one in "
++            "this copy's folder. Else check that the drive is not full, read-only or damaged.\n");
++  }
++}
++
 +// Every profile folder's values back under Chromium's own Linux key, for the
 +// removal of the lock; true once nothing of the copy's key is left in them.
 +// Chromium's fixed key ("v10") is used, which every Linux build of Chromium
 +// reads: not a keyring's, because the secret found first need not be the one
 +// the browser reads on this PC (another browser's, another collection), and a
 +// copy moves between PCs. An unlocked copy's values are that open anyway.
-+bool ReturnToChromium(const base::FilePath& user_data_dir, const tpk::SecretBytes& key) {
++bool ReturnToChromium(const base::FilePath& user_data_dir, const tpk::SecretBytes& key, bool* copy_at_risk) {
 +  // Chromium's fixed password (components/os_crypt/async/browser/posix_key_provider.cc)
 +  std::array<uint8_t, 16> fixed = user_data_importer::chromium_family::PasswordKey::DeriveKey("peanuts");
 +  bool finished = true;
@@ -3891,11 +3925,13 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +      finished = false;
 +    }
 +  }
++  *copy_at_risk = counts.copy_at_risk;
 +  if (!finished || counts.unreadable != 0) {
 +    fprintf(stderr,
 +            "Thoron: the lock stays for now: %d value(s) are back under Chromium's key, %d could not be; Thoron "
 +            "tries again at its next start.\n",
 +            counts.passwords + counts.cookies + counts.other, counts.unreadable);
++    PrintFailed(counts);
 +    return false;
 +  }
 +  return true;
@@ -3905,11 +3941,12 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +// 2026-11-21), looked for at every start of a locked copy, not only when Local
 +// State says it waits (a lock whose Local State was not written, or was put
 +// back, still gets it): a database with nothing to turn is not touched;
-+// otherwise a checked copy of it first.
-+void FinishReencryption(const base::FilePath& user_data_dir, PrefService* local_state,
++// otherwise a checked copy of it first. False when the browser must not start
++// (ReencryptCounts::copy_at_risk).
++bool FinishReencryption(const base::FilePath& user_data_dir, PrefService* local_state,
 +                        const tpk::SecretBytes& key, std::optional<tpk::PreLockKeys> pre_lock) {
 +  if (!local_state || key.span().size() != 32) {
-+    return;
++    return true;
 +  }
 +  user_data_importer::chromium_family::PasswordKey old =
 +      user_data_importer::chromium_family::PasswordKey::ForUserData(user_data_dir);
@@ -3953,7 +3990,9 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +            "value(s) could not be read with the old keys (a locked keyring, or another PC's), so they stay as "
 +            "they are and Thoron looks again at its next start.\n",
 +            counts.passwords, counts.cookies, counts.other, counts.unreadable);
++    PrintFailed(counts);
 +  }
++  return !counts.copy_at_risk;
 +}
 +
 +// Whether Local State asks for the lock's removal with the proof the page made
@@ -3978,28 +4017,64 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +  return asked;
 +}
 +
++// Writes Local State's file with `former_key` in it and the copy no longer marked
++// as locked, or without a former key and locked again when `former_key` is null,
++// and says whether the drive holds that now. Written here and not by the pref
++// service: its writer waits for the thread pool, which starts after the unlock.
++bool WriteFormerKey(const base::FilePath& user_data_dir, const std::string* former_key) {
++  const base::FilePath path = user_data_dir.Append(FILE_PATH_LITERAL("Local State"));
++  std::string text;
++  if (!base::ReadFileToString(path, &text)) {
++    return false;
++  }
++  std::optional<base::Value> root = base::JSONReader::Read(text, base::JSON_PARSE_RFC);
++  if (!root || !root->is_dict()) {
++    return false;
++  }
++  if (former_key) {
++    root->GetDict().SetByDottedPath(kFormerKeyPref, *former_key);
++  } else {
++    root->GetDict().RemoveByDottedPath(kFormerKeyPref);
++  }
++  root->GetDict().SetByDottedPath(kLockedPref, !former_key);
++  const std::optional<std::string> after = base::WriteJson(*root);
++  if (!after || !base::ImportantFileWriter::WriteFileAtomically(path, *after)) {
++    return false;
++  }
++  // The new file's name as well, before the key file goes. EINVAL: a file system
++  // that knows no flush of a folder.
++  base::File folder(user_data_dir, base::File::FLAG_OPEN | base::File::FLAG_READ);
++  if (folder.IsValid() && !folder.Flush() && errno != EINVAL) {
++    return false;
++  }
++  return base::ReadFileToString(path, &text) && text == *after;
++}
++
 +// The copy opened with `key`: the lock removed when that was asked for (every
-+// value back under Chromium's key first, then the key file, and the key kept
-+// only for reading what is still under it), or the key given to os_crypt and
++// value back under Chromium's key first, then the key kept only for reading
++// what is still under it, then the key file goes), or the key given to os_crypt and
 +// the encryption with it finished.
 +UnlockResult Opened(const base::FilePath& user_data_dir,
 +                    PrefService* local_state,
 +                    const tpk::SecretBytes& key,
 +                    const tpk::KeyFile& file) {
-+  if (local_state && !local_state->GetString(kFormerKeyPref).empty()) {
-+    // a former key never stays readable beside a lock (an end between a
-+    // removal and its last write, or an edited Local State)
-+    local_state->ClearPref(kFormerKeyPref);
-+    local_state->CommitPendingWrite();
++  bool copy_at_risk = false;
++  const bool returned =
++      RemovalAsked(local_state, file, key) && ReturnToChromium(user_data_dir, key, &copy_at_risk);
++  if (copy_at_risk) {
++    return QuitForCopyAtRisk();
 +  }
-+  if (RemovalAsked(local_state, file, key) && ReturnToChromium(user_data_dir, key)) {
++  if (returned) {
 +    // Before the key file goes, so no snapshot is left whose passwords nothing opens.
 +    thoron_update::DeleteSnapshots(user_data_dir);
-+    if (tpk::RemoveKeyFile(user_data_dir)) {
++    // The key is on the drive for reading before the key file goes: an end in
++    // between never leaves values no key opens. The request stays until then,
++    // so the next start removes the lock when this one did not.
++    const std::string former_key = base::Base64Encode(key.span());
++    local_state->SetString(kFormerKeyPref, former_key);
++    local_state->SetBoolean(kLockedPref, false);
++    if (WriteFormerKey(user_data_dir, &former_key) && tpk::RemoveKeyFile(user_data_dir)) {
 +      tpk::RemovePreLockFile(user_data_dir);
-+      // written once the key file is gone, never beside it
-+      local_state->SetString(kFormerKeyPref, base::Base64Encode(key.span()));
-+      local_state->SetBoolean(kLockedPref, false);
 +      local_state->SetBoolean(kReencryptPendingPref, false);
 +      local_state->SetBoolean(kRemovePendingPref, false);
 +      local_state->ClearPref(kRemoveProofPref);
@@ -4009,7 +4084,23 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +      os_crypt_async::SetThoronReadOnlyKey(key.span());
 +      return UnlockResult::kNotLocked;
 +    }
-+    fprintf(stderr, "Thoron: the key file could not be removed; the copy stays locked.\n");
++    local_state->ClearPref(kFormerKeyPref);
++    local_state->SetBoolean(kLockedPref, true);
++    local_state->CommitPendingWrite();
++    // the key does not stay readable beside the lock until that write
++    if (!WriteFormerKey(user_data_dir, nullptr)) {
++      fprintf(stderr, "Thoron: Local State could not be put back at once.\n");
++    }
++    fprintf(stderr,
++            "Thoron: Local State could not be written or the key file could not be removed; the copy stays "
++            "locked.\n");
++  } else if (local_state && !local_state->GetString(kFormerKeyPref).empty()) {
++    // Not before a removal: its write would come after the removal's own and
++    // take the key out again.
++    // A former key never stays readable beside a lock (an end between a
++    // removal and its last write, or an edited Local State)
++    local_state->ClearPref(kFormerKeyPref);
++    local_state->CommitPendingWrite();
 +  }
 +  // a lock that ended between its key file and the rename of its pre-lock file
 +  if (!tpk::PromotePendingPreLockFile(user_data_dir, key)) {
@@ -4020,57 +4111,77 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +    // The key file (signed) says this lock wrote a pre-lock file, and none
 +    // of it opens (gone, another lock's, damaged): values of the copy's tag
 +    // this key does not open were a removed lock's, and without the file
-+    // nothing opens them; Chromium drops the cookies it cannot decrypt, so
-+    // the person decides first. A lock made before Thoron 0.1.10 never wrote
-+    // one and is not looked at so.
-+    const tpk::SecretBytes keys[] = {tpk::SecretBytes(key.span())};
-+    const std::string_view tags[] = {tpk::kPortableKeyTag};
-+    std::vector<base::FilePath> unopened;
-+    for (const base::FilePath& profile : ProfileFolders(user_data_dir)) {
-+      for (base::FilePath& file : tpk::FilesNoKeyOpens(profile, keys, tags)) {
-+        unopened.push_back(std::move(file));
-+      }
-+    }
-+    if (!unopened.empty()) {
-+      if (!base::CommandLine::ForCurrentProcess()->HasSwitch("thoron-portable-start-without-key")) {
-+        return Quit(kExitCannotUnlock,
-+                    "some of this copy's saved passwords and sign-ins are under the key it had before its lock, "
++    // nothing opens them, and Chromium drops the cookies it cannot decrypt.
++    // The passphrase proved this key: when it opens other values, those few
++    // are damaged or from an older backup, and are taken out (a whole copy
++    // kept) without stopping an honest person. When it opens none, the person
++    // decides first. A lock made before Thoron 0.1.10 never wrote one and is
++    // not looked at so.
++    switch (tpk::TakeOutUnopenedValues(
++        ProfileFolders(user_data_dir), key,
++        base::CommandLine::ForCurrentProcess()->HasSwitch("thoron-portable-start-without-key"))) {
++      case tpk::UnopenedValues::kNone:
++        break;
++      case tpk::UnopenedValues::kTakenOut:
++        fprintf(stderr,
++                "Thoron: values this copy's key does not open (damaged, or from before its lock) were taken out of "
++                "its databases; a whole copy of each database is kept beside it (chrome://thoron-portable names "
++                "them).\n");
++        break;
++      case tpk::UnopenedValues::kSomeLeft:
++        fprintf(stderr,
++                "Thoron: this copy holds values its key does not open (damaged, or from before its lock), and not "
++                "all could be taken out; Thoron starts all the same and looks again at its next start.\n");
++        break;
++      case tpk::UnopenedValues::kKeyOpensNone:
++        return Quit(kExitOpensNothing,
++                    "this copy's saved passwords and sign-ins are under the key it had before its lock, "
 +                    "and the file that keeps that key (\"Thoron Portable Key.prelock\") is missing or damaged. "
 +                    "Put it back from a backup of this copy, or start Thoron without those values: a whole "
 +                    "copy of each database is then kept aside, never deleted, and only those values are taken "
 +                    "out of the one in use (Thoron Mail's saved passwords and the password hashes under that key "
 +                    "stay unreadable).");
-+      }
-+      for (const base::FilePath& profile : ProfileFolders(user_data_dir)) {
-+        if (!tpk::SetAsideUnopenedValues(profile, keys, tags)) {
-+          return Quit(kExitCannotUnlock,
-+                      "a database with values that cannot be opened could not be copied aside; Thoron quits so "
-+                      "that it is not changed.");
-+        }
-+      }
++      case tpk::UnopenedValues::kFailed:
++        return Quit(kExitCannotUnlock,
++                    "a database with values that cannot be opened could not be copied aside; Thoron quits so "
++                    "that it is not changed.");
 +    }
 +  }
 +  os_crypt_async::SetThoronProfileLocked();
 +  os_crypt_async::SetThoronProfileKey(key.span());
-+  FinishReencryption(user_data_dir, local_state, key, std::move(pre_lock));
++  if (!FinishReencryption(user_data_dir, local_state, key, std::move(pre_lock))) {
++    return QuitForCopyAtRisk();
++  }
 +  return UnlockResult::kUnlocked;
 +}
 +
 +// The databases that hold a lock's values set aside in every profile folder,
-+// for a start without the key file the person chose.
-+void SetAsideLockedValues(const base::FilePath& user_data_dir) {
++// for a start without the key file the person chose. False when one stays:
++// Chromium would delete from it the cookies it cannot decrypt.
++bool SetAsideLockedValues(const base::FilePath& user_data_dir) {
++  bool all = true;
 +  for (const base::FilePath& profile : ProfileFolders(user_data_dir)) {
 +    if (!tpk::SetAsideLockedDatabases(profile)) {
 +      fprintf(stderr, "Thoron: a database of %s holding locked values could not be set aside.\n",
 +              profile.BaseName().value().c_str());
++      all = false;
 +    }
 +  }
++  return all;
 +}
 +
-+// True when a password or cookie database of the copy holds a lock's values.
-+bool HoldsLockedValues(const base::FilePath& user_data_dir) {
++// True when a password or cookie database of the copy holds a lock's values the
++// former key Local State keeps (`former_key`, base64) does not open: text in
++// its place is no proof that the lock was removed.
++bool HoldsLockedValues(const base::FilePath& user_data_dir, const std::string& former_key) {
++  std::vector<tpk::SecretBytes> keys;
++  std::string former;
++  if (base::Base64Decode(former_key, &former) && former.size() == 32) {
++    keys.emplace_back(base::as_byte_span(former));
++  }
++  tpk::WipeString(former);
 +  for (const base::FilePath& profile : ProfileFolders(user_data_dir)) {
-+    if (!tpk::FilesWithPortableValues(profile).empty()) {
++    if (!tpk::FilesWithPortableValues(profile, keys).empty()) {
 +      return true;
 +    }
 +  }
@@ -4079,7 +4190,23 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +
 +}  // namespace
 +
++bool IsPortableCopy() {
++  // The portable package's layout (crates/release/src/portable_linux.rs): the
++  // program in ThoronPortable/Application/<version>/, beside `current`, the
++  // launcher one folder up; a copy installed for one user has the mark
++  // `per-user` there and keeps its profile in ~/.config instead.
++  static const bool portable = [] {
++    base::FilePath exe;
++    base::PathService::Get(base::DIR_EXE, &exe);
++    const base::FilePath package = exe.DirName().DirName();
++    return base::PathExists(exe.DirName().Append("current")) && base::PathExists(package.Append("thoron")) &&
++           !base::PathExists(package.Append("per-user"));
++  }();
++  return portable;
++}
++
 +UnlockResult UnlockIfLocked(const base::FilePath& user_data_dir, PrefService* local_state) {
++  IsPortableCopy();  // read now
 +  static base::NoDestructor<base::FilePath> folder(user_data_dir);
 +  g_user_data_dir = folder.get();
 +  base::DeleteFile(user_data_dir.Append(kProblemFile));
@@ -4095,8 +4222,7 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +    const bool without_key =
 +        base::CommandLine::ForCurrentProcess()->HasSwitch("thoron-portable-start-without-key");
 +    bool locked = local_state && local_state->GetBoolean(kLockedPref);
-+    if (!locked && local_state && local_state->GetString(kFormerKeyPref).empty() &&
-+        HoldsLockedValues(user_data_dir)) {
++    if (!locked && local_state && HoldsLockedValues(user_data_dir, local_state->GetString(kFormerKeyPref))) {
 +      // A lock's values, no key file, and Local State says unlocked: Thoron
 +      // never removes a lock so (it turns the values back first and keeps the
 +      // key for the rest), so the key file was taken and Local State edited.
@@ -4116,7 +4242,12 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +                    "sign-ins.");
 +      }
 +      // kept aside, not deleted: they open again if the key file turns up
-+      SetAsideLockedValues(user_data_dir);
++      if (!SetAsideLockedValues(user_data_dir)) {
++        return Quit(kExitCannotUnlock,
++                    "a database with saved passwords or sign-ins that cannot be opened could not be set aside, so "
++                    "Thoron quits and leaves it as it is. A profile or database that is a link is refused: put the "
++                    "real one in this copy's folder. Else check that the drive is not full or read-only.");
++      }
 +      local_state->SetBoolean(kLockedPref, false);
 +      local_state->SetBoolean(kReencryptPendingPref, false);
 +      local_state->CommitPendingWrite();
@@ -4216,10 +4347,10 @@ index 0000000000000000000000000000000000000000..b9b19af0f347c198d00064f5cc53eb25
 +}  // namespace thoron_portable
 diff --git a/chrome/browser/thoron_portable/unlock_linux.h b/chrome/browser/thoron_portable/unlock_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..8cd8c67f504c65c14b5487069cd764766622c5e7
+index 0000000000000000000000000000000000000000..8b977430960c93d6d5be589b960cf28c3417d198
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_linux.h
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,75 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4268,6 +4399,10 @@ index 0000000000000000000000000000000000000000..8cd8c67f504c65c14b5487069cd76476
 +inline constexpr int kExitWrongSecret = 81;   // ask again
 +inline constexpr int kExitCannotUnlock = 82;  // said on stderr; do not ask again
 +inline constexpr int kExitNeedsSecret = 83;   // started without the launcher's pipe
++// The passphrase is right, but its key opens none of the copy's values and the
++// file with the key they are under is gone: the launcher asks whether to start
++// without them.
++inline constexpr int kExitOpensNothing = 84;
 +
 +enum class UnlockResult {
 +  kNotLocked,  // no key file: the copy keeps Chromium's own keys
@@ -4279,6 +4414,10 @@ index 0000000000000000000000000000000000000000..8cd8c67f504c65c14b5487069cd76476
 +// (ChromeBrowserMainPartsLinux::PostCreateMainMessageLoop).
 +UnlockResult UnlockIfLocked(const base::FilePath& user_data_dir, PrefService* local_state);
 +
++// Whether this Thoron runs from the portable package's folder. Read from the
++// drive once, by UnlockIfLocked(), while the UI thread may still wait for it.
++bool IsPortableCopy();
++
 +// True after UnlockIfLocked() gave kQuit, and the exit code the browser stops
 +// with then.
 +bool QuitBeforeStart();
@@ -4289,10 +4428,10 @@ index 0000000000000000000000000000000000000000..8cd8c67f504c65c14b5487069cd76476
 +#endif  // CHROME_BROWSER_THORON_PORTABLE_UNLOCK_LINUX_H_
 diff --git a/chrome/browser/thoron_portable/unlock_win.cc b/chrome/browser/thoron_portable/unlock_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5743c3a8c
+index 0000000000000000000000000000000000000000..08111eb04e2cd807b326069615bd6e998fe471d6
 --- /dev/null
 +++ b/chrome/browser/thoron_portable/unlock_win.cc
-@@ -0,0 +1,355 @@
+@@ -0,0 +1,335 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4310,7 +4449,6 @@ index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5
 +#include "base/files/file_util.h"
 +#include "base/functional/bind.h"
 +#include "base/logging.h"
-+#include "base/strings/cstring_view.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "chrome/browser/thoron_portable/unlock_dialog_win.h"
 +#include "chrome/install_static/thoron_portable.h"
@@ -4324,8 +4462,6 @@ index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5
 +#include "components/thoron_portable_key/recovery_key.h"
 +#include "components/thoron_portable_key/reencrypt_linux.h"
 +#include "components/thoron_portable_key/secret_bytes.h"
-+#include "sql/database.h"
-+#include "sql/statement.h"
 +
 +namespace thoron_portable {
 +
@@ -4334,50 +4470,6 @@ index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5
 +namespace tpk = thoron_portable_key;
 +
 +bool g_quit = false;
-+
-+inline constexpr sql::Database::Tag kDatabaseTag{"ThoronPortableKey"};
-+
-+// True when a saved password or cookie of the copy is encrypted ("v10", the
-+// tag of Chromium's Windows key, or "t10", a lock's own key) while Local State
-+// keeps no key of its own: the values were made under a lock's key. A copy
-+// that was never locked keeps its key in Local State beside such values, and
-+// a new copy has none of them. Read only.
-+bool HoldsLockedValues(const base::FilePath& user_data_dir,
-+                       PrefService* local_state) {
-+  if (!local_state->GetString(tpk::kLocalStateKeyPref).empty()) {
-+    return false;
-+  }
-+  struct Place {
-+    const base::FilePath::CharType* file;
-+    base::cstring_view query;
-+  };
-+  static constexpr Place kPlaces[] = {
-+      {FILE_PATH_LITERAL("Login Data"),
-+       "SELECT 1 FROM logins WHERE CAST(substr(password_value, 1, 3) AS TEXT)"
-+       " IN ('v10', 't10') LIMIT 1"},
-+      {FILE_PATH_LITERAL("Network\\Cookies"),
-+       "SELECT 1 FROM cookies WHERE CAST(substr(encrypted_value, 1, 3) AS TEXT)"
-+       " IN ('v10', 't10') LIMIT 1"},
-+  };
-+  for (const base::FilePath& folder : tpk::ProfileFolders(user_data_dir)) {
-+    for (const Place& place : kPlaces) {
-+      const base::FilePath file = folder.Append(place.file);
-+      if (!base::PathExists(file)) {
-+        continue;
-+      }
-+      sql::Database db(sql::DatabaseOptions().set_read_only(true),
-+                       kDatabaseTag);
-+      if (!db.Open(file)) {
-+        continue;
-+      }
-+      sql::Statement any(db.GetUniqueStatement(place.query));
-+      if (any.is_valid() && any.Step()) {
-+        return true;
-+      }
-+    }
-+  }
-+  return false;
-+}
 +
 +std::u16string ReadProblemText(const tpk::StoredKeyFile& stored) {
 +  if (stored.problem == tpk::StoreProblem::kUnreadable) {
@@ -4410,6 +4502,14 @@ index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5
 +    u"This copy's key file was changed by someone who could not open it, so "
 +    u"Thoron does not trust it. Put back the file \"Thoron Portable Key\" from "
 +    u"a backup of this copy.";
++
++// ReencryptCounts::copy_at_risk
++constexpr char16_t kCopyAtRisk[] =
++    u"A database of this copy is damaged or missing, and its good copy (a file "
++    u"whose name ends in \".thoron-before-lock\" or \".thoron-restore\") could "
++    u"neither be put back nor kept safe, so Thoron quits before anything is "
++    u"lost. Check that the drive is not full, read-only or damaged and that no "
++    u"other program uses this copy's folder, then start Thoron again.";
 +
 +struct Unlock {
 +  base::FilePath folder;
@@ -4481,7 +4581,8 @@ index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5
 +// the values moved to the lock's key once, and the key from before the lock
 +// given back for reading what Chromium keeps elsewhere and what a database
 +// that could not be done still holds. Before any profile opens. False when
-+// the person chose to quit (a lost pre-lock file).
++// the person chose to quit (a lost pre-lock file), or a start would lose the
++// only good copy of a database.
 +bool FinishNewKeyAtStart(const base::FilePath& user_data_dir,
 +                         PrefService* local_state,
 +                         const tpk::SecretBytes& key,
@@ -4494,6 +4595,10 @@ index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5
 +  }
 +  tpk::NewKeyOutcome outcome = tpk::FinishNewKey(
 +      user_data_dir, local_state, key, (file.flags & tpk::kPreLockFlag) != 0);
++  if (outcome.counts.copy_at_risk) {
++    ShowStartupProblem(kCopyAtRisk);
++    return false;
++  }
 +  if (!outcome.unopened.empty()) {
 +    // Chromium drops the cookies it cannot decrypt: never carry on silently.
 +    std::u16string names;
@@ -4549,9 +4654,10 @@ index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5
 +    bool locked = local_state && local_state->GetBoolean(kLockedPref);
 +    bool only_from_values = false;
 +    if (!locked && local_state && install_static::IsThoronPortableCopy() &&
-+        HoldsLockedValues(user_data_dir, local_state)) {
++        tpk::HoldsLockedValues(user_data_dir, *local_state)) {
 +      // A lock's values, no key file, and Local State says unlocked: the key
-+      // file was taken and Local State edited. Treated as locked (from its
++      // file was taken and Local State edited (or the lock was removed on
++      // another PC or account, whose key this one cannot open). Treated as locked (from its
 +      // values, so also when this write does not reach the drive).
 +      locked = true;
 +      only_from_values = true;
@@ -4567,6 +4673,12 @@ index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5
 +        return UnlockResult::kQuit;
 +      }
 +      local_state->SetBoolean(kLockedPref, false);
++      // A key this account does not open says nothing (HoldsLockedValues):
++      // Chromium makes a new one now, so the question is not asked again.
++      if (!tpk::UnprotectLocalStateKey(
++              local_state->GetString(tpk::kLocalStateKeyPref))) {
++        local_state->ClearPref(tpk::kLocalStateKeyPref);
++      }
 +    }
 +    if (install_static::IsThoronPortableCopy()) {
 +      // a lock that failed, or ended before its key file
@@ -4590,8 +4702,15 @@ index 0000000000000000000000000000000000000000..3e12fd4cbacbdb50073bebcf1bde6fb5
 +        // key Local State does not get back (a lock set again after a
 +        // removal); those values are moved to the removed lock's key now.
 +        // Also one an end before the page removed it left.
-+        if (!tpk::FinishMoveAfterRemoval(user_data_dir, local_state,
-+                                         *former)) {
++        bool copy_at_risk = false;
++        const bool moved = tpk::FinishMoveAfterRemoval(
++            user_data_dir, local_state, *former, &copy_at_risk);
++        if (copy_at_risk) {
++          ShowStartupProblem(kCopyAtRisk);
++          g_quit = true;
++          return UnlockResult::kQuit;
++        }
++        if (!moved) {
 +          LOG(WARNING) << "Thoron: values of the keys from before the "
 +                          "removed lock could not all be moved; tried again "
 +                          "at the next start.";
@@ -10794,7 +10913,7 @@ index 9e8523ea452d31c56e1109ef18818e210889e5ee..f8b30fa8ea7742b1ea7801af73774d02
  
  void ImportDataHandler::FileSelected(const ui::SelectedFileInfo& file,
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index 2fb9b5a72df664af25143c041a6403312cf91738..77d52225ef078d407aee206f60dfef39bcc5b316 100644
+index 2fb9b5a72df664af25143c041a6403312cf91738..92af5ce575c48d3f39759fa33f2eb8cbf1b44f22 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 @@ -111,6 +111,7 @@
@@ -12681,10 +12800,10 @@ index 0000000000000000000000000000000000000000..d0fafbafa75adc4e08b11c75f203035c
 +#endif  // CHROME_BROWSER_UI_WEBUI_THORON_ADBLOCK_UI_H_
 diff --git a/chrome/browser/ui/webui/thoron_mail_ui.cc b/chrome/browser/ui/webui/thoron_mail_ui.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1350ae0b9
+index 0000000000000000000000000000000000000000..29c2094e3bad359c19188c86fde7287d9b747f3c
 --- /dev/null
 +++ b/chrome/browser/ui/webui/thoron_mail_ui.cc
-@@ -0,0 +1,2635 @@
+@@ -0,0 +1,2736 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -12724,6 +12843,7 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 +#include "chrome/browser/ui/tabs/tab_strip_model.h"
 +#include "chrome/browser/ui/webui/theme_source.h"
++#include "chrome/browser/ui/webui/thoron_portable_ui.h"
 +#include "base/base64.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_path.h"
@@ -12745,6 +12865,7 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +#include "base/task/thread_pool.h"
 +#include "chrome/browser/browser_process.h"
 +#include "components/os_crypt/async/browser/os_crypt_async.h"
++#include "components/os_crypt/async/browser/thoron_profile_key.h"
 +#include "components/prefs/pref_service.h"
 +#include "components/thoron_mail/imap_check.h"
 +#include "components/thoron_mail/mail_backup.h"
@@ -12882,6 +13003,7 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +    Register("setWatched", &MailHandler::SetWatched);
 +    Register("addImapAccount", &MailHandler::AddImapAccount);
 +    Register("removeImapAccount", &MailHandler::RemoveImapAccount);
++    Register("confirmImapServer", &MailHandler::ConfirmImapServer);
 +    Register("exportBackup", &MailHandler::ExportBackup);
 +    Register("saveBackup", &MailHandler::SaveBackup);
 +    Register("importBackup", &MailHandler::ImportBackup);
@@ -13306,6 +13428,16 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +    }
 +  }
 +
++  // [email, host, port, user]: the server the page showed for a mailbox saved
++  // before passwords were kept with their server is the right one.
++  void ConfirmImapServer(const base::ListValue& args) {
++    if (args.size() == 4 && args[0].is_string() && args[1].is_string() &&
++        args[2].is_int() && args[3].is_string()) {
++      Center().ConfirmImapServer(args[0].GetString(), args[1].GetString(),
++                                 args[2].GetInt(), args[3].GetString());
++    }
++  }
++
 +  // P5.81: [{before, email, password, host, port, user, webmail}] gives ""
 +  // or why it was not changed. An empty password keeps the one it has.
 +  void EditImapAccount(const base::ListValue& args) {
@@ -13631,6 +13763,8 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +// one held, encrypted by the system, so the profile keeps no hash of the
 +// passwords), name, time, error}.
 +constexpr char kAutoBackupPref[] = "thoron_mail.auto_backup";
++// what the passphrase is encrypted with, before it
++constexpr char kAutoBackupSecretStart[] = "Thoron M-Notifier backup 1\n";
 +constexpr char kAutoBackupPrefix[] = "thoron-m-notifier-auto-";
 +constexpr int kMostAutoBackupsKept = 50;
 +
@@ -13872,6 +14006,19 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +  });
 +}
 +
++// Whether a mail secret is kept together with what it is for, and an old one
++// without that waits for the person: in a copy opened with its passphrase in
++// this start, and in every portable one. Someone else may write to such a
++// copy's drive, and its secrets are closed to them without a passphrase too
++// (the Windows account's key, a Linux keyring's). Asked of an unlocked one
++// also because its next lock would otherwise take what was put there. In an
++// installed copy only the person's own account writes the profile: nothing is
++// asked, and the old form stays, which an earlier Thoron reads.
++bool BindsSecrets() {
++  static const bool portable = RunsAsThoronPortableCopy();
++  return portable || os_crypt_async::IsThoronProfileLocked();
++}
++
 +bool IsAddress(const std::string& email) {
 +  const size_t at = email.find('@');
 +  return at != std::string::npos && at > 0 && at + 1 < email.size() &&
@@ -13946,12 +14093,17 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +    const base::DictValue* dict = value.GetIfDict();
 +    const std::string* email = dict ? dict->FindString("email") : nullptr;
 +    const std::string* host = dict ? dict->FindString("host") : nullptr;
-+    const std::string* secret = dict ? dict->FindString("secret") : nullptr;
++    // kept with its server (SecretOf), or the password alone, which is all an
++    // earlier Thoron reads
++    const std::string* bound = dict ? dict->FindString("bound_secret") : nullptr;
++    const std::string* secret =
++        bound ? bound : dict ? dict->FindString("secret") : nullptr;
 +    std::string encrypted;
++    std::string text;
 +    thoron_mail::ImapAccount account;
 +    if (!email || !host || !secret ||
 +        !base::Base64Decode(*secret, &encrypted) ||
-+        !encryptor_->DecryptString(encrypted, &account.password)) {
++        !encryptor_->DecryptString(encrypted, &text)) {
 +      continue;
 +    }
 +    account.email = *email;
@@ -13966,8 +14118,20 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +    if (const std::string* pin = dict->FindString("pin")) {
 +      account.pin = *pin;
 +    }
-+    if (std::optional<thoron_mail::ImapAccount> checked =
-+            CheckedAccount(std::move(account))) {
++    if (!bound) {
++      account.password = std::move(text);
++      account.unconfirmed =
++          BindsSecrets() || dict->FindBool("unconfirmed").value_or(false);
++    } else if (!thoron_mail::TakeSecret(text, account)) {
++      continue;
++    }
++    std::optional<thoron_mail::ImapAccount> checked =
++        CheckedAccount(std::move(account));
++    // one entry for an address, so the server the page shows is the one meant
++    if (checked &&
++        std::ranges::none_of(accounts, [&](const auto& other) {
++          return base::EqualsCaseInsensitiveASCII(other.email, checked->email);
++        })) {
 +      accounts.push_back(std::move(*checked));
 +    }
 +  }
@@ -13982,7 +14146,11 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +  base::ListValue kept;
 +  for (const thoron_mail::ImapAccount& account : accounts) {
 +    std::string encrypted;
-+    if (!encryptor_->EncryptString(account.password, &encrypted)) {
++    // an unconfirmed one never gets the form that says it was confirmed
++    const bool bind = BindsSecrets() && !account.unconfirmed;
++    if (!encryptor_->EncryptString(
++            bind ? thoron_mail::SecretOf(account) : account.password,
++            &encrypted)) {
 +      return false;
 +    }
 +    base::DictValue entry = base::DictValue()
@@ -13991,7 +14159,11 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +                                .Set("port", account.port)
 +                                .Set("user", account.user)
 +                                .Set("webmail", account.webmail)
-+                                .Set("secret", base::Base64Encode(encrypted));
++                                .Set(bind ? "bound_secret" : "secret",
++                                     base::Base64Encode(encrypted));
++    if (account.unconfirmed) {
++      entry.Set("unconfirmed", true);
++    }
 +    // Proton Mail Bridge: the pin of its certificate (not a secret)
 +    if (!account.pin.empty()) {
 +      entry.Set("pin", account.pin);
@@ -14073,6 +14245,22 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +  }
 +}
 +
++void ThoronMailCenter::ConfirmImapServer(const std::string& email,
++                                         const std::string& host,
++                                         int port,
++                                         const std::string& user) {
++  std::vector<thoron_mail::ImapAccount> accounts = service_->imap_accounts();
++  const auto at = std::ranges::find_if(
++      accounts, [&](const thoron_mail::ImapAccount& kept) {
++        return kept.unconfirmed && kept.email == email && kept.host == host &&
++               kept.port == port && kept.user == user;
++      });
++  if (at != accounts.end()) {
++    at->unconfirmed = false;
++    KeepImapAccounts(accounts);
++  }
++}
++
 +void ThoronMailCenter::EditImapAccount(const std::string& before,
 +                                       thoron_mail::ImapAccount account,
 +                                       Told told) {
@@ -14093,6 +14281,11 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +  // an empty password keeps the one it has: it is never shown to be edited
 +  const bool password_typed = !account.password.empty();
 +  if (!password_typed) {
++    if (old->unconfirmed) {
++      // its password may belong to another server than the one shown
++      std::move(told).Run("unconfirmed");
++      return;
++    }
 +    account.password = old->password;
 +  }
 +  std::optional<thoron_mail::ImapAccount> checked =
@@ -14402,8 +14595,10 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +      box->email = account.email;
 +      boxes_changed = true;
 +    }
-+    if (!app_password.empty() && box->password != app_password) {
++    if (!app_password.empty() &&
++        (box->password != app_password || box->unconfirmed)) {
 +      box->password = app_password;
++      box->unconfirmed = false;
 +      boxes_changed = true;
 +    }
 +  } else if (!app_password.empty() &&
@@ -14549,6 +14744,9 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +                                .Set("webmail", account.webmail);
 +    if (with_passwords) {
 +      entry.Set("password", account.password);
++    }
++    if (account.unconfirmed) {
++      entry.Set("unconfirmed", true);
 +    }
 +    // Proton Mail Bridge: the pin of its certificate (not a secret)
 +    if (!account.pin.empty()) {
@@ -14763,6 +14961,7 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +          accounts.size() >= thoron_mail::MailService::kMostImapAccounts) {
 +        continue;
 +      }
++      const thoron_mail::ImapAccount* password_of = nullptr;
 +      thoron_mail::ImapAccount account;
 +      account.email = *email;
 +      account.host = *host;
@@ -14778,10 +14977,12 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +      }
 +      if (const std::string* password = entry->FindString("password")) {
 +        account.password = *password;
++        account.unconfirmed = entry->FindBool("unconfirmed").value_or(false);
 +      } else {
 +        for (const thoron_mail::ImapAccount& old : known) {
 +          if (old.email == *email) {
 +            account.password = old.password;
++            password_of = &old;
 +          }
 +        }
 +      }
@@ -14794,6 +14995,13 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +      }
 +      std::optional<thoron_mail::ImapAccount> checked =
 +          CheckedAccount(std::move(account));
++      // the password kept here goes to a server only the backup names after
++      // the person confirmed it: anyone may have written the file
++      if (checked && password_of) {
++        checked->unconfirmed =
++            password_of->unconfirmed ||
++            !thoron_mail::SameServer(*password_of, *checked);
++      }
 +      if (checked && !has(checked->email)) {
 +        accounts.push_back(std::move(*checked));
 +      }
@@ -15131,8 +15339,7 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +  }
 +  backup.keep =
 +      std::clamp(kept.FindInt("keep").value_or(5), 1, kMostAutoBackupsKept);
-+  const std::string* secret = kept.FindString("secret");
-+  backup.sealed = secret && !secret->empty();
++  backup.sealed = kept.contains("bound_secret") || kept.contains("secret");
 +  if (const base::Value* time = kept.Find("time")) {
 +    backup.last = base::ValueToTime(*time).value_or(base::Time());
 +  }
@@ -15177,14 +15384,20 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +  }
 +  {
 +    ScopedDictPrefUpdate update(profile_->GetPrefs(), kAutoBackupPref);
-+    if (passphrase.empty()) {
-+      update->Remove("secret");
-+    } else {
-+      std::optional<std::string> secret = Encrypted(passphrase);
++    std::optional<std::string> secret;
++    if (!passphrase.empty()) {
++      secret = Encrypted(BindsSecrets()
++                             ? base::StrCat({kAutoBackupSecretStart, passphrase})
++                             : passphrase);
 +      if (!secret) {
 +        return "locked";
 +      }
-+      update->Set("secret", std::move(*secret));
++    }
++    update->Remove("secret");
++    update->Remove("bound_secret");
++    if (secret) {
++      update->Set(BindsSecrets() ? "bound_secret" : "secret",
++                  std::move(*secret));
 +    }
 +  }
 +  CheckAutoBackup(/*even_unchanged=*/false, base::DoNothing());
@@ -15213,15 +15426,22 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +  }
 +  const base::DictValue& kept = profile_->GetPrefs()->GetDict(kAutoBackupPref);
 +  std::string passphrase;
-+  if (const std::string* secret = kept.FindString("secret");
-+      secret && !secret->empty()) {
++  // The passphrase alone is all an earlier Thoron reads or writes, so it is
++  // the newer one when both are there. Where someone else may write the
++  // profile it is asked for again: it seals every mail password, and any
++  // secret of the profile could have been put there.
++  const std::string* alone = kept.FindString("secret");
++  const std::string* secret = alone ? alone : kept.FindString("bound_secret");
++  if (secret) {
 +    std::optional<std::string> opened = Decrypted(*secret);
-+    if (!opened) {
++    if (!opened || (alone ? BindsSecrets()
++                          : !opened->starts_with(kAutoBackupSecretStart))) {
 +      OnAutoBackupWritten(std::string(), std::move(done),
-+                          {std::string(), "locked"});
++                          {std::string(), opened ? "retype" : "locked"});
 +      return;
 +    }
-+    passphrase = std::move(*opened);
++    passphrase = alone ? std::move(*opened)
++                       : opened->substr(std::size(kAutoBackupSecretStart) - 1);
 +  }
 +  std::string json =
 +      base::WriteJsonWithOptions(BackupDict(!passphrase.empty()),
@@ -15322,10 +15542,10 @@ index 0000000000000000000000000000000000000000..c530ffc359d396e552996df3034ecce1
 +WEB_UI_CONTROLLER_TYPE_IMPL(ThoronMailMenuUI)
 diff --git a/chrome/browser/ui/webui/thoron_mail_ui.h b/chrome/browser/ui/webui/thoron_mail_ui.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4799c6d350ece531f3e38ba1be3ceb209f982df7
+index 0000000000000000000000000000000000000000..c5405047d2dda4b8cff20333504a6877a4c173ef
 --- /dev/null
 +++ b/chrome/browser/ui/webui/thoron_mail_ui.h
-@@ -0,0 +1,308 @@
+@@ -0,0 +1,315 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -15395,6 +15615,13 @@ index 0000000000000000000000000000000000000000..4799c6d350ece531f3e38ba1be3ceb20
 +  using Told = base::OnceCallback<void(std::string)>;
 +  void AddImapAccount(thoron_mail::ImapAccount account, Told told);
 +  void RemoveImapAccount(const std::string& email);
++  // The person said that the password kept for this mailbox belongs to this
++  // server (ImapAccount::unconfirmed): it is looked at from now on. Nothing
++  // when the mailbox is not kept with exactly these details.
++  void ConfirmImapServer(const std::string& email,
++                         const std::string& host,
++                         int port,
++                         const std::string& user);
 +  // P5.81: changes the mailbox kept as `before` to `account`. An empty
 +  // password keeps the one it has. When what it signs in with changes (the
 +  // address, the sign-in name, the server, the port or the password), it is
@@ -15636,10 +15863,10 @@ index 0000000000000000000000000000000000000000..4799c6d350ece531f3e38ba1be3ceb20
 +#endif  // CHROME_BROWSER_UI_WEBUI_THORON_MAIL_UI_H_
 diff --git a/chrome/browser/ui/webui/thoron_portable_ui.cc b/chrome/browser/ui/webui/thoron_portable_ui.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31de7adef9
+index 0000000000000000000000000000000000000000..013f460c55c7e4edf36230d14a35e0d6765056ac
 --- /dev/null
 +++ b/chrome/browser/ui/webui/thoron_portable_ui.cc
-@@ -0,0 +1,1144 @@
+@@ -0,0 +1,1174 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -15681,6 +15908,7 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +#include "components/thoron_portable_key/local_state_key.h"
 +#include "components/thoron_portable_key/os_key_store.h"
 +#include "components/thoron_portable_key/recovery_key.h"
++#include "components/thoron_portable_key/reencrypt_linux.h"
 +#include "components/thoron_portable_key/secret_bytes.h"
 +#include "components/thoron_update/snapshot.h"
 +#include "content/public/browser/url_data_source.h"
@@ -15690,7 +15918,10 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +#include "content/public/common/url_constants.h"
 +
 +#if BUILDFLAG(IS_WIN)
-+#include "chrome/browser/thoron_update/thoron_update_win.h"
++#include "chrome/install_static/thoron_portable.h"
++#endif
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/thoron_portable/unlock_linux.h"
 +#endif
 +
 +namespace {
@@ -15729,19 +15960,10 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +
 +bool IsPortableCopy() {
 +#if BUILDFLAG(IS_WIN)
-+  return thoron_update_win::ConfigForThisCopy().kind ==
-+         thoron_update::Kind::kPortable;
++  // as the unlock decides it (unlock_win.cc)
++  return install_static::IsThoronPortableCopy();
 +#elif BUILDFLAG(IS_LINUX)
-+  // The portable package's layout (tools/release/portable_linux.py): the
-+  // program in ThoronPortable/Application/<version>/, beside `current`, the
-+  // launcher one folder up; a copy installed for one user has the mark
-+  // `per-user` there and keeps its profile in ~/.config instead.
-+  base::FilePath exe;
-+  base::PathService::Get(base::DIR_EXE, &exe);
-+  const base::FilePath package = exe.DirName().DirName();
-+  return base::PathExists(exe.DirName().AppendASCII("current")) &&
-+         base::PathExists(package.AppendASCII("thoron")) &&
-+         !base::PathExists(package.AppendASCII("per-user"));
++  return thoron_portable::IsPortableCopy();
 +#else
 +  return false;
 +#endif
@@ -15792,6 +16014,8 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +  // removing the lock: Local State on the drive did not take the keys, so
 +  // the key file stays
 +  bool lock_kept = false;
++  // the files a start set aside in the copy's profiles
++  std::vector<base::FilePath> aside;
 +  // removing the lock on Linux: the proof for the next start (base64)
 +  std::string proof;
 +};
@@ -15801,6 +16025,9 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +  Result result;
 +  std::unique_ptr<tpk::OsKeyStore> store = tpk::CreateOsKeyStore();
 +  result.can_remember = store->IsAvailable();
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++  result.aside = tpk::FilesSetAside(folder);
++#endif
 +  if (!tpk::HasKeyFile(folder)) {
 +    return result;
 +  }
@@ -15837,7 +16064,10 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +                          const std::vector<uint8_t>& previous) {
 +  auto put_back = [&folder, &previous] {
 +    if (previous.empty()) {
-+      tpk::RemoveKeyFile(folder);
++      // nothing is under the new key yet: its file goes whatever is beside it
++      if (!tpk::RemoveKeyFile(folder)) {
++        base::DeleteFile(folder.Append(tpk::kKeyFileName));
++      }
 +    } else {
 +      tpk::WriteKeyFile(folder, previous);
 +    }
@@ -16349,7 +16579,19 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +
 +  void Register(const char* name, Handler handler) {
 +    web_ui()->RegisterMessageCallback(
-+        name, base::BindRepeating(handler, weak_factory_.GetWeakPtr()));
++        name, base::BindRepeating(&ThoronPortableHandler::Handle,
++                                  weak_factory_.GetWeakPtr(), handler));
++  }
++
++  // What was typed is wiped once `handler` read it: the list is this
++  // message's own (WebUIImpl::ProcessWebUIMessage), freed right after.
++  void Handle(Handler handler, const base::ListValue& args) {
++    (this->*handler)(args);
++    for (const base::Value& value : args) {
++      if (value.is_string()) {
++        tpk::WipeString(const_cast<std::string&>(value.GetString()));
++      }
++    }
 +  }
 +
 +  // Runs `task` away from the UI thread (it reads and writes files and
@@ -16379,6 +16621,17 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +          "read-only. Removing the lock keeps every value readable.";
 +    }
 +#endif
++    if (result.message.empty() && !result.aside.empty()) {
++      std::vector<std::string> names;
++      for (const base::FilePath& file : result.aside) {
++        names.push_back(file.AsUTF8Unsafe());
++      }
++      result.message =
++          "Thoron set these files aside in this copy's User Data folder: " +
++          base::JoinString(names, ", ") +
++          ". They may hold saved passwords and sign-ins, some of which open "
++          "without the passphrase. Once nothing is missing, delete them.";
++    }
 +    base::DictValue state;
 +    state.Set("portable", portable_);
 +    state.Set("locked", result.locked);
@@ -16773,6 +17026,10 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +
 +}  // namespace
 +
++bool RunsAsThoronPortableCopy() {
++  return IsPortableCopy();
++}
++
 +ThoronPortableUIConfig::ThoronPortableUIConfig()
 +    : DefaultWebUIConfig(content::kChromeUIScheme, kThoronPortableHost) {}
 +
@@ -16786,10 +17043,10 @@ index 0000000000000000000000000000000000000000..3fa659fbba312a3ea5bb468fe02a5e31
 +ThoronPortableUI::~ThoronPortableUI() = default;
 diff --git a/chrome/browser/ui/webui/thoron_portable_ui.h b/chrome/browser/ui/webui/thoron_portable_ui.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e5e387de3edc6f7812c8b79681d6b3a0e10997e
+index 0000000000000000000000000000000000000000..fc1f2eb8596db13720ab6b79b76ff9a511543788
 --- /dev/null
 +++ b/chrome/browser/ui/webui/thoron_portable_ui.h
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,40 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -16809,6 +17066,9 @@ index 0000000000000000000000000000000000000000..9e5e387de3edc6f7812c8b79681d6b3a
 +// lock. The unlock window at start is chrome/browser/thoron_portable.
 +inline constexpr char kThoronPortableHost[] = "thoron-portable";
 +inline constexpr char kThoronPortableURL[] = "chrome://thoron-portable/";
++
++// Whether this Thoron is a portable copy (it runs from its own folder).
++bool RunsAsThoronPortableCopy();
 +
 +class ThoronPortableUI;
 +
@@ -20525,14 +20785,15 @@ index 4fce66da342cb1b814fcabfa8c06580f8c6fc2d2..4c6a6a15683a2484826d1957c2c06e92
  <translation id="1010148478459329879">В вашем аккаунте Google также могут храниться другие данные истории браузера, например <ph name="BEGIN_LINK_GAA" />история Gemini<ph name="END_LINK_GAA" />. Вы найдете их на странице <ph name="BEGIN_LINK_GMA" />myactivity.google.com<ph name="END_LINK_GMA" />.</translation>
 diff --git a/components/thoron_mail/BUILD.gn b/components/thoron_mail/BUILD.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..b0bcdebf0428b0e605444f7d38f80b4224cc69b8
+index 0000000000000000000000000000000000000000..a99fbc736ad06e92acab40adbaf346bea7de41dd
 --- /dev/null
 +++ b/components/thoron_mail/BUILD.gn
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,67 @@
 +# Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +# found in the LICENSE file.
 +
 +import("//build/rust/rust_static_library.gni")
++import("//testing/test.gni")
 +
 +# What a mail server sends is read here, in Rust: one look at a mailbox over
 +# IMAP (P5.77). The browser only carries the bytes (imap_check.cc).
@@ -20583,6 +20844,16 @@ index 0000000000000000000000000000000000000000..b0bcdebf0428b0e605444f7d38f80b42
 +    "//services/network/public/cpp",
 +    "//third_party/boringssl",
 +    "//url",
++  ]
++}
++
++test("thoron_mail_unittests") {
++  sources = [ "imap_check_unittest.cc" ]
++  deps = [
++    ":thoron_mail",
++    "//base",
++    "//base/test:run_all_unittests",
++    "//testing/gtest",
 +  ]
 +}
 diff --git a/components/thoron_mail/features.cc b/components/thoron_mail/features.cc
@@ -21481,10 +21752,10 @@ index 0000000000000000000000000000000000000000..753dfc535012eaa8817b1b83f3ec91ac
 +}
 diff --git a/components/thoron_mail/imap_check.cc b/components/thoron_mail/imap_check.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..24ec4521c9ee4adb5db90c36359721382ac10609
+index 0000000000000000000000000000000000000000..55395bb31366a77d2bd24ccd4d074fb198533ae9
 --- /dev/null
 +++ b/components/thoron_mail/imap_check.cc
-@@ -0,0 +1,486 @@
+@@ -0,0 +1,516 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -21499,6 +21770,7 @@ index 0000000000000000000000000000000000000000..24ec4521c9ee4adb5db90c3635972138
 +#include "base/functional/bind.h"
 +#include "base/i18n/icu_string_conversions.h"
 +#include "base/location.h"
++#include "base/strings/strcat.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
 +#include "base/strings/utf_string_conversions.h"
@@ -21533,6 +21805,17 @@ index 0000000000000000000000000000000000000000..24ec4521c9ee4adb5db90c3635972138
 +// What a server says in plain text before TLS: a greeting and an answer.
 +constexpr size_t kMostPlainText = 4096;
 +constexpr char kStartTls[] = "s0 STARTTLS\r\n";
++// How a password kept with its server starts (SecretOf).
++constexpr std::string_view kSecretStart = "Thoron M-Notifier mailbox 1\n";
++
++// All that comes before the password. The sign-in name is last: it alone may
++// hold any character, so none of the others can be read out of place.
++std::string BeforePassword(const ImapAccount& account) {
++  return base::StrCat({kSecretStart, account.host, "\n",
++                       base::NumberToString(account.port), "\n", account.pin,
++                       "\n", account.email, "\n", account.webmail, "\n",
++                       account.user, "\n"});
++}
 +
 +// For the offline checks: every look goes to this local server instead, in
 +// plain text ("127.0.0.1:<port>"; nothing but a loopback address is taken).
@@ -21613,6 +21896,24 @@ index 0000000000000000000000000000000000000000..24ec4521c9ee4adb5db90c3635972138
 +ImapCheck::Result::Result(Result&&) = default;
 +ImapCheck::Result& ImapCheck::Result::operator=(Result&&) = default;
 +ImapCheck::Result::~Result() = default;
++
++std::string SecretOf(const ImapAccount& account) {
++  return base::StrCat({BeforePassword(account), account.password});
++}
++
++bool TakeSecret(const std::string& secret, ImapAccount& account) {
++  const std::string before = BeforePassword(account);
++  if (!secret.starts_with(before)) {
++    return false;
++  }
++  account.password = secret.substr(before.size());
++  return true;
++}
++
++bool SameServer(const ImapAccount& a, const ImapAccount& b) {
++  return a.host == b.host && a.port == b.port && a.user == b.user &&
++         a.pin == b.pin;
++}
 +
 +bool IsImapHost(const std::string& host) {
 +  if (host.empty() || host.size() > 253 || host.front() == '.' ||
@@ -21973,10 +22274,10 @@ index 0000000000000000000000000000000000000000..24ec4521c9ee4adb5db90c3635972138
 +}  // namespace thoron_mail
 diff --git a/components/thoron_mail/imap_check.h b/components/thoron_mail/imap_check.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4aa2a527cae279ffab15cbaf3608c4ef31ac408b
+index 0000000000000000000000000000000000000000..be3fe9575d3e54fa3f2d35afcd876567ff0aa313
 --- /dev/null
 +++ b/components/thoron_mail/imap_check.h
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,187 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -22030,7 +22331,21 @@ index 0000000000000000000000000000000000000000..4aa2a527cae279ffab15cbaf3608c4ef
 +  // makes its own certificate, which no authority signs; it is trusted by
 +  // this pin alone.
 +  std::string pin;
++  // Nothing says that its password belongs to this server: it was saved
++  // before passwords were kept with their server (SecretOf), or a backup named
++  // another server for it. Nothing connects until the person said it does.
++  bool unconfirmed = false;
 +};
++
++// What is encrypted for `account` where someone else may write the profile:
++// its password together with where it may be sent, so an entry whose server
++// was changed there, or that was given another entry's secret, is not used.
++std::string SecretOf(const ImapAccount& account);
++// The password out of what SecretOf() gave, into `account`, whose other
++// details are filled in. False when it belongs to other details or is none.
++bool TakeSecret(const std::string& secret, ImapAccount& account);
++// Whether the password of `a` goes to the same place when `b` uses it.
++bool SameServer(const ImapAccount& a, const ImapAccount& b);
 +
 +// True for a host name a look may connect to: letters, digits, dots and
 +// hyphens, as a mail server's name is.
@@ -22150,6 +22465,94 @@ index 0000000000000000000000000000000000000000..4aa2a527cae279ffab15cbaf3608c4ef
 +}  // namespace thoron_mail
 +
 +#endif  // COMPONENTS_THORON_MAIL_IMAP_CHECK_H_
+diff --git a/components/thoron_mail/imap_check_unittest.cc b/components/thoron_mail/imap_check_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..ebe01ba6c5e8a0346e043910f31ce1c64adc4557
+--- /dev/null
++++ b/components/thoron_mail/imap_check_unittest.cc
+@@ -0,0 +1,82 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/thoron_mail/imap_check.h"
++
++#include <string>
++
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace thoron_mail {
++namespace {
++
++ImapAccount Mailbox() {
++  ImapAccount account;
++  account.email = "person@example.com";
++  account.host = "imap.example.com";
++  account.user = "person";
++  account.webmail = "https://mail.example.com/";
++  account.password = "hunter2";
++  return account;
++}
++
++// `account` as it is read from the profile: everything but the password.
++ImapAccount Read(ImapAccount account) {
++  account.password.clear();
++  return account;
++}
++
++TEST(ThoronMailSecretTest, APasswordComesBackWithItsServer) {
++  ImapAccount read = Read(Mailbox());
++  ASSERT_TRUE(TakeSecret(SecretOf(Mailbox()), read));
++  EXPECT_EQ(read.password, "hunter2");
++}
++
++TEST(ThoronMailSecretTest, ASecretOfOtherDetailsIsRefused) {
++  const std::string secret = SecretOf(Mailbox());
++  ImapAccount host = Read(Mailbox());
++  host.host = "imap.example.net";
++  ImapAccount port = Read(Mailbox());
++  port.port = 1993;
++  ImapAccount email = Read(Mailbox());
++  email.email = "other@example.com";
++  ImapAccount user = Read(Mailbox());
++  user.user = "other";
++  ImapAccount webmail = Read(Mailbox());
++  webmail.webmail = "https://mail.example.net/";
++  ImapAccount pin = Read(Mailbox());
++  pin.pin = std::string(64, 'A');
++  for (ImapAccount* changed : {&host, &port, &email, &user, &webmail, &pin}) {
++    EXPECT_FALSE(TakeSecret(secret, *changed));
++    EXPECT_TRUE(changed->password.empty());
++  }
++}
++
++// A password alone, as earlier versions kept it, or any other secret of the
++// profile put in its place, is none.
++TEST(ThoronMailSecretTest, APasswordAloneIsRefused) {
++  ImapAccount read = Read(Mailbox());
++  EXPECT_FALSE(TakeSecret("hunter2", read));
++  EXPECT_TRUE(read.password.empty());
++}
++
++// A backup without passwords takes the one kept here only for the same server.
++TEST(ThoronMailSecretTest, AnotherServerIsNotTheSame) {
++  ImapAccount other = Mailbox();
++  other.webmail.clear();
++  EXPECT_TRUE(SameServer(Mailbox(), other));
++  other.host = "imap.example.net";
++  EXPECT_FALSE(SameServer(Mailbox(), other));
++  other = Mailbox();
++  other.port = 1993;
++  EXPECT_FALSE(SameServer(Mailbox(), other));
++  other = Mailbox();
++  other.user = "other";
++  EXPECT_FALSE(SameServer(Mailbox(), other));
++  other = Mailbox();
++  other.pin = std::string(64, 'A');
++  EXPECT_FALSE(SameServer(Mailbox(), other));
++}
++
++}  // namespace
++}  // namespace thoron_mail
 diff --git a/components/thoron_mail/mail_backup.cc b/components/thoron_mail/mail_backup.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..4d99796529b4be504e552580bf0cf1befe9bb3f1
@@ -22545,10 +22948,10 @@ index 0000000000000000000000000000000000000000..a5e3a57002d3ddd55f6ed110d427aca1
 +}  // namespace thoron_mail
 diff --git a/components/thoron_mail/mail_feed.h b/components/thoron_mail/mail_feed.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4c249e10c731f7b7fc3e2bf12a29b82eaba25e5f
+index 0000000000000000000000000000000000000000..fe6c6060e601b768f36252751de74f85feb76ea0
 --- /dev/null
 +++ b/components/thoron_mail/mail_feed.h
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,76 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -22599,7 +23002,8 @@ index 0000000000000000000000000000000000000000..4c249e10c731f7b7fc3e2bf12a29b82e
 +  // not one of the browser's Google accounts: its index is kFirstImapIndex or
 +  // more, `webmail` is the page its mail is read on (may be empty), and
 +  // `problem` says why the last look at it failed ("" when it went well;
-+  // "sign-in", "offline", "protocol", "too-much"). The counts are then those
++  // "sign-in", "offline", "protocol", "too-much"; "unconfirmed": not looked at
++  // until the person confirms its server). The counts are then those
 +  // of the last look that went well.
 +  bool imap = false;
 +  std::string webmail;
@@ -22626,10 +23030,10 @@ index 0000000000000000000000000000000000000000..4c249e10c731f7b7fc3e2bf12a29b82e
 +#endif  // COMPONENTS_THORON_MAIL_MAIL_FEED_H_
 diff --git a/components/thoron_mail/mail_page.cc b/components/thoron_mail/mail_page.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..af8bc2492afffd5169fa78039c116b6961ca566a
+index 0000000000000000000000000000000000000000..f634bca74bb55cacbcf63de4c7638f73cfbc1067
 --- /dev/null
 +++ b/components/thoron_mail/mail_page.cc
-@@ -0,0 +1,2356 @@
+@@ -0,0 +1,2374 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -23707,7 +24111,7 @@ index 0000000000000000000000000000000000000000..af8bc2492afffd5169fa78039c116b69
 +    if (account.problem) {
 +      // a mailbox the last look could not read
 +      const warn = make('span', 'warn', '!');
-+      warn.title = t(account.problem === 'sign-in' ?
++      warn.title = t(account.problem === 'unconfirmed' ? UNCONFIRMED : account.problem === 'sign-in' ?
 +          'Sign-in refused: its password may have changed. Edit it and give the new password.' :
 +          account.problem === 'certificate' ? CERTIFICATE : 'Could not be reached at the last look.');
 +      row.append(warn);
@@ -23763,6 +24167,7 @@ index 0000000000000000000000000000000000000000..af8bc2492afffd5169fa78039c116b69
 +  write: 'The file could not be written there. Choose another folder.',
 +  verify: 'Reading the file back did not give the backup. Choose another folder.',
 +  locked: 'Its passphrase cannot be read on this PC: type it again.',
++  retype: 'Type its passphrase again: Thoron now keeps it in a safer form. No backup is saved until then.',
 +  wait: 'Passwords cannot be kept yet. Try again in a moment.',
 +  busy: 'A backup is being saved already.',
 +  off: 'Turn it on and choose a folder first.',
@@ -24117,6 +24522,18 @@ index 0000000000000000000000000000000000000000..af8bc2492afffd5169fa78039c116b69
 +  }
 +  // what can be done with it
 +  const actions = make('div', 'buttons');
++  if (account && account.problem === 'unconfirmed') {
++    const {host, port, user} = account.server;
++    box.append(make('p', 'note', t(UNCONFIRMED)),
++               make('p', 'note', `${t('Its password would be sent to')} ${host}:${port} (${user})`));
++    const confirm = make('button', 'main', t('This is its server'));
++    confirm.type = 'button';
++    confirm.addEventListener('click', () => {
++      chrome.send('confirmImapServer', [account.email, host, port, user]);
++      refresh();
++    });
++    actions.append(confirm);
++  }
 +  if (account && account.imap) {
 +    const edit = make('button', 'small', t('Edit'));
 +    edit.type = 'button';
@@ -24205,9 +24622,10 @@ index 0000000000000000000000000000000000000000..af8bc2492afffd5169fa78039c116b69
 +  }
 +  if (account) {
 +    if (account.problem) {
-+      const bad = make('span', 'count bad', t(account.problem === 'sign-in' ? 'Password refused' :
++      const bad = make('span', 'count bad', t(account.problem === 'unconfirmed' ? 'Confirm its server' :
++          account.problem === 'sign-in' ? 'Password refused' :
 +          account.problem === 'certificate' ? 'Certificate changed' : 'Not reached'));
-+      bad.title = t(account.problem === 'sign-in' ?
++      bad.title = t(account.problem === 'unconfirmed' ? UNCONFIRMED : account.problem === 'sign-in' ?
 +          'Sign-in refused: its password may have changed. Edit it and give the new password.' :
 +          account.problem === 'certificate' ? CERTIFICATE : 'Could not be reached at the last look.');
 +      chips.append(bad);
@@ -24405,6 +24823,9 @@ index 0000000000000000000000000000000000000000..af8bc2492afffd5169fa78039c116b69
 +// Proton Mail Bridge's certificate is not the one pinned when its mailbox was added (P5.77)
 +const CERTIFICATE = 'Proton Mail Bridge showed another certificate than the one trusted. If you reinstalled ' +
 +    'Bridge, edit the mailbox and type its Bridge password again to trust the new one.';
++const UNCONFIRMED = 'Thoron cannot tell that the password of this mailbox belongs to its server: an earlier Thoron ' +
++    'saved it, or a backup named another server. Thoron does not connect to it until you confirm the server. If ' +
++    'you do not know the server shown here, remove the mailbox.';
 +const EDIT_ERRORS = {
 +  certificate: CERTIFICATE,
 +  missing: 'This account is no longer there.',
@@ -24508,6 +24929,7 @@ index 0000000000000000000000000000000000000000..af8bc2492afffd5169fa78039c116b69
 +  'busy': 'Another mailbox is being added.',
 +  'locked': 'Passwords cannot be kept yet. Try again in a moment.',
 +  'certificate': CERTIFICATE,
++  'unconfirmed': 'Confirm its server first, or type its password again.',
 +};
 +
 +function serviceOf(email) {
@@ -25012,10 +25434,10 @@ index 0000000000000000000000000000000000000000..529372e73e8bc78edd93e438e343ad21
 +#endif  // COMPONENTS_THORON_MAIL_MAIL_PAGE_H_
 diff --git a/components/thoron_mail/mail_service.cc b/components/thoron_mail/mail_service.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..9394ab70f9057ef215a5276d941904e4c32e594d
+index 0000000000000000000000000000000000000000..b9e6999d35f6be961149bceb4adc22dff68734af
 --- /dev/null
 +++ b/components/thoron_mail/mail_service.cc
-@@ -0,0 +1,711 @@
+@@ -0,0 +1,718 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -25610,6 +26032,13 @@ index 0000000000000000000000000000000000000000..9394ab70f9057ef215a5276d941904e4
 +                   std::ranges::any_of(next_, &MailAccount::imap)
 +               ? std::string()
 +               : std::move(problem));
++    return;
++  }
++  if (imap_[at].unconfirmed) {
++    // its password goes to no server before the person confirmed it
++    ImapCheck::Result result;
++    result.problem = "unconfirmed";
++    OnImapChecked(at, std::move(problem), std::move(result));
 +    return;
 +  }
 +  imap_check_ = std::make_unique<ImapCheck>(
@@ -28616,10 +29045,10 @@ index 0000000000000000000000000000000000000000..8d64f9c8e695b7af9906e78e3c4a5b32
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/local_state_key.cc b/components/thoron_portable_key/local_state_key.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8ec6a180480a0d77e8dd5c277e46fca1703c1c24
+index 0000000000000000000000000000000000000000..7ad06e34835bd724c5b4e6153c0c131eb19c2aae
 --- /dev/null
 +++ b/components/thoron_portable_key/local_state_key.cc
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,323 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -28930,13 +29359,16 @@ index 0000000000000000000000000000000000000000..8ec6a180480a0d77e8dd5c277e46fca1
 +}
 +
 +bool RemoveKeyFile(const base::FilePath& folder) {
-+  bool removed = true;
-+  for (const base::FilePath& path : KeyFilePaths(folder)) {
-+    removed = base::DeleteFile(path) && removed;
++  // The key file itself goes last, and only once the others are gone: when this
++  // fails, the lock is still whole and its caller goes on with it.
++  // "damaged": a file a read kept aside (key_store.cc) goes with the lock too.
++  const base::FilePath main = folder.Append(kKeyFileName);
++  for (const char* extension : {"damaged", "old", "new"}) {
++    if (!base::DeleteFile(main.AddExtensionASCII(extension))) {
++      return false;
++    }
 +  }
-+  // a damaged file a read kept aside (key_store.cc) goes with the lock too
-+  removed = base::DeleteFile(folder.Append(kKeyFileName).AddExtensionASCII("damaged")) && removed;
-+  return removed && !HasKeyFile(folder);
++  return base::DeleteFile(main) && !HasKeyFile(folder);
 +}
 +
 +}  // namespace thoron_portable_key
@@ -29090,10 +29522,10 @@ index 0000000000000000000000000000000000000000..0e6fe997c7987bab3dd68b0203c51e4e
 +#endif  // COMPONENTS_THORON_PORTABLE_KEY_LOCAL_STATE_KEY_H_
 diff --git a/components/thoron_portable_key/local_state_key_unittest.cc b/components/thoron_portable_key/local_state_key_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..cc4b210662965521ecfbd3340124acbe76042f4d
+index 0000000000000000000000000000000000000000..aa0f91e65720238cb699a32968480c5b10ce1642
 --- /dev/null
 +++ b/components/thoron_portable_key/local_state_key_unittest.cc
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,79 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -29155,14 +29587,30 @@ index 0000000000000000000000000000000000000000..cc4b210662965521ecfbd3340124acbe
 +  EXPECT_TRUE(base::IsDirectoryEmpty(dir.GetPath()));
 +}
 +
++TEST(ThoronLocalStateKeyTest, KeyFileStaysWhenWhatIsBesideItCannotGo) {
++  base::ScopedTempDir dir;
++  ASSERT_TRUE(dir.CreateUniqueTempDir());
++  const base::FilePath main = dir.GetPath().Append(kKeyFileName);
++  for (const char* extension : {"damaged", "old", "new"}) {
++    ASSERT_TRUE(base::WriteFile(main, "x"));
++    // a folder with something in it is not deleted as a file
++    const base::FilePath beside = main.AddExtensionASCII(extension);
++    ASSERT_TRUE(base::CreateDirectory(beside.AppendASCII("x")));
++    EXPECT_FALSE(RemoveKeyFile(dir.GetPath())) << extension;
++    EXPECT_TRUE(base::PathExists(main)) << extension;
++    ASSERT_TRUE(base::DeletePathRecursively(beside));
++  }
++  EXPECT_TRUE(RemoveKeyFile(dir.GetPath()));
++}
++
 +}  // namespace
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/new_key_win.cc b/components/thoron_portable_key/new_key_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..40494a85ae46780f744284eec70719b561546e00
+index 0000000000000000000000000000000000000000..d75e4cefd055bc550b325ab339c979c56bc12463
 --- /dev/null
 +++ b/components/thoron_portable_key/new_key_win.cc
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,237 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -29176,14 +29624,19 @@ index 0000000000000000000000000000000000000000..40494a85ae46780f744284eec70719b5
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
 +#include "base/containers/span.h"
++#include "base/strings/cstring_view.h"
 +#include "base/strings/string_util.h"
 +#include "components/prefs/pref_service.h"
 +#include "components/thoron_portable_key/key_file.h"
 +#include "components/thoron_portable_key/local_state_key.h"
++#include "sql/database.h"
++#include "sql/statement.h"
 +
 +namespace thoron_portable_key {
 +
 +namespace {
++
++inline constexpr sql::Database::Tag kDatabaseTag{"ThoronPortableKey"};
 +
 +// `file` as the page names it: its path below User Data.
 +std::string NameBelow(const base::FilePath& user_data_dir,
@@ -29239,6 +29692,50 @@ index 0000000000000000000000000000000000000000..40494a85ae46780f744284eec70719b5
 +    }
 +  }
 +  return out;
++}
++
++bool HoldsLockedValues(const base::FilePath& user_data_dir,
++                       const PrefService& local_state) {
++  const std::string& stored = local_state.GetString(kLocalStateKeyPref);
++  if (UnprotectLocalStateKey(stored)) {
++    return false;
++  }
++  struct Place {
++    const base::FilePath::CharType* file;
++    base::cstring_view query;
++  };
++  static constexpr Place kPlaces[] = {
++      {FILE_PATH_LITERAL("Login Data"),
++       "SELECT 1 FROM logins WHERE CAST(substr(password_value, 1, 3) AS TEXT)"
++       " IN ('t10', ?) LIMIT 1"},
++      {FILE_PATH_LITERAL("Network\\Cookies"),
++       "SELECT 1 FROM cookies WHERE CAST(substr(encrypted_value, 1, 3) AS TEXT)"
++       " IN ('t10', ?) LIMIT 1"},
++  };
++  for (const base::FilePath& folder : ProfileFolders(user_data_dir)) {
++    for (const Place& place : kPlaces) {
++      const base::FilePath file = folder.Append(place.file);
++      if (!base::PathExists(file)) {
++        continue;
++      }
++      sql::Database db(sql::DatabaseOptions().set_read_only(true),
++                       kDatabaseTag);
++      if (!db.Open(file)) {
++        continue;
++      }
++      sql::Statement any(db.GetUniqueStatement(place.query));
++      if (!any.is_valid()) {
++        continue;
++      }
++      // a copy never locked that moved to another PC has a key there this
++      // account does not open, beside "v10" values
++      any.BindString(0, stored.empty() ? "v10" : kPortableKeyTag);
++      if (any.Step()) {
++        return true;
++      }
++    }
++  }
++  return false;
 +}
 +
 +NewKeyOutcome FinishNewKey(const base::FilePath& user_data_dir,
@@ -29321,7 +29818,8 @@ index 0000000000000000000000000000000000000000..40494a85ae46780f744284eec70719b5
 +
 +bool FinishMoveAfterRemoval(const base::FilePath& user_data_dir,
 +                            PrefService* local_state,
-+                            const SecretBytes& former) {
++                            const SecretBytes& former,
++                            bool* copy_at_risk) {
 +  if (!local_state || former.size() != kProfileKeyBytes) {
 +    return false;
 +  }
@@ -29336,6 +29834,9 @@ index 0000000000000000000000000000000000000000..40494a85ae46780f744284eec70719b5
 +    const bool finished = MoveValues(user_data_dir, local_state,
 +                                     pre_lock->keys, former, &counts);
 +    local_state->CommitPendingWrite();
++    if (copy_at_risk && counts.copy_at_risk) {
++      *copy_at_risk = true;
++    }
 +    if (!finished) {
 +      return false;
 +    }
@@ -29349,10 +29850,10 @@ index 0000000000000000000000000000000000000000..40494a85ae46780f744284eec70719b5
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/new_key_win.h b/components/thoron_portable_key/new_key_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..b43029af9b3cceedab27d1f00e53ccd91ea48f21
+index 0000000000000000000000000000000000000000..0f18ec8e5d7bc5200d3be78f4e21fb06474c9572
 --- /dev/null
 +++ b/components/thoron_portable_key/new_key_win.h
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,102 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -29387,6 +29888,14 @@ index 0000000000000000000000000000000000000000..b43029af9b3cceedab27d1f00e53ccd9
 +
 +// Every profile folder of the copy: a folder of User Data with Preferences.
 +std::vector<base::FilePath> ProfileFolders(const base::FilePath& user_data_dir);
++
++// Without a key file: true when a saved password or cookie of the copy is
++// under a lock's key ("t10") while Local State holds no key this Windows
++// account opens, or is encrypted at all ("v10" too) while Local State holds no
++// key. Text in Local State's place for the key is no proof that the lock was
++// removed: only the account can make a key it opens. Read only.
++bool HoldsLockedValues(const base::FilePath& user_data_dir,
++                       const PrefService& local_state);
 +
 +struct NewKeyOutcome {
 +  NewKeyOutcome();
@@ -29438,9 +29947,11 @@ index 0000000000000000000000000000000000000000..b43029af9b3cceedab27d1f00e53ccd9
 +// every profile is done the file is removed. A file that says moved is
 +// removed. Local State's keys are not touched. kNewKeyProblemPref as in
 +// FinishNewKey. True when the copy has no pre-lock file of `former` left.
++// `copy_at_risk`, when given, is set as ReencryptCounts' (never cleared).
 +bool FinishMoveAfterRemoval(const base::FilePath& user_data_dir,
 +                            PrefService* local_state,
-+                            const SecretBytes& former);
++                            const SecretBytes& former,
++                            bool* copy_at_risk = nullptr);
 +
 +}  // namespace thoron_portable_key
 +
@@ -30624,10 +31135,10 @@ index 0000000000000000000000000000000000000000..1e6b8e21f07ad5fbd5bbee8e60f56f21
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/reencrypt_linux.cc b/components/thoron_portable_key/reencrypt_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48ba99f4a8
+index 0000000000000000000000000000000000000000..4872d2764bbb9281ccde1fc55a04d97a61665235
 --- /dev/null
 +++ b/components/thoron_portable_key/reencrypt_linux.cc
-@@ -0,0 +1,975 @@
+@@ -0,0 +1,1297 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -30642,6 +31153,7 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +#include "base/base64.h"
 +#include "base/containers/span.h"
 +#include "base/files/file.h"
++#include "base/files/file_enumerator.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
 +#include "base/files/important_file_writer.h"
@@ -30653,6 +31165,7 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +#include "base/strings/string_util.h"
 +#include "base/strings/string_view_util.h"
 +#include "base/values.h"
++#include "build/build_config.h"
 +#include "components/thoron_portable_key/secret_bytes.h"
 +#include "crypto/aead.h"
 +#include "crypto/aes_cbc.h"
@@ -30661,6 +31174,12 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +#include "sql/database.h"
 +#include "sql/statement.h"
 +#include "sql/transaction.h"
++
++#if BUILDFLAG(IS_WIN)
++#include <windows.h>
++
++#include "base/win/scoped_handle.h"
++#endif
 +
 +namespace thoron_portable_key {
 +
@@ -30671,6 +31190,7 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +constexpr char kBackupSuffix[] = ".thoron-before-lock";
 +constexpr char kWithoutKeySuffix[] = ".thoron-without-key";
 +constexpr char kRestoreSuffix[] = ".thoron-restore";
++constexpr char kKeepSuffix[] = ".thoron-keep";
 +inline constexpr sql::Database::Tag kDatabaseTag{"ThoronPortableKey"};
 +// Chromium's Linux values ("v10", "v11"): AES-128-CBC with sixteen spaces as the
 +// IV (components/os_crypt/async/browser/posix_key_provider.cc).
@@ -30783,13 +31303,64 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +  return done;
 +}
 +
++// Whether the database is there, opens (SQLite then rolls back what was not
++// committed) and has no damaged page. An empty file is none: SQLite would take
++// it for a new database.
++bool Whole(const base::FilePath& file) {
++  if (!base::PathExists(file)) {
++    return false;  // opening it would make one
++  }
++  sql::Database db(sql::DatabaseOptions(), kDatabaseTag);
++  if (!db.Open(file) || !db.Execute("PRAGMA wal_checkpoint(TRUNCATE)")) {
++    return false;
++  }
++  sql::Statement tables(db.GetUniqueStatement("SELECT count(*) FROM sqlite_master"));
++  if (!tables.Step() || tables.ColumnInt(0) == 0) {
++    return false;
++  }
++  sql::Statement check(db.GetUniqueStatement("PRAGMA quick_check(1)"));
++  return check.Step() && check.ColumnString(0) == "ok";
++}
++
++// A symbolic link, or on Windows a junction too: neither Chromium nor Thoron
++// makes one in a profile, and what it leads to is not the copy's to change.
++bool IsLinkOrJunction(const base::FilePath& path) {
++#if BUILDFLAG(IS_WIN)
++  // Asked of the entry itself: a folder's listing can be old while a handle to
++  // the entry is open.
++  base::win::ScopedHandle entry(::CreateFileW(
++      path.value().c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
++  if (!entry.is_valid()) {
++    // what cannot be asked is not trusted
++    const DWORD error = ::GetLastError();
++    return error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;
++  }
++  FILE_ATTRIBUTE_TAG_INFO info;
++  if (!::GetFileInformationByHandleEx(entry.get(), FileAttributeTagInfo, &info, sizeof(info))) {
++    // a drive whose file system knows no reparse points (FAT, exFAT) may not answer
++    return ::GetLastError() != ERROR_INVALID_PARAMETER && ::GetLastError() != ERROR_NOT_SUPPORTED &&
++           ::GetLastError() != ERROR_INVALID_FUNCTION;
++  }
++  // only what stands for another name: a cloud folder's files are reparse
++  // points as well
++  return (info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(info.ReparseTag);
++#else
++  return base::IsLink(path);
++#endif
++}
++
 +// A file that held values the old keys open (a copy, SQLite's journal): its
 +// bytes are overwritten with zeros before it is deleted, so its blocks on the
 +// drive no longer hold them (a flash drive may still keep older blocks of its
-+// own; docs/security/THREAT_MODEL.md, E11).
++// own; docs/security/THREAT_MODEL.md, E11). Of a link only the link goes.
 +void WipeAndDelete(const base::FilePath& path) {
-+  {
-+    base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_WRITE);
++  if (!IsLinkOrJunction(path)) {
++    uint32_t flags = base::File::FLAG_OPEN | base::File::FLAG_WRITE;
++#if BUILDFLAG(IS_POSIX)
++    flags |= base::File::FLAG_NO_FOLLOW;
++#endif
++    base::File file(path, flags);
 +    if (file.IsValid()) {
 +      const int64_t length = file.GetLength();
 +      const std::vector<uint8_t> zeros(64 * 1024, 0);
@@ -30812,31 +31383,151 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +  return base::FilePath(file.value() + base::FilePath::FromASCII(suffix).value());
 +}
 +
-+bool MakeBackup(const base::FilePath& file, const base::FilePath& backup) {
-+  WipeAndDelete(backup);  // one an interrupted start left
-+  if (!Checkpoint(file) || !base::CopyFile(file, backup)) {
++// Whether `file`, a database that is there, may be opened and changed: neither
++// it nor its folder is a link. Links under the names of its side files go
++// first, so SQLite and the wiping never write through one.
++bool MayChange(const base::FilePath& file) {
++  const base::FilePath folder = file.DirName();
++  if (IsLinkOrJunction(file) || IsLinkOrJunction(folder) ||
++      (folder.BaseName().value() == FILE_PATH_LITERAL("Network") && IsLinkOrJunction(folder.DirName()))) {
 +    return false;
 +  }
-+  const auto a = HashOf(file);
-+  const auto b = HashOf(backup);
++  for (const char* suffix : {"-wal", "-shm", "-journal", kBackupSuffix, kRestoreSuffix, kKeepSuffix}) {
++    if (const base::FilePath side = SideFile(file, suffix); IsLinkOrJunction(side)) {
++      base::DeleteFile(side);
++    }
++  }
++  return true;
++}
++
++// The names in `file`'s folder on the drive as they are now. Windows gives no
++// handle for that; there flushing the file writes its own entry.
++void FlushName(const base::FilePath& file) {
++#if BUILDFLAG(IS_POSIX)
++  base::File flushed(file.DirName(), base::File::FLAG_OPEN | base::File::FLAG_READ);
++#else
++  base::File flushed(file, base::File::FLAG_OPEN | base::File::FLAG_WRITE);
++#endif
++  if (flushed.IsValid()) {
++    flushed.Flush();
++  }
++}
++
++// `from` copied to `to`, flushed, and the same byte for byte.
++bool CopyChecked(const base::FilePath& from, const base::FilePath& to) {
++  WipeAndDelete(to);  // one an interrupted start left
++  if (IsLinkOrJunction(to) || !base::CopyFile(from, to)) {
++    return false;
++  }
++  {
++    base::File copy(to, base::File::FLAG_OPEN | base::File::FLAG_WRITE);
++    if (!copy.IsValid() || !copy.Flush()) {
++      return false;
++    }
++  }
++  FlushName(to);
++  const auto a = HashOf(from);
++  const auto b = HashOf(to);
 +  return a && b && *a == *b;
 +}
 +
-+// The database put back from its copy, in one step (a copy beside it, then
-+// renamed over it), so an end in between leaves one or the other whole.
-+void Restore(const base::FilePath& file, const base::FilePath& backup) {
++bool MakeBackup(const base::FilePath& file, const base::FilePath& backup) {
++  return Checkpoint(file) && CopyChecked(file, backup);
++}
++
++// The database put back from its copy, in one step (a checked copy beside it,
++// then renamed over it), so an end in between leaves one or the other whole.
++// SQLite's journal goes only after that: until then it is what makes the
++// database whole again. False, and nothing removed, when it is not put back.
++bool Restore(const base::FilePath& file, const base::FilePath& backup) {
++  const base::FilePath restored = SideFile(file, kRestoreSuffix);
++  if (!CopyChecked(backup, restored) || !base::ReplaceFile(restored, file, nullptr)) {
++    WipeAndDelete(restored);
++    return false;
++  }
++  FlushName(file);  // before what it replaces is wiped
 +  for (const char* suffix : {"-wal", "-shm", "-journal"}) {
 +    WipeAndDelete(SideFile(file, suffix));
 +  }
-+  const base::FilePath restored = SideFile(file, kRestoreSuffix);
-+  if (base::CopyFile(backup, restored) && !base::ReplaceFile(restored, file, nullptr)) {
-+    WipeAndDelete(restored);
++  return true;
++}
++
++// A free name beside `file` for what is set aside, or an empty path when the
++// 99 names are taken (nothing is ever written over).
++base::FilePath FreeAsideName(const base::FilePath& file) {
++  base::FilePath aside = SideFile(file, kWithoutKeySuffix);
++  for (int n = 2; base::PathExists(aside); ++n) {
++    if (n >= 100) {
++      return base::FilePath();
++    }
++    aside = SideFile(file, std::string(kWithoutKeySuffix) + "-" + base::NumberToString(n));
 +  }
++  return aside;
++}
++
++// The mark that a copy beside `file` is still to be kept, on the drive.
++bool MarkCopyToKeep(const base::FilePath& file) {
++  const base::FilePath marker = SideFile(file, kKeepSuffix);
++  if (base::PathExists(marker)) {
++    return true;
++  }
++  {
++    // CREATE: never through a link that has the name
++    base::File made(marker, base::File::FLAG_CREATE | base::File::FLAG_WRITE);
++    if (!made.IsValid() || !made.Flush()) {
++      return false;
++    }
++  }
++  FlushName(marker);
++  return true;
++}
++
++// `copy`, a copy of a damaged database that could not be put back, under a
++// name nothing here deletes: Chromium starts a damaged database anew, and the
++// next start would take the new one for the whole one and wipe the copy. True
++// when it is safe there (or there is none). Otherwise the database is marked,
++// so later starts try again and wipe nothing, and when that fails too
++// `counts` says that the browser must not start.
++bool KeepCopy(const base::FilePath& file, const base::FilePath& copy, ReencryptCounts* counts) {
++  if (!base::PathExists(copy)) {
++    return true;
++  }
++  if (const base::FilePath aside = FreeAsideName(file); !aside.empty()) {
++    // a rename only: base::Move would go on to a copy nobody checked
++    if (base::ReplaceFile(copy, aside, nullptr)) {
++      FlushName(aside);
++      return true;
++    }
++    // a program that holds the copy open lets it be read, if not moved
++    if (CopyChecked(copy, aside)) {
++      return true;
++    }
++    WipeAndDelete(aside);
++  }
++  if (!MarkCopyToKeep(file)) {
++    counts->copy_at_risk = true;
++  }
++  return false;
 +}
 +
 +bool HasPortableTag(base::span<const uint8_t> value) {
 +  return value.size() > kTagSize &&
 +         base::as_string_view(value.first(kTagSize)) == kPortableKeyTag;
++}
++
++// Whether one of `keys` opens `value`.
++bool OpensWithAny(base::span<const SecretBytes> keys, std::string_view tag, base::span<const uint8_t> value) {
++  return std::ranges::any_of(keys, [&](const SecretBytes& key) {
++    if (key.size() != 32) {
++      return false;
++    }
++    std::optional<std::string> plain = DecryptAes256GcmValue(key.span().first<32>(), tag, value);
++    if (!plain) {
++      return false;
++    }
++    WipeString(*plain);
++    return true;
++  });
 +}
 +
 +// How each value is turned: `done` tells a value already in the new form, `read`
@@ -31024,20 +31715,57 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +// SQLite roll back a change that was not committed (the journal is kept
 +// until then); after that the database is whole by itself and the side files
 +// hold only values in their old form, so they are overwritten and go, also
-+// when the database has nothing left to turn. False, and nothing removed,
-+// when the database does not open.
-+bool ClearWhatAnEndLeft(const base::FilePath& file) {
++// when the database has nothing left to turn. A database that is damaged or
++// gone is put back from its copy, when that one is whole; the damaged one is
++// set aside. False when neither is whole; what there is of the copies is then
++// kept under names nothing deletes (KeepCopy). While the mark of a copy that
++// could not be kept is there, a whole database may be one Chromium made since:
++// the copies are kept first, and nothing is wiped until they are.
++bool ClearWhatAnEndLeft(const base::FilePath& file, ReencryptCounts* counts) {
 +  const base::FilePath backup = SideFile(file, kBackupSuffix);
 +  const base::FilePath restored = SideFile(file, kRestoreSuffix);
++  const base::FilePath marker = SideFile(file, kKeepSuffix);
 +  if (!base::PathExists(backup) && !base::PathExists(restored)) {
++    base::DeleteFile(marker);  // an end after the copies were kept
 +    return true;
 +  }
-+  if (!Checkpoint(file)) {
-+    return false;
++  if (Whole(file)) {
++    if (base::PathExists(marker)) {
++      const bool backup_kept = KeepCopy(file, backup, counts);
++      const bool restored_kept = KeepCopy(file, restored, counts);
++      if (!backup_kept || !restored_kept) {
++        return false;
++      }
++    }
++  } else {
++    if (!Whole(backup)) {
++      // a copy that is not kept is not replaced by the other one either
++      if (!KeepCopy(file, backup, counts) || !Whole(restored) || !base::ReplaceFile(restored, backup, nullptr)) {
++        KeepCopy(file, restored, counts);
++        return false;
++      }
++    }
++    if (base::PathExists(file)) {
++      const base::FilePath aside = FreeAsideName(file);
++      if (aside.empty() || !base::Move(file, aside)) {
++        KeepCopy(file, backup, counts);
++        return false;
++      }
++      for (const char* suffix : {"-wal", "-shm", "-journal"}) {
++        if (const base::FilePath side = SideFile(file, suffix); base::PathExists(side)) {
++          base::Move(side, SideFile(aside, suffix));
++        }
++      }
++    }
++    if (!Restore(file, backup)) {
++      KeepCopy(file, backup, counts);
++      return false;
++    }
 +  }
 +  WipeAndDelete(backup);
 +  WipeAndDelete(restored);
 +  WipeAndDelete(SideFile(file, "-journal"));
++  base::DeleteFile(marker);
 +  return true;
 +}
 +
@@ -31052,9 +31780,9 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +};
 +
 +std::vector<PrefPlace> PrefPlaces() {
-+  return {{"thoron_mail.imap_accounts", {"secret"}},
++  return {{"thoron_mail.imap_accounts", {"secret", "bound_secret"}},
 +          {"thoron_mail.google_accounts", {"secret"}},
-+          {"thoron_mail.auto_backup", {"secret", "mark"}},
++          {"thoron_mail.auto_backup", {"secret", "bound_secret", "mark"}},
 +          {"profile.password_hash_data_list", {"username", "hash", "salt_length", "is_gaia"}}};
 +}
 +
@@ -31177,14 +31905,29 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +ReencryptResult TransformProfile(const base::FilePath& profile,
 +                                 const Transform& how,
 +                                 ReencryptCounts* counts) {
++  if (IsLinkOrJunction(profile)) {
++    counts->failed.push_back(profile);
++    return ReencryptResult::kDatabaseFailed;
++  }
++  // First what an end left, for every database: the browser may start whatever
++  // fails below, and Chromium then makes a new one for each that is damaged.
++  std::vector<base::FilePath> not_whole;
++  for (const Place& place : Places()) {
++    const base::FilePath file = profile.Append(place.file);
++    if (MayChange(file) && !ClearWhatAnEndLeft(file, counts)) {
++      not_whole.push_back(file);
++    }
++  }
 +  std::vector<base::FilePath> backups;
 +  ReencryptResult result = ReencryptResult::kDone;
 +  for (const Place& place : Places()) {
 +    const base::FilePath file = profile.Append(place.file);
-+    if (!base::PathExists(file)) {
++    const base::FilePath backup = SideFile(file, kBackupSuffix);
++    const bool whole = std::ranges::find(not_whole, file) == not_whole.end();
++    if (whole && !base::PathExists(file)) {
 +      continue;
 +    }
-+    if (!ClearWhatAnEndLeft(file)) {
++    if (!whole || !MayChange(file)) {
 +      counts->failed.push_back(file);
 +      result = ReencryptResult::kDatabaseFailed;
 +      break;
@@ -31195,7 +31938,6 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +      counts->unreadable += work->unreadable;
 +      continue;
 +    }
-+    const base::FilePath backup = SideFile(file, kBackupSuffix);
 +    if (!MakeBackup(file, backup)) {
 +      WipeAndDelete(backup);
 +      counts->failed.push_back(file);
@@ -31205,7 +31947,13 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +    backups.push_back(backup);
 +    result = TransformDatabase(file, place.columns, how, counts);
 +    if (result != ReencryptResult::kDone) {
-+      Restore(file, backup);
++      if (!Restore(file, backup)) {
++        // the copy stays: the next start wipes it once the database is whole
++        backups.pop_back();
++        if (!Whole(file)) {
++          KeepCopy(file, backup, counts);
++        }
++      }
 +      counts->failed.push_back(file);
 +      break;
 +    }
@@ -31216,11 +31964,67 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +  }
 +  // The copies hold the values in their old form. When a later database
 +  // failed, the earlier ones are turned already and read back fine, so their
-+  // copies go too; the failed one was put back from its copy.
++  // copies go too, and so does the failed one's once it was put back from it.
 +  for (const base::FilePath& backup : backups) {
 +    WipeAndDelete(backup);
 +  }
 +  return result;
++}
++
++// Whether `key` opens a value of the copy's tag anywhere in `profile`: its
++// databases, or its Preferences.
++bool OpensAValue(const base::FilePath& profile, base::span<const SecretBytes> key) {
++  for (const Place& place : Places()) {
++    const base::FilePath file = profile.Append(place.file);
++    if (!base::PathExists(file)) {
++      continue;
++    }
++    sql::Database db(sql::DatabaseOptions().set_read_only(true), kDatabaseTag);
++    if (!db.Open(file)) {
++      continue;
++    }
++    for (const Column& column : place.columns) {
++      if (!HasColumn(db, column)) {
++        continue;
++      }
++      sql::Statement each(db.GetUniqueStatement(SelectOf(column)));
++      while (each.Step()) {
++        if (OpensWithAny(key, kPortableKeyTag, each.ColumnBlob(1))) {
++          return true;
++        }
++      }
++    }
++  }
++  std::string text;
++  if (!base::ReadFileToString(profile.Append(FILE_PATH_LITERAL("Preferences")), &text)) {
++    return false;
++  }
++  std::optional<base::Value> root = base::JSONReader::Read(text, base::JSON_PARSE_RFC);
++  bool opens = false;
++  if (root && root->is_dict()) {
++    ForEachPrefValue(root->GetDict(), [&](std::string& value) {
++      const std::optional<std::vector<uint8_t>> sealed = base::Base64Decode(value);
++      opens = opens || (sealed && OpensWithAny(key, kPortableKeyTag, *sealed));
++    });
++  }
++  return opens;
++}
++
++// Whether the login `id` has a note that is not in `going`: deleting the
++// login would take the note with it (ON DELETE CASCADE).
++bool HasNoteToKeep(sql::Database& db, int64_t id, const std::vector<int64_t>& going) {
++  if (!db.DoesTableExist("password_notes") || !db.DoesColumnExist("password_notes", "parent_id")) {
++    return false;
++  }
++  sql::Statement notes(
++      db.GetUniqueStatement("SELECT rowid FROM password_notes WHERE parent_id = ? AND length(value) > 0"));
++  notes.BindInt64(0, id);
++  while (notes.Step()) {
++    if (std::ranges::find(going, notes.ColumnInt64(0)) == going.end()) {
++      return true;
++    }
++  }
++  return !notes.Succeeded();
 +}
 +
 +}  // namespace
@@ -31270,7 +32074,8 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +  return DecryptAes256GcmValue(key, kPortableKeyTag, value);
 +}
 +
-+std::vector<base::FilePath> FilesWithPortableValues(const base::FilePath& profile) {
++std::vector<base::FilePath> FilesWithPortableValues(const base::FilePath& profile,
++                                                    base::span<const SecretBytes> keys) {
 +  std::vector<base::FilePath> files;
 +  for (const Place& place : Places()) {
 +    const base::FilePath file = profile.Append(place.file);
@@ -31294,6 +32099,13 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +      }
 +    }
 +  }
++  if (!files.empty() && !keys.empty()) {
++    const std::string_view tags[] = {kPortableKeyTag};
++    const std::vector<base::FilePath> unopened = FilesNoKeyOpens(profile, keys, tags);
++    std::erase_if(files, [&unopened](const base::FilePath& file) {
++      return std::ranges::find(unopened, file) == unopened.end();
++    });
++  }
 +  return files;
 +}
 +
@@ -31316,27 +32128,14 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +        continue;
 +      }
 +      for (std::string_view tag : tags) {
-+        sql::Statement first(db.GetUniqueStatement(std::string("SELECT ") + column.column + " FROM " +
-+                                                   column.table + " WHERE CAST(substr(" + column.column +
-+                                                   ", 1, 3) AS TEXT) = ? LIMIT 1"));
-+        first.BindString(0, tag);
-+        if (!first.Step()) {
-+          continue;
++        sql::Statement each(db.GetUniqueStatement(std::string("SELECT ") + column.column + " FROM " +
++                                                  column.table + " WHERE CAST(substr(" + column.column +
++                                                  ", 1, 3) AS TEXT) = ?"));
++        each.BindString(0, tag);
++        while (!unopened && each.Step()) {
++          unopened = !OpensWithAny(keys, tag, each.ColumnBlob(0));
 +        }
-+        const base::span<const uint8_t> value = first.ColumnBlob(0);
-+        const bool opens = std::ranges::any_of(keys, [&](const SecretBytes& key) {
-+          if (key.size() != 32) {
-+            return false;
-+          }
-+          std::optional<std::string> plain = DecryptAes256GcmValue(key.span().first<32>(), tag, value);
-+          if (!plain) {
-+            return false;
-+          }
-+          WipeString(*plain);
-+          return true;
-+        });
-+        if (!opens) {
-+          unopened = true;
++        if (unopened) {
 +          break;
 +        }
 +      }
@@ -31348,40 +32147,28 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +  return files;
 +}
 +
++std::vector<base::FilePath> FilesSetAside(const base::FilePath& user_data_dir) {
++  const base::FilePath pattern = base::FilePath::FromASCII("*" + std::string(kWithoutKeySuffix) + "*");
++  std::vector<base::FilePath> out;
++  base::FileEnumerator folders(user_data_dir, /*recursive=*/false, base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath folder = folders.Next(); !folder.empty(); folder = folders.Next()) {
++    for (const base::FilePath& in : {folder, folder.Append(FILE_PATH_LITERAL("Network"))}) {
++      base::FileEnumerator files(in, /*recursive=*/false, base::FileEnumerator::FILES, pattern.value());
++      for (base::FilePath file = files.Next(); !file.empty(); file = files.Next()) {
++        base::FilePath relative;
++        if (user_data_dir.AppendRelativePath(file, &relative)) {
++          out.push_back(relative);
++        }
++      }
++    }
++  }
++  std::ranges::sort(out);
++  return out;
++}
++
 +bool SetAsideLockedDatabases(const base::FilePath& profile) {
 +  return SetAsideDatabases(FilesWithPortableValues(profile));
 +}
-+
-+namespace {
-+
-+// A free name beside `file` for what is set aside, or an empty path when the
-+// 99 names are taken (nothing is ever written over).
-+base::FilePath FreeAsideName(const base::FilePath& file) {
-+  base::FilePath aside = SideFile(file, kWithoutKeySuffix);
-+  for (int n = 2; base::PathExists(aside); ++n) {
-+    if (n >= 100) {
-+      return base::FilePath();
-+    }
-+    aside = SideFile(file, std::string(kWithoutKeySuffix) + "-" + base::NumberToString(n));
-+  }
-+  return aside;
-+}
-+
-+bool OpensWithAny(base::span<const SecretBytes> keys, std::string_view tag, base::span<const uint8_t> value) {
-+  return std::ranges::any_of(keys, [&](const SecretBytes& key) {
-+    if (key.size() != 32) {
-+      return false;
-+    }
-+    std::optional<std::string> plain = DecryptAes256GcmValue(key.span().first<32>(), tag, value);
-+    if (!plain) {
-+      return false;
-+    }
-+    WipeString(*plain);
-+    return true;
-+  });
-+}
-+
-+}  // namespace
 +
 +bool SetAsideDatabases(base::span<const base::FilePath> files) {
 +  bool all = true;
@@ -31389,7 +32176,7 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +    // a database that does not open (SQLite rolls a hot journal back when it
 +    // does) is left as it is, journal and all
 +    const base::FilePath aside = FreeAsideName(file);
-+    if (aside.empty() || !Checkpoint(file) || !base::Move(file, aside)) {
++    if (aside.empty() || !MayChange(file) || !Checkpoint(file) || !base::Move(file, aside)) {
 +      all = false;
 +      continue;
 +    }
@@ -31407,6 +32194,10 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +  for (const Place& place : Places()) {
 +    const base::FilePath file = profile.Append(place.file);
 +    if (!base::PathExists(file)) {
++      continue;
++    }
++    if (!MayChange(file)) {
++      all = false;
 +      continue;
 +    }
 +    // the rows of each column whose value no key opens
@@ -31450,32 +32241,74 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +      all = false;
 +      continue;
 +    }
-+    sql::Database db(sql::DatabaseOptions(), kDatabaseTag);
-+    // as LoginDatabase does: a deleted login takes its notes and its
-+    // insecure-credential rows with it (ON DELETE CASCADE), no orphan left
-+    bool done = db.Open(file) && db.Execute("PRAGMA foreign_keys = ON");
-+    sql::Transaction transaction(&db);
-+    done = done && transaction.Begin();
-+    for (const auto& [column, ids] : rows) {
-+      for (int64_t id : ids) {
-+        if (!done) {
-+          break;
++    bool done = false;
++    {
++      sql::Database db(sql::DatabaseOptions(), kDatabaseTag);
++      // as LoginDatabase does: a deleted login takes its notes and its
++      // insecure-credential rows with it (ON DELETE CASCADE), no orphan left
++      done = db.Open(file) && db.Execute("PRAGMA foreign_keys = ON");
++      sql::Transaction transaction(&db);
++      done = done && transaction.Begin();
++      std::vector<int64_t> notes_going;
++      for (const auto& [column, ids] : rows) {
++        if (std::string_view(column->table) == "password_notes") {
++          notes_going = ids;
 +        }
-+        sql::Statement remove(
-+            db.GetUniqueStatement(std::string("DELETE FROM ") + column->table + " WHERE rowid = ?"));
-+        remove.BindInt64(0, id);
-+        done = remove.Run();
 +      }
-+    }
-+    if (!done || !transaction.Commit()) {
-+      // nothing was taken out: the copy is not kept, so a later try does
-+      // not leave one more copy of every secret beside it
-+      // (the transaction rolls back when it goes)
-+      WipeAndDelete(aside);
++      for (const auto& [column, ids] : rows) {
++        const bool logins = std::string_view(column->table) == "logins";
++        for (int64_t id : ids) {
++          if (!done) {
++            break;
++          }
++          // a login whose note stays loses only its password: an empty value is
++          // an empty password to Chromium, not one it cannot decrypt
++          sql::Statement remove(db.GetUniqueStatement(
++              logins && HasNoteToKeep(db, id, notes_going)
++                  ? std::string("UPDATE logins SET password_value = x'' WHERE rowid = ?")
++                  : std::string("DELETE FROM ") + column->table + " WHERE rowid = ?"));
++          remove.BindInt64(0, id);
++          done = remove.Run();
++        }
++      }
++      done = done && transaction.Commit();
++    }  // the transaction rolls back when it goes
++    if (!done) {
++      // nothing was taken out: the copy is not kept, so a later try does not
++      // leave one more copy of every secret beside it; but it stays when the
++      // failed write left the database damaged
++      if (Whole(file)) {
++        WipeAndDelete(aside);
++      }
 +      all = false;
 +    }
 +  }
 +  return all;
++}
++
++UnopenedValues TakeOutUnopenedValues(base::span<const base::FilePath> profiles,
++                                     const SecretBytes& key,
++                                     bool person_chose) {
++  const SecretBytes keys[] = {SecretBytes(key.span())};
++  const std::string_view tags[] = {kPortableKeyTag};
++  if (std::ranges::all_of(profiles, [&](const base::FilePath& profile) {
++        return FilesNoKeyOpens(profile, keys, tags).empty();
++      })) {
++    return UnopenedValues::kNone;
++  }
++  const bool opens_some = std::ranges::any_of(
++      profiles, [&](const base::FilePath& profile) { return OpensAValue(profile, keys); });
++  if (!opens_some && !person_chose) {
++    return UnopenedValues::kKeyOpensNone;
++  }
++  bool all = true;
++  for (const base::FilePath& profile : profiles) {
++    all = SetAsideUnopenedValues(profile, keys, tags) && all;
++  }
++  if (all) {
++    return UnopenedValues::kTakenOut;
++  }
++  return opens_some ? UnopenedValues::kSomeLeft : UnopenedValues::kFailed;
 +}
 +
 +ReencryptResult ReencryptProfile(const base::FilePath& profile,
@@ -31605,10 +32438,10 @@ index 0000000000000000000000000000000000000000..ae9b88406c3e1280eb65f47710068f48
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/reencrypt_linux.h b/components/thoron_portable_key/reencrypt_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..8f8b60e9fa28cf5476de96e57b185df626240b86
+index 0000000000000000000000000000000000000000..0f3a9a730a4ecbb42eda5159c1761e79056f66e5
 --- /dev/null
 +++ b/components/thoron_portable_key/reencrypt_linux.h
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,221 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -31653,8 +32486,12 @@ index 0000000000000000000000000000000000000000..8f8b60e9fa28cf5476de96e57b185df6
 +  int already = 0;     // values that had the portable key already
 +  int unreadable = 0;  // values the old key does not read, or reads to what such a
 +                       // value cannot be (another PC's keyring): left as they were
-+  // the database (or Preferences) that could not be done, put back as it was
++  // the database (or Preferences, or a profile folder that is a link) that
++  // could not be done, put back as it was
 +  std::vector<base::FilePath> failed;
++  // the only good copy of a database could be neither set aside nor marked to
++  // be kept: the browser must not start, or the start after it wipes the copy
++  bool copy_at_risk = false;
 +};
 +
 +enum class ReencryptResult {
@@ -31687,7 +32524,13 @@ index 0000000000000000000000000000000000000000..8f8b60e9fa28cf5476de96e57b185df6
 +// which each value is encrypted again and read back with the new key; on any
 +// problem the database is put back from its copy and nothing after it is
 +// touched. Once every database is done the copies are removed: they hold the
-+// values in a form that opens without the passphrase.
++// values in a form that opens without the passphrase. A copy goes only when
++// its database is whole: one that could not be put back keeps its copy, and
++// the next start puts a damaged or missing database back from it (the damaged
++// one is set aside, "<name>.thoron-without-key"). A copy that can be neither put
++// back nor set aside gets a mark beside it ("<name>.thoron-keep"): while that is
++// there each start tries again and wipes nothing. A database that is a link,
++// or in a folder that is one, is not touched and counts as failed.
 +ReencryptResult ReencryptProfile(const base::FilePath& profile,
 +                                 ReadOldValue read_old,
 +                                 base::span<const uint8_t, 32> new_key,
@@ -31735,8 +32578,10 @@ index 0000000000000000000000000000000000000000..8f8b60e9fa28cf5476de96e57b185df6
 +
 +// The password and cookie databases of `profile` that hold a value of a
 +// portable key ("t10"): the copy was locked. Read only; for a key file that
-+// went missing while Local State says the copy is not locked.
-+std::vector<base::FilePath> FilesWithPortableValues(const base::FilePath& profile);
++// went missing while Local State says the copy is not locked. With `keys` (a
++// removed lock's), only those where FilesNoKeyOpens finds one they do not open.
++std::vector<base::FilePath> FilesWithPortableValues(const base::FilePath& profile,
++                                                    base::span<const SecretBytes> keys = {});
 +
 +// The databases FilesWithPortableValues names moved aside
 +// ("<name>.thoron-without-key"), never deleted: the person chose to start
@@ -31745,9 +32590,9 @@ index 0000000000000000000000000000000000000000..8f8b60e9fa28cf5476de96e57b185df6
 +bool SetAsideLockedDatabases(const base::FilePath& profile);
 +
 +// The databases of `profile` (every place the engine moves) where, for one of
-+// `tags`, the first value of a column under that tag is one none of `keys`
-+// (32 bytes each, AES-256-GCM as Chromium's Encryptor writes it) opens. Read
-+// only, one value per column and tag. A locked copy whose pre-lock file is
++// `tags`, a value of a column under that tag is one none of `keys` (32 bytes
++// each, AES-256-GCM as Chromium's Encryptor writes it) opens. Read only; it
++// stops at the first such value. A locked copy whose pre-lock file is
 +// missing, another lock's or damaged finds with it the values that would be
 +// lost without that file (Chromium drops cookies it cannot decrypt): the
 +// start asks the person instead of carrying on.
@@ -31755,9 +32600,14 @@ index 0000000000000000000000000000000000000000..8f8b60e9fa28cf5476de96e57b185df6
 +                                            base::span<const SecretBytes> keys,
 +                                            base::span<const std::string_view> tags);
 +
++// Every file set aside in the copy's profiles ("*.thoron-without-key*"), below
++// `user_data_dir`, for the person to know of: what is in them is as it was
++// when it was set aside, so a value from before a lock opens without it.
++std::vector<base::FilePath> FilesSetAside(const base::FilePath& user_data_dir);
++
 +// `files` moved aside ("<name>.thoron-without-key", or "-2" to "-99" after
 +// it; never over one), as SetAsideLockedDatabases does it. A database that
-+// does not open, or has no free name, stays. False when one stays.
++// does not open, is a link, or has no free name, stays. False when one stays.
 +bool SetAsideDatabases(base::span<const base::FilePath> files);
 +
 +// For a start that goes on without a lost pre-lock file: in each database of
@@ -31765,11 +32615,31 @@ index 0000000000000000000000000000000000000000..8f8b60e9fa28cf5476de96e57b185df6
 +// of `tags` none of `keys` opens, a copy of the whole database is set aside
 +// first (named as SetAsideDatabases names it, checked byte for byte), then
 +// only the rows of those values are deleted, in one transaction; every value
-+// that opens stays where it is. False when a database could not be done (it
-+// is then left as it was).
++// that opens stays where it is (a login with such a note stays too, with an
++// empty password). False when a database could not be done (it is then left as
++// it was).
 +bool SetAsideUnopenedValues(const base::FilePath& profile,
 +                            base::span<const SecretBytes> keys,
 +                            base::span<const std::string_view> tags);
++
++// What a start of a locked Linux copy does about values of the copy's tag that
++// `key`, which the passphrase just opened, does not open, when the pre-lock
++// file that would hold their key is gone.
++enum class UnopenedValues {
++  kNone,          // there are none
++  kTakenOut,      // SetAsideUnopenedValues took them out of every profile
++  kSomeLeft,      // not of every one, but the key opens other values: go on
++  kKeyOpensNone,  // it opens no value of the copy: nothing done, ask the person
++  kFailed,        // the person chose to go on, and a database could not be done
++};
++
++// A few values the key does not open are damaged, or were put back from an
++// older backup: they are taken out and the start goes on. A key that opens
++// none is another matter (the lock's move never ran): nothing is touched until
++// the person chose to start without them (`person_chose`).
++UnopenedValues TakeOutUnopenedValues(base::span<const base::FilePath> profiles,
++                                     const SecretBytes& key,
++                                     bool person_chose);
 +
 +// A value of Chromium's Linux keys ("v10"/"v11" and AES-128-CBC), and its plain
 +// text again, or nothing.
@@ -31795,14 +32665,16 @@ index 0000000000000000000000000000000000000000..8f8b60e9fa28cf5476de96e57b185df6
 +#endif  // COMPONENTS_THORON_PORTABLE_KEY_REENCRYPT_LINUX_H_
 diff --git a/components/thoron_portable_key/reencrypt_linux_unittest.cc b/components/thoron_portable_key/reencrypt_linux_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..ca1e7585210880f986d079e8c0b4ef50d2fb6f75
+index 0000000000000000000000000000000000000000..1df5b96c176e4ab8374054ee8d4a8747c48295b8
 --- /dev/null
 +++ b/components/thoron_portable_key/reencrypt_linux_unittest.cc
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,691 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_portable_key/reencrypt_linux.h"
++
++#include <unistd.h>
 +
 +#include <array>
 +#include <optional>
@@ -31811,6 +32683,7 @@ index 0000000000000000000000000000000000000000..ca1e7585210880f986d079e8c0b4ef50
 +#include <vector>
 +
 +#include "base/containers/span.h"
++#include "base/files/file.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
@@ -31818,6 +32691,7 @@ index 0000000000000000000000000000000000000000..ca1e7585210880f986d079e8c0b4ef50
 +#include "base/test/bind.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/strings/cstring_view.h"
++#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
 +#include "base/strings/string_view_util.h"
 +#include "base/test/task_environment.h"
@@ -31919,6 +32793,346 @@ index 0000000000000000000000000000000000000000..ca1e7585210880f986d079e8c0b4ef50
 +  // no copy of the old values is left behind
 +  EXPECT_FALSE(base::PathExists(dir_.GetPath().Append("Login Data.thoron-before-lock")));
 +  EXPECT_FALSE(base::PathExists(dir_.GetPath().Append("Network/Cookies.thoron-before-lock")));
++}
++
++// A database whose writing fails and whose copy cannot be put back (a folder
++// has the name the restore needs) keeps that copy, and the next start wipes it
++// only once it saw that the database is whole.
++TEST_F(ThoronReencryptTest, ACopyThatCannotBePutBackIsKept) {
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB, "
++                     "CHECK (id <> 2 OR substr(password_value, 1, 3) <> CAST('t10' AS BLOB)))"});
++  Insert(login, "INSERT INTO logins VALUES (1, ?)", std::string("old:") + ("one"));
++  Insert(login, "INSERT INTO logins VALUES (2, ?)", std::string("old:") + ("two"));
++  const std::vector<std::string> before = Values(login, "SELECT password_value FROM logins ORDER BY id");
++  const base::FilePath in_the_way = dir_.GetPath().AppendASCII("Login Data.thoron-restore");
++  ASSERT_TRUE(base::CreateDirectory(in_the_way.AppendASCII("full")));
++
++  ReencryptCounts counts;
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDatabaseFailed);
++  const base::FilePath copy = dir_.GetPath().AppendASCII("Login Data.thoron-before-lock");
++  ASSERT_TRUE(base::PathExists(copy));
++  EXPECT_EQ(Values(copy, "SELECT password_value FROM logins ORDER BY id"), before);
++  EXPECT_EQ(Values(login, "SELECT password_value FROM logins ORDER BY id"), before);
++
++  ASSERT_TRUE(base::DeletePathRecursively(in_the_way));
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDatabaseFailed);
++  EXPECT_FALSE(base::PathExists(copy));
++  EXPECT_EQ(Values(login, "SELECT password_value FROM logins ORDER BY id"), before);
++}
++
++// A database that is gone while its copy is damaged comes back from the copy
++// that was being put back; when none is whole, both are kept under names a
++// later start does not wipe, also once Chromium made a new database.
++TEST_F(ThoronReencryptTest, CopiesThatAreNotWholeAreNeverWiped) {
++  const base::FilePath folder = dir_.GetPath();
++  const base::FilePath login = folder.AppendASCII("Login Data");
++  const base::FilePath copy = folder.AppendASCII("Login Data.thoron-before-lock");
++  const base::FilePath restore = folder.AppendASCII("Login Data.thoron-restore");
++  const base::FilePath aside = folder.AppendASCII("Login Data.thoron-without-key");
++  const base::FilePath second = folder.AppendASCII("Login Data.thoron-without-key-2");
++  const std::vector<std::string> make = {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"};
++  Make("Login Data", make);
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", std::string("old:") + ("hunter2"));
++  ASSERT_TRUE(base::Move(login, restore));
++  ASSERT_TRUE(base::WriteFile(copy, "a damaged copy"));
++  ReencryptCounts counts;
++  ASSERT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDone);
++  const std::vector<std::string> rows = Values(login, "SELECT password_value FROM logins");
++  ASSERT_EQ(rows.size(), 1u);
++  EXPECT_EQ(DecryptWithPortableKey(key_, base::as_byte_span(rows[0])), "hunter2");
++  EXPECT_FALSE(base::PathExists(restore));
++  ASSERT_TRUE(base::DeleteFile(aside));
++
++  ASSERT_TRUE(base::DeleteFile(login));
++  ASSERT_TRUE(base::WriteFile(copy, "copy"));
++  ASSERT_TRUE(base::WriteFile(restore, "restore"));
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDatabaseFailed);
++  Make("Login Data", make);
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDone);
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(aside, &text));
++  EXPECT_EQ(text, "copy");
++  ASSERT_TRUE(base::ReadFileToString(second, &text));
++  EXPECT_EQ(text, "restore");
++}
++
++// A good copy that can be neither put back (a folder has the name the restore
++// needs) nor moved or copied aside (every name is taken) is marked, and the
++// next two starts, with a new database of Chromium's in place, leave it as it
++// is; once a name is free it is kept there and the mark goes.
++TEST_F(ThoronReencryptTest, ACopyThatCannotBeMovedOrCopiedIsNeverWiped) {
++  const base::FilePath folder = dir_.GetPath();
++  const base::FilePath login = folder.AppendASCII("Login Data");
++  const base::FilePath copy = folder.AppendASCII("Login Data.thoron-before-lock");
++  const base::FilePath in_the_way = folder.AppendASCII("Login Data.thoron-restore");
++  const base::FilePath aside = folder.AppendASCII("Login Data.thoron-without-key");
++  const base::FilePath marker = folder.AppendASCII("Login Data.thoron-keep");
++  const std::vector<std::string> make = {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"};
++  Make("Login Data", make);
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", std::string("old:") + ("hunter2"));
++  const std::vector<std::string> before = Values(login, "SELECT password_value FROM logins");
++  ASSERT_TRUE(base::Move(login, copy));
++  ASSERT_TRUE(base::CreateDirectory(in_the_way.AppendASCII("full")));
++  ASSERT_TRUE(base::WriteFile(aside, "taken"));
++  for (int n = 2; n < 100; ++n) {
++    ASSERT_TRUE(base::WriteFile(
++        folder.AppendASCII("Login Data.thoron-without-key-" + base::NumberToString(n)), "taken"));
++  }
++  ReencryptCounts counts;
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDatabaseFailed);
++  EXPECT_TRUE(base::PathExists(marker));
++  Make("Login Data", make);
++  for (int start = 0; start < 2; ++start) {
++    EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDatabaseFailed);
++    EXPECT_EQ(Values(copy, "SELECT password_value FROM logins"), before);
++    EXPECT_TRUE(base::PathExists(marker));
++  }
++  EXPECT_FALSE(counts.copy_at_risk);
++
++  ASSERT_TRUE(base::DeletePathRecursively(in_the_way));
++  ASSERT_TRUE(base::DeleteFile(aside));
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDone);
++  EXPECT_EQ(Values(aside, "SELECT password_value FROM logins"), before);
++  EXPECT_FALSE(base::PathExists(copy));
++  EXPECT_FALSE(base::PathExists(marker));
++}
++
++// Only the copy that was being put back is left: it is used, not wiped later.
++TEST_F(ThoronReencryptTest, ACopyBeingPutBackAloneIsUsed) {
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"});
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", std::string("old:") + ("hunter2"));
++  ASSERT_TRUE(base::Move(login, dir_.GetPath().AppendASCII("Login Data.thoron-restore")));
++  ReencryptCounts counts;
++  ASSERT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDone);
++  const std::vector<std::string> rows = Values(login, "SELECT password_value FROM logins");
++  ASSERT_EQ(rows.size(), 1u);
++  EXPECT_EQ(DecryptWithPortableKey(key_, base::as_byte_span(rows[0])), "hunter2");
++}
++
++// When even the mark cannot be written, the caller is told that the browser
++// must not start; the copy is put back once the folder can be written again.
++TEST_F(ThoronReencryptTest, ACopyThatCannotEvenBeMarkedStopsTheStart) {
++  if (geteuid() == 0) {
++    GTEST_SKIP() << "root writes to every folder";
++  }
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"});
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", std::string("old:") + ("hunter2"));
++  ASSERT_TRUE(base::Move(login, dir_.GetPath().Append("Login Data.thoron-before-lock")));
++  ASSERT_TRUE(base::SetPosixFilePermissions(dir_.GetPath(), 0500));
++  ReencryptCounts counts;
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDatabaseFailed);
++  EXPECT_TRUE(counts.copy_at_risk);
++  ASSERT_TRUE(base::SetPosixFilePermissions(dir_.GetPath(), 0700));
++  ReencryptCounts again;
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &again), ReencryptResult::kDone);
++  EXPECT_FALSE(again.copy_at_risk);
++  EXPECT_EQ(again.passwords, 1);
++}
++
++// A locked copy whose pre-lock file is gone, with one value its key does not
++// open: that one is taken out, a whole copy kept, and the rest stays, also a
++// note of the login it belonged to. A key that opens nothing changes nothing
++// until the person chose.
++TEST_F(ThoronReencryptTest, OneStrayValueIsTakenOutAndTheRestStays) {
++  std::array<uint8_t, 32> other;
++  other.fill(8);
++  const base::FilePath login = Make(
++      "Login Data",
++      {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)",
++       "CREATE TABLE password_notes (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL REFERENCES logins "
++       "ON DELETE CASCADE, value BLOB)"});
++  Insert(login, "INSERT INTO logins VALUES (1, ?)", EncryptWithPortableKey(other, "stray"));
++  Insert(login, "INSERT INTO logins VALUES (2, ?)", EncryptWithPortableKey(key_, "hunter2"));
++  Insert(login, "INSERT INTO logins VALUES (3, ?)", EncryptWithPortableKey(other, "stray with a note"));
++  Insert(login, "INSERT INTO password_notes VALUES (1, 3, ?)", EncryptWithPortableKey(key_, "a note"));
++  const base::FilePath aside = dir_.GetPath().Append("Login Data.thoron-without-key");
++  static constexpr char kLogins[] = "SELECT password_value FROM logins ORDER BY id";
++  const std::vector<std::string> before = Values(login, kLogins);
++  const std::vector<base::FilePath> profiles = {dir_.GetPath()};
++
++  std::array<uint8_t, 32> none;
++  none.fill(9);
++  EXPECT_EQ(TakeOutUnopenedValues(profiles, SecretBytes(none), false), UnopenedValues::kKeyOpensNone);
++  EXPECT_EQ(Values(login, kLogins), before);
++  EXPECT_FALSE(base::PathExists(aside));
++
++  EXPECT_EQ(TakeOutUnopenedValues(profiles, SecretBytes(key_), false), UnopenedValues::kTakenOut);
++  EXPECT_EQ(Values(aside, kLogins), before);
++  const std::vector<std::string> after = Values(login, kLogins);
++  ASSERT_EQ(after.size(), 2u);
++  EXPECT_EQ(DecryptWithPortableKey(key_, base::as_byte_span(after[0])), "hunter2");
++  EXPECT_EQ(after[1], "");
++  const std::vector<std::string> notes = Values(login, "SELECT value FROM password_notes");
++  ASSERT_EQ(notes.size(), 1u);
++  EXPECT_EQ(DecryptWithPortableKey(key_, base::as_byte_span(notes[0])), "a note");
++  EXPECT_EQ(TakeOutUnopenedValues(profiles, SecretBytes(key_), false), UnopenedValues::kNone);
++  ReencryptCounts counts;
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDone);
++  EXPECT_EQ(counts.unreadable, 0);
++
++  // the person chose to go on with a key that opens nothing
++  EXPECT_EQ(TakeOutUnopenedValues(profiles, SecretBytes(none), true), UnopenedValues::kTakenOut);
++  EXPECT_EQ(Values(login, "SELECT password_value FROM logins WHERE length(password_value) > 0").size(), 0u);
++}
++
++// A stray value that cannot be taken out (every name for the copy is taken)
++// does not stop a key that opens the rest.
++TEST_F(ThoronReencryptTest, AStrayValueThatStaysDoesNotStopTheStart) {
++  std::array<uint8_t, 32> other;
++  other.fill(8);
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"});
++  Insert(login, "INSERT INTO logins VALUES (1, ?)", EncryptWithPortableKey(other, "stray"));
++  Insert(login, "INSERT INTO logins VALUES (2, ?)", EncryptWithPortableKey(key_, "hunter2"));
++  ASSERT_TRUE(base::WriteFile(dir_.GetPath().Append("Login Data.thoron-without-key"), "taken"));
++  for (int n = 2; n < 100; ++n) {
++    ASSERT_TRUE(base::WriteFile(
++        dir_.GetPath().Append("Login Data.thoron-without-key-" + base::NumberToString(n)), "taken"));
++  }
++  const std::vector<base::FilePath> profiles = {dir_.GetPath()};
++  EXPECT_EQ(TakeOutUnopenedValues(profiles, SecretBytes(key_), false), UnopenedValues::kSomeLeft);
++  EXPECT_EQ(Values(login, "SELECT password_value FROM logins").size(), 2u);
++  std::array<uint8_t, 32> none;
++  none.fill(9);
++  EXPECT_EQ(TakeOutUnopenedValues(profiles, SecretBytes(none), true), UnopenedValues::kFailed);
++}
++
++// What was set aside is found in every profile, to be named to the person.
++TEST_F(ThoronReencryptTest, FilesSetAsideAreFound) {
++  EXPECT_TRUE(FilesSetAside(dir_.GetPath()).empty());
++  const base::FilePath login = base::FilePath::FromASCII("Default").AppendASCII("Login Data.thoron-without-key-2");
++  const base::FilePath jar =
++      base::FilePath::FromASCII("Default").AppendASCII("Network").AppendASCII("Cookies.thoron-without-key");
++  ASSERT_TRUE(base::CreateDirectory(dir_.GetPath().Append(jar).DirName()));
++  ASSERT_TRUE(base::WriteFile(dir_.GetPath().Append(login), "x"));
++  ASSERT_TRUE(base::WriteFile(dir_.GetPath().Append(jar), "x"));
++  EXPECT_EQ(FilesSetAside(dir_.GetPath()), (std::vector<base::FilePath>{login, jar}));
++}
++
++// One value a key opens says nothing about the next one.
++TEST_F(ThoronReencryptTest, EveryValueIsLookedAtNotOnlyTheFirst) {
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"});
++  std::array<uint8_t, 32> other;
++  other.fill(8);
++  std::vector<SecretBytes> keys;
++  keys.emplace_back(other);
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", EncryptWithPortableKey(other, "planted"));
++  EXPECT_TRUE(FilesWithPortableValues(dir_.GetPath(), keys).empty());
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", EncryptWithPortableKey(key_, "pw"));
++  EXPECT_EQ(FilesWithPortableValues(dir_.GetPath(), keys), std::vector<base::FilePath>{login});
++}
++
++// A database an end left damaged (a page of it is junk, though it opens) or
++// gone is put back from its whole copy at the next start, then done.
++TEST_F(ThoronReencryptTest, ADamagedOrMissingDatabaseIsPutBackFromItsCopy) {
++  for (const bool missing : {false, true}) {
++    SCOPED_TRACE(missing);
++    const base::FilePath login = Make(
++        "Login Data", {"DROP TABLE IF EXISTS logins",
++                       "CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)",
++                       "WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 200) "
++                       "INSERT INTO logins SELECT i, zeroblob(300) FROM n"});
++    Insert(login, "UPDATE logins SET password_value = ? WHERE id = 200", std::string("old:") + ("hunter2"));
++    const base::FilePath copy = dir_.GetPath().AppendASCII("Login Data.thoron-before-lock");
++    ASSERT_TRUE(base::CopyFile(login, copy));
++    if (missing) {
++      ASSERT_TRUE(base::DeleteFile(login));
++    } else {
++      base::File file(login, base::File::FLAG_OPEN | base::File::FLAG_WRITE);
++      ASSERT_TRUE(file.IsValid());
++      ASSERT_GT(file.GetLength(), 6 * 4096);
++      ASSERT_TRUE(file.WriteAndCheck(4 * 4096, std::vector<uint8_t>(4096, 0xff)));
++    }
++
++    ReencryptCounts counts;
++    ASSERT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDone);
++    EXPECT_EQ(counts.passwords, 1);
++    const std::vector<std::string> rows = Values(login, "SELECT password_value FROM logins ORDER BY id");
++    ASSERT_EQ(rows.size(), 200u);
++    EXPECT_EQ(DecryptWithPortableKey(key_, base::as_byte_span(rows.back())), "hunter2");
++    EXPECT_FALSE(base::PathExists(copy));
++    // the damaged one is set aside, not deleted
++    const base::FilePath aside = dir_.GetPath().AppendASCII("Login Data.thoron-without-key");
++    EXPECT_EQ(base::PathExists(aside), !missing);
++    ASSERT_TRUE(base::DeleteFile(aside));
++  }
++}
++
++// What a link in the profile leads to is not the copy's: a linked database or
++// folder is refused, and of a link under a side file's name only the link goes.
++TEST_F(ThoronReencryptTest, LinksAreNeverFollowed) {
++  base::ScopedTempDir outside;
++  ASSERT_TRUE(outside.CreateUniqueTempDir());
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"});
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", "old:hunter2");
++  std::vector<base::FilePath> files;
++  for (const char* suffix : {"-journal", ".thoron-before-lock", ".thoron-restore"}) {
++    files.push_back(outside.GetPath().Append(std::string("file") + suffix));
++    ASSERT_TRUE(base::WriteFile(files.back(), "someone's file"));
++    // SQLite leaves its journal, emptied, beside the database
++    const base::FilePath link(login.value() + suffix);
++    ASSERT_TRUE(base::DeleteFile(link));
++    ASSERT_TRUE(base::CreateSymbolicLink(files.back(), link));
++  }
++  ReencryptCounts counts;
++  ASSERT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDone);
++  EXPECT_EQ(counts.passwords, 1);
++  for (const base::FilePath& file : files) {
++    std::string text;
++    ASSERT_TRUE(base::ReadFileToString(file, &text));
++    EXPECT_EQ(text, "someone's file") << file;
++  }
++
++  // a linked database, and a linked folder
++  const base::FilePath jar = Make(
++      "elsewhere/Cookies", {"CREATE TABLE cookies (host_key TEXT, encrypted_value BLOB)"});
++  Insert(jar, "INSERT INTO cookies VALUES ('a', ?)", "old:cookie");
++  const base::FilePath linked_file = dir_.GetPath().Append("Cookies");
++  ASSERT_TRUE(base::CreateSymbolicLink(jar, linked_file));
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDatabaseFailed);
++  EXPECT_FALSE(SetAsideDatabases(std::vector<base::FilePath>{linked_file}));
++  ASSERT_TRUE(base::DeleteFile(linked_file));
++  ASSERT_TRUE(base::CreateSymbolicLink(jar.DirName(), dir_.GetPath().Append("Network")));
++  EXPECT_EQ(ReencryptProfile(dir_.GetPath(), ReadOld, key_, &counts), ReencryptResult::kDatabaseFailed);
++  // and a linked profile
++  const base::FilePath profile = outside.GetPath().Append("Profile 1");
++  ASSERT_TRUE(base::CreateSymbolicLink(jar.DirName(), profile));
++  counts.failed.clear();
++  EXPECT_EQ(ReencryptProfile(profile, ReadOld, key_, &counts), ReencryptResult::kDatabaseFailed);
++  EXPECT_EQ(counts.failed, std::vector<base::FilePath>{profile});
++  EXPECT_EQ(Values(jar, "SELECT encrypted_value FROM cookies"), std::vector<std::string>{"old:cookie"});
++}
++
++// A linked database with a lock's values is found, and the start that would go
++// on without them is told that it was not set aside.
++TEST_F(ThoronReencryptTest, ALinkedLockedDatabaseIsNotSetAside) {
++  const base::FilePath jar = Make(
++      "elsewhere/Cookies", {"CREATE TABLE cookies (host_key TEXT, encrypted_value BLOB)"});
++  Insert(jar, "INSERT INTO cookies VALUES ('a', ?)", EncryptWithPortableKey(key_, "cookie"));
++  ASSERT_TRUE(base::CreateSymbolicLink(jar.DirName(), dir_.GetPath().Append("Network")));
++  EXPECT_FALSE(SetAsideLockedDatabases(dir_.GetPath()));
++  EXPECT_TRUE(base::PathExists(jar));
++}
++
++// A former key counts only when it opens what the copy holds.
++TEST_F(ThoronReencryptTest, OnlyAKeyThatOpensTheValuesSaysTheLockWasRemoved) {
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"});
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", EncryptWithPortableKey(key_, "pw"));
++  std::array<uint8_t, 32> other;
++  other.fill(8);
++  std::vector<SecretBytes> wrong;
++  wrong.emplace_back(other);
++  std::vector<SecretBytes> right;
++  right.emplace_back(key_);
++  EXPECT_EQ(FilesWithPortableValues(dir_.GetPath()), std::vector<base::FilePath>{login});
++  EXPECT_EQ(FilesWithPortableValues(dir_.GetPath(), wrong), std::vector<base::FilePath>{login});
++  EXPECT_TRUE(FilesWithPortableValues(dir_.GetPath(), right).empty());
 +}
 +
 +TEST_F(ThoronReencryptTest, ADatabaseThatCannotBeReadIsLeftAsItWas) {
@@ -32148,10 +33362,10 @@ index 0000000000000000000000000000000000000000..ca1e7585210880f986d079e8c0b4ef50
 +}  // namespace thoron_portable_key
 diff --git a/components/thoron_portable_key/reencrypt_win_unittest.cc b/components/thoron_portable_key/reencrypt_win_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..28c8e209b88d7b190041e802833bd228982169c6
+index 0000000000000000000000000000000000000000..cbbd34b233f73c67cbab134a84904377122ed57c
 --- /dev/null
 +++ b/components/thoron_portable_key/reencrypt_win_unittest.cc
-@@ -0,0 +1,1226 @@
+@@ -0,0 +1,1444 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -32171,6 +33385,7 @@ index 0000000000000000000000000000000000000000..28c8e209b88d7b190041e802833bd228
 +#include <vector>
 +
 +#include "base/containers/span.h"
++#include "base/files/file.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
@@ -32181,6 +33396,7 @@ index 0000000000000000000000000000000000000000..28c8e209b88d7b190041e802833bd228
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_view_util.h"
 +#include "base/test/bind.h"
++#include "base/test/file_path_reparse_point_win.h"
 +#include "base/json/json_reader.h"
 +#include "base/json/json_writer.h"
 +#include "base/base64.h"
@@ -32510,6 +33726,202 @@ index 0000000000000000000000000000000000000000..28c8e209b88d7b190041e802833bd228
 +  EXPECT_FALSE(AnyCopyLeft());
 +}
 +
++// A database whose writing fails and whose copy cannot be put back (a folder
++// has the name the restore needs) keeps that copy, and the next start wipes it
++// only once it saw that the database is whole.
++TEST_F(ThoronWindowsNewKeyTest, ACopyThatCannotBePutBackIsKept) {
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB, "
++                     "CHECK (id <> 2 OR substr(password_value, 1, 3) <> CAST('t10' AS BLOB)))"});
++  Insert(login, "INSERT INTO logins VALUES (1, ?)", Old("one"));
++  Insert(login, "INSERT INTO logins VALUES (2, ?)", Old("two"));
++  const std::vector<std::string> before = Values(login, "SELECT password_value FROM logins ORDER BY id");
++  const base::FilePath in_the_way = dir_.GetPath().AppendASCII("Login Data.thoron-restore");
++  ASSERT_TRUE(base::CreateDirectory(in_the_way.AppendASCII("full")));
++
++  ReencryptCounts counts;
++  EXPECT_EQ(Run(&counts), ReencryptResult::kDatabaseFailed);
++  const base::FilePath copy = dir_.GetPath().AppendASCII("Login Data.thoron-before-lock");
++  ASSERT_TRUE(base::PathExists(copy));
++  EXPECT_EQ(Values(copy, "SELECT password_value FROM logins ORDER BY id"), before);
++  EXPECT_EQ(Values(login, "SELECT password_value FROM logins ORDER BY id"), before);
++
++  ASSERT_TRUE(base::DeletePathRecursively(in_the_way));
++  EXPECT_EQ(Run(&counts), ReencryptResult::kDatabaseFailed);
++  EXPECT_FALSE(base::PathExists(copy));
++  EXPECT_EQ(Values(login, "SELECT password_value FROM logins ORDER BY id"), before);
++}
++
++// A database that is gone while its copy is damaged comes back from the copy
++// that was being put back; when none is whole, both are kept under names a
++// later start does not wipe, also once Chromium made a new database.
++TEST_F(ThoronWindowsNewKeyTest, CopiesThatAreNotWholeAreNeverWiped) {
++  const base::FilePath folder = dir_.GetPath();
++  const base::FilePath login = folder.AppendASCII("Login Data");
++  const base::FilePath copy = folder.AppendASCII("Login Data.thoron-before-lock");
++  const base::FilePath restore = folder.AppendASCII("Login Data.thoron-restore");
++  const base::FilePath aside = folder.AppendASCII("Login Data.thoron-without-key");
++  const base::FilePath second = folder.AppendASCII("Login Data.thoron-without-key-2");
++  const std::vector<std::string> make = {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"};
++  Make("Login Data", make);
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", Old("hunter2"));
++  ASSERT_TRUE(base::Move(login, restore));
++  ASSERT_TRUE(base::WriteFile(copy, "a damaged copy"));
++  ReencryptCounts counts;
++  ASSERT_EQ(Run(&counts), ReencryptResult::kDone);
++  const std::vector<std::string> rows = Values(login, "SELECT password_value FROM logins");
++  ASSERT_EQ(rows.size(), 1u);
++  EXPECT_EQ(DecryptWithPortableKey(new_key_, base::as_byte_span(rows[0])), "hunter2");
++  EXPECT_FALSE(base::PathExists(restore));
++  ASSERT_TRUE(base::DeleteFile(aside));
++
++  ASSERT_TRUE(base::DeleteFile(login));
++  ASSERT_TRUE(base::WriteFile(copy, "copy"));
++  ASSERT_TRUE(base::WriteFile(restore, "restore"));
++  EXPECT_EQ(Run(&counts), ReencryptResult::kDatabaseFailed);
++  Make("Login Data", make);
++  EXPECT_EQ(Run(&counts), ReencryptResult::kDone);
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(aside, &text));
++  EXPECT_EQ(text, "copy");
++  ASSERT_TRUE(base::ReadFileToString(second, &text));
++  EXPECT_EQ(text, "restore");
++}
++
++// A good copy that can be neither put back (a folder has the name the restore
++// needs) nor moved or copied aside (every name is taken) is marked, and the
++// next two starts, with a new database of Chromium's in place, leave it as it
++// is; once a name is free it is kept there and the mark goes.
++TEST_F(ThoronWindowsNewKeyTest, ACopyThatCannotBeMovedOrCopiedIsNeverWiped) {
++  const base::FilePath folder = dir_.GetPath();
++  const base::FilePath login = folder.AppendASCII("Login Data");
++  const base::FilePath copy = folder.AppendASCII("Login Data.thoron-before-lock");
++  const base::FilePath in_the_way = folder.AppendASCII("Login Data.thoron-restore");
++  const base::FilePath aside = folder.AppendASCII("Login Data.thoron-without-key");
++  const base::FilePath marker = folder.AppendASCII("Login Data.thoron-keep");
++  const std::vector<std::string> make = {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"};
++  Make("Login Data", make);
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", Old("hunter2"));
++  const std::vector<std::string> before = Values(login, "SELECT password_value FROM logins");
++  ASSERT_TRUE(base::Move(login, copy));
++  ASSERT_TRUE(base::CreateDirectory(in_the_way.AppendASCII("full")));
++  ASSERT_TRUE(base::WriteFile(aside, "taken"));
++  for (int n = 2; n < 100; ++n) {
++    ASSERT_TRUE(base::WriteFile(
++        folder.AppendASCII("Login Data.thoron-without-key-" + base::NumberToString(n)), "taken"));
++  }
++  ReencryptCounts counts;
++  EXPECT_EQ(Run(&counts), ReencryptResult::kDatabaseFailed);
++  EXPECT_TRUE(base::PathExists(marker));
++  Make("Login Data", make);
++  for (int start = 0; start < 2; ++start) {
++    EXPECT_EQ(Run(&counts), ReencryptResult::kDatabaseFailed);
++    EXPECT_EQ(Values(copy, "SELECT password_value FROM logins"), before);
++    EXPECT_TRUE(base::PathExists(marker));
++  }
++  EXPECT_FALSE(counts.copy_at_risk);
++
++  ASSERT_TRUE(base::DeletePathRecursively(in_the_way));
++  ASSERT_TRUE(base::DeleteFile(aside));
++  EXPECT_EQ(Run(&counts), ReencryptResult::kDone);
++  EXPECT_EQ(Values(aside, "SELECT password_value FROM logins"), before);
++  EXPECT_FALSE(base::PathExists(copy));
++  EXPECT_FALSE(base::PathExists(marker));
++}
++
++// Only the copy that was being put back is left: it is used, not wiped later.
++TEST_F(ThoronWindowsNewKeyTest, ACopyBeingPutBackAloneIsUsed) {
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"});
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", Old("hunter2"));
++  ASSERT_TRUE(base::Move(login, dir_.GetPath().AppendASCII("Login Data.thoron-restore")));
++  ReencryptCounts counts;
++  ASSERT_EQ(Run(&counts), ReencryptResult::kDone);
++  const std::vector<std::string> rows = Values(login, "SELECT password_value FROM logins");
++  ASSERT_EQ(rows.size(), 1u);
++  EXPECT_EQ(DecryptWithPortableKey(new_key_, base::as_byte_span(rows[0])), "hunter2");
++}
++
++// What was set aside is found in every profile, to be named to the person.
++TEST_F(ThoronWindowsNewKeyTest, FilesSetAsideAreFound) {
++  EXPECT_TRUE(FilesSetAside(dir_.GetPath()).empty());
++  const base::FilePath login = base::FilePath::FromASCII("Default").AppendASCII("Login Data.thoron-without-key-2");
++  const base::FilePath jar =
++      base::FilePath::FromASCII("Default").AppendASCII("Network").AppendASCII("Cookies.thoron-without-key");
++  ASSERT_TRUE(base::CreateDirectory(dir_.GetPath().Append(jar).DirName()));
++  ASSERT_TRUE(base::WriteFile(dir_.GetPath().Append(login), "x"));
++  ASSERT_TRUE(base::WriteFile(dir_.GetPath().Append(jar), "x"));
++  EXPECT_EQ(FilesSetAside(dir_.GetPath()), (std::vector<base::FilePath>{login, jar}));
++}
++
++// One value a key opens says nothing about the next one.
++TEST_F(ThoronWindowsNewKeyTest, EveryValueIsLookedAtNotOnlyTheFirst) {
++  const base::FilePath login = Make(
++      "Login Data", {"CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)"});
++  std::array<uint8_t, 32> other;
++  other.fill(8);
++  std::vector<SecretBytes> keys;
++  keys.emplace_back(other);
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", EncryptWithPortableKey(other, "planted"));
++  EXPECT_TRUE(FilesWithPortableValues(dir_.GetPath(), keys).empty());
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", EncryptWithPortableKey(new_key_, "pw"));
++  EXPECT_EQ(FilesWithPortableValues(dir_.GetPath(), keys), std::vector<base::FilePath>{login});
++}
++
++// A database an end left damaged (a page of it is junk, though it opens) or
++// gone is put back from its whole copy at the next start, then done.
++TEST_F(ThoronWindowsNewKeyTest, ADamagedOrMissingDatabaseIsPutBackFromItsCopy) {
++  for (const bool missing : {false, true}) {
++    SCOPED_TRACE(missing);
++    const base::FilePath login = Make(
++        "Login Data", {"DROP TABLE IF EXISTS logins",
++                       "CREATE TABLE logins (id INTEGER PRIMARY KEY, password_value BLOB)",
++                       "WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i + 1 FROM n WHERE i < 200) "
++                       "INSERT INTO logins SELECT i, zeroblob(300) FROM n"});
++    Insert(login, "UPDATE logins SET password_value = ? WHERE id = 200", Old("hunter2"));
++    const base::FilePath copy = dir_.GetPath().AppendASCII("Login Data.thoron-before-lock");
++    ASSERT_TRUE(base::CopyFile(login, copy));
++    if (missing) {
++      ASSERT_TRUE(base::DeleteFile(login));
++    } else {
++      base::File file(login, base::File::FLAG_OPEN | base::File::FLAG_WRITE);
++      ASSERT_TRUE(file.IsValid());
++      ASSERT_GT(file.GetLength(), 6 * 4096);
++      ASSERT_TRUE(file.WriteAndCheck(4 * 4096, std::vector<uint8_t>(4096, 0xff)));
++    }
++
++    ReencryptCounts counts;
++    ASSERT_EQ(Run(&counts), ReencryptResult::kDone);
++    EXPECT_EQ(counts.passwords, 1);
++    const std::vector<std::string> rows = Values(login, "SELECT password_value FROM logins ORDER BY id");
++    ASSERT_EQ(rows.size(), 200u);
++    EXPECT_EQ(DecryptWithPortableKey(new_key_, base::as_byte_span(rows.back())), "hunter2");
++    EXPECT_FALSE(base::PathExists(copy));
++    // the damaged one is set aside, not deleted
++    const base::FilePath aside = dir_.GetPath().AppendASCII("Login Data.thoron-without-key");
++    EXPECT_EQ(base::PathExists(aside), !missing);
++    ASSERT_TRUE(base::DeleteFile(aside));
++  }
++}
++
++// A folder of the profile that is a junction is refused: what it leads to
++// stays as it was.
++TEST_F(ThoronWindowsNewKeyTest, AJunctionIsNotFollowed) {
++  const base::FilePath jar = Make(
++      "elsewhere/Cookies", {"CREATE TABLE cookies (host_key TEXT, encrypted_value BLOB)"});
++  const std::string cookie = Old("cookie");
++  Insert(jar, "INSERT INTO cookies VALUES ('a', ?)", cookie);
++  const base::FilePath network = dir_.GetPath().AppendASCII("Network");
++  ASSERT_TRUE(base::CreateDirectory(network));
++  std::optional<base::test::FilePathReparsePoint> junction =
++      base::test::FilePathReparsePoint::Create(network, jar.DirName());
++  ASSERT_TRUE(junction);
++  ReencryptCounts counts;
++  EXPECT_EQ(Run(&counts), ReencryptResult::kDatabaseFailed);
++  EXPECT_EQ(counts.failed.size(), 1u);
++  EXPECT_EQ(Values(jar, "SELECT encrypted_value FROM cookies"), std::vector<std::string>{cookie});
++}
++
 +// A database whose values were all turned before an end that came before its
 +// checked copy was wiped: the copy (and a copy being put back, and the
 +// journal) holds values of the old key, and goes at the next start although
@@ -32769,6 +34181,26 @@ index 0000000000000000000000000000000000000000..28c8e209b88d7b190041e802833bd228
 +  base::FilePath profile_;
 +  TestingPrefServiceSimple local_state_;
 +};
++
++// Without a key file, text in the place of Local State's key does not say the
++// copy is unlocked: only a key this account opens does.
++TEST_F(ThoronFinishNewKeyTest, OnlyAKeyThisAccountOpensSaysTheCopyIsUnlocked) {
++  const base::FilePath login = ProfileLogin();
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", New("pw"));
++  EXPECT_TRUE(HoldsLockedValues(dir_.GetPath(), local_state_));
++  local_state_.SetString(kLocalStateKeyPref, "any text");
++  EXPECT_TRUE(HoldsLockedValues(dir_.GetPath(), local_state_));
++  local_state_.SetString(kLocalStateKeyPref, Protected(old_key_));
++  EXPECT_FALSE(HoldsLockedValues(dir_.GetPath(), local_state_));
++
++  // a copy never locked, on a PC whose account does not open its key
++  Execute(login, "DELETE FROM logins");
++  Insert(login, "INSERT INTO logins (password_value) VALUES (?)", Old("pw"));
++  local_state_.SetString(kLocalStateKeyPref, "another account's");
++  EXPECT_FALSE(HoldsLockedValues(dir_.GetPath(), local_state_));
++  local_state_.ClearPref(kLocalStateKeyPref);
++  EXPECT_TRUE(HoldsLockedValues(dir_.GetPath(), local_state_));
++}
 +
 +// The first start moves every value once, the pre-lock file then says so, and
 +// the key from before the lock is given back for reading; Local State's copy
@@ -49442,7 +50874,7 @@ index 0000000000000000000000000000000000000000..dc795d53cfb5ec0b86f6f7d80651d5df
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a0941ce29412ba8aeb5df0277a688d2cb7bf355
+index 0000000000000000000000000000000000000000..0b0023a1856a73e1470c74ce30399b25602a0226
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
 @@ -0,0 +1,1078 @@
@@ -50526,7 +51958,7 @@ index 0000000000000000000000000000000000000000..3a0941ce29412ba8aeb5df0277a688d2
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.h b/components/thoron_update/snapshot.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..797d4f040ae5dc850e4cb3689bc2a8af3a8fa8a0
+index 0000000000000000000000000000000000000000..8b30a25aa3b55d0223c7b7add2a667c76a2fbdbc
 --- /dev/null
 +++ b/components/thoron_update/snapshot.h
 @@ -0,0 +1,322 @@
@@ -50854,7 +52286,7 @@ index 0000000000000000000000000000000000000000..797d4f040ae5dc850e4cb3689bc2a8af
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd422f3b7d34
+index 0000000000000000000000000000000000000000..fdfc1a1f893f8298b58068557463a4729132a567
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
 @@ -0,0 +1,1737 @@
@@ -61131,7 +62563,7 @@ index 0000000000000000000000000000000000000000..9a311d5acf42bd9c05484e0e1dd0106a
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.cc b/components/thoron_update/way_back.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a1c2d307b94e8c0b929a2b4ef8af228d594efe7
+index 0000000000000000000000000000000000000000..dea47f9081ae78af5d14ac30134b4444575ab489
 --- /dev/null
 +++ b/components/thoron_update/way_back.cc
 @@ -0,0 +1,453 @@
@@ -61872,7 +63304,7 @@ index 0000000000000000000000000000000000000000..a5afceef83ccc10849d453eac2fcb801
 +#endif  // COMPONENTS_THORON_UPDATE_WAY_BACK_H_
 diff --git a/components/thoron_update/way_back_unittest.cc b/components/thoron_update/way_back_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3abbdfc63f19e4e8a1ceb55986054d8398d25ca4
+index 0000000000000000000000000000000000000000..cd1df19bb106cfc0e79f4375d25410568f357e2a
 --- /dev/null
 +++ b/components/thoron_update/way_back_unittest.cc
 @@ -0,0 +1,759 @@
@@ -63642,7 +65074,7 @@ index 0000000000000000000000000000000000000000..efa51aa54b2f5bfcb132213c0491e5d0
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_IMPORT_BRIDGE_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.cc b/components/user_data_importer/chromium_family/chromium_family_reader.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e2997dd107ffe1bd553d3b536e4a0c7369906bcf
+index 0000000000000000000000000000000000000000..3cceb6dca2b1c53841bd0de8a179a6238b648dd1
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.cc
 @@ -0,0 +1,1079 @@

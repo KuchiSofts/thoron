@@ -23,6 +23,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Release tools:** `thoron-release release publish` makes its draft again. It asked for the announcement in Discussions together with the draft, which GitHub's command line refuses, so no draft was made. It now prints the command that publishes the draft and opens the announcement.
 
 ### Security
+- **Import (Thoron 0.1.13):** Settings' import no longer lists a browser whose `Local State` is a link, a junction or a special file such as a pipe: that file is not read, and a pipe there cannot hold up the list of browsers (ROADMAP S.28; threat model I4).
 - **Import (Thoron 0.1.13):** Settings' import from another Chromium-family browser refuses a source profile whose folder, `Network` or `Sessions` folder, files or `Local State` are links or junctions (looked at again when each item ends) or special files such as a pipe, or that is still written after one wait of up to 16 s since its newest write, before anything is copied; a copied file that changes before its item is done voids that item and stops the import, and nothing of that item is brought over. The import dialog then says why the import stopped (ROADMAP S.25, S.26; threat model I2, I4).
 
 ## [0.1.12] - 2026-12-25

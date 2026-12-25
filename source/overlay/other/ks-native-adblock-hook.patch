@@ -58818,10 +58818,10 @@ index 0000000000000000000000000000000000000000..33608b028c483e51c6e59ca491f44ad4
 +]
 diff --git a/components/user_data_importer/chromium_family/browser_detection.cc b/components/user_data_importer/chromium_family/browser_detection.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..77d3dfdead018f2bd18fa5ac627b0619f9145291
+index 0000000000000000000000000000000000000000..9842ca7d0af7b3329758807acf989302af63299e
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/browser_detection.cc
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,279 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -58847,6 +58847,7 @@ index 0000000000000000000000000000000000000000..77d3dfdead018f2bd18fa5ac627b0619
 +#include "base/strings/utf_string_conversion_utils.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "base/values.h"
++#include "components/user_data_importer/chromium_family/chromium_family_reader.h"
 +#include "components/user_data_importer/common/importer_type.h"
 +
 +namespace user_data_importer::chromium_family {
@@ -59012,7 +59013,10 @@ index 0000000000000000000000000000000000000000..77d3dfdead018f2bd18fa5ac627b0619
 +        SameFolder(user_data, folders.own_user_data)) {
 +      continue;
 +    }
-+    if (!IsFile(user_data.Append(kLocalStateFile))) {
++    // Local State is read below: one that is a link or a special file is
++    // passed over unread, and a pipe cannot hold detection up (THREAT_MODEL
++    // I4).
++    if (!IsPlainFile(user_data.Append(kLocalStateFile))) {
 +      continue;
 +    }
 +    DetectedBrowser browser;
@@ -59195,13 +59199,14 @@ index 0000000000000000000000000000000000000000..ae7f26ecb783b424a3683c51c1d244cf
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_BROWSER_DETECTION_H_
 diff --git a/components/user_data_importer/chromium_family/browser_detection_linux_unittest.cc b/components/user_data_importer/chromium_family/browser_detection_linux_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..731c89928d409e9885d0877a95b99c00b30d7a7f
+index 0000000000000000000000000000000000000000..8715fd231066035dc824f4eb162600e505bdb0dd
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/browser_detection_linux_unittest.cc
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,124 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
++#include <sys/stat.h>
 +#include <unistd.h>
 +
 +#include <array>
@@ -59273,6 +59278,25 @@ index 0000000000000000000000000000000000000000..731c89928d409e9885d0877a95b99c00
 +  EXPECT_TRUE(DetectSourceProfiles(folders_).empty());
 +}
 +
++// A Local State that is a link, or a pipe (whose read would wait for a writer
++// forever), is passed over unread, and the browsers beside it are still found
++// (THREAT_MODEL I4).
++TEST_F(BrowserDetectionLinuxTest, ALinkOrAPipeForLocalStateIsPassedOverUnread) {
++  const base::FilePath chrome = MakeBrowser("google-chrome");
++  const base::FilePath brave =
++      config_.GetPath().Append("BraveSoftware/Brave-Browser");
++  Write(brave.Append("Default").Append("Preferences"), "{}");
++  ASSERT_TRUE(base::CreateSymbolicLink(chrome.Append("Local State"),
++                                       brave.Append("Local State")));
++  const base::FilePath chromium = config_.GetPath().Append("chromium");
++  Write(chromium.Append("Default").Append("Preferences"), "{}");
++  ASSERT_EQ(::mkfifo(chromium.Append("Local State").value().c_str(), 0600), 0);
++
++  const std::vector<DetectedBrowser> found = DetectBrowsers(folders_);
++  ASSERT_EQ(found.size(), 1u);
++  EXPECT_EQ(found[0].name, "Chrome");
++}
++
 +// As Chromium's ProcessSingleton: the lock names this computer and a process
 +// that runs; one left by a browser that ended, or by another computer, does not
 +// count.
@@ -59305,14 +59329,16 @@ index 0000000000000000000000000000000000000000..731c89928d409e9885d0877a95b99c00
 +}  // namespace user_data_importer::chromium_family
 diff --git a/components/user_data_importer/chromium_family/browser_detection_unittest.cc b/components/user_data_importer/chromium_family/browser_detection_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..215cfb4d69abb60ca927e50f84428e45ce70b241
+index 0000000000000000000000000000000000000000..fa14ec07f7a97d717f10455d27da4ea41d034447
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/browser_detection_unittest.cc
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,194 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/user_data_importer/chromium_family/browser_detection.h"
++
++#include <windows.h>
 +
 +#include <algorithm>
 +#include <string>
@@ -59465,6 +59491,28 @@ index 0000000000000000000000000000000000000000..215cfb4d69abb60ca927e50f84428e45
 +  EXPECT_TRUE(MakeSourceProfiles(found).empty());
 +}
 +
++// A Local State that is a link is passed over unread, even to a good one, and
++// the browsers beside it are still found (THREAT_MODEL I4).
++TEST_F(BrowserDetectionTest, ALinkedLocalStateIsPassedOverUnread) {
++  base::FilePath chrome =
++      UserData(local_.GetPath(), L"Google\\Chrome\\User Data");
++  MakeMultiProfile(chrome, "{\"Default\":{\"name\":\"Me\"}}", {"Default"},
++                   /*running=*/false);
++  base::FilePath edge =
++      UserData(local_.GetPath(), L"Microsoft\\Edge\\User Data");
++  Write(edge.Append(L"Default").Append(L"Preferences"), "{}");
++  if (!::CreateSymbolicLinkW(edge.Append(L"Local State").value().c_str(),
++                             chrome.Append(L"Local State").value().c_str(),
++                             SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)) {
++    GTEST_SKIP() << "this user may not make a symbolic link to a file "
++                    "(Developer Mode or an administrator)";
++  }
++
++  std::vector<DetectedBrowser> found = DetectBrowsers(folders_);
++  ASSERT_EQ(1u, found.size());
++  EXPECT_EQ("Chrome", found[0].name);
++}
++
 +TEST_F(BrowserDetectionTest, NothingWhenNoBrowsers) {
 +  EXPECT_TRUE(DetectBrowsers(folders_).empty());
 +}
@@ -59598,10 +59646,10 @@ index 0000000000000000000000000000000000000000..efa51aa54b2f5bfcb132213c0491e5d0
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_IMPORT_BRIDGE_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.cc b/components/user_data_importer/chromium_family/chromium_family_reader.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..b9244ef4cbb9ebb1508efdcbd8a948db7e0cd27f
+index 0000000000000000000000000000000000000000..e2997dd107ffe1bd553d3b536e4a0c7369906bcf
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.cc
-@@ -0,0 +1,1080 @@
+@@ -0,0 +1,1079 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -59675,19 +59723,6 @@ index 0000000000000000000000000000000000000000..b9244ef4cbb9ebb1508efdcbd8a948db
 +// The second look comes a second after the 15 s: the wait runs on the task
 +// clock, and files are dated by the wall clock.
 +constexpr base::TimeDelta kWaitMargin = base::Seconds(1);
-+
-+// A plain file: not a link, a folder, a pipe or a device (THREAT_MODEL I4).
-+bool IsPlainFile(const base::FilePath& path) {
-+#if BUILDFLAG(IS_POSIX)
-+  base::stat_wrapper_t info;
-+  return base::File::Lstat(path, &info) == 0 && S_ISREG(info.st_mode);
-+#else
-+  // base::IsLink is the attribute check for links and junctions; a OneDrive
-+  // placeholder is a plain file.
-+  return base::PathExists(path) && !base::DirectoryExists(path) &&
-+         !base::IsLink(path);
-+#endif
-+}
 +
 +// A Linux browser marks its user data folder with three links of its own
 +// (its process singleton, left behind after a crash): they name the computer
@@ -59911,6 +59946,18 @@ index 0000000000000000000000000000000000000000..b9244ef4cbb9ebb1508efdcbd8a948db
 +}
 +
 +}  // namespace
++
++bool IsPlainFile(const base::FilePath& path) {
++#if BUILDFLAG(IS_POSIX)
++  base::stat_wrapper_t info;
++  return base::File::Lstat(path, &info) == 0 && S_ISREG(info.st_mode);
++#else
++  // base::IsLink is the attribute check for links and junctions; a OneDrive
++  // placeholder is a plain file.
++  return base::PathExists(path) && !base::DirectoryExists(path) &&
++         !base::IsLink(path);
++#endif
++}
 +
 +ChromiumFamilyReader::ChromiumFamilyReader(const Options& options)
 +    : options_(options) {}
@@ -60684,10 +60731,10 @@ index 0000000000000000000000000000000000000000..b9244ef4cbb9ebb1508efdcbd8a948db
 +}  // namespace user_data_importer::chromium_family
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.h b/components/user_data_importer/chromium_family/chromium_family_reader.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0743db5432a40873b824967ace72281a9602d7bb
+index 0000000000000000000000000000000000000000..6dac7c32566d6fb59793e7a44c9a9b6c408f518a
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.h
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,196 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -60720,6 +60767,11 @@ index 0000000000000000000000000000000000000000..0743db5432a40873b824967ace72281a
 +}  // namespace sql
 +
 +namespace user_data_importer::chromium_family {
++
++// A plain file: not a link, a junction, a folder, a pipe or a device
++// (THREAT_MODEL I4). Looks without opening it. Browser detection asks it too,
++// before it reads another browser's `Local State` (ROADMAP S.28).
++bool IsPlainFile(const base::FilePath& path);
 +
 +// Reads bookmarks, history, saved passwords, search engines and autofill from
 +// one profile of a Chromium-family browser and hands them to a bridge (ROADMAP

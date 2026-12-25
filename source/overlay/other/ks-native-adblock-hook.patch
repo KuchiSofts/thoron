@@ -124,13 +124,17 @@ index 623a6c0ca8e4da89413ebcf486b50ce0dbff9632..fb730d9590235730c5ddc58bbc71b7a2
      std::ignore = crash_reporter::InitializeCrashpadWithEmbeddedHandler(
          /*initial_client=*/process_type.empty(),
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
-index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..a3eeff5bea128d4cb8e95ca72a406c8030c0383d 100644
+index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..1e7b8f22ec3fb4e9ec68203715e47f3c5317c78a 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
-@@ -201,9 +201,14 @@
+@@ -201,9 +201,18 @@
  #include "chrome/utility/chrome_content_utility_client.h"  // nogncheck
  #include "components/devtools/devtools_pipe/devtools_pipe.h"  // nogncheck
  
++#if BUILDFLAG(IS_LINUX)
++#include "chrome/browser/thoron_update/thoron_update_linux.h"  // nogncheck
++#endif
++
 +#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 +#include "components/thoron_update/snapshot.h"  // nogncheck
 +#endif
@@ -142,11 +146,17 @@ index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..a3eeff5bea128d4cb8e95ca72a406c80
  #include "chrome/browser/win/browser_util.h"  // nogncheck
  #include "chrome/browser/win/isolated_browser/isolated_browser_support.h"  // nogncheck
  #include "chrome/chrome_elf/chrome_elf_main.h"
-@@ -1019,11 +1024,29 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
+@@ -1019,11 +1028,35 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
    }
  
  #if !defined(BUILDING_CHROME_RENDERER)
++#if BUILDFLAG(IS_LINUX)
++  // Thoron (P3.27): a way back asked for on the About page is this start's
++  // alone.
++  thoron_update_linux::TakeGoBackRequest();
++#endif
 +#if BUILDFLAG(IS_WIN)
++  thoron_update_win::TakeGoBackRequest();
 +  // Thoron (P3.27): while ThoronSetup takes this copy back to the version
 +  // before, no start takes the process singleton or reads Local State, which
 +  // the snapshot put back holds: it shows ThoronSetup's window and ends, and
@@ -172,7 +182,7 @@ index b5e9b783e793fcd007d4f4af9efbf17d2915f4ec..a3eeff5bea128d4cb8e95ca72a406c80
    // On platforms that support the process rendezvous, acquire the process
    // singleton. In case of failure, it means there is already a running browser
    // instance that handled the command-line.
-@@ -1049,6 +1072,20 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
+@@ -1049,6 +1082,20 @@ std::optional<int> ChromeMainDelegate::PostEarlyInitialization(
  
      return process_singleton_result;
    }
@@ -232,10 +242,53 @@ index a6086876f801e1444f86b24a32ec2fa3c38f6a45..88ded9041df7ed9584b5f93e1efed1bc
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..bdc5c88a49f30469208a3a13a42e4e6a0a7c0769 100644
+index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..b72b9943c224638e0a6d11ed83269c845dcff116 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -3624,6 +3624,22 @@
+@@ -80,13 +80,19 @@
+     <message name="IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_OFF" desc="About page: the update mode that never looks on its own.">
+       Off
+     </message>
+-    <if expr="is_win">
++    <if expr="is_win or is_linux">
+       <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK" desc="About page: the way back to the version this copy ran before (ROADMAP P3.27).">
+         Go back to Thoron <ph name="VERSION">$1<ex>0.1.11</ex></ph>
+       </message>
+       <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_HELP" desc="About page: what the way back does, under its label.">
+         The version this computer ran before Thoron <ph name="VERSION">$1<ex>0.1.12</ex></ph>, downloaded again from its release
+       </message>
++      <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_HELP_KEPT" desc="About page: what the way back does, under its label, for a copy that keeps the version before in its own folder.">
++        The version this copy ran before Thoron <ph name="VERSION">$1<ex>160.0.8195.9000</ex></ph>. It is still in this copy's folder, so nothing is downloaded.
++      </message>
++      <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_NO_COPY" desc="About page: under the way back, when the update crossed a major version and there is no snapshot of the profile from before it.">
++        There is no copy of your profile from before the update to Thoron <ph name="VERSION">$1<ex>0.1.12</ex></ph>, so it cannot be put back if you go back.
++      </message>
+       <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_BUTTON" desc="About page: the button that asks to go back to the version before.">
+         Go back
+       </message>
+@@ -99,8 +105,11 @@
+       <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_STEPS" desc="About page: what the way back does, in its warning.">
+         Thoron closes, downloads Thoron <ph name="OLDER">$1<ex>0.1.11</ex></ph> again, installs it in place of Thoron <ph name="NEWER">$2<ex>0.1.12</ex></ph> and starts again. The version left is skipped until a newer release comes out.
+       </message>
++      <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_STEPS_KEPT" desc="About page: what the way back does, in its warning, for a copy that keeps the version before in its own folder.">
++        Thoron closes and starts again as Thoron <ph name="OLDER">$1<ex>160.0.8195.8000</ex></ph>. Thoron <ph name="NEWER">$2<ex>160.0.8195.9000</ex></ph> is skipped until a newer release comes out.
++      </message>
+       <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_PROFILE" desc="About page: the way back's warning when the update crossed a major version.">
+-        Your bookmarks, settings, saved passwords, history, cookies, autofill data, address bar suggestions, most visited sites and open tabs are put back as they were before the update to Thoron <ph name="NEWER">$1<ex>0.1.12</ex></ph>, and what changed in them since then is lost. The rest of your profile stays as it is now, and site icons may be lost.
++        Your bookmarks, settings, saved passwords, history, cookies, autofill data, address bar suggestions, most visited sites and open tabs are put back as they were before the update to Thoron <ph name="NEWER">$1<ex>0.1.12</ex></ph>, on <ph name="DAY">$2<ex>2026-12-22</ex></ph>, and what changed in them since then is lost. The rest of your profile stays as it is now; an extension added or updated since may have to be installed again, and site icons may be lost.
+       </message>
+       <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_FIXES" desc="About page: the way back's warning about what the older version lacks.">
+         Thoron <ph name="OLDER">$1<ex>0.1.11</ex></ph> lacks the fixes of Thoron <ph name="NEWER">$2<ex>0.1.12</ex></ph>.
+@@ -115,7 +124,7 @@
+         Go back without a snapshot?
+       </message>
+       <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_NO_SNAPSHOT" desc="About page: the second warning, when the update crossed a major version and no snapshot of the profile from before it verifies.">
+-        No snapshot of your profile from before Thoron <ph name="NEWER">$1<ex>0.1.12</ex></ph> can be verified, so the profile cannot be put back. If you go back anyway, Thoron <ph name="OLDER">$2<ex>0.1.11</ex></ph> keeps your profile as it is, but erases what the newer version moved ahead in some of its databases: autofill data, site icons and top sites. Everything else is kept.
++        No snapshot of your profile from before Thoron <ph name="NEWER">$1<ex>0.1.12</ex></ph> can be verified, so the profile cannot be put back. If you go back anyway, Thoron <ph name="OLDER">$2<ex>0.1.11</ex></ph> keeps your profile, but empties what the newer version moved ahead in some of its databases (autofill data, site icons, top sites), and may not show history, passwords or cookies it cannot read.
+       </message>
+       <message name="IDS_SETTINGS_ABOUT_THORON_WAY_BACK_ANYWAY" desc="About page: the button of the second warning that goes back without a snapshot.">
+         Go back anyway
+@@ -3624,6 +3633,22 @@
        <message name="IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX" desc="Checkbox for importing form data for autofill">
          Autofill form data
        </message>
@@ -258,7 +311,7 @@ index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..bdc5c88a49f30469208a3a13a42e4e6a
  
        <message name="IDS_SETTINGS_IMPORT_CHOOSE_FILE" desc="Text for the Choose File on dialog">
          Choose File
-@@ -3634,6 +3650,26 @@
+@@ -3634,6 +3659,26 @@
        <message name="IDS_SETTINGS_IMPORT_SUCCESS" desc="Message displayed after settings and bookmarks have been imported">
          Your bookmarks and settings are ready
        </message>
@@ -2202,6 +2255,86 @@ index f609d99dde302a8226a246c9b51870c8f27ffab7..9e0f112fcd518e37225075bb1dfa15a1
   protected:
    friend class base::RefCountedThreadSafe<ProfileWriter>;
  
+diff --git a/chrome/browser/lifetime/BUILD.gn b/chrome/browser/lifetime/BUILD.gn
+index 91c69700a76d297298372aa5d745f270a3e25d43..054da60ad5b0fc29db18f1a3e0e6e4feb4859ca4 100644
+--- a/chrome/browser/lifetime/BUILD.gn
++++ b/chrome/browser/lifetime/BUILD.gn
+@@ -102,6 +102,11 @@ source_set("impl") {
+     "//services/network/public/mojom",
+   ]
+ 
++  if (is_win || is_linux) {
++    # Thoron (P3.27): the way back a restart makes.
++    deps += [ "//components/thoron_update" ]
++  }
++
+   if (is_android) {
+     sources += [ "application_lifetime_android.cc" ]
+     deps += [ "//chrome/browser/lifetime/android:jni_headers" ]
+diff --git a/chrome/browser/lifetime/application_lifetime_desktop.cc b/chrome/browser/lifetime/application_lifetime_desktop.cc
+index 7b399c05797b8cc028c690bbaf4714c84e6e0287..262744bcaacce55c2339bf55d6bdd55992aac990 100644
+--- a/chrome/browser/lifetime/application_lifetime_desktop.cc
++++ b/chrome/browser/lifetime/application_lifetime_desktop.cc
+@@ -552,6 +552,13 @@ void OnAppExiting() {
+ }
+ 
+ void OnClosingAllBrowsers(bool closing) {
++  // Thoron (P3.27): a window that stays once every page agreed to close (what
++  // the close-confirmation mode and a download ask) calls the quit or the
++  // restart off, as BrowserCloseManager does before that. Else the next close
++  // by hand would still restart.
++  if (!closing && browser_shutdown::IsTryingToQuit()) {
++    browser_shutdown::SetTryingToQuit(false);
++  }
+   GetClosingAllBrowsersCallbackList().Notify(closing);
+ }
+ 
+diff --git a/chrome/browser/lifetime/browser_shutdown.cc b/chrome/browser/lifetime/browser_shutdown.cc
+index 47eedcc559eff1a9fba86230e19a0c564e543f2b..be4d7a3a4ae6e69948013af8470ed2005a1ae2a1 100644
+--- a/chrome/browser/lifetime/browser_shutdown.cc
++++ b/chrome/browser/lifetime/browser_shutdown.cc
+@@ -8,6 +8,7 @@
+ 
+ #include <map>
+ #include <memory>
++#include <optional>
+ #include <string>
+ 
+ #include "base/auto_reset.h"
+@@ -47,6 +48,10 @@
+ #include "rlz/buildflags/buildflags.h"
+ #include "services/network/public/mojom/cookie_manager.mojom.h"
+ 
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++#include "components/thoron_update/start_guard.h"
++#endif
++
+ #if BUILDFLAG(IS_WIN)
+ #include "chrome/browser/first_run/upgrade_util_win.h"
+ #include "chrome/browser/win/browser_util.h"
+@@ -433,6 +438,10 @@ void ShutdownPostThreadsStop(RestartMode restart_mode) {
+ #else
+     base::CommandLine new_cl = upgrade_util::GetRelaunchCommandLine(
+         *base::CommandLine::ForCurrentProcess(), restart_mode);
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++    // Thoron (P3.27): the way back asked for on the About page, if any.
++    thoron_update::AddGoBackAtRestart(new_cl);
++#endif
+ #if BUILDFLAG(IS_WIN)
+     // An isolated browser must communicate its need for a restart to the stub
+     // via its process exit code. Select the exit code based on the flavor of
+@@ -528,6 +537,11 @@ void SetTryingToQuit(bool quitting) {
+     return;
+   }
+ 
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++  // Thoron (P3.27): the restart called off is the one that was to go back.
++  thoron_update::SetGoBackAtRestart(std::nullopt);
++#endif
++
+   // Reset the restart-related preferences. They get set unconditionally through
+   // calls such as chrome::AttemptRestart(), and need to be reset if the restart
+   // attempt is cancelled.
 diff --git a/chrome/browser/metrics/chrome_metrics_services_manager_client.cc b/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
 index 433849edae6af587be20c5d3e1cf28143f6ac80d..c78f77993e2a044ae75f51a14068494e6fad17f8 100644
 --- a/chrome/browser/metrics/chrome_metrics_services_manager_client.cc
@@ -2642,6 +2775,207 @@ index 07a0e5b6616cc309fcad046156aaef81b0818493..e8eb639790e737719e288db5f99dee9e
      case IDC_CONTENT_CONTEXT_INSPECTBACKGROUNDPAGE:
        ExecInspectBackgroundPage();
        break;
+diff --git a/chrome/browser/resources/settings/about_page/about_page.html.ts b/chrome/browser/resources/settings/about_page/about_page.html.ts
+index 993095132f68e10ac72e73834839013b917f2b30..fa67fab18d9afd5d81528d12aa9f59da2a1f2da2 100644
+--- a/chrome/browser/resources/settings/about_page/about_page.html.ts
++++ b/chrome/browser/resources/settings/about_page/about_page.html.ts
+@@ -123,7 +123,7 @@ export function getHtml(this: SettingsAboutPageElement) {
+     </div>
+   ` : ''}
+ </if>
+-<if expr="is_win">
++<if expr="is_win or is_linux">
+   ${this.thoronWayBack_ && !this.showRelaunch_ ? html`
+     <div id="thoronWayBackRow" class="cr-row two-line">
+       <div class="flex cr-padded-text">
+@@ -131,7 +131,11 @@ export function getHtml(this: SettingsAboutPageElement) {
+           ${this.i18n('aboutThoronWayBack', this.thoronWayBack_.thoronVersion)}
+         </div>
+         <div class="secondary" ?hidden="${this.thoronWayBackFailed_}">
+-          ${this.i18n('aboutThoronWayBackHelp', this.thoronWayBack_.leftVersion)}
++          ${this.getThoronWayBackHelp_()}
++        </div>
++        <div id="thoronWayBackNoCopy" class="secondary"
++            ?hidden="${!this.thoronWayBack_.major || !!this.thoronWayBack_.snapshotDay}">
++          ${this.i18n('aboutThoronWayBackNoCopy', this.thoronWayBack_.leftVersion)}
+         </div>
+         <div id="thoronWayBackFailed" class="secondary"
+             ?hidden="${!this.thoronWayBackFailed_}">
+diff --git a/chrome/browser/resources/settings/about_page/about_page.ts b/chrome/browser/resources/settings/about_page/about_page.ts
+index aff0ed7460be8b920e59e0cb489b4253bb495090..f8e155db67bd232a0e200e8aa6e9aa3a534c3c5f 100644
+--- a/chrome/browser/resources/settings/about_page/about_page.ts
++++ b/chrome/browser/resources/settings/about_page/about_page.ts
+@@ -12,7 +12,7 @@ import '../relaunch_confirmation_dialog.js';
+ // </if>
+ import '../settings_page/settings_section.js';
+ import 'chrome://resources/cr_elements/cr_button/cr_button.js';
+-// <if expr="is_win">
++// <if expr="is_win or is_linux">
+ import 'chrome://resources/cr_elements/cr_dialog/cr_dialog.js';
+ // </if>
+ import 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
+@@ -40,7 +40,7 @@ import type {SettingsPlugin} from '../settings_main/settings_plugin.js';
+ import {getCss} from './about_page.css.js';
+ import {getHtml} from './about_page.html.js';
+ import type {AboutPageBrowserProxy, UpdateStatusChangedEvent} from './about_page_browser_proxy.js';
+-// <if expr="is_win">
++// <if expr="is_win or is_linux">
+ import type {ThoronWayBack} from './about_page_browser_proxy.js';
+ // </if>
+ import {AboutPageBrowserProxyImpl, UpdateStatus} from './about_page_browser_proxy.js';
+@@ -104,7 +104,7 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+       thoronUpdateModeFailed_: {type: Boolean},
+       // </if>
+ 
+-      // <if expr="is_win">
++      // <if expr="is_win or is_linux">
+       thoronWayBack_: {type: Object},
+       thoronWayBackDialog_: {type: String},
+       thoronWayBackStarting_: {type: Boolean},
+@@ -157,8 +157,8 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+   protected accessor thoronUpdateModeFailed_: boolean = false;
+   // </if>
+ 
+-  // <if expr="is_win">
+-  // Thoron (ROADMAP P3.27): the way back to the release this copy ran before;
++  // <if expr="is_win or is_linux">
++  // Thoron (ROADMAP P3.27): the way back to the version this copy ran before;
+   // null hides it. The dialog shown: '' none, 'confirm' the warning,
+   // 'no-snapshot' the second warning.
+   protected accessor thoronWayBack_: ThoronWayBack|null = null;
+@@ -195,7 +195,7 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+     });
+     // </if>
+ 
+-    // <if expr="is_win">
++    // <if expr="is_win or is_linux">
+     this.refreshThoronWayBack_();
+     // </if>
+ 
+@@ -256,7 +256,7 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+ 
+   private onUpdateStatusChanged_(event: UpdateStatusChangedEvent) {
+     this.currentUpdateStatusEvent_ = event;
+-    // <if expr="is_win">
++    // <if expr="is_win or is_linux">
+     // Thoron (ROADMAP P3.27): the way back is hidden while an update checks or
+     // downloads, so it is asked again once that ends.
+     if (event.status !== UpdateStatus.CHECKING &&
+@@ -267,7 +267,7 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+   }
+   // </if>
+ 
+-  // <if expr="is_win">
++  // <if expr="is_win or is_linux">
+   private refreshThoronWayBack_() {
+     // A warning on screen keeps the offer it was opened for.
+     if (this.thoronWayBackDialog_ || this.thoronWayBackStarting_) {
+@@ -336,7 +336,7 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+   }
+   // </if>
+ 
+-  // <if expr="is_win">
++  // <if expr="is_win or is_linux">
+   protected onThoronWayBackClick_() {
+     this.thoronWayBackFailed_ = false;
+     this.thoronWayBackDialog_ = 'confirm';
+@@ -367,19 +367,31 @@ export class SettingsAboutPageElement extends SettingsAboutPageElementBase
+       this.thoronWayBackDialog_ = 'no-snapshot';
+     } else if (result === 'gone') {
+       this.thoronWayBack_ = null;
+-    } else {
++    } else if (result !== 'restarts') {
+       this.thoronWayBackFailed_ = true;
+     }
+   }
+ 
++  // The line under the row's label: what the way back does, or why the last
++  // one did not work.
++  protected getThoronWayBackHelp_(): string {
++    const back = this.thoronWayBack_!;
++    return back.problem ||
++        this.i18n(
++            back.kept ? 'aboutThoronWayBackHelpKept' : 'aboutThoronWayBackHelp',
++            back.leftVersion);
++  }
++
+   // The warning's lines: what happens, what is lost, what the older version
+   // lacks.
+   protected getThoronWayBackWarning_(): string[] {
+     const back = this.thoronWayBack_!;
+     const lines = [this.i18n(
+-        'aboutThoronWayBackSteps', back.thoronVersion, back.leftVersion)];
+-    if (back.major) {
+-      lines.push(this.i18n('aboutThoronWayBackProfile', back.leftVersion));
++        back.kept ? 'aboutThoronWayBackStepsKept' : 'aboutThoronWayBackSteps',
++        back.thoronVersion, back.leftVersion)];
++    if (back.major && back.snapshotDay) {
++      lines.push(this.i18n(
++          'aboutThoronWayBackProfile', back.leftVersion, back.snapshotDay));
+     }
+     lines.push(this.i18n(
+         back.critical ? 'aboutThoronWayBackSecurityFixes' :
+diff --git a/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts b/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts
+index 07049f2ff6092c091179c7ea4c6a3d3fc657210f..3ca8f109b61b4075b48c39adf1f9e7e1203f8c79 100644
+--- a/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts
++++ b/chrome/browser/resources/settings/about_page/about_page_browser_proxy.ts
+@@ -50,18 +50,23 @@ export interface UpdateStatusChangedEvent {
+   thoronNote?: string;
+ }
+ 
+-// <if expr="is_win">
++// <if expr="is_win or is_linux">
+ /**
+- * Thoron (ROADMAP P3.27): the way back to the release this copy ran before:
+- * that release's Thoron version, the one left, whether the profile is put
+- * back from its snapshot (a major version) and whether the release left was a
+- * security release.
++ * Thoron (ROADMAP P3.27): the way back to the version this copy ran before:
++ * that version, the one left, whether the profile is put back from its
++ * snapshot (a major version), whether the release left was a security release,
++ * the day that snapshot was taken ('' for none), whether the version is still in
++ * the copy's folder (nothing is downloaded), and why the last way back did not
++ * work.
+  */
+ export interface ThoronWayBack {
+   thoronVersion: string;
+   leftVersion: string;
+   major: boolean;
+   critical: boolean;
++  snapshotDay: string;
++  kept: boolean;
++  problem: string;
+ }
+ // </if>
+ 
+@@ -92,14 +97,15 @@ export interface AboutPageBrowserProxy {
+   setThoronUpdateMode(mode: string): Promise<boolean>;
+   // </if>
+ 
+-  // <if expr="is_win">
++  // <if expr="is_win or is_linux">
+   /** Thoron (ROADMAP P3.27): the way back, or null when there is none. */
+   getThoronWayBack(): Promise<ThoronWayBack|null>;
+ 
+   /**
+    * Starts the way back the person confirmed; `withoutSnapshot` after the
+-   * second warning. Resolves to 'started' (Thoron closes), 'no_snapshot' (ask
+-   * the second warning), 'gone' or 'failed'.
++   * second warning. Resolves to 'started' (Thoron closes), 'restarts' (Thoron
++   * restarts, unless the person keeps a window open), 'no_snapshot' (ask the
++   * second warning), 'gone' or 'failed'.
+    */
+   startThoronWayBack(withoutSnapshot: boolean): Promise<string>;
+   // </if>
+@@ -151,7 +157,7 @@ export class AboutPageBrowserProxyImpl implements AboutPageBrowserProxy {
+   }
+   // </if>
+ 
+-  // <if expr="is_win">
++  // <if expr="is_win or is_linux">
+   getThoronWayBack() {
+     return sendWithPromise<ThoronWayBack|null>('getThoronWayBack');
+   }
 diff --git a/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts b/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
 index ca628e702953f73b9fbebcdc716b845c7978f1ba..d9f711a8ef4149a63edbefcc9a1bd9a56d514b7f 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
@@ -4930,10 +5264,10 @@ index 0000000000000000000000000000000000000000..7bd66aafb0c641b139eb98eef8e8d57c
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_BADGE_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.cc b/chrome/browser/thoron_update/thoron_update_linux.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..aef1d3b580062cb1c6e267df1f92e1e1c5b4002d
+index 0000000000000000000000000000000000000000..38492d6bf5ec22f93a30aef2a8526aa5de7f7e94
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.cc
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,400 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5251,6 +5585,35 @@ index 0000000000000000000000000000000000000000..aef1d3b580062cb1c6e267df1f92e1e1
 +                                            *running);
 +}
 +
++void TakeGoBackRequest() {
++  Guard().TakeRequest(*base::CommandLine::ForCurrentProcess());
++}
++
++std::string GoBackProblem() {
++  const std::string& problem = Guard().go_back_problem();
++  return problem.empty() ? std::string() : thoron_update::WhyNoWayBack(problem);
++}
++
++std::optional<thoron_update::WayBackOffer> WayBackForPage() {
++  const std::optional<thoron_update::BuildVersion> running =
++      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
++  base::FilePath user_data;
++  base::FilePath exe;
++  if (!running || !base::PathService::Get(chrome::DIR_USER_DATA, &user_data) ||
++      !base::PathService::Get(base::FILE_EXE, &exe) || !IsOwnUserDataDir(user_data)) {
++    return std::nullopt;
++  }
++  return thoron_update::OfferKeptWayBack(SelfUpdatingFolder(), user_data, *running,
++                                         exe.BaseName().value());
++}
++
++thoron_update::WayBackStart StartWayBack(bool without_snapshot) {
++  base::FilePath user_data;
++  base::PathService::Get(chrome::DIR_USER_DATA, &user_data);
++  return thoron_update::StartWayBack(WayBackForPage(), user_data, without_snapshot,
++                                     [] { return false; });
++}
++
 +bool GuardStart(const base::FilePath& user_data_dir) {
 +  const std::optional<thoron_update::BuildVersion> running =
 +      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
@@ -5307,16 +5670,17 @@ index 0000000000000000000000000000000000000000..aef1d3b580062cb1c6e267df1f92e1e1
 +}  // namespace thoron_update_linux
 diff --git a/chrome/browser/thoron_update/thoron_update_linux.h b/chrome/browser/thoron_update/thoron_update_linux.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..9a8000d9df6b087bb4e39c05f5af7d17f6259760
+index 0000000000000000000000000000000000000000..f183328fc0ce66763f8625615097a61c5663927e
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_linux.h
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,127 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#ifndef CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 +#define CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 +
++#include <optional>
 +#include <string>
 +
 +#include "base/memory/scoped_refptr.h"
@@ -5324,6 +5688,7 @@ index 0000000000000000000000000000000000000000..9a8000d9df6b087bb4e39c05f5af7d17
 +
 +#include "components/thoron_update/snapshot.h"
 +#include "components/thoron_update/update_client.h"
++#include "components/thoron_update/way_back.h"
 +
 +namespace base {
 +class FilePath;
@@ -5360,6 +5725,22 @@ index 0000000000000000000000000000000000000000..9a8000d9df6b087bb4e39c05f5af7d17
 +// Only for the copy's own profile folder; for any other the marker is left for
 +// the start of the real one. Blocks; never stops the start.
 +thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir);
++
++// P3.27: first at each start, while no other thread runs
++// (ChromeMainDelegate::PostEarlyInitialization): the way back the About page asked for
++// goes off this start's command line, for GuardStart (start_guard.h, TakeRequest).
++void TakeGoBackRequest();
++
++// P3.27: the way back the About page offers, to the version a copy that updates itself
++// still has, and its start on the person's OK (way_back.h, OfferKeptWayBack and
++// StartWayBack). The caller checks the update client's own state too
++// (UpdateHoldsWayBack). Both block.
++std::optional<thoron_update::WayBackOffer> WayBackForPage();
++thoron_update::WayBackStart StartWayBack(bool without_snapshot);
++
++// P3.27: why the way back this start was to go did not work, in words; empty when it was
++// to go none. On the UI thread.
++std::string GoBackProblem();
 +
 +// P3.30: a new version that crashes at start is not kept (start_guard.h), as on
 +// Windows (thoron_update_win.h): at each start of a copy that updates itself,
@@ -5422,10 +5803,10 @@ index 0000000000000000000000000000000000000000..9a8000d9df6b087bb4e39c05f5af7d17
 +#endif  // CHROME_BROWSER_THORON_UPDATE_THORON_UPDATE_LINUX_H_
 diff --git a/chrome/browser/thoron_update/thoron_update_win.cc b/chrome/browser/thoron_update/thoron_update_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..9ae1a3f19218a4c7533b009948078ec24d40ae4e
+index 0000000000000000000000000000000000000000..3aa42f06a69f8c87b02d51a7c4b3cceda005f5c8
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.cc
-@@ -0,0 +1,553 @@
+@@ -0,0 +1,554 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -5807,6 +6188,15 @@ index 0000000000000000000000000000000000000000..9ae1a3f19218a4c7533b009948078ec2
 +bool LaunchWayBack(const base::FilePath& program, bool without_snapshot, bool crashed_starts);
 +}  // namespace
 +
++void TakeGoBackRequest() {
++  Guard().TakeRequest(*base::CommandLine::ForCurrentProcess());
++}
++
++std::string GoBackProblem() {
++  const std::string& problem = Guard().go_back_problem();
++  return problem.empty() ? std::string() : thoron_update::WhyNoWayBack(problem);
++}
++
 +bool GuardStart(const base::FilePath& user_data_dir) {
 +  const std::optional<thoron_update::BuildVersion> running =
 +      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
@@ -5904,37 +6294,29 @@ index 0000000000000000000000000000000000000000..9ae1a3f19218a4c7533b009948078ec2
 +}  // namespace
 +
 +std::optional<thoron_update::WayBackOffer> WayBackForPage() {
-+  const base::FilePath program = UserInstallFolder();
 +  const std::optional<thoron_update::BuildVersion> running =
 +      thoron_update::ParseBuildVersion(version_info::GetVersionNumber());
 +  base::FilePath user_data;
-+  if (program.empty() || !running || !base::PathService::Get(chrome::DIR_USER_DATA, &user_data)) {
++  base::FilePath exe;
++  if (!running || !base::PathService::Get(chrome::DIR_USER_DATA, &user_data) ||
++      !base::PathService::Get(base::FILE_EXE, &exe) || !IsOwnUserDataDir(user_data)) {
 +    return std::nullopt;
 +  }
-+  return thoron_update::OfferWayBack(program, user_data, *running, ReleaseHosts(),
++  bool portable = false;
++  const base::FilePath program = ProgramFolder(&portable);
++  if (portable) {
++    return thoron_update::OfferKeptWayBack(program, user_data, *running, exe.BaseName().value());
++  }
++  return thoron_update::OfferWayBack(UserInstallFolder(), user_data, *running, ReleaseHosts(),
 +                                     &thoron_update::ProgramVersion);
 +}
 +
-+WayBackStart StartWayBack(bool without_snapshot) {
-+  const std::optional<thoron_update::WayBackOffer> offer = WayBackForPage();
-+  if (!offer) {
-+    return WayBackStart::kGone;
-+  }
-+  const base::FilePath program = UserInstallFolder();
-+  // Checked on the click, not when the page opens: it can be 2 GB. ThoronSetup
-+  // checks it again before anything changes.
-+  if (offer->major && !without_snapshot) {
-+    std::vector<std::string> problems;
-+    if (!thoron_update::VerifySnapshot(
-+            thoron_update::WayBackSnapshot(program.DirName().AppendASCII("User Data"),
-+                                           offer->left.version),
-+            &problems)) {
-+      return WayBackStart::kNoSnapshot;
-+    }
-+  }
-+  return LaunchWayBack(program, without_snapshot, /*crashed_starts=*/false)
-+             ? WayBackStart::kStarted
-+             : WayBackStart::kFailed;
++thoron_update::WayBackStart StartWayBack(bool without_snapshot) {
++  base::FilePath user_data;
++  base::PathService::Get(chrome::DIR_USER_DATA, &user_data);
++  return thoron_update::StartWayBack(WayBackForPage(), user_data, without_snapshot, [&] {
++    return LaunchWayBack(UserInstallFolder(), without_snapshot, /*crashed_starts=*/false);
++  });
 +}
 +
 +bool WayBackRunsNow() {
@@ -5981,10 +6363,10 @@ index 0000000000000000000000000000000000000000..9ae1a3f19218a4c7533b009948078ec2
 +}  // namespace thoron_update_win
 diff --git a/chrome/browser/thoron_update/thoron_update_win.h b/chrome/browser/thoron_update/thoron_update_win.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..c1ee02ffd22c57ab3b7ee72408a5444a49ce13b3
+index 0000000000000000000000000000000000000000..1553b7a6bc151b1dd4acf89468c299d2102f2553
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_win.h
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,151 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -6031,6 +6413,11 @@ index 0000000000000000000000000000000000000000..c1ee02ffd22c57ab3b7ee72408a5444a
 +// the start of the real one. Blocks; never stops the start.
 +thoron_update::PendingSnapshotResult TakePendingSnapshot(const base::FilePath& user_data_dir);
 +
++// P3.27: first at each start, while no other thread runs
++// (ChromeMainDelegate::PostEarlyInitialization): the way back the About page asked for
++// goes off this start's command line, for GuardStart (start_guard.h, TakeRequest).
++void TakeGoBackRequest();
++
 +// P3.30: a new version that crashes at start is not kept (start_guard.h). At
 +// each start, after TakePendingSnapshot and before any profile is loaded: the
 +// start before is counted when it crashed (a crash report was written) before
@@ -6063,33 +6450,22 @@ index 0000000000000000000000000000000000000000..c1ee02ffd22c57ab3b7ee72408a5444a
 +// time: the snapshot's again when GuardStart put the profile back (start_guard.h).
 +void PutLocalStateBack();
 +
-+// P3.27 (design 7.6a, call 5): the way back the About page offers: to the
-+// release this copy ran before, for a copy installed for this user that runs
-+// on its own User Data and whose update waits for no relaunch (way_back.h,
-+// OfferWayBack). The caller checks the update client's own state too
-+// (UpdateHoldsWayBack). Blocks; never reads the update client.
++// P3.27 (design 7.6a, call 5): the way back the About page offers, for a copy that
++// runs on its own User Data: to the release a copy installed for this user ran before,
++// when its update waits for no relaunch (way_back.h, OfferWayBack), or to the version a
++// portable copy still has (OfferKeptWayBack). The caller checks the update client's own
++// state too (UpdateHoldsWayBack). Blocks; never reads the update client.
 +std::optional<thoron_update::WayBackOffer> WayBackForPage();
 +
-+enum class WayBackStart {
-+  // ThoronSetup --way-back runs: the browser closes, and ThoronSetup starts
-+  // Thoron again at its end.
-+  kStarted,
-+  // The update crossed a major version and no snapshot from before it
-+  // verifies: the person is asked again (the second warning).
-+  kNoSnapshot,
-+  // Nothing to go back to any more.
-+  kGone,
-+  // ThoronSetup could not be started.
-+  kFailed,
-+};
++// P3.27 (call 6): after the person's confirmation, the way back (way_back.h,
++// StartWayBack). For an installed copy the copies earlier way backs left are removed,
++// then ThoronSetup is copied into a new temporary folder and started from there with
++// --way-back and this copy's program folder. Blocks.
++thoron_update::WayBackStart StartWayBack(bool without_snapshot);
 +
-+// P3.27 (call 6): after the person's confirmation, the way back: the snapshot
-+// is checked now when the update crossed a major version (unless
-+// `without_snapshot`, the person's OK to the second warning), the copies
-+// earlier way backs left are removed, then ThoronSetup is copied into a new
-+// temporary folder and started from there with --way-back and this copy's
-+// program folder. Blocks.
-+WayBackStart StartWayBack(bool without_snapshot);
++// P3.27: why the way back this start was to go did not work, in words; empty when it was
++// to go none. On the UI thread.
++std::string GoBackProblem();
 +
 +// P3.27: at each start, before the process singleton is taken and Local State
 +// is read (ChromeMainDelegate::PostEarlyInitialization), whatever the profile
@@ -10054,7 +10430,7 @@ index f0596c82d3aa7fb3d12b978c4a260fd6277bb474..687f278077217160c5d5c96e3c7fc096
      sources += [ "settings_utils_linux.cc" ]
      deps += [
 diff --git a/chrome/browser/ui/webui/settings/about_handler.cc b/chrome/browser/ui/webui/settings/about_handler.cc
-index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b019abc285 100644
+index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..4a415f28c80384a3dc8d50c2da1550797aec5e15 100644
 --- a/chrome/browser/ui/webui/settings/about_handler.cc
 +++ b/chrome/browser/ui/webui/settings/about_handler.cc
 @@ -7,6 +7,7 @@
@@ -10072,7 +10448,7 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
 +#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 +#include "chrome/browser/thoron_update/thoron_update_badge.h"
 +#endif
-+#if BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 +#include "chrome/browser/lifetime/application_lifetime.h"
 +#endif
 +#if BUILDFLAG(IS_WIN)
@@ -10084,7 +10460,7 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
  #if BUILDFLAG(IS_CHROMEOS)
  #include <optional>
  
-@@ -314,6 +327,28 @@ void AboutHandler::RegisterMessages() {
+@@ -314,6 +327,26 @@ void AboutHandler::RegisterMessages() {
    web_ui()->RegisterMessageCallback(
        "openHelpPage", base::BindRepeating(&AboutHandler::HandleOpenHelpPage,
                                            base::Unretained(this)));
@@ -10098,9 +10474,7 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
 +      "setThoronUpdateMode",
 +      base::BindRepeating(&AboutHandler::HandleSetThoronUpdateMode,
 +                          base::Unretained(this)));
-+#endif
-+#if BUILDFLAG(IS_WIN)
-+  // Thoron (ROADMAP P3.27): the way back to the release this copy ran before.
++  // Thoron (ROADMAP P3.27): the way back to the version this copy ran before.
 +  web_ui()->RegisterMessageCallback(
 +      "getThoronWayBack",
 +      base::BindRepeating(&AboutHandler::HandleGetThoronWayBack,
@@ -10113,7 +10487,7 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
  #if BUILDFLAG(IS_CHROMEOS)
    web_ui()->RegisterMessageCallback(
        "openDiagnostics",
-@@ -488,8 +523,189 @@ void AboutHandler::HandlePageReady(const base::ListValue& args) {
+@@ -488,8 +521,193 @@ void AboutHandler::HandlePageReady(const base::ListValue& args) {
    AllowJavascript();
  }
  
@@ -10159,13 +10533,11 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
 +  std::move(answer_page).Run(saved);
 +}
 +
-+#if BUILDFLAG(IS_WIN)
-+// P3.27: what the page shows of the way back: the release gone back to, the
-+// one left, whether the profile is put back (a major version) and whether the
-+// release left was a security release; none when there is no way back.
++// P3.27: what the page shows of the way back (about_page_browser_proxy.ts,
++// ThoronWayBack); none when there is no way back.
 +base::Value ThoronWayBackForPage() {
 +  const std::optional<thoron_update::WayBackOffer> offer =
-+      thoron_update_win::WayBackForPage();
++      thoron_update_here::WayBackForPage();
 +  if (!offer) {
 +    return base::Value();
 +  }
@@ -10174,19 +10546,21 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
 +  page.Set("leftVersion", offer->left.thoron_version);
 +  page.Set("major", offer->major);
 +  page.Set("critical", offer->left.critical);
++  page.Set("snapshotDay", offer->snapshot_day);
++  page.Set("kept", offer->kept);
 +  return base::Value(std::move(page));
 +}
 +
-+std::string StartThoronWayBack(bool without_snapshot) {
-+  using Start = thoron_update_win::WayBackStart;
-+  switch (thoron_update_win::StartWayBack(without_snapshot)) {
-+    case Start::kStarted:
-+      return "started";
-+    case Start::kNoSnapshot:
++std::string ThoronWayBackResult(const thoron_update::WayBackStart& start) {
++  using Result = thoron_update::WayBackStart::Result;
++  switch (start.result) {
++    case Result::kStarted:
++      return start.at_restart ? "restarts" : "started";
++    case Result::kNoSnapshot:
 +      return "no_snapshot";
-+    case Start::kGone:
++    case Result::kGone:
 +      return "gone";
-+    case Start::kFailed:
++    case Result::kFailed:
 +      return "failed";
 +  }
 +  return "failed";
@@ -10195,20 +10569,23 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
 +// This browser's own update is under way or waits for its relaunch: no way
 +// back, on the page or on the click.
 +bool ThoronUpdateWaits() {
-+  return thoron_update::UpdateHoldsWayBack(thoron_update_win::Client()->status().state);
++  return thoron_update::UpdateHoldsWayBack(
++      thoron_update_here::Client()->status().state);
 +}
 +
-+// Once ThoronSetup runs, the browser closes whether or not the page is still
-+// open: ThoronSetup waits until Thoron has closed, and starts it at its end.
++// Whether or not the page is still open, the browser restarts, and that start
++// goes back, or it closes for ThoronSetup, which waits until it has closed and
++// starts Thoron at its end.
 +void OnThoronWayBackLaunched(base::OnceCallback<void(std::string)> answer_page,
-+                             std::string result) {
-+  const bool started = result == "started";
-+  std::move(answer_page).Run(std::move(result));
-+  if (started) {
++                             thoron_update::WayBackStart start) {
++  std::move(answer_page).Run(ThoronWayBackResult(start));
++  if (start.at_restart) {
++    thoron_update::SetGoBackAtRestart(start.at_restart);
++    chrome::AttemptRestart();
++  } else if (start.result == thoron_update::WayBackStart::Result::kStarted) {
 +    chrome::AttemptExit();
 +  }
 +}
-+#endif  // BUILDFLAG(IS_WIN)
 +
 +}  // namespace
 +
@@ -10250,9 +10627,7 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
 +                                           bool saved) {
 +  ResolveJavascriptCallback(base::Value(callback_id), base::Value(saved));
 +}
-+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 +
-+#if BUILDFLAG(IS_WIN)
 +void AboutHandler::HandleGetThoronWayBack(const base::ListValue& args) {
 +  CHECK_EQ(1u, args.size());
 +  AllowJavascript();
@@ -10265,6 +10640,9 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
 +
 +void AboutHandler::OnThoronWayBack(const std::string& callback_id,
 +                                   base::Value offer) {
++  if (offer.is_dict()) {
++    offer.GetDict().Set("problem", thoron_update_here::GoBackProblem());
++  }
 +  ResolveJavascriptCallback(base::Value(callback_id),
 +                            ThoronUpdateWaits() ? base::Value() : std::move(offer));
 +}
@@ -10281,7 +10659,7 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
 +  const bool without_snapshot = args[1].is_bool() && args[1].GetBool();
 +  base::ThreadPool::PostTaskAndReplyWithResult(
 +      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
-+      base::BindOnce(&StartThoronWayBack, without_snapshot),
++      base::BindOnce(&thoron_update_here::StartWayBack, without_snapshot),
 +      base::BindOnce(&OnThoronWayBackLaunched,
 +                     base::BindOnce(&AboutHandler::OnThoronWayBackStarted,
 +                                    weak_factory_.GetWeakPtr(), callback_id)));
@@ -10291,7 +10669,7 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
 +                                          std::string result) {
 +  ResolveJavascriptCallback(base::Value(callback_id), base::Value(result));
 +}
-+#endif  // BUILDFLAG(IS_WIN)
++#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 +
  void AboutHandler::HandleRefreshUpdateStatus(const base::ListValue& args) {
    AllowJavascript();
@@ -10303,7 +10681,7 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
    RefreshUpdateStatus();
  }
  
-@@ -903,6 +1119,11 @@ void AboutHandler::SetUpdateStatus(VersionUpdater::Status status,
+@@ -903,6 +1121,11 @@ void AboutHandler::SetUpdateStatus(VersionUpdater::Status status,
    event.Set("version", version);
    // `base::DictValue` does not support int64_t, so convert to string.
    event.Set("size", base::NumberToString(size));
@@ -10316,10 +10694,10 @@ index 2f0eca6dc98a1906d8593b20bc4fb7c47d9e81e8..16b4195ae660919fd6122737a00418b0
    std::u16string types_msg;
    if (status == VersionUpdater::FAILED_OFFLINE ||
 diff --git a/chrome/browser/ui/webui/settings/about_handler.h b/chrome/browser/ui/webui/settings/about_handler.h
-index d9b2085047ed09ed8f717f093919b1f472808e1f..19b2b4da059b0dd6742f509e23ba2cc02803c163 100644
+index d9b2085047ed09ed8f717f093919b1f472808e1f..3bbeb55745f64af18aed356640e8127b68af0511 100644
 --- a/chrome/browser/ui/webui/settings/about_handler.h
 +++ b/chrome/browser/ui/webui/settings/about_handler.h
-@@ -66,6 +66,24 @@ class AboutHandler : public settings::SettingsPageUIHandler,
+@@ -66,6 +66,21 @@ class AboutHandler : public settings::SettingsPageUIHandler,
    // update status. On other platforms, it will request and perform an update
    // (if one is available).
    void HandleRefreshUpdateStatus(const base::ListValue& args);
@@ -10331,11 +10709,8 @@ index d9b2085047ed09ed8f717f093919b1f472808e1f..19b2b4da059b0dd6742f509e23ba2cc0
 +  void HandleSetThoronUpdateMode(const base::ListValue& args);
 +  void OnThoronUpdateMode(const std::string& callback_id, std::string mode);
 +  void OnThoronUpdateModeSaved(const std::string& callback_id, bool saved);
-+#endif
-+#if BUILDFLAG(IS_WIN)
-+  // Thoron (ROADMAP P3.27): the way back of a copy installed for this user to
-+  // the release it ran before; the records and the snapshot are read on the
-+  // thread pool.
++  // Thoron (ROADMAP P3.27): the way back to the version this copy ran before;
++  // the records and the snapshot are read on the thread pool.
 +  void HandleGetThoronWayBack(const base::ListValue& args);
 +  void HandleStartThoronWayBack(const base::ListValue& args);
 +  void OnThoronWayBack(const std::string& callback_id, base::Value offer);
@@ -10419,7 +10794,7 @@ index 9e8523ea452d31c56e1109ef18818e210889e5ee..f8b30fa8ea7742b1ea7801af73774d02
  
  void ImportDataHandler::FileSelected(const ui::SelectedFileInfo& file,
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index 2fb9b5a72df664af25143c041a6403312cf91738..cdb593e76145fd5ef2616e0cc344140f405e5b52 100644
+index 2fb9b5a72df664af25143c041a6403312cf91738..77d52225ef078d407aee206f60dfef39bcc5b316 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 @@ -111,6 +111,7 @@
@@ -10430,7 +10805,36 @@ index 2fb9b5a72df664af25143c041a6403312cf91738..cdb593e76145fd5ef2616e0cc344140f
  #include "components/subresource_filter/core/browser/subresource_filter_features.h"
  #include "components/subscription_eligibility/subscription_eligibility_service.h"
  #include "components/supervised_user/core/common/features.h"
-@@ -1437,10 +1438,26 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
+@@ -393,15 +394,19 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
+       {"aboutThoronUpdateModeOff", IDS_SETTINGS_ABOUT_THORON_UPDATE_MODE_OFF},
+   };
+   html_source->AddLocalizedStrings(kThoronUpdateModeStrings);
+-#if BUILDFLAG(IS_WIN)
+   // Thoron (ROADMAP P3.27): the way back to the version this copy ran before.
+   static constexpr webui::LocalizedString kThoronWayBackStrings[] = {
+       {"aboutThoronWayBack", IDS_SETTINGS_ABOUT_THORON_WAY_BACK},
+       {"aboutThoronWayBackHelp", IDS_SETTINGS_ABOUT_THORON_WAY_BACK_HELP},
++      {"aboutThoronWayBackHelpKept",
++       IDS_SETTINGS_ABOUT_THORON_WAY_BACK_HELP_KEPT},
++      {"aboutThoronWayBackNoCopy", IDS_SETTINGS_ABOUT_THORON_WAY_BACK_NO_COPY},
+       {"aboutThoronWayBackButton", IDS_SETTINGS_ABOUT_THORON_WAY_BACK_BUTTON},
+       {"aboutThoronWayBackFailed", IDS_SETTINGS_ABOUT_THORON_WAY_BACK_FAILED},
+       {"aboutThoronWayBackTitle", IDS_SETTINGS_ABOUT_THORON_WAY_BACK_TITLE},
+       {"aboutThoronWayBackSteps", IDS_SETTINGS_ABOUT_THORON_WAY_BACK_STEPS},
++      {"aboutThoronWayBackStepsKept",
++       IDS_SETTINGS_ABOUT_THORON_WAY_BACK_STEPS_KEPT},
+       {"aboutThoronWayBackProfile", IDS_SETTINGS_ABOUT_THORON_WAY_BACK_PROFILE},
+       {"aboutThoronWayBackFixes", IDS_SETTINGS_ABOUT_THORON_WAY_BACK_FIXES},
+       {"aboutThoronWayBackSecurityFixes",
+@@ -414,7 +419,6 @@ void AddAboutStrings(content::WebUIDataSource* html_source, Profile* profile) {
+       {"aboutThoronWayBackAnyway", IDS_SETTINGS_ABOUT_THORON_WAY_BACK_ANYWAY},
+   };
+   html_source->AddLocalizedStrings(kThoronWayBackStrings);
+-#endif
+   // What each update message means and what to do: Thoron's own help, not
+   // Google's.
+   html_source->AddString(
+@@ -1437,10 +1441,26 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
        {"importSearch", IDS_SETTINGS_IMPORT_SEARCH_ENGINES_CHECKBOX},
        {"importAutofillFormData",
         IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX},
@@ -10457,7 +10861,7 @@ index 2fb9b5a72df664af25143c041a6403312cf91738..cdb593e76145fd5ef2616e0cc344140f
    };
    html_source->AddLocalizedStrings(kLocalizedStrings);
  }
-@@ -4313,6 +4330,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
+@@ -4313,6 +4333,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
    // The exception placeholder should not be translated. See
    // crbug.com/40700443.
    html_source->AddString("addSiteExceptionPlaceholder", "[*.]example.com");
@@ -18552,6 +18956,30 @@ index 47833d707e822dc4f0f13dbbc77cc4a93f9458f7..c33c59955cc415d4c50009ce1286b86c
  }
  
  void ChromeContentRendererClient::RunScriptsAtDocumentEnd(
+diff --git a/chrome/test/data/webui/settings/test_about_page_browser_proxy.ts b/chrome/test/data/webui/settings/test_about_page_browser_proxy.ts
+index dc1b5efce6004901507925f5b02b3dfedda03c4f..3874885da35624ba9d42035f271233cf8119abf5 100644
+--- a/chrome/test/data/webui/settings/test_about_page_browser_proxy.ts
++++ b/chrome/test/data/webui/settings/test_about_page_browser_proxy.ts
+@@ -22,9 +22,6 @@ export class TestAboutPageBrowserProxy extends TestBrowserProxy implements
+       // <if expr="is_win or is_linux">
+       'getThoronUpdateMode',
+       'setThoronUpdateMode',
+-      // </if>
+-
+-      // <if expr="is_win">
+       'getThoronWayBack',
+       'startThoronWayBack',
+       // </if>
+@@ -72,9 +69,7 @@ export class TestAboutPageBrowserProxy extends TestBrowserProxy implements
+     this.methodCalled('setThoronUpdateMode', mode);
+     return Promise.resolve(false);
+   }
+-  // </if>
+ 
+-  // <if expr="is_win">
+   // Thoron (ROADMAP P3.27): no way back is offered here.
+   getThoronWayBack() {
+     this.methodCalled('getThoronWayBack');
 diff --git a/chrome/tools/build/win/create_installer_archive.py b/chrome/tools/build/win/create_installer_archive.py
 index d11825421ef5018875aac86d11109cfd68178438..1bd57adc8886138d5ca80a6be0bb9869d975952b 100755
 --- a/chrome/tools/build/win/create_installer_archive.py
@@ -33493,10 +33921,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..d23de42ac4e9ada9669d4585e21d17a971a76113
+index 0000000000000000000000000000000000000000..9af38fc3e1185acc1a581839daaa934aed141f65
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,643 @@
+@@ -0,0 +1,655 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -33650,7 +34078,8 @@ index 0000000000000000000000000000000000000000..d23de42ac4e9ada9669d4585e21d17a9
 +  version that is made current again is watched afresh. No field of a manifest takes part (U11).
 +  `update.log` gets `start_crashed`, `start_ended`, `start_ended_outside`, `start_good`, `start_fell_back`,
 +  `start_fall_back_failed`, `start_no_way_back`, `start_handed_off`, `start_after_crashed_starts`, `start_asked`,
-+  `start_given_to_older`, `local_state_put_back` and `local_state_not_put_back`, with versions,
++  `start_given_to_older`, `local_state_put_back` and `local_state_not_put_back`, and for the way back a person asked
++  for (below) `went_back_as_asked` and `go_back_failed`, with versions,
 +  counts and fixed codes only. An installed copy (P3.30, design 7.6a call 7) has no version folder before:
 +  right after its third crashed start it hands off to `ThoronSetup --way-back --crashed-starts`, with
 +  `--without-snapshot` unless the profile is to be put back (below), and the start ends; when that way back did
@@ -33688,6 +34117,16 @@ index 0000000000000000000000000000000000000000..d23de42ac4e9ada9669d4585e21d17a9
 +    after three crashed starts it only logs `start_no_way_back`, once;
 +  - the profile, within one major version: it stays as it is, since the version before reads it. Putting a snapshot
 +    back is always the person's choice: the question above, the About page, or `--rollback --restore-profile`.
++  The same steps are the way back a person asks for on the About page of such a copy (P3.27), which has the version
++  before in its own folder. `OfferKeptWayBack` (`way_back.h`) is what the page shows, and its OK (`StartWayBack`)
++  restarts the browser. The request is two switches on that one restart's command line, `--thoron-go-back=<version>` and
++  `--thoron-put-profile-back` (`SetGoBackAtRestart`, `AddGoBackAtRestart`), and is written nowhere: a restart the person
++  called off, a crash or a kill leaves nothing that goes back later. That start takes the switches off its command line
++  before anything hands it on (`TakeGoBackRequest`), and `StartGuard::Begin` goes back before any profile is opened: the
++  update lock, `passed-over`, the snapshot when it is to be put back, then `current`; only to the version `WayBack` names
++  at that moment. It counts no crash and leaves the record alone, so the older version reports none. A way back that did
++  not work starts the version as it is, and the page says why (`WhyNoWayBack`). The switches do nothing the copy's own
++  `thoron_update --rollback --confirm` does not do for whoever can start a program.
 +- `profile_question.h`: the question of P3.52, in words, and what each answer is. `WordsOf` gives the title, the text and
 +  the buttons: going back with the profile put back is offered only when the snapshot verifies, with the day it was
 +  taken (an earlier update to the same version may have left it), the last button ("Try this version again") is the
@@ -33726,7 +34165,8 @@ index 0000000000000000000000000000000000000000..d23de42ac4e9ada9669d4585e21d17a9
 +  never by a portable copy, a copy for every user, an install another process made, or one that failed.
 +  The fuzzer `thoron_update_release_record_fuzzer` holds the parser to that one form (S.22).
 +- `way_back.h`: an installed copy's way back to the release it ran before (P3.27, design doc section 7.6a,
-+  calls 5 and 6). `OfferWayBack` is what the About page shows: only for the copy's own `User Data`, when
++  calls 5 and 6; a copy that keeps the version before goes back by a restart, see `start_guard.h`). `OfferWayBack` is
++  what the About page shows: only for the copy's own `User Data`, when
 +  `installed-release` names the version that runs and `previous-release` an older one, the program is
 +  that version (`InstalledVersion`, with the version reader given), and no newer whole version folder
 +  (`NewestVersionFolder`) or `new_thoron.exe` waits; `major` when the two differ in their Chromium major.
@@ -44305,10 +44745,10 @@ index 0000000000000000000000000000000000000000..919297dd3d758f9cfe667cade867ad78
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/profile_question.cc b/components/thoron_update/profile_question.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..43b56f1d38b2cbcbb470dab1679044c95db27d01
+index 0000000000000000000000000000000000000000..d5ed442f5cd8ebadafb170f4baf126e8cd778c61
 --- /dev/null
 +++ b/components/thoron_update/profile_question.cc
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,206 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44320,7 +44760,7 @@ index 0000000000000000000000000000000000000000..43b56f1d38b2cbcbb470dab1679044c9
 +#include "base/command_line.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
-+#include "base/strings/stringprintf.h"
++#include "components/thoron_update/snapshot.h"
 +
 +namespace thoron_update {
 +
@@ -44370,6 +44810,10 @@ index 0000000000000000000000000000000000000000..43b56f1d38b2cbcbb470dab1679044c9
 +
 +}  // namespace
 +
++std::string WhyNoWayBack(std::string_view code) {
++  return "Going back did not work: " + WhyNot(code) + ".";
++}
++
 +std::string_view ProfileAnswerName(ProfileAnswer answer) {
 +  switch (answer) {
 +    case ProfileAnswer::kPutBack:
@@ -44397,7 +44841,7 @@ index 0000000000000000000000000000000000000000..43b56f1d38b2cbcbb470dab1679044c9
 +  words.title = "Thoron " + ToString(question.running) + " crashed at start " +
 +                base::NumberToString(question.crashed) + " times in a row";
 +  if (!question.problem.empty()) {
-+    words.text = "Going back did not work: " + WhyNot(question.problem) + ". ";
++    words.text = WhyNoWayBack(question.problem) + " ";
 +    if (question.problem == "changed") {
 +      words.text += "Close Thoron and start it again. ";
 +    }
@@ -44406,13 +44850,11 @@ index 0000000000000000000000000000000000000000..43b56f1d38b2cbcbb470dab1679044c9
 +                ". That version has an older Chromium, and this one may already have changed your "
 +                "profile, so choose what happens to your profile.";
 +  if (!question.snapshot.is_null()) {
-+    base::Time::Exploded taken;
-+    question.snapshot.LocalExplode(&taken);
 +    words.choices.push_back(
 +        {ProfileAnswer::kPutBack, "Go back and put my profile back",
 +         "Recommended. Bookmarks, settings, saved passwords, history, cookies, autofill data and "
 +         "open tabs are as they were before the update, on " +
-+             base::StringPrintf("%04d-%02d-%02d", taken.year, taken.month, taken.day_of_month) +
++             SnapshotDay(question.snapshot) +
 +             "; what you changed since is lost. What extensions and sites stored stays as it is "
 +             "now. An extension added or updated since may have to be installed again."});
 +  } else {
@@ -44515,10 +44957,10 @@ index 0000000000000000000000000000000000000000..43b56f1d38b2cbcbb470dab1679044c9
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/profile_question.h b/components/thoron_update/profile_question.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..89ea987c858e767e4852e904e342a2543ec7eb74
+index 0000000000000000000000000000000000000000..8374420888828bbf85fa6c0d1c37e4620e30601c
 --- /dev/null
 +++ b/components/thoron_update/profile_question.h
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,108 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44582,6 +45024,10 @@ index 0000000000000000000000000000000000000000..89ea987c858e767e4852e904e342a254
 +
 +// The answer as update.log names it.
 +std::string_view ProfileAnswerName(ProfileAnswer answer);
++
++// Why a way back did not work, in one sentence for the person; `code` is update.log's
++// (start_guard.h).
++std::string WhyNoWayBack(std::string_view code);
 +
 +using AskAboutProfile = base::FunctionRef<ProfileAnswer(const ProfileQuestion&)>;
 +
@@ -48996,10 +49442,10 @@ index 0000000000000000000000000000000000000000..dc795d53cfb5ec0b86f6f7d80651d5df
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.cc b/components/thoron_update/snapshot.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90d909da0e
+index 0000000000000000000000000000000000000000..3a0941ce29412ba8aeb5df0277a688d2cb7bf355
 --- /dev/null
 +++ b/components/thoron_update/snapshot.cc
-@@ -0,0 +1,1068 @@
+@@ -0,0 +1,1078 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -49024,6 +49470,7 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +#include "base/no_destructor.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
++#include "base/strings/stringprintf.h"
 +#include "base/threading/platform_thread.h"
 +#include "base/time/time.h"
 +#include "base/values.h"
@@ -49250,6 +49697,15 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +base::Time SnapshotTaken(const base::FilePath& folder) {
 +  base::File::Info info;
 +  return base::GetFileInfo(folder.AppendASCII(kRecord), &info) ? info.last_modified : base::Time();
++}
++
++std::string SnapshotDay(base::Time taken) {
++  if (taken.is_null()) {
++    return std::string();
++  }
++  base::Time::Exploded day;
++  taken.LocalExplode(&day);
++  return base::StringPrintf("%04d-%02d-%02d", day.year, day.month, day.day_of_month);
 +}
 +
 +void RemoveOldSnapshots(const base::FilePath& snapshots, int keep) {
@@ -50070,10 +50526,10 @@ index 0000000000000000000000000000000000000000..07726aec9149851e4076e781f5485c90
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/snapshot.h b/components/thoron_update/snapshot.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..313bf71d4e5e965ecda3a4905268a22d135aa3ef
+index 0000000000000000000000000000000000000000..797d4f040ae5dc850e4cb3689bc2a8af3a8fa8a0
 --- /dev/null
 +++ b/components/thoron_update/snapshot.h
-@@ -0,0 +1,320 @@
+@@ -0,0 +1,322 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50139,6 +50595,8 @@ index 0000000000000000000000000000000000000000..313bf71d4e5e965ecda3a4905268a22d
 +// When the snapshot in `folder` was taken (the date of its record); null when it
 +// has no record.
 +base::Time SnapshotTaken(const base::FilePath& folder);
++// That day for the person, "2026-12-22"; empty for null.
++std::string SnapshotDay(base::Time taken);
 +
 +// Removes the oldest snapshots in `snapshots` so that `keep` are left, oldest
 +// by when each was taken.
@@ -52139,10 +52597,10 @@ index 0000000000000000000000000000000000000000..3230922c5c08d9dfc49082992011dd42
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/start_guard.cc b/components/thoron_update/start_guard.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..fe8666ad7b7613380fdfed76e615474b5244297d
+index 0000000000000000000000000000000000000000..1dd3547ae5355b1c16cb8c0079052dd82de4b879
 --- /dev/null
 +++ b/components/thoron_update/start_guard.cc
-@@ -0,0 +1,497 @@
+@@ -0,0 +1,558 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -52155,6 +52613,7 @@ index 0000000000000000000000000000000000000000..fe8666ad7b7613380fdfed76e615474b
 +#include <utility>
 +#include <vector>
 +
++#include "base/command_line.h"
 +#include "base/files/file.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
@@ -52177,6 +52636,12 @@ index 0000000000000000000000000000000000000000..fe8666ad7b7613380fdfed76e615474b
 +
 +constexpr int kMostCount = 99;
 +constexpr int64_t kMostRecordBytes = 128;
++
++// The switches of a start that goes back as asked on the About page (P3.27).
++constexpr char kGoBackSwitch[] = "thoron-go-back";
++constexpr char kPutProfileBackSwitch[] = "thoron-put-profile-back";
++
++constinit std::optional<GoBackRequest> g_go_back_at_restart;
 +
 +using Phase = StartGuardRecord::Phase;
 +using GuardDecision = StartGuardResult::Decision;
@@ -52545,6 +53010,32 @@ index 0000000000000000000000000000000000000000..fe8666ad7b7613380fdfed76e615474b
 +  return result;
 +}
 +
++void SetGoBackAtRestart(std::optional<GoBackRequest> request) {
++  g_go_back_at_restart = request;
++}
++
++void AddGoBackAtRestart(base::CommandLine& restart) {
++  if (!g_go_back_at_restart) {
++    return;
++  }
++  restart.AppendSwitchASCII(kGoBackSwitch, ToString(g_go_back_at_restart->version));
++  if (g_go_back_at_restart->put_profile_back) {
++    restart.AppendSwitch(kPutProfileBackSwitch);
++  }
++}
++
++std::optional<GoBackRequest> TakeGoBackRequest(base::CommandLine& start) {
++  const std::optional<BuildVersion> version =
++      ParseBuildVersion(start.GetSwitchValueASCII(kGoBackSwitch));
++  const bool put_profile_back = start.HasSwitch(kPutProfileBackSwitch);
++  start.RemoveSwitch(kGoBackSwitch);
++  start.RemoveSwitch(kPutProfileBackSwitch);
++  if (!version) {
++    return std::nullopt;
++  }
++  return GoBackRequest{*version, put_profile_back};
++}
++
 +void MarkStartGood(const base::FilePath& update_folder, const BuildVersion& running) {
 +  const std::optional<StartGuardRecord> record = ReadStartGuard(update_folder);
 +  if (!record || record->version != running || record->phase != Phase::kStarting) {
@@ -52583,6 +53074,31 @@ index 0000000000000000000000000000000000000000..fe8666ad7b7613380fdfed76e615474b
 +StartGuard::StartGuard() = default;
 +StartGuard::~StartGuard() = default;
 +
++void StartGuard::TakeRequest(base::CommandLine& start) {
++  request_ = TakeGoBackRequest(start);
++}
++
++bool StartGuard::GoBackAsAsked(const base::FilePath& root,
++                               const base::FilePath::StringType& browser_name) {
++  const GoBackRequest request = *std::exchange(request_, std::nullopt);
++  const base::FilePath snapshot =
++      request.put_profile_back ? WayBackSnapshot(user_data_, *running_) : base::FilePath();
++  StartGuardResult result;
++  if (WayBack(root, update_folder_, *running_, browser_name) != request.version) {
++    go_back_problem_ = "changed";
++  } else if (GoBack(update_folder_, root, *running_, request.version, snapshot, user_data_, &result,
++                    &go_back_problem_)) {
++    Log(update_folder_, "went_back_as_asked", *running_, 0, request.version,
++        request.put_profile_back ? "put_back" : "keep");
++    fell_back_ = true;
++    put_back_from_ = result.put_back_from;
++    under_way_ = std::move(result.under_way);
++    return true;
++  }
++  Log(update_folder_, "go_back_failed", *running_, 0, request.version, go_back_problem_);
++  return false;
++}
++
 +bool StartGuard::Begin(const base::FilePath& update_folder,
 +                       const BuildVersion& running,
 +                       const base::FilePath& root,
@@ -52594,12 +53110,15 @@ index 0000000000000000000000000000000000000000..fe8666ad7b7613380fdfed76e615474b
 +  using Decision = StartGuardResult::Decision;
 +  update_folder_ = update_folder;
 +  running_ = running;
++  user_data_ = user_data;
++  if (request_ && GoBackAsAsked(root, browser_name)) {
++    return true;
++  }
 +  StartGuardResult result =
 +      BeginStart(update_folder, running, root, browser_name, user_data, crash_reports, ask, setup);
 +  watched_ = result.decision == Decision::kWatched;
 +  fell_back_ = result.decision == Decision::kFellBack;
 +  went_back_from_ = result.went_back_from;
-+  user_data_ = user_data;
 +  put_back_from_ = result.put_back_from;
 +  under_way_ = std::move(result.under_way);
 +  return fell_back_ || result.decision == Decision::kHandedOff ||
@@ -52642,10 +53161,10 @@ index 0000000000000000000000000000000000000000..fe8666ad7b7613380fdfed76e615474b
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/start_guard.h b/components/thoron_update/start_guard.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..159eb33d126c30f3a24c7c5167312b04579369dc
+index 0000000000000000000000000000000000000000..23d086a92af2053cd776981ddcee58707b51c0e1
 --- /dev/null
 +++ b/components/thoron_update/start_guard.h
-@@ -0,0 +1,297 @@
+@@ -0,0 +1,339 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -52663,6 +53182,10 @@ index 0000000000000000000000000000000000000000..159eb33d126c30f3a24c7c5167312b04
 +#include "base/functional/function_ref.h"
 +#include "components/thoron_update/manifest.h"
 +#include "components/thoron_update/profile_question.h"
++
++namespace base {
++class CommandLine;
++}
 +
 +// A new version that crashes at start is not kept (ROADMAP P3.30).
 +//
@@ -52869,6 +53392,30 @@ index 0000000000000000000000000000000000000000..159eb33d126c30f3a24c7c5167312b04
 +                            AskAboutProfile ask,
 +                            const SetupWayBack* setup = nullptr);
 +
++// P3.27: the About page's way back of a copy that keeps the version before in its
++// own folder (a portable one; on Linux also one installed for this user). The
++// browser restarts, and that start goes back before any profile is opened, as after
++// crashed starts. The request is on that one start's command line and nowhere else:
++// a restart that never came, or was called off, leaves nothing that goes back later.
++struct GoBackRequest {
++  // The version to go back to, as WayBack named it when the person was asked.
++  BuildVersion version;
++  // The profile is put back from the snapshot taken before the update.
++  bool put_profile_back = false;
++
++  friend bool operator==(const GoBackRequest&, const GoBackRequest&) = default;
++};
++
++// What the restart under way does, set by the person's OK; nothing once the restart
++// is called off. AddGoBackAtRestart puts it on the restart's command line. On the UI
++// thread.
++void SetGoBackAtRestart(std::optional<GoBackRequest> request);
++void AddGoBackAtRestart(base::CommandLine& restart);
++
++// Takes the request off `start`, a start's own command line, and returns it; nothing
++// when there is none or it is not what AddGoBackAtRestart writes.
++std::optional<GoBackRequest> TakeGoBackRequest(base::CommandLine& start);
++
 +// The start of `running` got to its first idle moment (its first window, the
 +// session restored, the start's tasks run; or, in the background, the whole
 +// start): the version is good, the count is cleared. Writes only when the
@@ -52896,11 +53443,18 @@ index 0000000000000000000000000000000000000000..159eb33d126c30f3a24c7c5167312b04
 +  StartGuard& operator=(const StartGuard&) = delete;
 +  ~StartGuard();
 +
++  // P3.27: TakeGoBackRequest from this start's command line, for Begin. Before any
++  // other thread runs, and before anything hands the command line on: every restart
++  // copies the switches of the one before, and Windows keeps them for its own.
++  void TakeRequest(base::CommandLine& start);
++
 +  // BeginStart, for the copy's own profile folder only: a browser of the same
 +  // copy on another folder runs beside it, and would take the other's start
-+  // for a crash. True when this start ends now, without a window: the copy
-+  // went back (fell_back), ThoronSetup's way back runs, or the person closed the
-+  // question. Blocks, for as long as the person takes to answer.
++  // for a crash. First the way back the person asked for on the About page (P3.27),
++  // which counts no crash and leaves the record as it is. True when this start ends
++  // now, without a window: the copy went back (fell_back), ThoronSetup's way back
++  // runs, or the person closed the question. Blocks, for as long as the person takes
++  // to answer.
 +  bool Begin(const base::FilePath& update_folder,
 +             const BuildVersion& running,
 +             const base::FilePath& root,
@@ -52928,11 +53482,18 @@ index 0000000000000000000000000000000000000000..159eb33d126c30f3a24c7c5167312b04
 +  // before.
 +  bool fell_back() const { return fell_back_; }
 +  const std::optional<BuildVersion>& went_back_from() const { return went_back_from_; }
++  // P3.27: why the way back asked for did not work at this start, as in update.log
++  // (WhyNoWayBack, profile_question.h); empty when none was asked for.
++  const std::string& go_back_problem() const { return go_back_problem_; }
 +
 + private:
++  bool GoBackAsAsked(const base::FilePath& root, const base::FilePath::StringType& browser_name);
++
 +  base::FilePath update_folder_;
 +  std::optional<BuildVersion> running_;
 +  std::optional<BuildVersion> went_back_from_;
++  std::optional<GoBackRequest> request_;
++  std::string go_back_problem_;
 +  base::FilePath user_data_;
 +  base::FilePath put_back_from_;
 +  base::File under_way_;
@@ -52945,10 +53506,10 @@ index 0000000000000000000000000000000000000000..159eb33d126c30f3a24c7c5167312b04
 +#endif  // COMPONENTS_THORON_UPDATE_START_GUARD_H_
 diff --git a/components/thoron_update/start_guard_unittest.cc b/components/thoron_update/start_guard_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7272c3b7e81f332b88fbf501be2775f0343f8f6b
+index 0000000000000000000000000000000000000000..4e56d8363ab007af6100b3b337c542587691cc58
 --- /dev/null
 +++ b/components/thoron_update/start_guard_unittest.cc
-@@ -0,0 +1,991 @@
+@@ -0,0 +1,1193 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -52958,6 +53519,7 @@ index 0000000000000000000000000000000000000000..7272c3b7e81f332b88fbf501be2775f0
 +#include <string>
 +#include <vector>
 +
++#include "base/command_line.h"
 +#include "base/files/file.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
@@ -52981,10 +53543,10 @@ index 0000000000000000000000000000000000000000..7272c3b7e81f332b88fbf501be2775f0
 +using GuardDecision = StartGuardResult::Decision;
 +using Phase = StartGuardRecord::Phase;
 +
-+constexpr char kOld[] = "160.0.8154.3401";
-+constexpr char kOldMajor[] = "159.0.8154.3401";
-+constexpr char kNew[] = "160.0.8160.1900";
-+constexpr char kNewer[] = "160.0.8160.2100";
++constexpr char kOld[] = "161.0.8290.3401";
++constexpr char kOldMajor[] = "160.0.8195.4500";
++constexpr char kNew[] = "161.0.8296.1900";
++constexpr char kNewer[] = "161.0.8296.2100";
 +
 +constexpr base::FilePath::CharType kBrowser[] = FILE_PATH_LITERAL("thoron.exe");
 +
@@ -53775,6 +54337,207 @@ index 0000000000000000000000000000000000000000..7272c3b7e81f332b88fbf501be2775f0
 +  EXPECT_EQ(told(0, Phase::kGood, kOld), std::nullopt);
 +  EXPECT_EQ(told(2, Phase::kEnded, kOld), std::nullopt);
 +  EXPECT_EQ(told(3, Phase::kFellBack, kNewer), std::nullopt);
++}
++
++// P3.27: what the About page asked for is on one restart's command line, for that start.
++TEST(ThoronUpdateGoBackRequestTest, ItIsForTheOneRestartItWasAskedFor) {
++  auto restart = [] {
++    base::CommandLine command(base::CommandLine::NO_PROGRAM);
++    command.AppendSwitchASCII("lang", "en");
++    AddGoBackAtRestart(command);
++    return command;
++  };
++  for (bool put_back : {false, true}) {
++    const GoBackRequest request{V(kOld), put_back};
++    SetGoBackAtRestart(request);
++    base::CommandLine start = restart();
++    EXPECT_EQ(TakeGoBackRequest(start), request);
++    // Whatever that start hands on has no request in it.
++    EXPECT_EQ(start.GetSwitches().size(), 1u);
++    EXPECT_EQ(TakeGoBackRequest(start), std::nullopt);
++  }
++  // A restart called off, then one for another reason.
++  SetGoBackAtRestart(std::nullopt);
++  EXPECT_EQ(restart().GetSwitches().size(), 1u);
++
++  for (const char* version : {"", "160", "160.0.8154.3401 ", "../160.0.8154.3401"}) {
++    base::CommandLine start(base::CommandLine::NO_PROGRAM);
++    start.AppendSwitchASCII("thoron-go-back", version);
++    start.AppendSwitch("thoron-put-profile-back");
++    EXPECT_EQ(TakeGoBackRequest(start), std::nullopt) << version;
++    EXPECT_TRUE(start.GetSwitches().empty()) << version;
++  }
++}
++
++// A start asked to go back: what it does and what it leaves.
++class ThoronUpdateGoBackAsAskedTest : public ThoronUpdateStartGuardAcrossMajorTest {
++ protected:
++  void SetUp() override {
++    ThoronUpdateStartGuardAcrossMajorTest::SetUp();
++    MarkStartGood(update_, V(kNew));
++    TakeTheSnapshotAndChangeTheProfile();
++  }
++
++  // Begins this start, with `request` on its command line; whether it ends at once.
++  bool Begin(StartGuard& guard, const GoBackRequest& request) {
++    base::CommandLine command(base::CommandLine::NO_PROGRAM);
++    SetGoBackAtRestart(request);
++    AddGoBackAtRestart(command);
++    SetGoBackAtRestart(std::nullopt);
++    guard.TakeRequest(command);
++    return guard.Begin(update_, V(kNew), root_, kBrowser, user_data_, reports_, &NoQuestion,
++                       /*setup=*/nullptr);
++  }
++
++  void ExpectWentBackTo(const char* version) {
++    EXPECT_EQ(CurrentVersion(root_), V(version));
++    EXPECT_EQ(ReadPassedOver(update_, V(version)), V(kNew));
++    // The version left did not crash: its record stays, and the older one tells nobody so.
++    EXPECT_TRUE(RecordIs(kNew, 0, Phase::kGood));
++    EXPECT_EQ(Start(version).went_back_from, std::nullopt);
++  }
++};
++
++TEST_F(ThoronUpdateGoBackAsAskedTest, WithinAMajorVersionTheProfileStays) {
++  WriteCurrent(kNew, kOld);
++  StartGuard guard;
++  EXPECT_TRUE(Begin(guard, {V(kOld), false}));
++  EXPECT_TRUE(guard.fell_back());
++  EXPECT_EQ(guard.go_back_problem(), "");
++  guard.PutLocalStateBack();
++  EXPECT_EQ(Bookmarks(), "after");
++  EXPECT_EQ(LocalState(), "after");
++  EXPECT_EQ(Count(Log(), std::string("went_back_as_asked running=") + kNew +
++                             " crashed=0 back=" + kOld + " reason=keep\n"),
++            1u)
++      << Log();
++  ExpectWentBackTo(kOld);
++}
++
++TEST_F(ThoronUpdateGoBackAsAskedTest, AcrossAMajorVersionTheProfileIsPutBackOrKept) {
++  StartGuard keep;
++  EXPECT_TRUE(Begin(keep, {V(kOldMajor), false}));
++  keep.PutLocalStateBack();
++  EXPECT_EQ(Bookmarks(), "after");
++  EXPECT_EQ(LocalState(), "after");
++  ExpectWentBackTo(kOldMajor);
++
++  ASSERT_TRUE(base::DeleteFile(update_.AppendASCII(kPassedOverFile)));
++  ASSERT_TRUE(WriteStartGuard(update_, {V(kNew), 0, Phase::kGood, 0}));
++  WriteCurrent(kNew, kOldMajor);
++  StartGuard put_back;
++  EXPECT_TRUE(Begin(put_back, {V(kOldMajor), true}));
++  EXPECT_EQ(Bookmarks(), "before");
++  // The browser writes its own Local State once more at the end of this start.
++  ASSERT_TRUE(base::WriteFile(user_data_.AppendASCII("Local State"), "written at the end"));
++  put_back.PutLocalStateBack();
++  EXPECT_EQ(LocalState(), "before");
++  ExpectWentBackTo(kOldMajor);
++}
++
++TEST_F(ThoronUpdateGoBackAsAskedTest, AWayBackThatCannotBeGoneStartsTheVersionAsItIsAndSaysWhy) {
++  auto fails = [&](const GoBackRequest& request, const std::string& why) {
++    StartGuard guard;
++    EXPECT_FALSE(Begin(guard, request)) << why;
++    EXPECT_FALSE(guard.fell_back()) << why;
++    EXPECT_EQ(guard.go_back_problem(), why);
++    EXPECT_NE(Log().find("go_back_failed running=" + std::string(kNew) +
++                         " crashed=0 back=" + ToString(request.version) + " reason=" + why + "\n"),
++              std::string::npos)
++        << Log();
++    ExpectNothingChanged();
++    EXPECT_TRUE(RecordIs(kNew, 0, Phase::kGood));
++  };
++  // Another version than the one the person was asked about.
++  fails({V(kOld), false}, "changed");
++  // A version before that is none to go back to, whatever the request says: its browser is gone.
++  const base::FilePath program = VersionFolder(root_, V(kOldMajor)).Append(kBrowser);
++  const base::FilePath aside = program.AddExtensionASCII("aside");
++  ASSERT_TRUE(base::Move(program, aside));
++  fails({V(kOldMajor), true}, "changed");
++  ASSERT_TRUE(base::Move(aside, program));
++  {
++    UpdateLock taken = UpdateLock::kNoFolder;
++    const base::File other = TakeUpdateLock(update_, &taken);
++    ASSERT_EQ(taken, UpdateLock::kHeld);
++    fails({V(kOldMajor), true}, "busy");
++  }
++  // Without the snapshot asked for the version stays too.
++  ASSERT_TRUE(base::DeletePathRecursively(WayBackSnapshot(user_data_, V(kNew))));
++  fails({V(kOldMajor), true}, "profile_not_put_back");
++  EXPECT_EQ(WhyNoWayBack("busy"), "Going back did not work: another update of Thoron is running.");
++}
++
++// The way back the About page offers for a copy that keeps the version before.
++TEST_F(ThoronUpdateGoBackAsAskedTest, TheAboutPageOffersTheVersionTheCopyStillHas) {
++  auto offer = [&] { return OfferKeptWayBack(root_, user_data_, V(kNew), kBrowser); };
++  std::optional<WayBackOffer> offered = offer();
++  ASSERT_TRUE(offered);
++  EXPECT_TRUE(offered->kept);
++  EXPECT_TRUE(offered->major);
++  EXPECT_EQ(offered->snapshot_day.size(), 10u);
++  EXPECT_EQ(offered->target.version, V(kOldMajor));
++  EXPECT_EQ(offered->target.thoron_version, kOldMajor);
++  EXPECT_EQ(offered->left.version, V(kNew));
++  EXPECT_EQ(offered->left.thoron_version, kNew);
++  EXPECT_FALSE(offered->left.critical);
++
++  ASSERT_TRUE(base::DeletePathRecursively(WayBackSnapshot(user_data_, V(kNew))));
++  EXPECT_EQ(offer()->snapshot_day, "");
++  WriteCurrent(kNew, kOld);
++  offered = offer();
++  EXPECT_FALSE(offered->major);
++  ASSERT_TRUE(base::DeletePathRecursively(root_.AppendASCII(kOld)));
++  EXPECT_FALSE(offer());
++
++  // One older than 0.1.11 takes the version left again at its next look. After crashed
++  // starts the copy goes back to it all the same.
++  constexpr char kTooOld[] = "160.0.8195.4499";
++  ASSERT_TRUE(base::Move(root_.AppendASCII(kOldMajor), root_.AppendASCII(kTooOld)));
++  WriteCurrent(kNew, kTooOld);
++  EXPECT_FALSE(offer());
++  EXPECT_EQ(WayBack(root_, update_, V(kNew), kBrowser), V(kTooOld));
++}
++
++TEST_F(ThoronUpdateGoBackAsAskedTest, ThePersonsOkIsARestartOrSetup) {
++  using Result = WayBackStart::Result;
++  int launched = 0;
++  bool launches = true;
++  auto start = [&](const std::optional<WayBackOffer>& offer, bool without_snapshot) {
++    return StartWayBack(offer, user_data_, without_snapshot, [&] {
++      ++launched;
++      return launches;
++    });
++  };
++  const std::optional<WayBackOffer> kept = OfferKeptWayBack(root_, user_data_, V(kNew), kBrowser);
++  WayBackOffer installed = *kept;
++  installed.kept = false;
++
++  EXPECT_EQ(start(std::nullopt, false).result, Result::kGone);
++  WayBackStart ok = start(kept, false);
++  EXPECT_EQ(ok.result, Result::kStarted);
++  EXPECT_EQ(ok.at_restart, (GoBackRequest{V(kOldMajor), true}));
++  EXPECT_EQ(launched, 0);
++  ok = start(installed, false);
++  EXPECT_EQ(ok.result, Result::kStarted);
++  EXPECT_EQ(ok.at_restart, std::nullopt);
++  launches = false;
++  EXPECT_EQ(start(installed, false).result, Result::kFailed);
++  EXPECT_EQ(launched, 2);
++
++  // A damaged snapshot: asked again, and then the profile stays.
++  ASSERT_TRUE(base::WriteFile(
++      WayBackSnapshot(user_data_, V(kNew)).AppendASCII("Default").AppendASCII("Bookmarks"),
++      "damaged"));
++  EXPECT_EQ(start(kept, false).result, Result::kNoSnapshot);
++  EXPECT_EQ(start(installed, false).result, Result::kNoSnapshot);
++  EXPECT_EQ(launched, 2);
++  EXPECT_EQ(start(kept, true).at_restart, (GoBackRequest{V(kOldMajor), false}));
++
++  // Within a major version no snapshot is looked for.
++  WriteCurrent(kNew, kOld);
++  ok = start(OfferKeptWayBack(root_, user_data_, V(kNew), kBrowser), false);
++  EXPECT_EQ(ok.at_restart, (GoBackRequest{V(kOld), false}));
 +}
 +
 +// What the browser of each system does with it.
@@ -60368,10 +61131,10 @@ index 0000000000000000000000000000000000000000..9a311d5acf42bd9c05484e0e1dd0106a
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.cc b/components/thoron_update/way_back.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..afbb182a87dddcda8587319b7ab131cde95e937b
+index 0000000000000000000000000000000000000000..5a1c2d307b94e8c0b929a2b4ef8af228d594efe7
 --- /dev/null
 +++ b/components/thoron_update/way_back.cc
-@@ -0,0 +1,405 @@
+@@ -0,0 +1,453 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -60396,6 +61159,10 @@ index 0000000000000000000000000000000000000000..afbb182a87dddcda8587319b7ab131cd
 +namespace thoron_update {
 +
 +namespace {
++
++// Thoron 0.1.11, the first whose updater leaves the version the person went back from
++// alone (kPassedOverFile): an older one would take it again at its next look.
++constexpr BuildVersion kFirstThatStaysBack = {{160, 0, 8195, 4500}};
 +
 +// One line of update.log for a step: the step's code, the versions, and the
 +// installer's exit code when it ran. Never a path or a sentence.
@@ -60504,9 +61271,53 @@ index 0000000000000000000000000000000000000000..afbb182a87dddcda8587319b7ab131cd
 +  }
 +  WayBackOffer offer;
 +  offer.major = IsNewMajorVersion(target->version, running);
++  if (offer.major) {
++    offer.snapshot_day = SnapshotDay(SnapshotTaken(WayBackSnapshot(user_data, running)));
++  }
 +  offer.target = std::move(*target);
 +  offer.left = std::move(*left);
 +  return offer;
++}
++
++std::optional<WayBackOffer> OfferKeptWayBack(const base::FilePath& root,
++                                             const base::FilePath& user_data,
++                                             const BuildVersion& running,
++                                             const base::FilePath::StringType& browser_name) {
++  const std::optional<BuildVersion> older =
++      WayBack(root, UpdateFolder(root), running, browser_name);
++  if (!older || *older < kFirstThatStaysBack) {
++    return std::nullopt;
++  }
++  WayBackOffer offer;
++  offer.kept = true;
++  offer.major = IsNewMajorVersion(*older, running);
++  if (offer.major) {
++    offer.snapshot_day = SnapshotDay(SnapshotTaken(WayBackSnapshot(user_data, running)));
++  }
++  offer.target.version = *older;
++  offer.target.thoron_version = ToString(*older);
++  offer.left.version = running;
++  offer.left.thoron_version = ToString(running);
++  return offer;
++}
++
++WayBackStart StartWayBack(const std::optional<WayBackOffer>& offer,
++                          const base::FilePath& user_data,
++                          bool without_snapshot,
++                          base::FunctionRef<bool()> launch_setup) {
++  using Result = WayBackStart::Result;
++  if (!offer) {
++    return {Result::kGone};
++  }
++  const bool put_back = offer->major && !without_snapshot;
++  std::vector<std::string> problems;
++  if (put_back && !VerifySnapshot(WayBackSnapshot(user_data, offer->left.version), &problems)) {
++    return {Result::kNoSnapshot};
++  }
++  if (offer->kept) {
++    return {Result::kStarted, GoBackRequest{offer->target.version, put_back}};
++  }
++  return {launch_setup() ? Result::kStarted : Result::kFailed};
 +}
 +
 +base::FilePath WayBackSnapshot(const base::FilePath& user_data, const BuildVersion& running) {
@@ -60779,10 +61590,10 @@ index 0000000000000000000000000000000000000000..afbb182a87dddcda8587319b7ab131cd
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/way_back.h b/components/thoron_update/way_back.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..5b06cdc02461941ab98fa6336728c7a937898383
+index 0000000000000000000000000000000000000000..a5afceef83ccc10849d453eac2fcb801466b2542
 --- /dev/null
 +++ b/components/thoron_update/way_back.h
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,276 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -60810,6 +61621,9 @@ index 0000000000000000000000000000000000000000..5b06cdc02461941ab98fa6336728c7a9
 +// itself in a temporary folder, so the installer can replace the version
 +// folder; a start of Thoron meanwhile shows ThoronSetup's window and ends
 +// (CheckWayBackAtStart).
++//
++// A copy that keeps the version before in its own folder goes back at a restart
++// instead (start_guard.h, GoBackRequest); the page offers both alike.
 +//
 +// Every function here may block.
 +
@@ -60867,6 +61681,13 @@ index 0000000000000000000000000000000000000000..5b06cdc02461941ab98fa6336728c7a9
 +  // The update to the release left crossed a major version: the profile is put
 +  // back from the snapshot taken before it (WayBackSnapshot).
 +  bool major = false;
++  // For such an update: the day the snapshot was taken; empty when there is none, as
++  // when it could not be taken.
++  std::string snapshot_day;
++  // The version gone back to is still in the copy's folder: nothing is downloaded, and
++  // both are named by their build numbers, as no record names their releases or says
++  // whether the one left was a security release.
++  bool kept = false;
 +
 +  friend bool operator==(const WayBackOffer&, const WayBackOffer&) = default;
 +};
@@ -60885,6 +61706,43 @@ index 0000000000000000000000000000000000000000..5b06cdc02461941ab98fa6336728c7a9
 +                                         const BuildVersion& running,
 +                                         const std::vector<std::string>& allowed_hosts,
 +                                         ExecutableVersion version_of);
++
++// P3.27: the way back of a copy that keeps the version before in its program folder
++// `root` (swap.h), while it runs `running` from the browser `browser_name` on its own
++// profile folder `user_data`: the version WayBack names (start_guard.h), unless it is
++// older than Thoron 0.1.11.
++std::optional<WayBackOffer> OfferKeptWayBack(const base::FilePath& root,
++                                             const base::FilePath& user_data,
++                                             const BuildVersion& running,
++                                             const base::FilePath::StringType& browser_name);
++
++// What came of the person's OK.
++struct WayBackStart {
++  enum class Result {
++    // Thoron closes and starts again: at its restart, with `at_restart`, or once
++    // ThoronSetup's way back has ended.
++    kStarted,
++    // The update crossed a major version and no snapshot from before it verifies:
++    // the person is asked again (the second warning).
++    kNoSnapshot,
++    // Nothing to go back to any more.
++    kGone,
++    // ThoronSetup could not be started.
++    kFailed,
++  };
++  Result result = Result::kGone;
++  std::optional<GoBackRequest> at_restart;
++};
++
++// Goes the way back `offer` on the person's OK: across a major version the snapshot is
++// checked now, not when the page opens, as it can be 2 GB (`without_snapshot`: their OK
++// to the second warning, so none is put back). A copy that keeps the version before gets
++// what its restart does; for an installed one `launch_setup` starts ThoronSetup and says
++// whether it runs.
++WayBackStart StartWayBack(const std::optional<WayBackOffer>& offer,
++                          const base::FilePath& user_data,
++                          bool without_snapshot,
++                          base::FunctionRef<bool()> launch_setup);
 +
 +// The snapshot of the profiles in `user_data` that a way back from `running`
 +// puts back: the one taken at the first start of `running` (snapshot.h).
@@ -61014,10 +61872,10 @@ index 0000000000000000000000000000000000000000..5b06cdc02461941ab98fa6336728c7a9
 +#endif  // COMPONENTS_THORON_UPDATE_WAY_BACK_H_
 diff --git a/components/thoron_update/way_back_unittest.cc b/components/thoron_update/way_back_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e4539d2351eb9f3ec1a5714acd4f5f347f842b68
+index 0000000000000000000000000000000000000000..3abbdfc63f19e4e8a1ceb55986054d8398d25ca4
 --- /dev/null
 +++ b/components/thoron_update/way_back_unittest.cc
-@@ -0,0 +1,750 @@
+@@ -0,0 +1,759 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -61033,6 +61891,7 @@ index 0000000000000000000000000000000000000000..e4539d2351eb9f3ec1a5714acd4f5f34
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
++#include "base/memory/raw_ptr.h"
 +#include "build/build_config.h"
 +#include "components/thoron_update/package.h"
 +#include "components/thoron_update/release_record.h"
@@ -61155,7 +62014,7 @@ index 0000000000000000000000000000000000000000..e4539d2351eb9f3ec1a5714acd4f5f34
 +    WayBackSteps Get() {
 +      return {download, wait, install, downgrade, &VersionOf};
 +    }
-+    ThoronUpdateWayBackTest* test;
++    raw_ptr<ThoronUpdateWayBackTest> test;
 +    const char* older;
 +    bool download_ok = true;
 +    bool wait_ok = true;
@@ -61321,7 +62180,15 @@ index 0000000000000000000000000000000000000000..e4539d2351eb9f3ec1a5714acd4f5f34
 +  const std::optional<WayBackOffer> offer = Offer();
 +  ASSERT_TRUE(offer);
 +  EXPECT_TRUE(offer->major);
++  EXPECT_EQ(offer->snapshot_day, "");
++  EXPECT_FALSE(offer->kept);
 +  EXPECT_TRUE(offer->left.critical);
++  TakeTheSnapshot();
++  const base::FilePath taken = WayBackSnapshot(user_data_, V(kNew));
++  base::Time day;
++  ASSERT_TRUE(base::Time::FromString("9 Mar 2026 12:00", &day));
++  ASSERT_TRUE(base::TouchFile(taken.AppendASCII("snapshot.json"), day, day));
++  EXPECT_EQ(Offer()->snapshot_day, "2026-03-09");
 +  EXPECT_EQ(WayBackSnapshot(user_data_, V(kNew)),
 +            SnapshotsFolder(user_data_).AppendASCII("before-160.0.8195.4501"));
 +}

@@ -120,7 +120,7 @@ tabs or extensions ([Updates](Updates)).
 
 ### Can I go back to the version before?
 
-A portable copy can, with its updater's `--rollback` ([Updates](Updates#roll-back)). A Thoron installed for
+A portable copy can, from the About page from 0.1.13, or with its updater's `--rollback` ([Updates](Updates#roll-back)). A Thoron installed for
 you can from 0.1.12, from the About page ("Go back to Thoron 0.1.x"), once a 0.1.12 or later copy has
 updated from a release it recorded ([Updates](Updates#roll-back)); copy your profile before you install a newer version by hand. Never put an older
 version over a newer one: a profile a newer Chromium version has opened cannot be opened by an older one.

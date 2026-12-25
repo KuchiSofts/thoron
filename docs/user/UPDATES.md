@@ -310,8 +310,32 @@ The file `Application\current` names both. The version before is kept when Thoro
 update in place (section 5, with Thoron's updater); an update by copying the files keeps no version
 before.
 
-Close Thoron, then see what the folder holds. Use the `thoron_update.exe` of any version folder in
-`Application`:
+From Thoron 0.1.13 the About page goes back, in a portable copy and in a Thoron installed for you on Linux:
+
+1. Open the About page (`thoron://settings/help`). The line "Go back to Thoron 160.0.8195.8000" (the build
+   number, as the version folders are named) is there when the folder holds a version before, Thoron runs on
+   the copy's own profile folder (not another `--user-data-dir`) and no update is being checked, downloaded,
+   installed or waits for a relaunch. When the update crossed a major version and there is no copy of your
+   profile from before it, the line says so. It never offers a version older than Thoron
+   0.1.11, which would update to the version you left again.
+2. Click **Go back** and read the warning. Within one major version your profile stays as it is. After an
+   update across a major version it is put back as it was before that update (the warning names the day), and
+   what changed in it since is lost (what goes back is the same as for [an installed
+   Thoron](#an-installed-thoron), below). An extension you added or that updated since may have to be
+   installed again.
+3. Click **Go back** in the warning. If the update crossed a major version and the snapshot from before it
+   does not verify, a second warning asks whether to go back anyway, keeping the profile as it is.
+
+Thoron starts again in the older version; nothing is downloaded. When you call the restart off (a page asks
+"Leave this site?" and you stay, or a download is still running), nothing goes back, and closing Thoron later
+does not go back either. Within one major version, or when the
+profile was kept, your tabs open again. The version you left is skipped until a newer one comes out. If it
+did not work, Thoron starts as it was and the About page says why. A copy locked with a passphrase asks for
+it twice, once for the start that goes back and once for the older version. On Linux without zenity and
+kdialog a locked copy cannot ask then: go back from the command line.
+
+The command line goes back too, also when Thoron does not start. Close Thoron, then see what the folder holds,
+with the `thoron_update.exe` of any version folder in `Application`:
 
 ```powershell
 & "<folder>\ThoronPortable\Application\<version>\thoron_update.exe" --root "<folder>\ThoronPortable\Application" --status
@@ -356,7 +380,8 @@ not verify, nothing is changed (exit code 17).
 
 PowerShell shows the exit code of the last command with `$LASTEXITCODE`.
 
-A rollback changes the program only, never the profile. After an update to a new Chromium major
+A rollback from the command line changes the program only, never the profile, unless you add `--restore-profile`.
+After an update to a new Chromium major
 version, the older version may not open the profile any more: that is what the profile snapshot below is
 for, and until it is used, what your own backup is for.
 
@@ -457,10 +482,10 @@ whichever version that is (a minor update, the next major version, or the older 
 snapshot it had set aside gets its name back. From 0.1.12, if the new version cannot read the marker that asks for the
 snapshot at its first start (another program holds it), or can read it but not remove it, it takes no
 snapshot at a later start either: by then it has opened the profiles, and a snapshot of them would not be
-the profile the version before left (`snapshot_dropped reason=opened` in `update.log`). The browser does not
-tell you yet when a snapshot failed; read `update.log`. A minor update takes none. From Thoron 0.1.12 an
-installed Thoron's About page puts the snapshot back when it goes back across a major version (below);
-a portable copy's browser has no rollback button yet (ROADMAP P3.27).
+the profile the version before left (`snapshot_dropped reason=opened` in `update.log`). From 0.1.13 the About
+page says, under "Go back to Thoron", when there is no copy of your profile from before such an update;
+`update.log` says why. A minor update takes none. The About page puts the snapshot back when it goes back
+across a major version: an installed Thoron's from 0.1.12 (below), a portable copy's from 0.1.13 (above).
 
 ### An installed Thoron
 
@@ -511,4 +536,3 @@ never moves or deletes your profile.
 | The same on Linux (a portable copy, a per-user install with a systemd user timer; a `.deb` copy is updated by apt) | P3.23 |
 | The update mode switch checked on an installed copy (the switch is there from Thoron 0.1.11) | P3.26 |
 | The badge for a release not installed, checked for a copy installed for every user, a metered connection and a `.deb` copy | P3.33 |
-| A rollback button for a portable copy (an installed copy's About page has its way back from 0.1.12) | P3.27 |

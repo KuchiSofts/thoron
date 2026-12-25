@@ -80,7 +80,8 @@ menu item that opens the About page; when a newer release is out, the menu shows
 copy installed for every user, which has no update folder, keeps that day in the browser's own settings
 (`Local State`), so it says it as well. The newest serial any part of the copy took (a browser, or the daily
 task) is kept in `update-serial` in the update folder, and an update file older than it does not count as
-verified, even when the part that read it had not seen the newer one. On a drive that keeps no file locks, the update goes on without one.
+verified, even when the part that read it had not seen the newer one; from Thoron 0.1.13 no part installs from
+such a file either. On a drive that keeps no file locks, the update goes on without one.
 
 **New releases come in turns (from Thoron 0.1.11).** A copy that installs by itself (the mode `auto`) waits
 its own share of at most 48 hours before it installs a new release, counted from the first time it saw that
@@ -101,8 +102,10 @@ older version than yours, nothing is installed and you are never sent back to it
 version of Thoron is newer than the release Thoron offers now, for example because it was halted after its
 release, so nothing was installed. The fix or the next release comes through updates." This is what a copy
 sees when its release was halted because of a problem found after it was published. It also shows on a newer
-build installed by hand, on a build that came before its release was published, and on a fresh install that
-was given an older update file that has not expired yet. Such a look counts as a good one for `last-verified`.
+build installed by hand, on a build that came before its release was published, and on a fresh copy, from the
+full installer or a portable package, that was given an older update file that has not expired yet (from
+Thoron 0.1.13 a copy that ThoronSetup installed refuses such a file as `replayed`). Such a look counts as a
+good one for `last-verified`.
 
 **Installed for every user of the PC.** Such a copy is in Program Files, and only someone with
 administrator rights may change it. Thoron never asks for those rights on its own, so it does not install
@@ -169,7 +172,7 @@ The `<code>` in "couldn't verify" is one of:
 | `bad_signature` | its signature doesn't match |
 | `malformed` | it is damaged or incomplete |
 | `wrong_channel` | it belongs to another release channel |
-| `replayed` | it is older than update information this copy already received |
+| `replayed` | it is older than update information this copy already received; if it stays so for days, delete the file `update-serial` in the update folder |
 | `not_yet_valid` | it is dated in the future, so check this computer's date and time |
 | `expired` | it is out of date, so check this computer's date and time |
 | `downgrade` | it names a version older than this one |
@@ -207,7 +210,8 @@ What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11)
 
 - the manifest is signed by a trusted key, is for its channel and has not expired, as in the browser;
 - its serial is not lower than the highest one ThoronSetup accepted before, kept in the file `update-serial`
-  in the program folder, so an older signed manifest cannot be played back;
+  in the program folder (from 0.1.13 also not lower than the one the browser accepted, in the update folder),
+  so an older signed manifest cannot be played back;
 - each of the three small files arrives within 30 seconds, and the installer download keeps moving (at
   least 256 KiB a minute), or ThoronSetup stops with a message and tries again the next day;
 - the installer is written to disk in pieces, in a new folder with a random name under your temporary

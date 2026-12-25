@@ -215,7 +215,8 @@ Debian/Ubuntu derivatives are best-effort.
   "up to date". A copy that has not verified a manifest for 14 days says so on its About page and with an
   app menu badge of its own; a copy installed for every user keeps that date in `Local State`. The parts
   of one copy (its browsers, the daily task) keep the highest serial any of them accepted in the update
-  folder, and a manifest below it does not count as verified (ROADMAP P3.32, P3.44).
+  folder, and from 0.1.13 each of them refuses a manifest below it as replayed (ROADMAP P3.32, P3.44,
+  P3.49).
 - Downgrade protection: a manifest older than the installed version is rejected, except through
   the explicit rollback command.
 - Key management: the root signing key is kept offline. A key rotation is valid only if the old

@@ -61,6 +61,7 @@ fn test_every_case_of_the_python_check() {
             "scheduled metered",
             "scheduled waits its turn",
             "scheduled refused before",
+            "scheduled replayed",
             "by hand every user",
             "by hand newer installed",
             "by hand cancelled",
@@ -70,13 +71,13 @@ fn test_every_case_of_the_python_check() {
     let wants: Vec<i64> = cases.iter().map(|c| c.want).collect();
     assert_eq!(
         wants,
-        [6, 5, 2, 2, 3, 3, 7, 6, 8, 8, 9, 9, 3, 10, 11, 16, 16, 17, 18, 0]
+        [6, 5, 2, 2, 3, 3, 7, 6, 8, 8, 9, 9, 3, 10, 11, 16, 2, 16, 17, 18, 0]
     );
     // P3.45, P3.47: the runs by hand tell the stand-in how to end, and only the last one installs
     let ends: Vec<Option<u8>> = cases.iter().map(|c| c.how.ends_with).collect();
-    assert_eq!(&ends[..16], &[None; 16]);
-    assert_eq!(&ends[16..], &[Some(3), Some(4), Some(125), Some(0)]);
-    assert!(cases[16..]
+    assert_eq!(&ends[..17], &[None; 17]);
+    assert_eq!(&ends[17..], &[Some(3), Some(4), Some(125), Some(0)]);
+    assert!(cases[17..]
         .iter()
         .all(|c| c.how.program.is_some() && c.extra.is_empty()));
     assert_eq!(cases[14].how.share, Some(1.0));
@@ -85,12 +86,20 @@ fn test_every_case_of_the_python_check() {
     assert_eq!(cases[15].how.refused_before, Some("every_user_copy"));
     assert!(cases[15].how.no_installer && cases[15].extra[0] == "--scheduled");
     assert!(cases.iter().filter(|c| c.how.refused_before.is_some()).count() == 1);
+    // P3.49: nor has the one older than what a browser of the copy accepted
+    assert!(cases[16].how.seen_by_a_browser && cases[16].how.no_installer && cases[16].extra[0] == "--scheduled");
+    assert!(cases.iter().filter(|c| c.how.seen_by_a_browser).count() == 1);
     // and the run by hand whose installer ends with 4 writes the record over the seed's every_user_copy
-    assert_eq!(cases[17].how.kept_after, Some("newer_installed"));
+    assert_eq!(cases[18].how.kept_after, Some("newer_installed"));
     assert!(cases.iter().filter(|c| c.how.kept_after.is_some()).count() == 1);
     assert!(cases
         .iter()
-        .filter(|c| c.name != "scheduled waits its turn" && c.name != "scheduled refused before")
+        .filter(|c| ![
+            "scheduled waits its turn",
+            "scheduled refused before",
+            "scheduled replayed"
+        ]
+        .contains(&c.name))
         .all(|c| !c.how.no_installer));
     assert!(cases
         .iter()
@@ -138,6 +147,7 @@ fn the_daily_looks_lines_are_read_from_update_log() {
         (10, "metered"),
         (11, "take_up"),
         (16, "refused_before"),
+        (2, "replayed"),
     ] {
         log += &format!(
             "20261219T101500Z setup_ended scheduled=yes exit={exit} reason={reason} installed=158.0.8127.3010\n"

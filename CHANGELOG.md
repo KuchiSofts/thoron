@@ -6,6 +6,12 @@ Explanations live in the design docs under `docs/design/`.
 
 ## [Unreleased]
 
+### Added
+- **Release:** Thoron 0.1.12 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.80, signed with the release keys, on day 8 of the 14 its security release allows (P2.38, #217). [`docs/perf/follow-up/0.1.12.json`](docs/perf/follow-up/0.1.12.json) lists what it owes: the benchmark of each variant, the speed report against 0.1.11, and the page loads. Its 8 hour soaks passed before it went out.
+
+### Fixed
+- **Release tools:** `thoron-release release publish` makes its draft again. It asked for the announcement in Discussions together with the draft, which GitHub's command line refuses, so no draft was made. It now prints the command that publishes the draft and opens the announcement.
+
 ## [0.1.12] - 2026-12-25
 
 ### Added

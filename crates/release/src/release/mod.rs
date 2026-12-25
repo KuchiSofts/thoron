@@ -1810,8 +1810,9 @@ pub fn publish_command(a: &PublishArgs, hooks: &Hooks, out: &mut dyn Write, err:
     publish(&a.dist, &a.version, &a.gh_repo, &*hooks.gh)?;
     let _ = writeln!(
         out,
-        "draft release v{} created; review it on GitHub and publish it by hand",
-        a.version
+        "draft release v{0} created; review it on GitHub and publish it by hand, which also opens its announcement:\n    \
+         gh release edit v{0} --repo {1} --draft=false --latest --discussion-category Announcements",
+        a.version, a.gh_repo
     );
     if a.dist.join(ADBLOCK_BUNDLE).is_file() {
         let _ = writeln!(

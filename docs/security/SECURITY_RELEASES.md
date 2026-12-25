@@ -384,8 +384,9 @@ Commands are run from the repository root in the build window of
 
     `<Thoron version>` is the `0.MINOR.PATCH` of step 8, as `prepare` printed it: the draft's tag is
     `v<Thoron version>`, the tag in the manifest's download addresses.
-15. The owner reads the draft and publishes it. Nothing else publishes a release. Publishing it opens the
-    release's announcement in Discussions, in Announcements, with its notes (step 14 asks for it).
+15. The owner reads the draft and publishes it, with the command step 14 prints. Nothing else publishes a
+    release. The command also opens the release's announcement in Discussions, in Announcements, with its notes;
+    a draft published with the button on GitHub needs that box ticked by hand.
 16. Afterwards: publish the wiki (`cargo run -q -p thoron-docs -- publish-wiki --repo KuchiSofts/thoron`; step 14
     prints the command and never runs it, and `--dry-run` shows what would change),
     publish the advisory (class E and F), close the issue, and fill in a row of section 8.
@@ -627,6 +628,7 @@ the days.
 
 | Date | Drill or real | Chromium from, to | Class | Day the draft was ready | Day published | What slowed it |
 |---|---|---|---|---|---|---|
+| 2026-12-17 to 25 | Real: Thoron 0.1.12 (#217) | 160.0.8195.45 to 160.0.8195.80 | C (no post named an exploit in the wild) | Day 8 (2026-12-25) | Day 8 (2026-12-25) | The builds were ready on day 4. The rest was measuring: the 1 hour soak of AVX2 failed, so the 8 hour soak had to decide (passed), and the long measurements 0.1.11 still owed gate this release. The soaks were started three times, after their browsers were closed and after the PC went down |
 | 2026-12-15 to 20 | Real: Thoron 0.1.11 (#160) | 160.0.8195.19 to 160.0.8195.45 | C (no post named an exploit in the wild) | Day 5 (2026-12-20) | Day 5 (2026-12-20) | The SSE4 build was stopped once by low memory (the WSL file cache beside another job) and made again; the package audit refused the first AVX2 package, which held three test-only files (P2.33) |
 | 2026-11-25 to 26 | Drill to the release folder: Thoron 0.1.1 from the update of 2026-11-25, with L.1 switched in a local clone | 159.0.8154.13 to 159.0.8154.34 | Taken as A for the clock | Day 1 (2026-11-26, 18:40): the whole signed release folder; the draft on GitHub itself (step 14) needs the source commit pushed, the owner's | Never (a drill) | The two 8-hour soak tests (the first one's report named no build); the variant's own build (3 h 16 min) |
 | 2026-11-25 | Real (no release published yet, so the owner's browser) | 159.0.8154.13 to 159.0.8154.34 | Taken as A for the clock; the early-stable posts named no fixes | Not made: L.1 (the owner's) and the push of the source commit (the owner's); every step before it done on day 0, the build in the owner's browser after 5 h 27 min | Not yet (no release has been published) | The build (3 h 58 min); one identity rule for the 159 packaging patch's launcher comment |

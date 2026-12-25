@@ -1480,11 +1480,19 @@ about the lock's usual life; this one starts from a copy locked the same way. St
                the passphrase nowhere, nor its end; as a control the same search finds the package's path there
     held       a removal of the lock is asked for, and Local State cannot be written (root makes it immutable for that
                start): the start says so on stderr, the key file stays, and the values are under the copy's key
+    beside     the same request again, with something beside the key file that cannot be deleted (a folder with
+               something in it, named as a key file that was set aside): the start says so on stderr, the key file
+               stays, both passwords read, and the values are under the copy's key
     before     the same request again: the browser is killed (SIGKILL) as it asks the system to delete the key file.
                Local State on the drive has the key by then, and the key file is there; the next start asks for the
-               passphrase and removes the lock, the one after it asks nothing, and both passwords read
+               passphrase and removes the lock (Local State then holds the key for reading and no longer says
+               locked), the one after it asks nothing, and both passwords read
     after      locked and removed again, the browser killed right after the key file was deleted: the next start
                asks nothing and both passwords read
+    late       locked and removed again; while the browser that removed the lock runs, Local State is replaced by
+               the one from before that start, as a browser that was still closing would write it: after a usual
+               close Local State holds the key for reading again and does not say locked, and the next start asks
+               nothing
     stray      locked again (so the lock has a pre-lock file) and started; one byte of one saved password is changed
                and the pre-lock file deleted: the next start asks only for the passphrase, says on stderr that
                values were taken out, the other password and the cookie read, a whole copy of Login Data is kept

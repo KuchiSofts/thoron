@@ -12,8 +12,8 @@ use crate::portable_lock::{cli_of, Check, SCRIPT};
 pub use crate::texts::{PORTABLE_LOCK_EDGES_DOC as DOC, PORTABLE_LOCK_EDGES_HOLDER as HOLDER};
 
 pub const COMMAND: &str = "linux-portable-lock-edges-check";
-pub const STEPS: [&str; 9] = [
-    "seed", "memory", "held", "before", "after", "stray", "named", "nothing", "linked",
+pub const STEPS: [&str; 11] = [
+    "seed", "memory", "held", "beside", "before", "after", "late", "stray", "named", "nothing", "linked",
 ];
 /// The databases that hold the seeded values; a copy has one of the two cookie files.
 pub const DATABASES: [&str; 3] = ["Login Data", "Network/Cookies", "Cookies"];
@@ -470,6 +470,40 @@ mod probe {
         e.all_tagged("held", "t10")
     }
 
+    /// Something beside the key file that cannot be deleted: the key file is not deleted either, and the lock stays.
+    fn beside(e: &mut Edges) -> Result<()> {
+        if e.state("remove_pending").is_empty() {
+            e.add("beside", "Local State asks for no removal before the start");
+        }
+        // a folder with something in it is not deleted as a file
+        let stuck = e.copy.data.join(format!("{KEY_FILE}.damaged"));
+        fs::create_dir_all(stuck.join("x"))?;
+        let from = e.output();
+        let mut ran = e.open(&[PASSPHRASE]).map(|_| ());
+        if ran.is_ok() {
+            ran = e.both_read("beside");
+        }
+        e.close();
+        fs::remove_dir_all(&stuck)?;
+        ran?;
+        let said = e.said_since(from);
+        let told = said.contains("Local State could not be written or the key file could not be removed");
+        e.note(
+            "beside",
+            format!("told on stderr: {told}, key file there: {}", e.key_file.is_file()),
+        );
+        if !told {
+            e.add("beside", format!("stderr does not say it: {}", tail(&said, 400)));
+        }
+        if !e.key_file.is_file() {
+            e.add("beside", "the key file is gone while what was beside it stayed");
+        }
+        if !e.state("former_key").is_empty() || e.state("locked").is_empty() {
+            e.add("beside", "Local State does not say locked");
+        }
+        e.all_tagged("beside", "t10")
+    }
+
     /// A start with a removal asked for, held by strace at the deletion of the key file and killed there.
     fn killed_start(e: &mut Edges, step: &str, hold: Hold) -> Result<()> {
         if e.state("remove_pending").is_empty() {
@@ -533,6 +567,12 @@ mod probe {
         if e.key_file.exists() {
             e.add("before", "the next start did not remove the lock");
         }
+        if e.state("former_key").is_empty() || !e.state("locked").is_empty() {
+            e.add(
+                "before",
+                "after the removal Local State does not hold the key for reading, or says locked",
+            );
+        }
         e.opens_unlocked("before")
     }
 
@@ -542,6 +582,44 @@ mod probe {
         e.ask_removal("after")?;
         killed_start(e, "after", Hold::After)?;
         e.opens_unlocked("after")
+    }
+
+    /// A browser that was still closing writes its Local State after the removal: a usual close of the browser that
+    /// removed the lock puts the removal's record back.
+    fn late(e: &mut Edges) -> Result<()> {
+        e.open(&[])?;
+        e.lock("late")?;
+        e.ask_removal("late")?;
+        let state = e.copy.data.join("Local State");
+        let closing = fs::read(&state)?;
+        e.open(&[PASSPHRASE])?;
+        let removed = !e.key_file.exists() && !e.state("former_key").is_empty();
+        let beside = e.copy.data.join("Local State.closing");
+        fs::write(&beside, &closing)?;
+        fs::rename(&beside, &state)?;
+        let replaced = e.state("former_key").is_empty();
+        e.close();
+        let (key, locked) = (!e.state("former_key").is_empty(), !e.state("locked").is_empty());
+        e.note(
+            "late",
+            format!(
+                "removed at the start: {removed}; the older Local State in place: {replaced}; after the close \
+                 Local State has the key: {key}, says locked: {locked}"
+            ),
+        );
+        if !removed {
+            e.add("late", "the start did not remove the lock");
+        }
+        if !replaced {
+            e.add("late", "the older Local State was not put in place");
+        }
+        if !key || locked {
+            e.add(
+                "late",
+                "a Local State written late stays after a usual close: the copy says locked and has no key file",
+            );
+        }
+        e.opens_unlocked("late")
     }
 
     /// One byte of the saved password of `username` changed, the browser closed.
@@ -832,8 +910,10 @@ mod probe {
         seed(e)?;
         memory(e)?;
         held(e)?;
+        beside(e)?;
         before(e)?;
         after(e)?;
+        late(e)?;
         stray(e)?;
         named_files(e)?;
         let saved = nothing(e)?;

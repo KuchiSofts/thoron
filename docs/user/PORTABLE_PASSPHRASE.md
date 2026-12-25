@@ -8,7 +8,9 @@ On Windows and on Linux; Linux works a little differently (section 5).
 Windows with its passphrase, its sign-ins and settings intact), and on Linux end to end on a clean Ubuntu with
 GNOME's keyring (lock, unlock, recovery key, remember, change, removal). It is in the Windows releases since
 0.1.5. Its own security review by someone other than its author is still to come, so read section 4 for
-what it covers before you rely on it.
+what it covers before you rely on it. An internal review in December 2026 found weaknesses that someone who
+could change files on the drive, without the passphrase, could have used. Thoron 0.1.13 fixes them: use
+0.1.13 or later with a locked copy ([changelog](../../CHANGELOG.md), under Security).
 
 ## 1. Without a passphrase
 
@@ -44,12 +46,21 @@ Chromium keeps elsewhere (sync's keys, for example) until Chromium saves those a
 - If you forgot the passphrase, choose **Use the recovery key** in the window and type the key you wrote down,
   with or without its dashes.
 
+From Thoron 0.1.13, if a database of saved passwords or cookies is found damaged or missing at a start while
+the copy Thoron made of it is still there (a power cut or a pulled drive in the middle of that work), Thoron
+puts it back from the copy and sets the damaged one aside (section 3, files set aside). If the copy can be
+neither put back nor kept safe, Thoron quits before it opens the profile and says why. Check that the drive is
+not full, read-only or damaged and that no other program uses the copy's folder, then start Thoron again.
+
 ## 3. Change it, forget a PC, or remove the lock
 
 All on `chrome://thoron-portable` in the unlocked copy:
 
 - To change the passphrase, choose **Change the passphrase** and type the current one and the new one twice. Your data is not encrypted again;
-  only the lock changes. The old passphrase no longer opens the copy.
+  only the lock changes. The old passphrase no longer opens the key file that is now in the copy. An earlier
+  copy of the key file (in a backup, say) still opens with the old passphrase, because a change keeps the
+  copy's key. If the old passphrase may be known to someone, remove the lock and lock the copy again: that
+  makes a new key.
 - A new recovery key (**Make a new recovery key**) needs the passphrase; the old recovery key stops working.
 - Remembering or forgetting this PC (**Remember this PC**, **Forget this PC**) acts on the PC and Windows account
   you are on.
@@ -58,11 +69,24 @@ All on `chrome://thoron-portable` in the unlocked copy:
   Removed before the copy was started again after its lock, the lock leaves its file
   `Thoron Portable Key.prelock` behind; the next start uses it to move the values still under the keys it
   keeps, then removes it.
+- From Thoron 0.1.13, a copy whose lock was removed and that is then started on another PC or under another
+  Windows account asks first, when it still holds values the lock encrypted: it "looks locked", because this
+  account cannot open the key in its `Local State` file. If you removed the lock yourself, choose **Yes**: the copy
+  starts, those passwords and sign-ins stay unreadable there, as section 1 says, and new ones are kept for
+  that PC and account. If the copy was locked when you last used it, choose **No** and put its key file back
+  from a backup: someone may have taken it.
 - The file `Thoron Portable Key.prelock` beside the key file belongs to the lock: keep it with the key file in
   every backup. If it is missing or damaged while some saved values still need it, the start says so: **No**
   quits, so you can put it back from a backup; **Yes** keeps a whole copy of each of those databases beside it
   (`.thoron-without-key`), never deleted, and takes out only the values that cannot be opened. A copy locked
   by Thoron 0.1.9 has no such file and is not asked.
+- Files set aside. A file whose name ends in `.thoron-without-key` (or `-2` to `-99` after it) in a profile
+  folder of the copy is a database Thoron set aside: at a start without the pre-lock file, on Linux also at
+  one without the key file, or, from 0.1.13, when it found the database damaged. It holds your saved passwords and sign-ins as they were
+  then, and some of them may open without the passphrase: a database damaged halfway through a lock holds
+  values from before the lock. Thoron never deletes such a file, because it may be the only good copy. From
+  0.1.13 `chrome://thoron-portable` names the files set aside. Once nothing is missing, delete them yourself
+  (deleted files on a USB drive can often be recovered).
 - From Thoron 0.1.13, a lock and its removal delete the snapshots of the profile kept in `Snapshots` (taken
   before an update to a new major version): one from before the lock holds your passwords outside it, and one from
   before a removal needs the lock's key. Until the next such update, a way back across a major version then keeps
@@ -100,6 +124,15 @@ All on `chrome://thoron-portable` in the unlocked copy:
   still holds them unprotected: delete it yourself once you are sure (deleted files on a USB drive can often be
   recovered).
 - A locked copy writes no crash reports on Windows, because they would be on its drive and may hold its key. Unlocked, it keeps them in its own folder as before ([crash reports](../qa/CRASH_TRIAGE.md)).
+- The lock keeps the saved values secret. It does not stop someone who can write to the drive from changing
+  the files on it. Thoron 0.1.13 closes the ways found so far to turn that into reading your passwords (a
+  mailbox of Thoron M-Notifier made to sign in elsewhere, section 6), into damage to other files of yours (a
+  link left in the profile: Thoron now changes and wipes nothing through a link, and refuses a profile folder
+  or database that is one, so keep the real folders and files in the copy's folder) or into a start without
+  the lock. One way stays, because it is Chromium's own format: a saved password moved to another site's entry
+  in the password database is offered on that site. If the drive was out of your hands, look at your saved
+  passwords and the sites they belong to before you let one be filled, and compare the program with the
+  release (the [threat model](../security/THREAT_MODEL.md#6-portable-encryption), residuals 3 and 11).
 
 In a copy that is not locked:
 
@@ -119,6 +152,12 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   programs on the PC do not see it in the list of processes. Start the copy with that file, not with the program
   inside `Application`, which only says it is locked. When Thoron starts again by itself (**Relaunch** after an
   update), there is no terminal to ask in: without zenity and kdialog, start the copy again by hand.
+- From Thoron 0.1.13 the `thoron` file does not keep what you typed while Thoron runs: it is handed to
+  Thoron by a small process that ends at once. Before, it stayed in the memory of the `thoron` file's shell
+  until you closed Thoron.
+- Started right after it was closed, a locked copy may take a moment: the `thoron` file gives the closing
+  Thoron up to 20 seconds to let go of the profile, then asks for the passphrase as always. Before 0.1.13
+  such a start ended without a word.
 - Going back to the version before from the About page starts the copy twice, so it asks twice ([Updates](UPDATES.md), section 6).
 - The first start after the lock encrypts the saved passwords, cookies and cards again (and sign-in tokens
   and Autofill's other saved values). Linux keeps no key of its own for a portable copy, so the lock gives the
@@ -141,17 +180,58 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   `Local State` file, only to read anything else still under it (it encrypts nothing new); if you lock the copy
   again later, the lock makes a new key and the first start encrypts what is under the former one again too. Only the page can ask for the removal: a `Local State` changed by someone else does not remove the
   lock.
+- From Thoron 0.1.13 a removal that is cut short (a power cut, a drive pulled out) is finished by the next
+  start. Thoron writes the former key into `Local State` and reads it back before it removes the key file,
+  which goes last. If the key file is still there, the next start asks for the passphrase and removes the
+  lock; if it is gone, the next start asks nothing and every saved password opens. If `Local State` cannot be
+  written or the key file cannot be removed, the lock stays whole and Thoron says so in the terminal.
 - Without its key file (lost, or taken away), a locked copy does not start as if it had never been locked,
   also when someone changed its `Local State` to say so: the `thoron` file asks whether to start without its saved
   passwords and sign-ins. If you choose to, Thoron sets the databases that hold them aside, next to the new ones
   (`Login Data.thoron-without-key` and so on), and does not delete them: put the key file back and those files in
-  place to have them again.
+  place to have them again. If one of them cannot be set aside (a full or read-only drive, or a profile
+  folder or database that is a link), Thoron 0.1.13 stops, leaves the databases as they were and says
+  why.
+- The passphrase is right, but the copy's saved values do not open with its key. That happens when the file
+  `Thoron Portable Key.prelock` is lost while values still need it. If the key opens none of them, the
+  `thoron` file asks (0.1.13): **Quit** leaves every file as it was, so you can put that file back from a
+  backup; **Start without them** asks for the passphrase once more, keeps a whole copy of each database
+  aside and starts. If only a few values do not open (damaged ones, or ones from an older backup), Thoron
+  takes those out without a question, keeps a whole copy of each database aside first and says so in the
+  terminal; every other password and sign-in stays.
 - Crash reports of a locked copy stay off the drive: they go into your user's runtime folder on the PC (kept
   in memory, gone when you sign out), because they may hold the copy's key.
 - What was saved before the lock was protected only by the desktop's keyring or by Chromium's fixed key
   (when there is no keyring), which anyone can use. Thoron overwrites what it can, but a flash drive may keep
   older blocks of its own. Lock a new copy before you save passwords in it, or change those passwords after
   the lock.
+
+## 6. Thoron M-Notifier in a portable copy
+
+Thoron M-Notifier keeps the password of each mailbox you added by address and password, and the passphrase
+of the backup it writes by itself, encrypted in the profile. Until 0.1.12 nothing in such a value said which
+mailbox or server it was for. Someone who could write to the drive while you were away could, without the
+passphrase, copy another saved value of the profile into a mailbox entry that named a server of their own,
+and your next start would have sent it there. From Thoron 0.1.13 a portable copy, locked or not, keeps each
+of these values sealed together with what it is for, and uses none that does not match. What you see:
+
+- **Confirm its server.** After the update, each mailbox you had added by address and password says "Confirm
+  its server", once. Open it: it shows the server, the port and the sign-in name its password would be sent
+  to. If that is your mail server, choose **This is its server**; typing its password again under **Edit**
+  does the same. If you do not know the server shown, do not confirm it: choose **Remove**. Thoron does not
+  connect to the mailbox until you have answered. A mailbox confirmed or added in 0.1.13 is not asked about
+  again, and one whose entry is changed on the drive afterwards is no longer used.
+- **The backup's passphrase.** If the backup written by itself has a passphrase, the Backup tab says "Type
+  its passphrase again: Thoron now keeps it in a safer form. No backup is saved until then." Type it and
+  choose "Keep"; backups are written as before.
+- **A backup read back.** On every copy, a mailbox that a backup names another server for than the one its
+  kept password belongs to asks for the same confirmation.
+- **Going back to Thoron 0.1.12.** It does not read the new form. On a portable copy it leaves out the
+  mailboxes confirmed in 0.1.13 and writes the automatic backup without passwords, until they are typed
+  there again.
+
+An installed Thoron asks only about a backup read back, and keeps the old form otherwise: whoever can write
+its profile already runs as you.
 
 More about what a portable copy keeps and leaves: [PORTABLE.md](../release/PORTABLE.md#6-not-there-yet). How
 it works and the threats it answers: the

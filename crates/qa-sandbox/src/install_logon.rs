@@ -233,6 +233,9 @@ struct Script<'a> {
     exe: String,
     data: String,
     marker: String,
+    /// A snapshot's record next to `User Data` (ROADMAP S.27): the uninstall without "Also delete browsing data"
+    /// keeps it.
+    snapshot: String,
     task_name: String,
 }
 
@@ -255,6 +258,10 @@ impl<'a> Script<'a> {
             },
             exe: logon::join(&app, "thoron.exe"),
             marker: logon::join(&data, r"Default\sandbox-marker.txt"),
+            snapshot: logon::join(
+                &system.env("LOCALAPPDATA"),
+                r"Thoron\Snapshots\sandbox-check\snapshot.json",
+            ),
             app,
             uninstall_key: if system_level { "HKLM:" } else { "HKCU:" },
             data,
@@ -637,6 +644,13 @@ impl<'a> Script<'a> {
         if let Err(e) = logon::set_content_ascii(system, &self.marker, "kept") {
             eprintln!("Set-Content : {}", logon::system_message(&e));
         }
+        let snapshot_folder = self.snapshot.rsplit_once('\\').map_or("", |(folder, _)| folder);
+        if let Err(e) = system.make_dirs(snapshot_folder) {
+            eprintln!("New-Item : {}", logon::system_message(&e));
+        }
+        if let Err(e) = logon::set_content_ascii(system, &self.snapshot, "{}") {
+            eprintln!("Set-Content : {}", logon::system_message(&e));
+        }
         if system.exists(&logon::inside_path(&["in", "delta"])) {
             self.delta(r)?;
         }
@@ -664,6 +678,7 @@ impl<'a> Script<'a> {
             "local_state_after",
             Ps::Bool(system.exists(&logon::join(&self.data, "Local State"))),
         );
+        r.set("snapshots_after", Ps::Bool(system.exists(&self.snapshot)));
         let after = self.task("uninstall")?;
         r.set(
             "task_after",

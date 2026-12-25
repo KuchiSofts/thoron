@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 86% complete
 
-`█████████████████░░░` **260 of 304** tasks done · 33 in progress · updated 2026-12-25
+`█████████████████░░░` **261 of 304** tasks done · 33 in progress · updated 2026-12-25
 
 #### Phases
 
@@ -243,7 +243,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 | | Area | Progress | Done |
 |:-:|---|---|--:|
-| 🔄 | **S** [Security](ROADMAP.md#security-s) | `███████████████░░░░░` 75% | 21 / 28 |
+| 🔄 | **S** [Security](ROADMAP.md#security-s) | `████████████████░░░░` 79% | 22 / 28 |
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `█████████████░░░░░░░` 67% | 12 / 18 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
@@ -528,7 +528,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>S · Security</b> · 21 / 28</summary>
+<summary>🔄 <b>S · Security</b> · 22 / 28</summary>
 
 - ✅ **S.1** Audit every upstream merge and release with `tools/audit` (`--strict`, with every finding reviewed by a human)
 - 🔄 **S.2** Threat model for the updater, import and portable encryption (`docs/security/THREAT_MODEL.md`)
@@ -556,8 +556,8 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **S.23** Chromium's own Rust parts turned on: where Chromium ships a memory-safe Rust replacement of a C++ part that reads untrusted data (images, fonts, other parsers), Thoron uses it once it is stable
 - ✅ **S.25** Settings import refuses links and junctions (threat model I4): refuse symlinks and Windows junctions on the source profile folder, subfolders (`Network`, `Sessions`) and copied files in `components/user_data_importer/chromium_family/chromium_family_reader.cc`
 - ✅ **S.26** Settings import refuses recently written profiles and mid-import browser starts (threat model I2): refuse a source profile written less than 15 s ago and void an import if the source browser starts or modifies copied files during `ChromiumFamilyReader::Import` (`components/user_data_importer/chromium_family/chromium_family_reader.cc`)
-- ⬜ **S.27** Snapshot folder permissions test and uninstall cleanup (threat model updater residual 6): pin Linux `0700`/`0600` modes on `Snapshots` (next to `User Data`, or `<name>-snapshots`, `SnapshotsFolder`) with a unit test in `components/thoron_update/snapshot_unittest.cc`, and delete `Snapshots` when uninstalling with "Also delete browsing data" ticked (`chrome/installer/setup/uninstall.cc`)
 - ✅ **S.28** Browser detection reads `Local State` only as a plain file (threat model I4, import residual 6): refuse a link or a special file before the read in `components/user_data_importer/chromium_family/browser_detection.cc`, with a test; the parent folders of the user data folder checked or named as a residual
+- ✅ **S.27** Snapshot folder permissions test and uninstall cleanup (threat model updater residual 6): pin Linux `0700`/`0600` modes on `Snapshots` (next to `User Data`, or `<name>-snapshots`, `SnapshotsFolder`) with a unit test in `components/thoron_update/snapshot_unittest.cc`, and delete `Snapshots` when uninstalling with "Also delete browsing data" ticked (`chrome/installer/setup/uninstall.cc`)
 
 </details>
 <details>

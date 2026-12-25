@@ -16912,10 +16912,10 @@ index 41496ef9afab263e36f0d8439206dfd269a433ae..6a4e25da8b4f5cb925609ae0b4db05b2
    base::CleanupProcesses(installer::kChromeExe, base::TimeDelta(),
                           /*exit_code=*/0, &filter);
 diff --git a/chrome/installer/setup/setup_util.cc b/chrome/installer/setup/setup_util.cc
-index dccce0e1fd55d243e5a0227f1713778464adce53..f75b5ce503351825b1bc0a996ea7b6aa773daf3b 100644
+index dccce0e1fd55d243e5a0227f1713778464adce53..1a4a5d83aca4fa68e63dfe62a96ea341d0f423aa 100644
 --- a/chrome/installer/setup/setup_util.cc
 +++ b/chrome/installer/setup/setup_util.cc
-@@ -736,21 +736,11 @@ void AddUpdateDowngradeVersionItem(HKEY root,
+@@ -736,20 +736,34 @@ void AddUpdateDowngradeVersionItem(HKEY root,
                                     WorkItemList* list) {
    DCHECK(list);
    DCHECK(new_version.IsValid());
@@ -16928,35 +16928,194 @@ index dccce0e1fd55d243e5a0227f1713778464adce53..f75b5ce503351825b1bc0a996ea7b6aa
 -      list->AddSetRegValueWorkItem(
 -          root, client_state_key, KEY_WOW64_32KEY, kRegDowngradeVersion,
 -          base::ASCIIToWide(current_version.GetString()), true);
--    }
--  } else if (!current_version.IsValid() || new_version >= downgrade_version) {
--    // This is a new install or an upgrade to/past a previous DowngradeVersion.
--    list->AddDeleteRegValueWorkItem(root, client_state_key, KEY_WOW64_32KEY,
--                                    kRegDowngradeVersion);
--  }
 +  // Thoron (design 7.6a, call 1): DowngradeVersion is never written, and one
 +  // found is deleted, so no start of Thoron wipes a profile because of a
 +  // version, whatever the build's downgrade handling.
 +  list->AddDeleteRegValueWorkItem(root, install_static::GetClientStateKeyPath(),
 +                                  KEY_WOW64_32KEY, kRegDowngradeVersion);
++}
++
++void DeleteProfileSnapshots(const base::FilePath& user_data_dir) {
++  const base::FilePath folder = user_data_dir.StripTrailingSeparators();
++  const std::wstring name = folder.BaseName().value();
++  const base::FilePath snapshots = folder.DirName().Append(
++      name == L"User Data" ? std::wstring(L"Snapshots") : name + L"-snapshots");
++  // An uninstall may run elevated: nothing is deleted through a link or a
++  // junction, which could point where the person may not delete. A linked
++  // snapshots folder is left as it is, and so is a linked entry in it.
++  if (base::IsLink(snapshots)) {
++    return;
++  }
++  base::FileEnumerator all(snapshots, /*recursive=*/false,
++                           base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath path = all.Next(); !path.empty(); path = all.Next()) {
++    if (!base::IsLink(path) &&
++        base::PathExists(path.Append(L"snapshot.json"))) {
++      base::DeletePathRecursively(path);
+     }
+-  } else if (!current_version.IsValid() || new_version >= downgrade_version) {
+-    // This is a new install or an upgrade to/past a previous DowngradeVersion.
+-    list->AddDeleteRegValueWorkItem(root, client_state_key, KEY_WOW64_32KEY,
+-                                    kRegDowngradeVersion);
++  }
++  if (base::DirectoryExists(snapshots) && base::IsDirectoryEmpty(snapshots)) {
++    base::DeleteFile(snapshots);
+   }
  }
  
+diff --git a/chrome/installer/setup/setup_util.h b/chrome/installer/setup/setup_util.h
+index ae504b824e393c85cc5265f7732fe69ca32be203..d18562b969c555323e6c7b8a27bdd36da434ebb1 100644
+--- a/chrome/installer/setup/setup_util.h
++++ b/chrome/installer/setup/setup_util.h
+@@ -157,6 +157,13 @@ void AddUpdateDowngradeVersionItem(HKEY root,
+                                    const base::Version& new_version,
+                                    WorkItemList* list);
+ 
++// Thoron (ROADMAP S.27): deletes the profile snapshots taken before major
++// updates, in the folder thoron_update::SnapshotsFolder() names next to
++// |user_data_dir|, when the browsing data is deleted with the program. Only a
++// folder that holds a snapshot's record goes, and the snapshots folder only
++// when that leaves it empty.
++void DeleteProfileSnapshots(const base::FilePath& user_data_dir);
++
  }  // namespace installer
+ 
+ #endif  // CHROME_INSTALLER_SETUP_SETUP_UTIL_H_
 diff --git a/chrome/installer/setup/setup_util_unittest.cc b/chrome/installer/setup/setup_util_unittest.cc
-index 223feac31da442cc250596ab3741780de05dd4b9..29228e5c2b8a8dadf54ef131550f5c5b9c5a9fc4 100644
+index 223feac31da442cc250596ab3741780de05dd4b9..15251a5cb2b2082eed95d71884dd98529d692df7 100644
 --- a/chrome/installer/setup/setup_util_unittest.cc
 +++ b/chrome/installer/setup/setup_util_unittest.cc
-@@ -321,6 +321,9 @@ TEST(SetupUtilTest, RecordUnPackMetricsTest) {
+@@ -11,6 +11,7 @@
+ #include <algorithm>
+ #include <ios>
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <string_view>
+ #include <tuple>
+@@ -27,6 +28,7 @@
+ #include "base/strings/strcat.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/test/file_path_reparse_point_win.h"
+ #include "base/test/metrics/histogram_tester.h"
+ #include "base/test/task_environment.h"
+ #include "base/test/test_reg_util_win.h"
+@@ -321,6 +323,113 @@ TEST(SetupUtilTest, RecordUnPackMetricsTest) {
    histogram_tester.ExpectBucketCount(unpack_status_metrics_name, 4, 1);
  }
  
++// Thoron (ROADMAP S.27): deleting the browsing data takes the profile
++// snapshots next to `User Data` too, and leaves a folder of the person's own
++// in `Snapshots` (it holds no snapshot record) with everything in it.
++TEST(SetupUtilTest, DeleteProfileSnapshotsTakesOnlySnapshots) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath product =
++      temp.GetPath().Append(L"Vendor").Append(L"Thoron");
++  const base::FilePath user_data = product.Append(L"User Data");
++  const base::FilePath snapshots = product.Append(L"Snapshots");
++  ASSERT_TRUE(base::CreateDirectory(user_data.Append(L"Default")));
++  for (const wchar_t* label : {L"0.1.11", L"0.1.12"}) {
++    ASSERT_TRUE(base::CreateDirectory(snapshots.Append(label)));
++    ASSERT_TRUE(base::WriteFile(
++        snapshots.Append(label).Append(L"snapshot.json"), "{}"));
++  }
++  const base::FilePath own = snapshots.Append(L"mine").Append(L"notes.txt");
++  ASSERT_TRUE(base::CreateDirectory(own.DirName()));
++  ASSERT_TRUE(base::WriteFile(own, "kept"));
++
++  installer::DeleteProfileSnapshots(user_data);
++  EXPECT_TRUE(base::PathExists(user_data));
++  EXPECT_FALSE(base::PathExists(snapshots.Append(L"0.1.11")));
++  EXPECT_FALSE(base::PathExists(snapshots.Append(L"0.1.12")));
++  EXPECT_TRUE(base::PathExists(own));
++}
++
++// Thoron (ROADMAP S.27): a user data folder with another name has its
++// snapshots in `<name>-snapshots`, which goes once it is empty.
++TEST(SetupUtilTest, DeleteProfileSnapshotsOfAFolderWithAnotherName) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath product =
++      temp.GetPath().Append(L"Vendor").Append(L"Thoron");
++  const base::FilePath user_data = product.Append(L"Profile");
++  const base::FilePath snapshot =
++      product.Append(L"Profile-snapshots").Append(L"0.1.12");
++  ASSERT_TRUE(base::CreateDirectory(user_data));
++  ASSERT_TRUE(base::CreateDirectory(snapshot));
++  ASSERT_TRUE(base::WriteFile(snapshot.Append(L"snapshot.json"), "{}"));
++
++  installer::DeleteProfileSnapshots(user_data);
++  EXPECT_FALSE(base::PathExists(product.Append(L"Profile-snapshots")));
++  EXPECT_TRUE(base::PathExists(user_data));
++  // nothing else is looked at: no `Snapshots` next to a folder of that name
++  const base::FilePath other = product.Append(L"Snapshots").Append(L"x");
++  ASSERT_TRUE(base::CreateDirectory(other));
++  ASSERT_TRUE(base::WriteFile(other.Append(L"snapshot.json"), "{}"));
++  installer::DeleteProfileSnapshots(user_data);
++  EXPECT_TRUE(base::PathExists(other));
++}
++
++// Thoron (ROADMAP S.27): an uninstall may run elevated, so a `Snapshots` that
++// is a junction is left alone, and nothing in its target is deleted.
++TEST(SetupUtilTest, DeleteProfileSnapshotsLeavesALinkedFolderAlone) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath target = temp.GetPath().Append(L"elsewhere");
++  ASSERT_TRUE(base::CreateDirectory(target.Append(L"X")));
++  ASSERT_TRUE(
++      base::WriteFile(target.Append(L"X").Append(L"snapshot.json"), "{}"));
++  ASSERT_TRUE(base::WriteFile(target.Append(L"X").Append(L"theirs.txt"), "t"));
++  const base::FilePath user_data = temp.GetPath().Append(L"User Data");
++  const base::FilePath snapshots = temp.GetPath().Append(L"Snapshots");
++  ASSERT_TRUE(base::CreateDirectory(user_data));
++  ASSERT_TRUE(base::CreateDirectory(snapshots));
++  std::optional<base::test::FilePathReparsePoint> junction =
++      base::test::FilePathReparsePoint::Create(snapshots, target);
++  ASSERT_TRUE(junction.has_value());
++
++  installer::DeleteProfileSnapshots(user_data);
++  EXPECT_TRUE(base::PathExists(target.Append(L"X").Append(L"snapshot.json")));
++  EXPECT_TRUE(base::PathExists(target.Append(L"X").Append(L"theirs.txt")));
++  EXPECT_TRUE(base::IsLink(snapshots));
++}
++
++// Thoron (ROADMAP S.27): an entry of `Snapshots` that is a junction is left
++// alone, its target untouched, while a real snapshot beside it goes.
++TEST(SetupUtilTest, DeleteProfileSnapshotsLeavesALinkedEntryAlone) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath target = temp.GetPath().Append(L"elsewhere");
++  ASSERT_TRUE(base::CreateDirectory(target));
++  ASSERT_TRUE(base::WriteFile(target.Append(L"snapshot.json"), "{}"));
++  ASSERT_TRUE(base::WriteFile(target.Append(L"theirs.txt"), "t"));
++  const base::FilePath user_data = temp.GetPath().Append(L"User Data");
++  const base::FilePath snapshots = temp.GetPath().Append(L"Snapshots");
++  ASSERT_TRUE(base::CreateDirectory(user_data));
++  ASSERT_TRUE(base::CreateDirectory(snapshots.Append(L"linked")));
++  const base::FilePath real = snapshots.Append(L"0.1.12");
++  ASSERT_TRUE(base::CreateDirectory(real));
++  ASSERT_TRUE(base::WriteFile(real.Append(L"snapshot.json"), "{}"));
++  std::optional<base::test::FilePathReparsePoint> junction =
++      base::test::FilePathReparsePoint::Create(snapshots.Append(L"linked"),
++                                               target);
++  ASSERT_TRUE(junction.has_value());
++
++  installer::DeleteProfileSnapshots(user_data);
++  EXPECT_FALSE(base::PathExists(real));
++  EXPECT_TRUE(base::IsLink(snapshots.Append(L"linked")));
++  EXPECT_TRUE(base::PathExists(target.Append(L"snapshot.json")));
++  EXPECT_TRUE(base::PathExists(target.Append(L"theirs.txt")));
++}
++
 +// Thoron (design 7.6a, call 1): a downgrade never writes DowngradeVersion, so
 +// no start wipes a profile because of a version; and every install deletes one
 +// it finds (an older release of Chromium's own code may have left it).
  TEST(SetupUtilTest, AddDowngradeVersion) {
    install_static::ScopedInstallDetails system_install(true);
    registry_util::RegistryOverrideManager registry_override_manager;
-@@ -345,19 +348,18 @@ TEST(SetupUtilTest, AddDowngradeVersion) {
+@@ -345,19 +454,18 @@ TEST(SetupUtilTest, AddDowngradeVersion) {
    ASSERT_TRUE(list->Do());
    ASSERT_FALSE(InstallUtil::GetDowngradeVersion());
  
@@ -16979,7 +17138,7 @@ index 223feac31da442cc250596ab3741780de05dd4b9..29228e5c2b8a8dadf54ef131550f5c5b
  }
  
  TEST(SetupUtilTest, DeleteDowngradeVersion) {
-@@ -375,45 +377,30 @@ TEST(SetupUtilTest, DeleteDowngradeVersion) {
+@@ -375,45 +483,30 @@ TEST(SetupUtilTest, DeleteDowngradeVersion) {
    base::Version lower_new_version_1("1.1.1.0");
    base::Version lower_new_version_2("1.1.0.0");
  
@@ -17512,7 +17671,7 @@ index 0000000000000000000000000000000000000000..31302324f071b2ba170d45bd3d0c1b26
 +
 +#endif  // CHROME_INSTALLER_SETUP_THORON_UPDATE_TASK_H_
 diff --git a/chrome/installer/setup/uninstall.cc b/chrome/installer/setup/uninstall.cc
-index 823e20d1eb27b262701066c650f845c05bb1d690..a514afcedd1d6aff57e2a635c27db6797d12df38 100644
+index 823e20d1eb27b262701066c650f845c05bb1d690..45bb2c3b62ec100efbd4095f56684c90b5004d94 100644
 --- a/chrome/installer/setup/uninstall.cc
 +++ b/chrome/installer/setup/uninstall.cc
 @@ -48,6 +48,7 @@
@@ -17523,7 +17682,16 @@ index 823e20d1eb27b262701066c650f845c05bb1d690..a514afcedd1d6aff57e2a635c27db679
  #include "chrome/installer/setup/setup_util.h"
  #include "chrome/installer/setup/user_hive_visitor.h"
  #include "chrome/installer/util/auto_launch_util.h"
-@@ -940,6 +941,11 @@ InstallStatus UninstallProduct(const ModifyParams& modify_params,
+@@ -290,6 +291,8 @@ DeleteResult DeleteUserDataDir(const base::FilePath& user_data_dir) {
+                << user_data_dir.value();
+     result = DELETE_FAILED;
+   }
++  // Thoron (ROADMAP S.27): the profile snapshots next to it go too.
++  DeleteProfileSnapshots(user_data_dir);
+ 
+   const base::FilePath product_dir1(user_data_dir.DirName());
+   if (!product_dir1.empty() &&
+@@ -940,6 +943,11 @@ InstallStatus UninstallProduct(const ModifyParams& modify_params,
  
    auto_launch_util::DisableStartAtLogin();
  
@@ -48670,10 +48838,10 @@ index 0000000000000000000000000000000000000000..5ebe3ca8ef5bba35b0b94094b44b3251
 +#endif  // COMPONENTS_THORON_UPDATE_SNAPSHOT_H_
 diff --git a/components/thoron_update/snapshot_unittest.cc b/components/thoron_update/snapshot_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..d9a902481dc19b4b45e816a71bff9a3fbe1ad774
+index 0000000000000000000000000000000000000000..c5f6aaec2ae9c96dc317175e5b384d947283a883
 --- /dev/null
 +++ b/components/thoron_update/snapshot_unittest.cc
-@@ -0,0 +1,1200 @@
+@@ -0,0 +1,1226 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -48699,6 +48867,7 @@ index 0000000000000000000000000000000000000000..d9a902481dc19b4b45e816a71bff9a3f
 +#include "third_party/sqlite/sqlite3.h"
 +
 +#if BUILDFLAG(IS_POSIX)
++#include <sys/stat.h>
 +#include <unistd.h>
 +#endif
 +
@@ -48848,6 +49017,31 @@ index 0000000000000000000000000000000000000000..d9a902481dc19b4b45e816a71bff9a3f
 +  EXPECT_FALSE(taken.contains("Default/Cache.bin"));
 +  EXPECT_EQ(taken.at("Profile 1/Bookmarks"), "{\"b\":Profile 1}");
 +}
++
++#if BUILDFLAG(IS_POSIX)
++// A snapshot holds the profile's passwords and cookies: on Linux its folders
++// are 0700 and its files 0600 even with no umask at all (ROADMAP S.27).
++TEST_F(ThoronUpdateSnapshotTest, OnlyItsOwnerCanReadASnapshot) {
++  const mode_t umask_before = umask(0);
++  const SnapshotReport report = TakeSnapshot(user_data_, snapshots_, "before-159");
++  umask(umask_before);
++  ASSERT_TRUE(report.ok) << (report.problems.empty() ? "" : report.problems[0]);
++  int mode = 0;
++  ASSERT_TRUE(base::GetPosixFilePermissions(snapshots_, &mode));
++  EXPECT_EQ(mode, 0700);
++  int files = 0;
++  base::FileEnumerator all(snapshots_, /*recursive=*/true,
++                           base::FileEnumerator::FILES | base::FileEnumerator::DIRECTORIES);
++  for (base::FilePath path = all.Next(); !path.empty(); path = all.Next()) {
++    const bool folder = all.GetInfo().IsDirectory();
++    ASSERT_TRUE(base::GetPosixFilePermissions(path, &mode)) << path;
++    EXPECT_EQ(mode, folder ? 0700 : 0600) << path;
++    files += folder ? 0 : 1;
++  }
++  // at least the 11 files and the record
++  EXPECT_GE(files, 12);
++}
++#endif
 +
 +TEST_F(ThoronUpdateSnapshotTest, ADamagedDatabaseIsNamedAndTheSnapshotKept) {
 +  const base::FilePath history = user_data_.AppendASCII("Default").AppendASCII("History");

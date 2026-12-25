@@ -6,9 +6,12 @@
 //! portable .zip, the Linux portable .tar.xz and its update .zip, a .delta, and the APT index (Packages,
 //! Packages.gz).
 //!
-//! One member of the Linux portable .tar.xz is not held to the Python's: the launcher, which is text of this
-//! program and changes with the browser (the portable lock's fixes changed it first). It is held to
-//! `LAUNCHER_TEXT`; every other byte of the tar is the Python's, and the Python's tar packs into the Python's .xz.
+//! One member of the Linux portable .tar.xz is not held to the Python's bytes: the launcher, which is text of this
+//! program and changes with the browser (the portable lock's fixes changed it first). Its data is held to
+//! `LAUNCHER_TEXT`. The rest of the tar is the Python's: every byte before the launcher's header and after its
+//! data, its header as tarfile writes it for the new length, and the zeros at the end by tarfile's rule. The .xz is
+//! what this system's liblzma makes of that tar at the package's preset, and the same liblzma packs the Python's
+//! tar into the Python's .xz.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -46,17 +49,23 @@ fn offset_in(tar: &[u8], data: &[u8]) -> usize {
 fn launcher_at(tar: &[u8]) -> std::ops::Range<usize> {
     let name = format!("{}/{}", portable_linux::FOLDER, portable_linux::LAUNCHER);
     let members = portable_linux::tar_members(tar).unwrap();
-    let (_, data) = members.iter().find(|(header, _)| header.name == name).unwrap();
+    let (_, data) = members
+        .iter()
+        .find(|(header, _)| header.name == name)
+        .expect("the launcher is a member (a damaged header before it ends the archive)");
     let start = offset_in(tar, data);
     start..start + data.len()
 }
 
-/// The header block of the member whose data starts at `data`, without the two fields that follow the data's
-/// length: the size and the checksum (which reading the tar has checked).
-fn header_without_size(tar: &[u8], data: usize) -> Vec<u8> {
+/// The header block of the member whose data starts at `data`, as tarfile writes it for data of `size` bytes: the
+/// size as 11 octal digits and a NUL, and the checksum (the sum of the block's bytes with spaces in the checksum's
+/// place) as 6 octal digits, a NUL and a space.
+fn header_for_size(tar: &[u8], data: usize, size: usize) -> Vec<u8> {
     let mut block = tar[data - BLOCK..data].to_vec();
-    block[124..136].fill(0);
-    block[148..156].fill(0);
+    block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+    block[148..156].fill(b' ');
+    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
     block
 }
 
@@ -105,8 +114,8 @@ fn test_the_linux_package_and_its_update_zip_are_the_pythons() {
         None,
     )
     .unwrap();
-    let pythons_xz = read(&data("linux/python.tar.xz"));
-    let ours = xz::decompress(&read(&archive)).unwrap();
+    let (ours_xz, pythons_xz) = (read(&archive), read(&data("linux/python.tar.xz")));
+    let ours = xz::decompress(&ours_xz).unwrap();
     let pythons = xz::decompress(&pythons_xz).unwrap();
     // the tar inside is this program's own: always Python's, but for the launcher, which is this program's text
     let (at, pythons_at) = (launcher_at(&ours), launcher_at(&pythons));
@@ -116,8 +125,13 @@ fn test_the_linux_package_and_its_update_zip_are_the_pythons() {
         ours[..at.start - BLOCK] == pythons[..at.start - BLOCK],
         "the members before the launcher"
     );
+    // the rule gives the Python's own header back, so it is the Python's; ours follows it for the new length
     assert!(
-        header_without_size(&ours, at.start) == header_without_size(&pythons, at.start),
+        header_for_size(&pythons, pythons_at.start, pythons_at.len())
+            == pythons[pythons_at.start - BLOCK..pythons_at.start]
+    );
+    assert!(
+        ours[at.start - BLOCK..at.start] == header_for_size(&pythons, pythons_at.start, at.len()),
         "the launcher's header"
     );
     assert!(
@@ -134,8 +148,13 @@ fn test_the_linux_package_and_its_update_zip_are_the_pythons() {
         ends_as_tarfile_ends(&pythons) && ends_as_tarfile_ends(&ours),
         "the end of the archive"
     );
-    // the .xz around it is the system's liblzma (Windows' tar.exe, the xz program elsewhere): Python's bytes where
-    // that liblzma encodes as the one Python shipped
+    // the .xz around it is what the system's liblzma (Windows' tar.exe, the xz program elsewhere) makes of that tar
+    // at preset 9
+    assert!(
+        xz::compress(&ours, 9).unwrap() == ours_xz,
+        "the package's .xz is not what this system's liblzma makes of its tar at preset 9"
+    );
+    // and that is Python's bytes where that liblzma encodes as the one Python shipped
     assert!(
         xz::compress(&pythons, 9).unwrap() == pythons_xz,
         "this system's liblzma packs Python's tar into other bytes than Python's lzma"

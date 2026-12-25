@@ -190,6 +190,15 @@ pub static ICON_MAP: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
         png(504),
         format!("{THEME}/default_200_percent/chromium/thorium_mascot.png"),
     ));
+    // the icon of the tab of chrome://version
+    for s in [100, 200] {
+        map.push((
+            png(16 * s / 100),
+            format!("components/resources/default_{s}_percent/chromium/favicon_product.png"),
+        ));
+    }
+    // the mark at the top of chrome://components
+    map.push((png(256), "ui/webui/resources/images/infra.png".to_string()));
     // the small mark next to the title of the settings, history, downloads and extensions pages, dark mode
     map.push((
         "branding/thoron/thoron-logo-mono-white.svg".to_string(),

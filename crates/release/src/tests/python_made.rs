@@ -5,6 +5,10 @@
 //! inputs (tests/data/python-made, made with the Python tools as they were before they were removed): the
 //! portable .zip, the Linux portable .tar.xz and its update .zip, a .delta, and the APT index (Packages,
 //! Packages.gz).
+//!
+//! One member of the Linux portable .tar.xz is not held to the Python's: the launcher, which is text of this
+//! program and changes with the browser (the portable lock's fixes changed it first). It is held to
+//! `LAUNCHER_TEXT`; every other byte of the tar is the Python's, and the Python's tar packs into the Python's .xz.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,6 +29,34 @@ fn data(rel: &str) -> PathBuf {
 
 fn read(path: &Path) -> Vec<u8> {
     fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// A tar's blocks are 512 bytes: a member's header is the block before its data, and its data ends on a block.
+const BLOCK: usize = 512;
+
+/// Where the launcher's data lies in a Linux portable package's tar.
+fn launcher_at(tar: &[u8]) -> std::ops::Range<usize> {
+    let name = format!("{}/{}", portable_linux::FOLDER, portable_linux::LAUNCHER);
+    let members = portable_linux::tar_members(tar).unwrap();
+    let (_, data) = members.iter().find(|(header, _)| header.name == name).unwrap();
+    let start = data.as_ptr() as usize - tar.as_ptr() as usize;
+    start..start + data.len()
+}
+
+/// The header block of the member whose data starts at `data`, without the two fields that follow the data's
+/// length: the size and the checksum (which reading the tar has checked).
+fn header_without_size(tar: &[u8], data: usize) -> Vec<u8> {
+    let mut block = tar[data - BLOCK..data].to_vec();
+    block[124..136].fill(0);
+    block[148..156].fill(0);
+    block
+}
+
+/// What follows the member whose data ends at `end`, without the zeros that end a tar (their number follows the
+/// length of what is before them).
+fn after(tar: &[u8], end: usize) -> &[u8] {
+    let rest = &tar[end.next_multiple_of(BLOCK)..];
+    &rest[..rest.len() - rest.iter().rev().take_while(|byte| **byte == 0).count()]
 }
 
 #[test]
@@ -55,15 +87,30 @@ fn test_the_linux_package_and_its_update_zip_are_the_pythons() {
         None,
     )
     .unwrap();
-    let ours = read(&archive);
-    let pythons = read(&data("linux/python.tar.xz"));
-    // the tar inside is this program's own: always Python's
-    assert!(xz::decompress(&ours).unwrap() == xz::decompress(&pythons).unwrap());
+    let pythons_xz = read(&data("linux/python.tar.xz"));
+    let ours = xz::decompress(&read(&archive)).unwrap();
+    let pythons = xz::decompress(&pythons_xz).unwrap();
+    // the tar inside is this program's own: always Python's, but for the launcher, which is this program's text
+    let (at, pythons_at) = (launcher_at(&ours), launcher_at(&pythons));
+    assert!(ours[at.clone()] == *portable_linux::LAUNCHER_TEXT.as_bytes());
+    assert_eq!(at.start, pythons_at.start);
+    assert!(
+        ours[..at.start - BLOCK] == pythons[..at.start - BLOCK],
+        "the members before the launcher"
+    );
+    assert!(
+        header_without_size(&ours, at.start) == header_without_size(&pythons, at.start),
+        "the launcher's header"
+    );
+    assert!(
+        after(&ours, at.end) == after(&pythons, pythons_at.end),
+        "the members after the launcher"
+    );
     // the .xz around it is the system's liblzma (Windows' tar.exe, the xz program elsewhere): Python's bytes where
     // that liblzma encodes as the one Python shipped
     assert!(
-        ours == pythons,
-        "the .tar.xz holds Python's tar, but this system's liblzma packed it into other bytes than Python's lzma"
+        xz::compress(&pythons, 9).unwrap() == pythons_xz,
+        "this system's liblzma packs Python's tar into other bytes than Python's lzma"
     );
     let update = portable_linux::update_zip(&archive, &tmp.join("up")).unwrap();
     assert_eq!(

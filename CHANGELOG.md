@@ -7,6 +7,7 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Checks:** `thoron-update-manifest client-test-data` makes the release the browser's update tests serve (`update_client_test_data.h`: a signed manifest with small packages, the same release signed by a second key, and the key statement that introduces it), and with `--check` compares it with the header the overlay patch adds, as `vectors --check` does for the test vectors; the repository's checks run both. It makes today's header byte for byte, as nothing in it is random. The two Python scripts that made the headers before (`make_client_test_data.py`, `make_test_vectors.py`), which no longer ran, are gone from the patch, and the headers' comments name the Rust tool instead (ROADMAP R.7).
 - **Release:** Thoron 0.1.12 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.80, signed with the release keys, on day 8 of the 14 its security release allows (P2.38, #217). [`docs/perf/follow-up/0.1.12.json`](docs/perf/follow-up/0.1.12.json) lists what it owes: the benchmark of each variant, the speed report against 0.1.11, and the page loads. Its 8 hour soaks passed before it went out.
 
 ### Fixed

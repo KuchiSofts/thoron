@@ -45,9 +45,13 @@ reason for each are in docs/update/MANIFEST.md; this file is the reference the C
     vectors   [--repo .] [--out <file> | --check [--patch <patch>]]
                                              the test vectors of the C++ updater (manifest_test_vectors.h);
                                              --check compares them with the header the overlay patch adds
+    client-test-data [--repo .] [--out <file> | --check [--patch <patch>]]
+                                             the release the browser's update tests serve
+                                             (update_client_test_data.h); --check compares it with the
+                                             header the overlay patch adds
 
-Every command but example takes --host (repeatable): the hosts packages may be downloaded from (default
-github.com). The private key is the release key (ROADMAP P2.11): 32 bytes in base64, in a file that never
+validate, sign, renew, halt and verify take --host (repeatable): the hosts packages may be downloaded
+from (default github.com). The private key is the release key (ROADMAP P2.11): 32 bytes in base64, in a file that never
 enters the repository, the build tree or a log. This tool makes no keys and never overwrites a file.
 
     thoron-update-manifest sign update.json --key <private key file> --public-key <base64>
@@ -81,9 +85,9 @@ pub fn command<'a>(argv: &'a [String], commands: &[&str]) -> Result<(String, &'a
     }
 }
 
-/// The commands with their help lines, in the order the Python tool added them; then vectors, which the Python
-/// tool did not have (its own script made the vectors).
-const COMMAND_HELP: [(&str, &str); 9] = [
+/// The commands with their help lines, in the order the Python tool added them; then vectors and
+/// client-test-data, which the Python tool did not have (a script of its own made each header).
+const COMMAND_HELP: [(&str, &str); 10] = [
     ("example", "print a valid manifest with made-up packages"),
     ("validate", "list every problem of a manifest"),
     ("sign", "write the detached signature of a valid manifest"),
@@ -103,6 +107,10 @@ const COMMAND_HELP: [(&str, &str); 9] = [
     (
         "vectors",
         "write the test vectors of the C++ updater, or check the ones in the patch",
+    ),
+    (
+        "client-test-data",
+        "write the release the browser's update tests serve, or check the one in the patch",
     ),
     (
         "halt",
@@ -166,6 +174,16 @@ fn options(command: &str) -> Vec<Opt> {
             Opt::value("--repo")
                 .default(".")
                 .help("Thoron's repository: docs/update/MANIFEST.md and the patch are read from it"),
+            Opt::value("--out").help("write the header to a new file (default: the output)"),
+            Opt::flag("--check")
+                .help("write nothing: compare with the header in the patch (or --out); exit 1 when it differs"),
+            Opt::value("--patch")
+                .help("the patch that adds the header (default: source/overlay/other/ks-native-adblock-hook.patch)"),
+        ],
+        "client-test-data" => vec![
+            Opt::value("--repo")
+                .default(".")
+                .help("Thoron's repository: the patch is read from it"),
             Opt::value("--out").help("write the header to a new file (default: the output)"),
             Opt::flag("--check")
                 .help("write nothing: compare with the header in the patch (or --out); exit 1 when it differs"),
@@ -340,16 +358,31 @@ fn beside(manifest: &Path) -> PathBuf {
     manifest.with_file_name(format!("{}.sig", path_name(manifest)))
 }
 
-/// The test vectors: written to the output or a new file, or with --check compared with the header in the patch
-/// (or in the --out file).
+/// The test vectors, made from the spec the repository holds.
 fn vectors(a: &Namespace, env: &mut Env) -> Result<i32, Error> {
-    use crate::vectors::{first_difference, from_patch, header, HEADER_NAME, HEADER_PATH, PATCH, SPEC};
+    use crate::vectors::{header, HEADER_NAME, HEADER_PATH, SPEC};
     let repo = PathBuf::from(a.get("--repo").unwrap_or("."));
     let spec = read(&repo.join(SPEC))?;
-    let made = match header(&String::from_utf8_lossy(&spec)) {
+    let made = header(&String::from_utf8_lossy(&spec));
+    header_command("vectors", made, HEADER_NAME, HEADER_PATH, a, env)
+}
+
+/// A header the C++ tests read (`name`, at `path` in the Chromium tree): written to the output or a new file, or
+/// with --check compared with the header in the patch (or in the --out file). `label` starts each line it says.
+fn header_command(
+    label: &str,
+    made: Result<Vec<u8>, String>,
+    name: &str,
+    path: &str,
+    a: &Namespace,
+    env: &mut Env,
+) -> Result<i32, Error> {
+    use crate::vectors::{first_difference, from_patch, PATCH};
+    let repo = PathBuf::from(a.get("--repo").unwrap_or("."));
+    let made = match made {
         Ok(made) => made,
         Err(text) => {
-            let _ = writeln!(env.err, "vectors: {text}");
+            let _ = writeln!(env.err, "{label}: {text}");
             return Ok(1);
         }
     };
@@ -362,7 +395,7 @@ fn vectors(a: &Namespace, env: &mut Env) -> Result<i32, Error> {
         if out.exists() {
             let _ = writeln!(
                 env.err,
-                "vectors: {} exists; a file is never overwritten",
+                "{label}: {} exists; a file is never overwritten",
                 path_text(&out)
             );
             return Ok(1);
@@ -370,13 +403,13 @@ fn vectors(a: &Namespace, env: &mut Env) -> Result<i32, Error> {
         if !write_new(&out, &made, env.err)? {
             return Ok(1);
         }
-        let _ = writeln!(env.out, "vectors: wrote {} bytes to {}", made.len(), path_name(&out));
+        let _ = writeln!(env.out, "{label}: wrote {} bytes to {}", made.len(), path_name(&out));
         return Ok(0);
     }
     if out.is_some() && a.get("--patch").is_some() {
         let _ = writeln!(
             env.err,
-            "vectors: --check compares with --out or with --patch, not both"
+            "{label}: --check compares with --out or with --patch, not both"
         );
         return Ok(1);
     }
@@ -385,28 +418,28 @@ fn vectors(a: &Namespace, env: &mut Env) -> Result<i32, Error> {
         None => {
             let patch = a.get("--patch").map(PathBuf::from).unwrap_or_else(|| repo.join(PATCH));
             (
-                format!("{HEADER_NAME} in {}", path_name(&patch)),
-                from_patch(&read(&patch)?, HEADER_PATH),
+                format!("{name} in {}", path_name(&patch)),
+                from_patch(&read(&patch)?, path),
             )
         }
     };
     let found = match found {
         Ok(found) => found,
         Err(text) => {
-            let _ = writeln!(env.err, "vectors: {text}");
+            let _ = writeln!(env.err, "{label}: {text}");
             return Ok(1);
         }
     };
     match first_difference(&made, &found) {
         None => {
-            let _ = writeln!(env.out, "vectors: {place} is what the reference gives");
+            let _ = writeln!(env.out, "{label}: {place} is what the reference gives");
             Ok(0)
         }
         Some((line, made, found)) => {
             let cut = |text: &str| text.trim().chars().take(120).collect::<String>();
             let _ = writeln!(
                 env.out,
-                "vectors: {place} is NOT what the reference gives: line {line} differs\n  made:  {}\n  found: {}",
+                "{label}: {place} is NOT what the reference gives: line {line} differs\n  made:  {}\n  found: {}",
                 cut(&made),
                 cut(&found)
             );
@@ -449,6 +482,10 @@ fn run(name: &str, a: &Namespace, env: &mut Env) -> Result<i32, Error> {
     }
     if name == "vectors" {
         return vectors(a, env);
+    }
+    if name == "client-test-data" {
+        use crate::client_data::{header, HEADER_NAME, HEADER_PATH};
+        return header_command("client-test-data", header(), HEADER_NAME, HEADER_PATH, a, env);
     }
     if name == "example" {
         let raw = crate::example();

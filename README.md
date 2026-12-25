@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 84% complete
 
-`█████████████████░░░` **253 of 301** tasks done · 33 in progress · updated 2026-12-25
+`█████████████████░░░` **254 of 301** tasks done · 33 in progress · updated 2026-12-25
 
 #### Phases
 
@@ -248,7 +248,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
 | ✅ | **B** [Branding](ROADMAP.md#branding-b) | `████████████████████` 100% | 8 / 8 |
-| 🔄 | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `█████████████████░░░` 86% | 6 / 7 |
+| ✅ | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `████████████████████` 100% | 7 / 7 |
 
 #### Now
 
@@ -624,7 +624,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>R · Rust tools</b> · 6 / 7</summary>
+<summary>✅ <b>R · Rust tools</b> · 7 / 7</summary>
 
 - ✅ **R.1** Rust workspace: `Cargo.toml` and `crates/`, one crate per program, a few libraries pinned with their checksums in `Cargo.lock` (built offline here with Chromium's own Rust toolchain; the runners' stable Rust and crates.io in CI), the C runtime inside every Windows program; CI formats, lints with warnings as errors and tests on Windows and Linux
 - ✅ **R.2** The tools a person runs beside Thoron, in Rust: the Chrome passwords guide, browser detection, the profile import, the portable takeover, the program rename, the session readers and their fuzzers; releases carry the programs
@@ -632,7 +632,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **R.4** The build tools in Rust (the patch series tools, the source export and its check)
 - ✅ **R.5** The docs, audit, legal, branding and credits tools in Rust
 - ✅ **R.6** The QA checks in Rust (`tools/qa`, the largest part: the browser driven through DevTools and UI Automation, Windows Sandbox, the benchmarks)
-- ⬜ **R.7** The updater component's two Python scripts: `make_client_test_data.py` makes `update_client_test_data.h` (the release the browser's update tests serve) from the Python reference tool `tools/update/manifest.py`, which R.3 replaced with `thoron-update-manifest`, so it no longer runs and the header cannot be made again; `make_test_vectors.py` no longer runs either, and `thoron-update-manifest vectors` makes its header
+- ✅ **R.7** The updater component's two Python scripts: `make_client_test_data.py` makes `update_client_test_data.h` (the release the browser's update tests serve) from the Python reference tool `tools/update/manifest.py`, which R.3 replaced with `thoron-update-manifest`, so it no longer runs and the header cannot be made again; `make_test_vectors.py` no longer runs either, and `thoron-update-manifest vectors` makes its header
 
 </details>
 <!-- roadmap:end -->

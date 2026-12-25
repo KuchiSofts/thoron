@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 85% complete
 
-`█████████████████░░░` **258 of 304** tasks done · 33 in progress · updated 2026-12-25
+`█████████████████░░░` **259 of 304** tasks done · 33 in progress · updated 2026-12-25
 
 #### Phases
 
@@ -244,7 +244,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | | Area | Progress | Done |
 |:-:|---|---|--:|
 | 🔄 | **S** [Security](ROADMAP.md#security-s) | `██████████████░░░░░░` 71% | 20 / 28 |
-| 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 61% | 11 / 18 |
+| 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `█████████████░░░░░░░` 67% | 12 / 18 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
 | ✅ | **B** [Branding](ROADMAP.md#branding-b) | `████████████████████` 100% | 8 / 8 |
@@ -561,7 +561,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>Q · Quality & performance</b> · 11 / 18</summary>
+<summary>🔄 <b>Q · Quality & performance</b> · 12 / 18</summary>
 
 - ✅ **Q.1** Benchmark suite `tools/qa/bench`: Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU
 - ✅ **Q.2** Baselines: Thorium M156 and Chrome of the same major version
@@ -580,7 +580,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **Q.15** JavaScript and CSS work cut where the browser can: compiled code cached between visits (V8's code cache kept for scripts of sites a person returns to), style and layout of hidden content skipped (`content-visibility`) where Chromium allows it by default, and the build's PGO profile made from Thoron's own runs of Speedometer and JetStream instead of Chromium's
 - ✅ **Q.16** Release evidence tied to the binary it ran, not to its time: every report a release is held against (the sandbox evidence, the network report, the two update checks, the soak, the benchmark) carries the SHA-256 of the browser binary it ran, and `thoron-release release prepare` and `follow-up record` refuse a report whose hash is not the build's
 - ✅ **Q.17** A release's short soak judged beside the release before it: the 1 h gate soak runs the new build and the published one at the same time on the same PC, and fails only when the new build grows faster than the old one by more than the limit, beyond the noise of both
-- ⬜ **Q.18** Chromium's own unit tests build with every Thoron patch: `components_unittests` does not link with the series applied, because `keep-expired-flags.patch` (from ungoogled-chromium) makes `components/webui/flags/flags_state.cc` include `chrome/browser/unexpire_flags.h` and call `flags::IsFlagExpired`, which lives in `chrome/browser`, a layer a component may not reach; the import tests of S.25 and S.26 ran in Thoron's own `thoron_chromium_import_unittests` meanwhile
+- ✅ **Q.18** Chromium's own unit tests build with every Thoron patch: `components_unittests` does not link with the series applied, because `keep-expired-flags.patch` (from ungoogled-chromium) makes `components/webui/flags/flags_state.cc` include `chrome/browser/unexpire_flags.h` and call `flags::IsFlagExpired`, which lives in `chrome/browser`, a layer a component may not reach; the import tests of S.25 and S.26 ran in Thoron's own `thoron_chromium_import_unittests` meanwhile
 
 </details>
 <details>

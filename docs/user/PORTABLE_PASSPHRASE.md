@@ -63,6 +63,10 @@ All on `chrome://thoron-portable` in the unlocked copy:
   quits, so you can put it back from a backup; **Yes** keeps a whole copy of each of those databases beside it
   (`.thoron-without-key`), never deleted, and takes out only the values that cannot be opened. A copy locked
   by Thoron 0.1.9 has no such file and is not asked.
+- From Thoron 0.1.13, a lock and its removal delete the snapshots of the profile kept in `Snapshots` (taken
+  before an update to a new major version): one from before the lock holds your passwords outside it, and one from
+  before a removal needs the lock's key. Until the next such update, a way back across a major version then keeps
+  the profile as it is.
 - Do not go back to Thoron 0.1.9 with a copy that Thoron 0.1.10 or later has opened. From 0.1.10 on, the
   copy's values are kept in a form 0.1.9 cannot read on Windows: 0.1.9 would drop such cookies and could not
   open the passwords saved since. A locked copy is protected: 0.1.10 marks its key file at the first start, and

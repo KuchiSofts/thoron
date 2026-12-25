@@ -242,6 +242,14 @@ PowerShell shows the exit code of the last command with `$LASTEXITCODE`.
 
 What you did after the backup (new bookmarks, saved passwords, open tabs) is only in the renamed folder.
 
+### A new version that crashes at start
+
+After three starts in a row that crashed, a portable copy and a Thoron installed for you go back to the version
+before by themselves and skip the failed release (from Thoron 0.1.13 on Linux too). When that update crossed a
+Chromium major version, Thoron 0.1.13 and later ask first what happens to your profile: put it back as it was
+before the update, keep it as it is, start the new version once more, or close. Nothing changes before you
+answer.
+
 ### An installed Thoron
 
 From Thoron 0.1.12, a Thoron installed for you goes back to the release it ran before from the About page:

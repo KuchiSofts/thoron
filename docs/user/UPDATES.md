@@ -388,18 +388,51 @@ it, and skips the failed release until a newer one comes. The About page says so
   could not. Close its window to keep the newer version: Thoron then opens it at the next start.
 - A copy installed for every user, and one of the `.deb` package, are not watched.
 
-Your profile is not restored from the snapshot by itself. From 0.1.13 no copy goes back by itself across a
-major version (from 161 to 160, for example), because the older version could not read all of a profile the
-newer one changed (ROADMAP P3.52). Use the rollback above. For a Thoron installed on Windows, uninstall it, keep
-your browsing data, and run the installer of the older release.
+Within one major version your profile stays as it is. When the update crossed a major version (from 160 to
+161, for example), the older version could not read all of a profile the newer one changed. From 0.1.13 Thoron
+then asks you before it opens any profile (ROADMAP P3.52):
+
+- **Go back and put my profile back** (recommended): your bookmarks, settings, saved passwords, history,
+  cookies, autofill data and open tabs are as they were before the update, and what changed in them since is
+  lost. The question names the day of the snapshot. A profile you added since stays. What extensions and sites
+  stored stays as it is, and an extension you added or that updated since may have to be installed again. Site
+  icons are not in the snapshot: the older version empties them when the newer one moved them ahead, and they
+  come back as you browse. It is offered when the snapshot from before the update (below) verifies.
+- **Go back and keep my profile as it is:** the older version empties what the newer one moved ahead (autofill
+  data, site icons, top sites), and may not show history, passwords or cookies it cannot read.
+- **Try this version again:** nothing changes. If it crashes again, Thoron asks again.
+- **Close Thoron:** nothing changes, and the next start asks again. Choose it to copy your profile folder first.
+
+On Linux the question needs `zenity`, `kdialog` or `xmessage`. Without one of them nothing changes: Thoron says
+so where it was started from and opens the new version once more.
+
+Every file is copied beside the profile and checked before the first one is replaced, so a damaged snapshot or
+a full disk changes nothing. While the question is open or the profile is being put back, a second start of
+Thoron ends by itself. If the PC goes off while files are being replaced, the next start puts the whole snapshot
+back before it opens anything, and `update.log` says `restore_finished`. If the PC goes off before that, nothing was
+changed. The repair is tried three times. If it still can't be done (the disk is full, or the snapshot no longer
+verifies), the log says `restore_not_finished` and Thoron opens the profile as it is, part older and part newer:
+close it and put the snapshot back with the command line (below). A snapshot that the command line took from another
+folder is put back by running that command again.
+
+A file that another program holds open is tried for a moment and then left as it is, with what belongs to it; Thoron
+tells you that the profile is not whole and asks again.
+
+`update.log` has one line for each step: `start_crashed` for a counted crash, `start_asked` with the answer
+(`put_back`, `keep`, `try_again`, `closed` or `not_asked`), `start_handed_off` or `start_fell_back` for a way
+back, `start_fall_back_failed` with the reason for one that did not work, and `start_given_to_older` when the
+newer version was started after the way back and made room for the older one.
 
 ### The profile snapshot
 
 Before an update to a new major version, Thoron is meant to take a snapshot of what matters most in
 every profile: `Local State` and, of each profile, the bookmarks, settings, saved passwords, history,
-cookies, autofill, shortcuts, top sites and the open windows and tabs. Every file is copied and checked,
+cookies, autofill, shortcuts, top sites and the open windows and tabs (from 0.1.13 also the encrypted copies
+Chromium 160 keeps of the bookmarks and the tabs, which it reads first). Every file is copied and checked,
 every database is checked by SQLite, the snapshot is kept next to `User Data` and never inside it, and the
-last two are kept.
+last two are kept. From 0.1.13, locking a portable copy with a passphrase and removing the lock delete its
+snapshots: one from before a lock would hold your passwords outside it, and one from a removed lock needs a key
+that is gone.
 
 The snapshots are in a folder named `Snapshots` next to `User Data` (for a profile folder of another name,
 `<name>-snapshots` next to it). On Linux only you can read them. Uninstalling Thoron with "Also delete
@@ -479,4 +512,3 @@ never moves or deletes your profile.
 | The update mode switch checked on an installed copy (the switch is there from Thoron 0.1.11) | P3.26 |
 | The badge for a release not installed, checked for a copy installed for every user, a metered connection and a `.deb` copy | P3.33 |
 | A rollback button for a portable copy (an installed copy's About page has its way back from 0.1.12) | P3.27 |
-| Going back by itself across a major version after three crashed starts, once you said what happens to the profile | P3.52 |

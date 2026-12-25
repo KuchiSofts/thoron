@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-88%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-89%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 88% complete
+### 89% complete
 
-`██████████████████░░` **268 of 306** tasks done · 30 in progress · updated 2026-12-25
+`██████████████████░░` **271 of 306** tasks done · 28 in progress · updated 2026-12-25
 
 #### Phases
 
@@ -235,9 +235,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 93% | 41 / 44 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` 85% | 45 / 53 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` 87% | 46 / 53 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
-| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 92% | 84 / 91 |
+| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `███████████████████░` 95% | 86 / 91 |
 
 #### Tracks
 
@@ -263,7 +263,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 - ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
-- ⬜ **P3.25** An update keeps every Google sign-in
+- ⬜ **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
 
 #### Every task
 
@@ -360,7 +360,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 45 / 53</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 46 / 53</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -386,7 +386,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P3.22** Open tabs and tab groups in Settings' own import: the importer of Chromium-family browsers (P3.14) brings the source's last session too (its newest `Session_` and `Tabs_` files, copied and checked as `thoron-sessions import` does, restored once at the next start), with its own checkbox
 - 🔄 **P3.23** Updates from inside the browser, Linux: a portable copy and a per-user install (`~/.local/share/thoron`, design 7.5a) look for releases while they run as on Windows (P3.20) and put a verified one in place with their own updater (`thoron_update --apply-package` or `--apply-delta`, the swap of P3.12); the per-user install has the systemd user timer of P3.10 for when Thoron is closed; a `.deb` copy is updated by apt only (P2.10) and its About page says so
 - ✅ **P3.24** `ThoronSetup.exe` tries the network again before it gives up: started within seconds of a Windows logon it failed once with exit 4 (2026-12-15, P3.19), because it looks only once
-- ⬜ **P3.25** An update keeps every Google sign-in: after the update to 0.1.5 the owner had to sign in to Google again in several profiles (2026-12-15). One cause is known and does not come back: 0.1.4 and 0.1.5 dropped Google's API keys (L.8), so a browser sign-in made with them stops working once. Suspected for later updates: Google's device-bound session cookies (DBSC, on by default in Chromium 159), whose key must still open after an update
+- ✅ **P3.25** An update keeps every Google sign-in: after the update to 0.1.5 the owner had to sign in to Google again in several profiles (2026-12-15). One cause is known and does not come back: 0.1.4 and 0.1.5 dropped Google's API keys (L.8), so a browser sign-in made with them stops working once. Suspected for later updates: Google's device-bound session cookies (DBSC, on by default in Chromium 159), whose key must still open after an update
 - ✅ **P3.26** The update mode in Settings: a switch for automatic, tell me, and off on Thoron's own page, for an installed and a portable copy; it writes the `update-mode` file that the browser and the daily task already read. Today the mode is changed with the portable package's `thoron_update.exe --mode`, or by writing the file by hand (`docs/user/UPDATES.md`)
 - 🔄 **P3.27** In the browser itself, a profile snapshot before a major update, and a way back: before it installs a release with a higher major version the browser takes the snapshot of P3.7 by itself (verified, the last 2 kept, next to `User Data`), and offers the way back of P3.8 with its warning and confirmation. Today a portable copy's command line has both; the browser takes no snapshot (the updates from 0.1.5 to 0.1.9, Chromium 159 to 160, ran without one), and an installed Thoron has no way back: Chromium's installer keeps no version before, so that part needs a design first
 - ✅ **P3.28** The installer reads Thoron's own registry keys: the mini installer still looks for an installed copy under upstream's key names (`docs/build/IDENTITY_LEFT.md`, section 1), finds none, and so takes every run that shows its window for a first install (a silent update is not affected)
@@ -434,7 +434,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P5 · Quality</b> · 84 / 91</summary>
+<summary>🔄 <b>P5 · Quality</b> · 86 / 91</summary>
 
 - ✅ **P5.1** uBlock Origin's settings into Thoron adblock: "Restore from file" takes uBlock Origin's own backup file, keeping its own filters, lists, trusted sites, rules, switches and changed settings; uBlock Origin itself is never changed; never forced
 - ✅ **P5.2** Ad-blocking phase 2 decision: keep Manifest V2 alive, or build a native engine (as Brave does with `adblock-rust`, MPL-2.0)
@@ -514,8 +514,8 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P5.78** Thoron's own icons, the browser's way: the shield's and the envelope's colours are the browser theme's; their counts are drawn as an extension's badge in the corner of a larger image (toolbar) or next to the icon (address bar), so the icon stays in view; both are moved with the mouse, among the three places of the toolbar and before or after each other (kept as `thoron.toolbar_order`), in the address bar around each other; the M-Notifier only counts unless asked for more (a sound of its own for new mail, on; a notice, off; the messages listed in the menu, off), and its menu and Thoron adblock's take the theme's colours
 - ✅ **P5.79** `chrome://adblock` as a dashboard in the browser's own design: a header that stays (the shield, on / paused / off, one search over settings, lists, countries and sites), eight tabs kept in the address (Overview, Settings, Filter lists, My filters, My rules, Sites, Logger, Backup) with counts, cards and switches as the browser's settings have them, the browser theme's colours with the page's own behind them (a person's theme and accent still win), marks for unsaved changes, empty states that say what to do; the menu of the shield in the same look
 - ✅ **P5.80** Thoron M-Notifier reads X-notifier's file of accounts (`chrome.xn`, sealed with a passphrase) and keeps a list of the Google accounts a person wants counted: the address, the name it had and its password, encrypted by the system; each is shown as counted while Thoron is signed in to it at Google, with "Sign in" (Google's page, the address filled in) and "Copy password" when it is not; an account whose password is an app password is read as a mailbox as well; the list is part of the M-Notifier's backup; up to 30 Google accounts are counted (it stopped after 10), and a Gmail address written another way is the same account
-- 🔄 **P5.81** Thoron M-Notifier's accounts in the person's order (dragged, moved with arrows or Alt and an arrow key; the menu follows it, it stays after a restart and is in the backup), mailboxes and accounts of the list edited (address, password, server; address, name, password; an empty password keeps the one there is, never shown), and the backup saved by the browser itself (the owner's report: "Save a backup..." left an empty file)
-- 🔄 **P5.82** Thoron M-Notifier's page organised and its sounds (the owner's ask: the page showed the addresses three times; "press settings in it will open the settings page"; "add more sounds and smart sounds, only free sounds or add credits, no copyright"): tabs (Accounts, Alerts and sounds, Counting, Display, Backup) kept in the address, one list where every account shows once with its counts, a switch and an opened part (its own sound, its place, edit, remove), a search with more than six accounts; the menu's Settings button opens the page; ten sounds the browser makes from tones (no recording, nothing to license; `components/thoron_mail/mail_sounds.cc`) beside Windows' own, heard before choosing, with a volume; an account's own sound or none; quiet while a full-screen program, a game or a presentation runs (Windows' own word), while that inbox is the tab in front, and in quiet hours (notices held too)
+- ✅ **P5.81** Thoron M-Notifier's accounts in the person's order (dragged, moved with arrows or Alt and an arrow key; the menu follows it, it stays after a restart and is in the backup), mailboxes and accounts of the list edited (address, password, server; address, name, password; an empty password keeps the one there is, never shown), and the backup saved by the browser itself (the owner's report: "Save a backup..." left an empty file)
+- ✅ **P5.82** Thoron M-Notifier's page organised and its sounds (the owner's ask: the page showed the addresses three times; "press settings in it will open the settings page"; "add more sounds and smart sounds, only free sounds or add credits, no copyright"): tabs (Accounts, Alerts and sounds, Counting, Display, Backup) kept in the address, one list where every account shows once with its counts, a switch and an opened part (its own sound, its place, edit, remove), a search with more than six accounts; the menu's Settings button opens the page; ten sounds the browser makes from tones (no recording, nothing to license; `components/thoron_mail/mail_sounds.cc`) beside Windows' own, heard before choosing, with a volume; an account's own sound or none; quiet while a full-screen program, a game or a presentation runs (Windows' own word), while that inbox is the tab in front, and in quiet hours (notices held too)
 - ✅ **P5.83** Native messaging: programs that talk to their browser extensions (password managers, download managers) register their host under the registry key of each browser they know by name; Thoron finds hosts registered for it, for Thorium and for Chromium, and Chrome's as before
 - ✅ **P5.85** The SmartScreen Sandbox check fails when Windows shows its warning already expanded (App and Publisher listed, Run anyway and Don't run, no More info link): it looks for the button that More info adds. Seen once in 2026-12-07's rerun; the next run showed the usual page
 - ✅ **P5.86** The user guides Sandbox check can press Enter before Thoron's uninstall question has the focus, and then waits its 300 s for an uninstall that never started (seen once on 2026-12-07; the rerun passed)

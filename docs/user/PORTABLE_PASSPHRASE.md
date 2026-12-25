@@ -196,9 +196,10 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   `Thoron Portable Key.prelock` is lost while values still need it. If the key opens none of them, the
   `thoron` file asks (0.1.13): **Quit** leaves every file as it was, so you can put that file back from a
   backup; **Start without them** asks for the passphrase once more, keeps a whole copy of each database
-  aside and starts. If only a few values do not open (damaged ones, or ones from an older backup), Thoron
-  takes those out without a question, keeps a whole copy of each database aside first and says so in the
-  terminal; every other password and sign-in stays.
+  aside and starts. Without zenity and kdialog it says how to start without them instead of asking. If the
+  key opens some values and not others (a damaged one, say), Thoron takes out the ones it does not open
+  without a question, keeps a whole copy of each database aside first and says so in the terminal; every
+  other password and sign-in stays.
 - Crash reports of a locked copy stay off the drive: they go into your user's runtime folder on the PC (kept
   in memory, gone when you sign out), because they may hold the copy's key.
 - What was saved before the lock was protected only by the desktop's keyring or by Chromium's fixed key

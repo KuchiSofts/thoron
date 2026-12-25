@@ -539,7 +539,8 @@ pub fn last4(value: &Value) -> Result<Value> {
     }
 }
 
-fn lock_on_page(s: &mut Session) -> Result<Value> {
+/// The copy locked on its page with [`PASSPHRASE`]; the recovery key it showed.
+pub fn lock_on_page(s: &mut Session) -> Result<Value> {
     s.go(PAGE_URL, 3.0)?;
     s.page(&lock_script(&js(PASSPHRASE), true, 19))?;
     py::sleep(1.5);

@@ -9,7 +9,7 @@ KuchiSofts.
 
 ## Status
 
-- Thoron 0.1.11 is out for Windows 11 x64, built on Chromium 160.0.8195.45 with its security fixes:
+- Thoron 0.1.12 is out for Windows 11 x64, built on Chromium 160.0.8195.80 with its security fixes:
   [download `ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) or pick a file from the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
 - Linux and ARM64 follow; until then those packages exist only for people who build Thoron themselves
   ([Building from source](Building-from-source)).

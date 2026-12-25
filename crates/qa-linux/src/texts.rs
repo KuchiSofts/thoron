@@ -1442,7 +1442,7 @@ out="$W/out"; rm -rf "$out"; mkdir -p "$out"; chmod 777 "$out"
 export DEBIAN_FRONTEND=noninteractive
 cp "$DEB" /tmp/thoron.deb
 apt-get update -qq > /dev/null 2>&1
-apt-get install -y -qq /tmp/thoron.deb dbus-x11 gnome-keyring libsecret-tools > "$out/apt-deps.txt" 2>&1
+apt-get install -y -qq /tmp/thoron.deb dbus-x11 gnome-keyring libsecret-tools libsqlite3-0 > "$out/apt-deps.txt" 2>&1
 echo $? > "$out/deps_exit"
 apt-get remove -y -qq thoron-browser >> "$out/apt-deps.txt" 2>&1
 runuser -u tester -- mkdir -p /home/tester/Downloads/thoron

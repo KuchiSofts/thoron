@@ -630,7 +630,7 @@ mod portable_lock_edges {
         let script = script();
         assert!(script.contains("' linux-portable-lock-edges-check probe --tools"));
         assert!(!script.contains("linux-portable-lock-check"));
-        assert!(script.contains("gnome-keyring libsecret-tools strace > "), "{script}");
+        assert!(script.contains("gnome-keyring libsecret-tools strace libsqlite3-0 > "), "{script}");
         // root's holder runs before the probe and ends after it, and Local State is writable again
         let at = |text: &str| script.find(text).unwrap_or_else(|| panic!("no {text}"));
         assert!(at("holder=$!") < at("dbus-run-session") && at("dbus-run-session") < at("kill \"$holder\""));

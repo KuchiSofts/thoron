@@ -581,6 +581,12 @@ fn test_the_words_a_drive_waits_for() {
     assert!(words_of("blocked", BLOCKED));
     assert!(words_of("metered", METERED_LINE));
     assert!(words_of("every_user", EVERY_USER_LINE));
+    assert!(words_of(
+        "take_up",
+        "Thoron 0.1.2 is available: it installs by itself within 48 hours, as copies take a new version in turns; \
+         press Check again to install it now."
+    ));
+    assert!(!words_of("take_up", TOLD));
     assert!(!words_of("something else", EVERY_USER_LINE));
 }
 

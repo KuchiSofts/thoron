@@ -367,7 +367,7 @@ test-key packages of 160.0.8195.4501 and 160.0.8195.4502: one `download_done` in
 
 | What | Until then | Stage |
 |---|---|---|
-| The update mode on a page, and the browser's own profile snapshot before a major update | The command line: `thoron_update.exe --mode`, and `--snapshot-profile` with `--apply-package` ([Updates](../user/UPDATES.md), sections 4 and 6). Updates themselves work: a copy of the published 0.1.5 updated itself to 0.1.9 (section 5) | P3.26, P3.27 |
+| The browser's own profile snapshot before a major update | The command line: `thoron_update.exe --snapshot-profile` with `--apply-package` ([Updates](../user/UPDATES.md), sections 4 and 6). Updates themselves work: a copy of the published 0.1.5 updated itself to 0.1.9 (section 5) | P3.27 |
 | A profile that opens on any PC | In the Windows releases since 0.1.5, its independent security review still to come: `chrome://thoron-portable` locks the copy's passwords and sign-ins with a passphrase, and they open on any PC once it is typed ([portable passphrase](../user/PORTABLE_PASSPHRASE.md)). In a copy that is not locked, they are locked to the Windows account they were saved with (DPAPI). The browser's flag that stores them unprotected is deliberately not used | P4.9 |
 | Taking over a Thorium portable folder | `thoron-adopt-portable` (`crates/adopt-portable`: copy, check, protect the key, check every password and cookie; the original untouched), then the passphrase on `chrome://thoron-portable` | P4.10 (done) |
 | The browser started without the launcher from a portable folder | It uses the PC's profile | no stage yet; it belongs with the launcher |

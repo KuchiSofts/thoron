@@ -117,7 +117,7 @@ any PC once you type it, and stay locked for anyone else who holds the drive.
 
 Status: in the Windows releases since 0.1.5. It was tested on test copies, on a second PC (a copy locked on
 one PC opened on a clean Windows with its passphrase, sign-ins and settings intact) and on Linux end to end.
-An independent security review is still to come. An internal review of 2026-12-25 found weaknesses that
+An independent security review is still to come. An internal review of 2026-12-24 found weaknesses that
 someone who could change files on the drive, without the passphrase, could have used. Thoron 0.1.13 fixes
 them: use 0.1.13 or later with a locked copy.
 

@@ -12,8 +12,8 @@ use std::process::ExitCode;
 use thoron_common::pyargs::{self as args, Command, Kind, Namespace, Opt, Parser, Stop};
 use thoron_qa_mail::{
     about_updater_check, about_updater_states_check, mail_auto_backup_check, mail_bridge_check, mail_check,
-    mail_imap_check, mail_manage_check, mail_place_check, mail_settings_check, mail_signin_check, mail_xn_check, texts,
-    thoron_setup_check, update_fuzz,
+    mail_imap_check, mail_manage_check, mail_place_check, mail_portable_bind_check, mail_settings_check,
+    mail_signin_check, mail_xn_check, texts, thoron_setup_check, update_fuzz,
 };
 
 const PROGRAM: &str = "thoron-qa-mail";
@@ -22,7 +22,7 @@ const PROGRAM: &str = "thoron-qa-mail";
 type MailRun = fn(&Path, &Path, &mut dyn Write, &mut dyn Write) -> u8;
 
 /// The commands: their name, their docstring, and the mail checks' run (they all take --browser and --work).
-const COMMANDS: [(&str, &str, Option<MailRun>); 13] = [
+const COMMANDS: [(&str, &str, Option<MailRun>); 14] = [
     ("mail-check", texts::MAIL_DOC, Some(mail_check::main)),
     ("mail-imap-check", texts::MAIL_IMAP_DOC, Some(mail_imap_check::main)),
     (
@@ -52,6 +52,7 @@ const COMMANDS: [(&str, &str, Option<MailRun>); 13] = [
         Some(mail_signin_check::main),
     ),
     ("mail-xn-check", texts::MAIL_XN_DOC, Some(mail_xn_check::main)),
+    ("mail-portable-bind-check", texts::MAIL_PORTABLE_BIND_DOC, None),
     ("about-updater-check", texts::ABOUT_UPDATER_DOC, None),
     ("about-updater-states-check", texts::ABOUT_UPDATER_STATES_DOC, None),
     ("thoron-setup-check", texts::THORON_SETUP_DOC, None),
@@ -127,6 +128,30 @@ fn mail(name: &str, text: &str, run: MailRun, argv: &[String]) -> ExitCode {
     done(run(
         &path(&parsed, "--browser"),
         &path(&parsed, "--work"),
+        &mut io::stdout(),
+        &mut io::stderr(),
+    ))
+}
+
+fn mail_portable_bind(argv: &[String]) -> ExitCode {
+    let name = "mail-portable-bind-check";
+    let opts = [
+        Opt::new("--browser", Kind::Text).required(),
+        Opt::new("--work", Kind::Text)
+            .required()
+            .help("scratch folder for the throwaway copies"),
+        Opt::new("--legacy-browser", Kind::Text)
+            .help("thoron.exe of Thoron 0.1.12: it saves the old entries, and opens the profiles again"),
+    ];
+    let parsed = match parse(&format!("{PROGRAM} {name}"), texts::MAIL_PORTABLE_BIND_DOC, &opts, argv) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let legacy = parsed.get("--legacy-browser").map(PathBuf::from);
+    done(mail_portable_bind_check::main(
+        &path(&parsed, "--browser"),
+        &path(&parsed, "--work"),
+        legacy.as_deref(),
         &mut io::stdout(),
         &mut io::stderr(),
     ))
@@ -319,6 +344,7 @@ fn main() -> ExitCode {
     match COMMANDS.iter().find(|(n, _, _)| *n == name) {
         Some((name, text, Some(run))) => mail(name, text, *run, rest),
         Some((name, _, None)) => match *name {
+            "mail-portable-bind-check" => mail_portable_bind(rest),
             "about-updater-check" => about_updater(rest),
             "about-updater-states-check" => about_updater_states(rest),
             "thoron-setup-check" => thoron_setup(rest),

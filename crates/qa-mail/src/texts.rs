@@ -363,6 +363,51 @@ Setup passes on. Then:
         --stand-in <out>\thoron_update.exe --work <scratch dir> [--shipped <out>\ThoronSetup.exe]
 "#;
 
+/// The help of `thoron-qa-mail mail-portable-bind-check`.
+pub const MAIL_PORTABLE_BIND_DOC: &str = r#"Where Thoron M-Notifier's saved passwords go in a portable copy, checked end to end and offline.
+Windows only.
+
+A portable copy may be on a drive somebody else can write to, so a mailbox's password is kept together with the
+server it is for, and an entry without that (saved by Thoron 0.1.12 or earlier, or put there) waits until the
+person confirms its server. A local server stands in for every mail server, with made-up mailboxes, as in
+`thoron-qa-mail mail-imap-check`, and counts each connection; nothing leaves the PC. The copies are made around
+the build with junctions and each has a throwaway profile. The old entries are saved by the browser given with
+--legacy-browser, or else by the build itself run as an installed copy, which keeps the old form. "Asked" means:
+the mailbox is in the list with "Confirm its server", and nothing connected in the first look, 15 seconds after
+the start, nor after "Check now". Steps (those marked setup only prepare, and pass with an older Thoron too):
+
+    old-entries          (setup) two mailboxes are added and read; the profile keeps them in the old form
+    asked                the portable copy asks about both; the page names the server, the port and the name
+    confirmed            "This is its server" pressed for one: signed in to and counted; the other is still asked
+    one-question         the confirmed one edited, the other not editable without its password: the other is still
+                         kept in the old form and still asked about
+    restart              after a restart the confirmed one is read without a question, the other is asked about
+    changed              another host written into the confirmed one's entry: it is gone and nothing signs in to it
+    installed            an installed copy reads the old entry without a question, and keeps the old form after
+                         an edit
+    installed-legacy     (with --legacy-browser) Thoron 0.1.12 on that profile again still signs in
+    installed-restored   a backup without passwords read back unchanged asks nothing; with another host in it
+                         the mailbox is asked about, after a restart too
+    portable-added       (setup) a mailbox added in a portable copy is read
+    portable-restored    the same backups in the portable copy
+    planted              (setup) a copy locked with a passphrase; the saved password of an account of its list is
+                         copied into a new mailbox entry that names another server
+    planted-locked       the copy opened with its passphrase asks about that entry
+    planted-removed      the lock removed without an answer: the next start still asks
+    planted-relocked     locked again: the next start still asks
+    backup-old           (setup) the backup written by itself, sealed with a passphrase kept in the old form
+    backup-installed     an installed copy goes on writing it without a question
+    backup-asked         a portable copy writes none, and the page says to type the passphrase again
+    backup-typed         typed again, a backup is written that opens with it, and it is kept in the new form
+    backup-restart       a restart asks nothing and still writes
+    backup-legacy        (with --legacy-browser) Thoron 0.1.12 on that profile writes one without any password
+    backup-swapped       another saved value put in the place of the passphrase: no backup is written
+
+    thoron-qa-mail mail-portable-bind-check --browser <out>\thoron.exe --work <scratch dir>
+        [--legacy-browser <Thoron 0.1.12>\thoron.exe]
+Exit status 0 only when every step passes.
+"#;
+
 /// The help of `thoron-qa-mail update-fuzz`.
 pub const UPDATE_FUZZ_DOC: &str = r#"Coverage-guided fuzzing of the updater's readers (ROADMAP S.2, U9): seeds and a timed run.
 

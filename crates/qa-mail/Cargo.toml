@@ -23,6 +23,7 @@ regex = "1"
 thoron-common = { path = "../common" }
 thoron-qa = { path = "../qa" }
 thoron-qa-checks = { path = "../qa-checks" }
+thoron-qa-portable = { path = "../qa-portable" }
 thoron-release = { path = "../release" }
 thoron-update-manifest = { path = "../update-manifest" }
 

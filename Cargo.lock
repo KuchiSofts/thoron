@@ -692,6 +692,7 @@ dependencies = [
  "thoron-common",
  "thoron-qa",
  "thoron-qa-checks",
+ "thoron-qa-portable",
  "thoron-release",
  "thoron-update-manifest",
 ]

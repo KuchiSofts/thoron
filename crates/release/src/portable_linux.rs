@@ -626,10 +626,23 @@ say() {
   fi
 }
 data="$here/User Data"
-# a second start while this copy is open goes to the open browser, which needs no passphrase
+# A locked copy's crash reports may hold its key: they stay off the drive, in this user's own runtime folder (in
+# memory, gone at sign-out), or in a private temporary folder.
+if [ -f "$data/Thoron Portable Key" ] || [ -f "$data/Thoron Portable Key.new" ] ||
+   [ -f "$data/Thoron Portable Key.old" ]; then
+  if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && [ -O "$XDG_RUNTIME_DIR" ]; then
+    BREAKPAD_DUMP_LOCATION="$XDG_RUNTIME_DIR/thoron-crash-reports"
+  else
+    BREAKPAD_DUMP_LOCATION=$(mktemp -d "${TMPDIR:-/tmp}/thoron-crash-reports.XXXXXX") || BREAKPAD_DUMP_LOCATION=/dev/null
+  fi
+fi
+# A second start while this copy is open goes to the open browser, which needs no passphrase. When that browser was
+# just closing, this one starts itself and stops with 83 or 82, as below: then the copy is opened from the start.
 lock=$(readlink -- "$data/SingletonLock" 2>/dev/null)
 if [ -n "$lock" ] && [ "${lock%-*}" = "$(uname -n)" ] && kill -0 "${lock##*-}" 2>/dev/null; then
-  exec "$program" --user-data-dir="$data" "$@"
+  "$program" --user-data-dir="$data" "$@"
+  rc=$?
+  case "$rc" in 82 | 83) ;; *) exit "$rc" ;; esac
 fi
 # the browser ended with $1: why the copy cannot be unlocked is said, when that is it
 ended() {
@@ -675,14 +688,6 @@ if [ ! -f "$data/Thoron Portable Key" ] && [ ! -f "$data/Thoron Portable Key.new
   fi
   exit "$rc"
 fi
-# A locked copy's crash reports may hold its key: they stay off the drive, in this user's own runtime folder (in
-# memory, gone at sign-out), or in a private temporary folder.
-if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && [ -O "$XDG_RUNTIME_DIR" ]; then
-  BREAKPAD_DUMP_LOCATION="$XDG_RUNTIME_DIR/thoron-crash-reports"
-else
-  BREAKPAD_DUMP_LOCATION=$(mktemp -d "${TMPDIR:-/tmp}/thoron-crash-reports.XXXXXX") || BREAKPAD_DUMP_LOCATION=/dev/null
-fi
-export BREAKPAD_DUMP_LOCATION
 ask() {
   prompt="This copy of Thoron is locked. Type its passphrase, or its recovery key:"
   if desktop zenity; then

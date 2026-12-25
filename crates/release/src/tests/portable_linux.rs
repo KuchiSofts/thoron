@@ -481,7 +481,7 @@ fn test_a_package_with_a_link_gets_no_update_zip() {
 fn test_it_never_turns_the_sandbox_off_and_passes_arguments_as_they_are() {
     assert!(!pl::LAUNCHER_TEXT.contains("--no-sandbox"));
     assert!(pl::LAUNCHER_TEXT.contains(r#"data="$here/User Data""#));
-    assert!(pl::LAUNCHER_TEXT.contains(r#"exec "$program" --user-data-dir="$data" "$@""#));
+    assert!(pl::LAUNCHER_TEXT.contains(r#""$program" --user-data-dir="$data" "$@""#));
     assert!(!pl::LAUNCHER_TEXT.contains("eval"));
 }
 
@@ -769,6 +769,24 @@ mod on_linux {
         assert_eq!(l.lines("ZENITY"), Vec::<String>::new());
         assert_eq!(l.lines("ARGS").len(), 1);
         assert_eq!(l.lines("INPUT"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_a_start_while_the_browser_closes_still_asks() {
+        // the lock names a process that lives (this one), as while the copy's browser is closing
+        let l = Locked::new();
+        let name = Command::new("uname").arg("-n").output().unwrap();
+        let lock = format!("{}-{}", text(&name.stdout).trim(), std::process::id());
+        std::os::unix::fs::symlink(lock, l.data.join("SingletonLock")).unwrap();
+        let out = l.run_it(&["the right passphrase"], &[83, 83, 0]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_eq!(l.lines("INPUT"), vec!["INPUT passphrase|the right passphrase"]);
+        let inside = l.dir.path().display().to_string();
+        assert!(l.lines("DUMPS").iter().all(|line| !line.contains(&inside)));
+        // the open browser took the start: nothing is asked
+        let out = l.run_it(&[], &[0]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_eq!(l.lines("ZENITY").len(), 1);
     }
 
     #[test]

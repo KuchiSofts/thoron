@@ -123,7 +123,7 @@ All on `chrome://thoron-portable` in the unlocked copy:
   opens. Then start the Thoron copy and lock it here. The original
   still holds them unprotected: delete it yourself once you are sure (deleted files on a USB drive can often be
   recovered).
-- A locked copy writes no crash reports on Windows, because they would be on its drive and may hold its key. Unlocked, it keeps them in its own folder as before ([crash reports](../qa/CRASH_TRIAGE.md)). This holds from the first start after you lock the copy: until you close Thoron on the day you set the lock, it can still write one, so close and start it again right after locking, as the page asks.
+- A locked copy writes no crash reports on Windows, because they would be on its drive and may hold its key. Unlocked, it keeps them in its own folder as before ([crash reports](../qa/CRASH_TRIAGE.md)). This holds from the first start after you lock the copy: the Thoron that was open while you set the lock can still write one, so close it and start it again right after locking, as the page asks.
 - The lock keeps the saved values secret. It does not stop someone who can write to the drive from changing
   the files on it. Thoron 0.1.13 closes the ways found so far to turn that into reading your passwords (a
   mailbox of Thoron M-Notifier made to sign in elsewhere, section 6), into damage to other files of yours (a

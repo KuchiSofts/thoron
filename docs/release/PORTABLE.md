@@ -363,6 +363,27 @@ staging folder was left, and its About page said "Thoron is up to date". Pass. S
 browser asks first what the copy starts already, so it downloads nothing (P3.42; the same check on 2026-12-22 with
 test-key packages of 160.0.8195.4501 and 160.0.8195.4502: one `download_done` in `update.log`). Pass.
 
+**The passphrase lock** (P4.9; [portable passphrase](../user/PORTABLE_PASSPHRASE.md)) has checks of its own, each
+on a test copy made around the build with a profile of its own:
+
+- `thoron-qa-portable portable-passphrase-check`: the lock from end to end on Windows: locking, the unlock
+  window, the recovery key, "Remember this PC", a change of the passphrase, a changed key file, the removal, a
+  missing key file, and the saved values encrypted again with the lock's own key.
+- `thoron-qa-sandbox sandbox-portable-passphrase-check`: a copy locked on this PC opens on another one, Windows
+  Sandbox.
+- `thoron-qa-portable passphrase-memory-check`: whether a passphrase or a recovery key is left in the browser
+  process's memory, after the unlock window and, from 0.1.13, after each step of `chrome://thoron-portable` (the
+  lock, a change of the passphrase, a new recovery key, the removal). After the unlock window it finds nothing.
+  After the page's steps it still fails, on a build with the fixes of 0.1.13 as on Thoron 0.1.12 (the
+  [threat model](../security/THREAT_MODEL.md#6-portable-encryption), residual 19).
+- `thoron-qa-mail mail-portable-bind-check` (from 0.1.13): a password Thoron M-Notifier keeps in a portable copy
+  goes only to the server it was saved for. A mailbox kept in the old form is asked about and connects nowhere
+  until then, an entry changed or put there signs in nowhere, and a passphrase of the automatic backup kept in
+  the old form is asked for again. 22 steps of 22 on 2026-12-25; Thoron 0.1.12 fails it.
+- On Linux, `thoron-qa-linux linux-portable-lock-check` (the lock's usual life) and
+  `linux-portable-lock-edges-check` (from 0.1.13: a start cut short, a drive that refuses a write, links, and
+  values the key does not open), both in a [test machine](../qa/TEST_MACHINES.md).
+
 ## 6. Not there yet
 
 | What | Until then | Stage |

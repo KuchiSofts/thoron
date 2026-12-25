@@ -534,5 +534,4 @@ never moves or deletes your profile.
 | What | Stage |
 |---|---|
 | The same on Linux (a portable copy, a per-user install with a systemd user timer; a `.deb` copy is updated by apt) | P3.23 |
-| The update mode switch checked on an installed copy (the switch is there from Thoron 0.1.11) | P3.26 |
 | The badge for a release not installed, checked for a copy installed for every user, a metered connection and a `.deb` copy | P3.33 |

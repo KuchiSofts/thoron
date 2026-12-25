@@ -55,6 +55,7 @@ use thoron_qa::{files, http, py};
 
 use crate::browser_update_cases::{self as cases, Case};
 use crate::logon::{self, Start, System};
+use crate::published_update as published;
 use crate::shared::{self, Inside, SystemExit, INSIDE_PROGRAM};
 use crate::update_checks as uc;
 
@@ -83,7 +84,7 @@ pub const PROGRAMS: [(&str, &str); 2] = [
 /// The docstring: the help of the command.
 pub const DOC: &str = r#"An installed Thoron updated by its own updater, on a clean Windows (ROADMAP P3.20, P3.6). Windows only.
 
-In Windows Sandbox (a clean Windows, gone when it closes, networking off) the older build is installed for the
+In Windows Sandbox (a clean Windows, gone when it closes, networking off but for --published) the older build is installed for the
 user. github.com, where the updater looks, is a server on the Sandbox's own 127.0.0.1 (`--host-resolver-rules`,
 every other name unresolvable) with a certificate made for this run and trusted by this browser only
 (`--ignore-certificate-errors-spki-list`); it serves an update manifest, signed on this PC as `thoron-release release` signs a
@@ -160,6 +161,21 @@ the newer build as Thoron 0.1.2):
                  installed copy reaches only the real GitHub, and the Sandbox has no network;
                  thoron-setup-check and the unit tests cover it
 
+With --published (ROADMAP P3.26), the daily task's update from the real releases, with the Sandbox's network on, no
+stand-in for github.com and no key: --installer is the last release's own installer and --newer the newest
+release's (read for its build number only; the copy downloads its own), each beside the SHA256SUMS of its release,
+which must name it. --installer is Thoron 0.1.11 or later (the update mode on the page, the staged take-up).
+
+    network      github.com is reached, and its newest release is noted; a critical one stops the check, as no copy
+                 waits its turn for it and the browser would install it first
+    page         the older release is installed, which registers the daily task; its mode is tell me, and its share
+                 of the staged take-up 1. The About page tells of the new release; Automatic, chosen there, writes
+                 `auto`, and the browser leaves the release to the copy's turn: nothing is installed. Thoron is
+                 closed
+    task         the share is set to 0, and the registered task is run once (schtasks /Run /I): update.log says
+                 `setup_ended scheduled=yes exit=0 reason=installed` with both builds, and thoron.exe is the newer
+    next start   Thoron runs from the newer version's folder, and its About page says it is up to date
+
 The build must trust the key the manifest is signed with: a release build holds Thoron's key, so give its private
 half with `--manifest-key` (the file the key ceremony unlocked; never printed); a build that trusts the published
 test key needs none.
@@ -175,7 +191,10 @@ default the folder of this program).
         --newer <newer thoron-*-portable.zip> --work <scratch dir> [--manifest-key <file>] [--tools <folder>]
     thoron-qa-sandbox sandbox-browser-update-check --modes|--metered|--every-user|--halt --installer <older>
         --newer <newer> --work <scratch dir> [--manifest-key <file>] [--tools <folder>]
-Exit status 0 only when every step passes. Nothing is installed on the PC itself.
+    thoron-qa-sandbox sandbox-browser-update-check --published --installer <the last release's installer>
+        --newer <the newest release's installer> --work <scratch dir> [--tools <folder>]
+Exit status 0 only when every step passes. Nothing is installed on the PC itself. A Windows Sandbox that is open
+already is left alone, and the check does not start.
 "#;
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`, with the
@@ -206,21 +225,26 @@ pub fn route_flags(ntlm_proxy: bool) -> Vec<String> {
     }
 }
 
-/// The script's `$flags`: Thoron started with no first run, in English (the Sandbox takes this PC's display
-/// language, and the update line is read in English), with its DevTools port and the way to the stand-in.
-pub fn browser_flags(ntlm_proxy: bool) -> Vec<String> {
-    let mut flags = vec![
+/// Thoron started with no first run, in English (the Sandbox takes this PC's display language, and the update line is
+/// read in English), with its DevTools port.
+pub fn plain_flags() -> Vec<String> {
+    vec![
         "--no-first-run".to_string(),
         "--no-default-browser-check".to_string(),
         "--lang=en-US".to_string(),
         format!("--remote-debugging-port={DEVTOOLS}"),
-    ];
+    ]
+}
+
+/// The script's `$flags`: [`plain_flags`] and the way to the stand-in.
+pub fn browser_flags(ntlm_proxy: bool) -> Vec<String> {
+    let mut flags = plain_flags();
     flags.extend(route_flags(ntlm_proxy));
     flags
 }
 
-/// `browser-update-logon <direct|ntlm|portable|modes|metered|every-user|halt>`, what the Sandbox runs at logon
-/// (run.ps1 was; `portable`: the steps of `--portable`; the others: a case of [`crate::browser_update_cases`]).
+/// `browser-update-logon <direct|ntlm|portable|published|modes|metered|every-user|halt>`, what the Sandbox runs at logon
+/// (run.ps1 was; `portable`, `published`: the steps of `--portable` and `--published`; the others: a case of [`crate::browser_update_cases`]).
 /// Otherwise: the older Thoron
 /// installed; the stand-in for github.com started; Thoron started and closed, the profile marked and its snapshot
 /// taken; the update driven from the About page (`drive update`), Thoron relaunched and read again (`drive
@@ -236,14 +260,17 @@ pub fn logon(system: &dyn System, mode: Option<&str>, out: &mut dyn Write) -> u8
         Some("direct") => (false, false),
         Some("ntlm") => (true, false),
         Some("portable") => (false, true),
+        Some(published::MODE) => (false, false),
         _ if case.is_some() => (false, false),
         _ => {
-            eprintln!("usage: {INSIDE_PROGRAM} {LOGON} <direct|ntlm|portable|modes|metered|every-user|halt>");
+            eprintln!("usage: {INSIDE_PROGRAM} {LOGON} <direct|ntlm|portable|published|modes|metered|every-user|halt>");
             return 2;
         }
     };
     let mut r = Ps::Ordered(Vec::new());
-    let done = if let Some(case) = case {
+    let done = if mode == Some(published::MODE) {
+        published::steps(system, &mut r)
+    } else if let Some(case) = case {
         cases::steps(system, case, &mut r)
     } else if portable {
         portable_steps(system, &mut r)
@@ -1293,6 +1320,10 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
              release; the copy on the good release installs nothing, and the copy on the halted release stays and \
              says it is newer (ROADMAP P3.29)",
         ),
+        Opt::new("--published", Kind::Flag).help(
+            "in place of the update: the last published release, installed with the network on and set to Automatic on \
+             its About page, is updated to the newest one on GitHub by its daily task (ROADMAP P3.26)",
+        ),
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),
     ];
@@ -1304,7 +1335,26 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     };
     let portable = a.get("--portable").map(PathBuf::from);
     let chosen: Vec<Case> = Case::ALL.into_iter().filter(|case| a.flag(&case.option())).collect();
-    let refused = if let Some(case) = chosen.first() {
+    let refused = if a.flag("--published") {
+        [
+            "--portable",
+            "--through-ntlm-proxy",
+            "--report",
+            "--manifest-key",
+            "--modes",
+            "--metered",
+            "--every-user",
+            "--halt",
+        ]
+        .into_iter()
+        .find(|name| a.get(name).is_some() || a.flag(name))
+        .map(|name| format!("--published takes no {name}"))
+        .or_else(|| {
+            a.get("--installer")
+                .is_none()
+                .then(|| "--published needs --installer".to_string())
+        })
+    } else if let Some(case) = chosen.first() {
         if chosen.len() > 1 {
             Some(format!(
                 "give one of --modes, --metered, --every-user and --halt, not {}",
@@ -1341,6 +1391,24 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: not on Windows, nothing to check");
         return 0;
     }
+    let hooks = uc::Hooks::real();
+    if a.flag("--published") {
+        let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.get(name).unwrap_or_default()));
+        return match published::run(
+            &hooks,
+            &resolve("--installer"),
+            &resolve("--newer"),
+            &resolve("--work"),
+            a.float("--timeout").unwrap_or(published::TIMEOUT),
+            &shared::tools_folder(&a),
+        ) {
+            Ok((r, older, newer)) => published::report(&r, &older, &newer, out),
+            Err(e) => {
+                let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: FAILED ({e})");
+                1
+            }
+        };
+    }
     let mut key = st::test_key();
     if let Some(file) = a.get("--manifest-key") {
         match thoron_update_manifest::read_private_key(Path::new(file)) {
@@ -1364,6 +1432,10 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             ))
             .exit(err);
         }
+    }
+    if let Some(why) = uc::sandbox_refusal(&hooks) {
+        let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: FAILED ({why})");
+        return 1;
     }
     if let Some(&case) = chosen.first() {
         let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.get(name).unwrap_or_default()));

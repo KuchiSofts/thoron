@@ -19,6 +19,7 @@ mod guide_setpw;
 mod install_logon;
 mod logon;
 mod pages;
+mod published_update;
 mod sandbox_browser_update_check;
 mod sandbox_chrome_passwords_check;
 mod sandbox_first_run_check;

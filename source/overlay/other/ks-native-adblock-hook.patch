@@ -16979,10 +16979,10 @@ index 223feac31da442cc250596ab3741780de05dd4b9..29228e5c2b8a8dadf54ef131550f5c5b
  TEST(SetupUtilTest, ContainsUnsupportedSwitch) {
 diff --git a/chrome/installer/setup/thoron_old_versions_unittest.cc b/chrome/installer/setup/thoron_old_versions_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0994822476b30a2508e89fff39d7bc14de31cf94
+index 0000000000000000000000000000000000000000..5dc9557d2c8ad46382d3d3db60dd82cc3d2d5aa8
 --- /dev/null
 +++ b/chrome/installer/setup/thoron_old_versions_unittest.cc
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,229 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -16998,6 +16998,8 @@ index 0000000000000000000000000000000000000000..0994822476b30a2508e89fff39d7bc14
 +// on a copy laid out as Thoron lays one out, with the update lock held: a
 +// guard that Chromium's own DeleteOldVersions keeps to what Thoron reads.
 +
++#include <windows.h>
++
 +#include <map>
 +#include <optional>
 +#include <string>
@@ -17008,6 +17010,7 @@ index 0000000000000000000000000000000000000000..0994822476b30a2508e89fff39d7bc14
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/path_service.h"
++#include "base/scoped_native_library.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "chrome/installer/test/alternate_version_generator.h"
@@ -17144,6 +17147,70 @@ index 0000000000000000000000000000000000000000..0994822476b30a2508e89fff39d7bc14
 +  EXPECT_TRUE(
 +      thoron_update::WayBackInstalled(application_, *target, &thoron_update::ProgramVersion));
 +  EXPECT_EQ(thoron_update::InstalledVersion(application_, {}), target);
++}
++
++// ROADMAP P3.50: an update of a copy that runs renames thoron.exe to
++// old_thoron.exe and chrome_proxy.exe to old_chrome_proxy.exe
++// (setup_main.cc, RenameChromeExecutables). While either is in use, the older
++// version's folder stays whole; once neither is, it goes with both programs.
++TEST_F(ThoronOldVersionsTest, TheVersionOfARenamedProgramStaysWhileItIsInUse) {
++  const std::string older = MakeProgram(installer::kChromeOldExe, upgrade_test::PREVIOUS_VERSION);
++  ASSERT_FALSE(older.empty());
++  ASSERT_EQ(MakeProgram(installer::kChromeProxyOldExe, upgrade_test::PREVIOUS_VERSION), older);
++  const std::string running = MakeProgram(installer::kChromeExe, upgrade_test::NEXT_VERSION);
++  ASSERT_FALSE(running.empty());
++  ASSERT_TRUE(MakeVersionFolder(application_, older));
++  ASSERT_TRUE(MakeVersionFolder(application_, running));
++  const std::map<base::FilePath, std::string> before = Contents(application_);
++
++  for (const wchar_t* name : {installer::kChromeOldExe, installer::kChromeProxyOldExe}) {
++    SCOPED_TRACE(name);
++    base::File in_use(application_.Append(name), base::File::FLAG_OPEN | base::File::FLAG_READ);
++    ASSERT_TRUE(in_use.IsValid());
++    installer::DeleteOldVersions(application_);
++    EXPECT_EQ(Contents(application_), before);
++  }
++
++  installer::DeleteOldVersions(application_);
++
++  EXPECT_FALSE(base::PathExists(application_.Append(installer::kChromeOldExe)));
++  EXPECT_FALSE(base::PathExists(application_.Append(installer::kChromeProxyOldExe)));
++  EXPECT_FALSE(base::PathExists(application_.AppendASCII(older)));
++  EXPECT_TRUE(base::PathExists(application_.Append(installer::kChromeExe)));
++  EXPECT_TRUE(base::PathExists(
++      application_.AppendASCII(running).AppendASCII(thoron_update::kVersionLibrary)));
++}
++
++// ROADMAP P3.50: the rename also moves old_thoron.exe on to a temporary folder
++// beside Application, in use or not, so an older version usually has no
++// program left there. Its folder still stays whole while a library of it is
++// loaded, as it is in a process of that version that has not ended.
++TEST_F(ThoronOldVersionsTest, AVersionWithNoProgramStaysWhileItsLibraryIsLoaded) {
++  const std::string running = MakeProgram(installer::kChromeExe, upgrade_test::NEXT_VERSION);
++  ASSERT_FALSE(running.empty());
++  ASSERT_TRUE(MakeVersionFolder(application_, running));
++  ASSERT_TRUE(MakeVersionFolder(application_, "1.0.0.1"));
++  const base::FilePath folder = application_.AppendASCII("1.0.0.1");
++  base::FilePath system;
++  ASSERT_TRUE(base::PathService::Get(base::DIR_SYSTEM, &system));
++  const base::FilePath library = folder.AppendASCII("loaded.dll");
++  ASSERT_TRUE(base::CopyFile(system.AppendASCII("version.dll"), library));
++  const std::map<base::FilePath, std::string> before = Contents(application_);
++
++  {
++    base::ScopedNativeLibrary loaded(library);
++    ASSERT_TRUE(loaded.is_valid());
++    installer::DeleteOldVersions(application_);
++    EXPECT_EQ(Contents(application_), before);
++  }
++
++  // A read-only file is not one in use.
++  ASSERT_TRUE(::SetFileAttributes(library.value().c_str(), FILE_ATTRIBUTE_READONLY));
++  installer::DeleteOldVersions(application_);
++
++  EXPECT_FALSE(base::PathExists(folder));
++  EXPECT_TRUE(base::PathExists(
++      application_.AppendASCII(running).AppendASCII(thoron_update::kVersionLibrary)));
 +}
 diff --git a/chrome/installer/setup/thoron_update_task.cc b/chrome/installer/setup/thoron_update_task.cc
 new file mode 100644
@@ -17499,6 +17566,93 @@ index bbcfeb15c0fb1a9a86916bcb1cf43b1d5c2ebd7e..849e14fec97aa34a4eb3fe2c0c3f4250
    const REGSAM kAccess = KEY_WOW64_32KEY | KEY_QUERY_VALUE | KEY_SET_VALUE;
    base::win::RegKey key;
  
+diff --git a/chrome/installer/util/delete_old_versions.cc b/chrome/installer/util/delete_old_versions.cc
+index 0ce9e9b6b1e9d69f123611feba83a09dc2db28e8..4c00b77899a7f2623053ba162f7f5578930ccd36 100644
+--- a/chrome/installer/util/delete_old_versions.cc
++++ b/chrome/installer/util/delete_old_versions.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/installer/util/delete_old_versions.h"
+ 
++#include <windows.h>
++
+ #include <map>
+ #include <memory>
+ #include <set>
+@@ -65,22 +67,30 @@ DirectorySet GetOldVersionDirectories(const base::FilePath& install_dir) {
+ }
+ 
+ // Returns a map where the keys are version directory names and values are paths
+-// of old_chrome*.exe executables found in |install_dir|.
++// of old_thoron*.exe and old_chrome*.exe executables found in |install_dir|:
++// an update renames thoron.exe to kChromeOldExe and chrome_proxy.exe to
++// kChromeProxyOldExe.
+ ExecutableMap GetOldExecutables(const base::FilePath& install_dir) {
+   ExecutableMap executables;
+-  base::FileEnumerator enum_executables(install_dir, false,
+-                                        base::FileEnumerator::FILES,
+-                                        FILE_PATH_LITERAL("old_chrome*.exe"));
+-  for (base::FilePath exe_path = enum_executables.Next(); !exe_path.empty();
+-       exe_path = enum_executables.Next()) {
+-    executables[GetExecutableVersionDirName(exe_path)].push_back(exe_path);
++  for (const wchar_t* pattern : {L"old_thoron*.exe", L"old_chrome*.exe"}) {
++    base::FileEnumerator enum_executables(
++        install_dir, false, base::FileEnumerator::FILES, pattern);
++    for (base::FilePath exe_path = enum_executables.Next(); !exe_path.empty();
++         exe_path = enum_executables.Next()) {
++      executables[GetExecutableVersionDirName(exe_path)].push_back(exe_path);
++    }
+   }
+   return executables;
+ }
+ 
++bool DeleteVersion(const base::FilePath& version_directory,
++                   const PathVector& version_executables);
++
+ // Deletes directories that are in |directories| and don't have a matching
+-// executable in |executables|. Returns false if any such directories could not
+-// be deleted.
++// executable in |executables|, unless a .exe or .dll file in them is in use:
++// the rename of an update moves old_thoron.exe on to a temporary directory, so
++// a version that still runs may have no executable left here (P3.50). Returns
++// false if any such directories could not be deleted.
+ bool DeleteDirectoriesWithoutMatchingExecutable(
+     const DirectorySet& directories,
+     const ExecutableMap& executables,
+@@ -92,11 +102,7 @@ bool DeleteDirectoriesWithoutMatchingExecutable(
+       const base::FilePath directory_path = install_dir.Append(directory_name);
+       LOG(WARNING) << "Attempting to delete stray directory "
+                    << directory_path.value();
+-      if (!base::DeletePathRecursively(directory_path)) {
+-        PLOG(ERROR) << "Failed to delete stray directory "
+-                    << directory_path.value();
+-        success = false;
+-      }
++      success &= DeleteVersion(directory_path, {});
+     }
+   }
+   return success;
+@@ -135,9 +141,19 @@ bool DeleteExecutablesWithoutMatchingDirectory(
+ 
+ // Opens |path| with options that prevent the file from being read or written
+ // via another handle. As long as the returned object is alive, it is guaranteed
+-// that |path| isn't in use. It can however be deleted.
++// that |path| isn't in use. It can however be deleted. Write access is asked
++// for because Windows refuses it, and not read access, for a program that runs
++// or a library that is loaded (P3.50); nothing is written.
+ base::File GetFileLock(const base::FilePath& path) {
++  // Windows refuses write access to a read-only file too.
++  const DWORD attributes = ::GetFileAttributes(path.value().c_str());
++  if (attributes != INVALID_FILE_ATTRIBUTES &&
++      (attributes & FILE_ATTRIBUTE_READONLY)) {
++    ::SetFileAttributes(path.value().c_str(),
++                        attributes & ~FILE_ATTRIBUTE_READONLY);
++  }
+   return base::File(path, base::File::FLAG_OPEN | base::File::FLAG_READ |
++                              base::File::FLAG_WRITE |
+                               base::File::FLAG_WIN_EXCLUSIVE_READ |
+                               base::File::FLAG_WIN_EXCLUSIVE_WRITE |
+                               base::File::FLAG_WIN_SHARE_DELETE);
 diff --git a/chrome/installer/util/google_update_settings_win.cc b/chrome/installer/util/google_update_settings_win.cc
 index c680e755113d3c2e2df69f610531be0d0e8373bb..0e4a50115cb2272a52126965e3c065e1cd57b6b3 100644
 --- a/chrome/installer/util/google_update_settings_win.cc
@@ -17534,6 +17688,19 @@ index c680e755113d3c2e2df69f610531be0d0e8373bb..0e4a50115cb2272a52126965e3c065e1
    // Attempt a best-effort at backing |client_info| in the registry (but don't
    // handle/report failures).
    WriteUserGoogleUpdateStrKey(google_update::kRegMetricsId,
+diff --git a/chrome/installer/util/isolation_support_unittest.cc b/chrome/installer/util/isolation_support_unittest.cc
+index 47388f8fe6f4bd63a4bbf2234649c15085934d50..d6d942037318ff07f05d790c225b9bf0bc45b21a 100644
+--- a/chrome/installer/util/isolation_support_unittest.cc
++++ b/chrome/installer/util/isolation_support_unittest.cc
+@@ -20,7 +20,7 @@ TEST(IsolationSupportTest, ExpectedValue) {
+   static constexpr const wchar_t* expected =
+       L"GOOGLECHROMEFORTESTING://ISOLATION";
+ #else
+-  static constexpr const wchar_t* expected = L"CHROMIUM://ISOLATION";
++  static constexpr const wchar_t* expected = L"THORON://ISOLATION";
+ #endif
+ 
+   EXPECT_THAT(GetIsolationAttributeName(), ::testing::StrCaseEq(expected));
 diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
 index 82b19e97e4cbc4ddbc1daa8b435445eacf087592..4ff2c393c27adcc259c1c369e5adbb26bd404886 100644
 --- a/chrome/renderer/BUILD.gn

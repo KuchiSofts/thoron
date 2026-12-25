@@ -674,6 +674,7 @@ mod on_linux {
                     "case \"$*\" in *--thoron-portable-secret-fd=0*) printf \"INPUT %s\\n\" \"$(cat | tr \"\\n\" \"|\")\" >> \"$LOG\" ;; esac\n",
                     "printf \"DUMPS %s\\n\" \"$BREAKPAD_DUMP_LOCATION\" >> \"$LOG\"\n",
                     "code=$(head -n 1 \"$CODES\"); sed -i 1d \"$CODES\"\n",
+                    "[ \"$code\" != 21 ] || rm -f \"$(dirname \"$PROBLEM\")/SingletonLock\"\n",
                     "case \"$code\" in 82|84) printf \"the key file is damaged.\" > \"$PROBLEM\" ;; esac\n",
                     "exit \"${code:-0}\"\n",
                 ),
@@ -777,16 +778,21 @@ mod on_linux {
         let l = Locked::new();
         let name = Command::new("uname").arg("-n").output().unwrap();
         let lock = format!("{}-{}", text(&name.stdout).trim(), std::process::id());
-        std::os::unix::fs::symlink(lock, l.data.join("SingletonLock")).unwrap();
+        std::os::unix::fs::symlink(&lock, l.data.join("SingletonLock")).unwrap();
         let out = l.run_it(&["the right passphrase"], &[83, 83, 0]);
         assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
         assert_eq!(l.lines("INPUT"), vec!["INPUT passphrase|the right passphrase"]);
         let inside = l.dir.path().display().to_string();
         assert!(l.lines("DUMPS").iter().all(|line| !line.contains(&inside)));
+        // the lock went while the closing browser still held the profile (21)
+        let out = l.run_it(&["the right passphrase"], &[21, 83, 0]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_eq!(l.lines("INPUT").len(), 2);
+        std::os::unix::fs::symlink(&lock, l.data.join("SingletonLock")).unwrap();
         // the open browser took the start: nothing is asked
         let out = l.run_it(&[], &[0]);
         assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
-        assert_eq!(l.lines("ZENITY").len(), 1);
+        assert_eq!(l.lines("ZENITY").len(), 2);
     }
 
     #[test]

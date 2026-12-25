@@ -637,12 +637,26 @@ if [ -f "$data/Thoron Portable Key" ] || [ -f "$data/Thoron Portable Key.new" ] 
   fi
 fi
 # A second start while this copy is open goes to the open browser, which needs no passphrase. When that browser was
-# just closing, this one starts itself and stops with 83 or 82, as below: then the copy is opened from the start.
+# just closing, this one starts itself and stops with 82 to 84, as below: then the copy is opened from the start.
 lock=$(readlink -- "$data/SingletonLock" 2>/dev/null)
 if [ -n "$lock" ] && [ "${lock%-*}" = "$(uname -n)" ] && kill -0 "${lock##*-}" 2>/dev/null; then
   "$program" --user-data-dir="$data" "$@"
   rc=$?
-  case "$rc" in 82 | 83) ;; *) exit "$rc" ;; esac
+  # 21: the closing browser still held the profile. It gets 20 seconds to let go.
+  if [ "$rc" = 21 ]; then
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      [ "$(readlink -- "$data/SingletonLock" 2>/dev/null)" = "$lock" ] || { rc=83; break; }
+      sleep 1
+    done
+  fi
+  case "$rc" in
+    82 | 83 | 84) ;;
+    *)
+      # the folder mktemp made above, still empty
+      case "$BREAKPAD_DUMP_LOCATION" in */thoron-crash-reports.*) rmdir -- "$BREAKPAD_DUMP_LOCATION" 2>/dev/null ;; esac
+      exit "$rc"
+      ;;
+  esac
 fi
 # the browser ended with $1: why the copy cannot be unlocked is said, when that is it
 ended() {

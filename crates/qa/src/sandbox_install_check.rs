@@ -589,14 +589,27 @@ pub fn close_sandbox(grace: f64) {
     }
 }
 
-/// `_sandbox_running()`: whether Windows Sandbox's window is open.
+/// The processes of an open Windows Sandbox: the window of the one Windows came with, the window of the app that
+/// replaced it (Windows 11 24H2), and the Sandbox's own virtual machine, with or without a window.
+pub const SANDBOX_PROCESSES: [&str; 3] = [
+    "WindowsSandboxClient.exe",
+    "WindowsSandboxRemoteSession.exe",
+    "vmmemWindowsSandbox",
+];
+
+/// Whether a list of processes (`tasklist /FO CSV /NH`, which cuts no name short) has one of an open Sandbox.
+pub fn lists_a_sandbox(csv: &str) -> bool {
+    csv.lines().any(|line| {
+        let name = line.trim_start_matches('"').split('"').next().unwrap_or_default();
+        SANDBOX_PROCESSES.iter().any(|image| name.eq_ignore_ascii_case(image))
+    })
+}
+
+/// `_sandbox_running()`: whether a Windows Sandbox is open.
 pub fn sandbox_running() -> bool {
-    crate::process::run(
-        Command::new("tasklist").args(["/FI", "IMAGENAME eq WindowsSandboxClient.exe"]),
-        None,
-    )
-    .map(|out| out.text().contains("WindowsSandboxClient.exe"))
-    .unwrap_or(false)
+    crate::process::run(Command::new("tasklist").args(["/FO", "CSV", "/NH"]), None)
+        .map(|out| lists_a_sandbox(&out.text()))
+        .unwrap_or(false)
 }
 
 /// The command line of `thoron-qa sandbox-install-check`.

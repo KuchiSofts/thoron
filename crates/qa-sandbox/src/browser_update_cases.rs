@@ -90,6 +90,7 @@ pub fn words_of(key: &str, line: &str) -> bool {
         "blocked" => says(line, st::BLOCKED),
         "metered" => says(line, st::METERED),
         "every_user" => says(line, st::EVERY_USER),
+        "take_up" => st::waits_its_turn(line),
         _ => false,
     }
 }
@@ -153,7 +154,7 @@ fn served(system: &dyn System) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn texts(items: Vec<String>) -> Ps {
+pub(crate) fn texts(items: Vec<String>) -> Ps {
     Ps::List(items.into_iter().map(Ps::Str).collect())
 }
 
@@ -164,7 +165,7 @@ fn asked_since(system: &dyn System, from: usize) -> Ps {
 
 /// What a drive with an argument saw: its last line, the note under it, the mode switch, what it pressed or set,
 /// and what went wrong.
-fn seen(d: Option<&Ps>) -> Ps {
+pub(crate) fn seen(d: Option<&Ps>) -> Ps {
     let get = |key: &str| d.and_then(|d| d.get(key)).cloned().unwrap_or(Ps::Null);
     Ps::ordered([
         ("line", get("last")),
@@ -186,12 +187,13 @@ fn menu(system: &dyn System) -> Ps {
     ])
 }
 
-/// P3.29: a take-up share of 0, so a look that installs by itself does so at once.
-fn seed_share(system: &dyn System, update: &str) {
+/// P3.29: the copy's take-up share: with 0 a look that installs by itself does so at once, with 1 it waits the whole
+/// limit.
+pub(crate) fn seed_share(system: &dyn System, update: &str, share: f64) {
     if let Err(e) = system.make_dirs(update).and_then(|()| {
         system.write_bytes(
             &logon::join(update, st::TAKE_UP_FILE),
-            st::take_up_record(0.0).as_bytes(),
+            st::take_up_record(share).as_bytes(),
         )
     }) {
         eprintln!("take-up : {}", logon::system_message(&e));
@@ -199,16 +201,16 @@ fn seed_share(system: &dyn System, update: &str) {
 }
 
 /// The copy's `update-mode` file, trimmed ("" when it is not there).
-fn mode_file(system: &dyn System, app: &str) -> String {
+pub(crate) fn mode_file(system: &dyn System, app: &str) -> String {
     logon::read_text(system, &logon::join(app, "update-mode"))
         .map(|text| text.trim().to_string())
         .unwrap_or_default()
 }
 
 /// The daily task run by Task Scheduler at once (`schtasks /Run /I`: without /I its run waits for a network, and
-/// the Sandbox has none), then up to two minutes for the line its ThoronSetup adds to update.log: schtasks' exit
-/// code and that line ("" when none came).
-fn daily_task(system: &dyn System, update: &str) -> Step<Ps> {
+/// the Sandbox has none), then up to `limit` milliseconds for the line its ThoronSetup adds to update.log: schtasks'
+/// exit code and that line ("" when none came).
+pub(crate) fn daily_task(system: &dyn System, update: &str, limit: i64) -> Step<Ps> {
     let log = logon::join(update, "update.log");
     let lines = || {
         logon::read_text(system, &log)
@@ -220,7 +222,8 @@ fn daily_task(system: &dyn System, update: &str) -> Step<Ps> {
     let run = system
         .run_quiet("schtasks.exe", &["/Run", "/I", "/TN", &name])
         .map_err(|e| logon::start_failed(&e))?;
-    let end = system.now_ms() + 120_000;
+    // a task that was not started adds no line
+    let end = system.now_ms() + if run == 0 { limit } else { 0 };
     let ended = loop {
         let found = lines()
             .into_iter()
@@ -243,7 +246,7 @@ fn modes(system: &dyn System, r: &mut Ps) -> Step<()> {
     let (serving, spki) = bu::stand_in(system, false)?;
     flags.push(format!("--ignore-certificate-errors-spki-list={spki}"));
     r.set("server_running", Ps::Bool(serving));
-    seed_share(system, &copy.update);
+    seed_share(system, &copy.update, 0.0);
     // off, as a person left it, before the first start
     if let Err(e) = system.write_bytes(&logon::join(&copy.app, "update-mode"), b"off\n") {
         eprintln!("update-mode : {}", logon::system_message(&e));
@@ -254,7 +257,7 @@ fn modes(system: &dyn System, r: &mut Ps) -> Step<()> {
     let started = bu::start_thoron(system, &copy.exe, &flags)?;
     let opened = bu::drive_as(system, "look", Some("off_not_looked"), "off-opened", 120)?;
     let asked_opened = asked_since(system, from);
-    let task = daily_task(system, &copy.update)?;
+    let task = daily_task(system, &copy.update, 120_000)?;
     let pressed = bu::drive_as(system, "press", Some("off_told"), "off-pressed", 120)?;
     r.set(
         "off",
@@ -276,7 +279,7 @@ fn modes(system: &dyn System, r: &mut Ps) -> Step<()> {
     let from = served(system).len();
     let started = bu::start_thoron(system, &copy.exe, &flags)?;
     let opened = bu::drive_as(system, "look", Some("tell_only"), "notify-opened", 120)?;
-    let task = daily_task(system, &copy.update)?;
+    let task = daily_task(system, &copy.update, 120_000)?;
     r.set(
         "notify",
         Ps::ordered([
@@ -446,7 +449,7 @@ fn metered_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     let (serving, spki) = bu::stand_in(system, false)?;
     flags.push(format!("--ignore-certificate-errors-spki-list={spki}"));
     r.set("server_running", Ps::Bool(serving));
-    seed_share(system, &copy.update);
+    seed_share(system, &copy.update, 0.0);
 
     bu::mark(system, r, "look");
     let from = served(system).len();
@@ -537,7 +540,7 @@ fn halt_steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     let (serving, spki) = bu::stand_in(system, false)?;
     flags.push(format!("--ignore-certificate-errors-spki-list={spki}"));
     r.set("server_running", Ps::Bool(serving));
-    seed_share(system, &copy.update);
+    seed_share(system, &copy.update, 0.0);
     // tell me only, as a person left it, before the first start
     if let Err(e) = system.write_bytes(&logon::join(&copy.app, "update-mode"), b"notify\n") {
         eprintln!("update-mode : {}", logon::system_message(&e));
@@ -646,14 +649,14 @@ fn at<'a>(r: &'a Results, path: &[&str]) -> Option<&'a Value> {
     Some(value)
 }
 
-fn text_at(r: &Results, path: &[&str]) -> String {
+pub(crate) fn text_at(r: &Results, path: &[&str]) -> String {
     at(r, path)
         .filter(|v| !matches!(v, Value::Null))
         .map(py::str)
         .unwrap_or_default()
 }
 
-fn texts_at(r: &Results, path: &[&str]) -> Vec<String> {
+pub(crate) fn texts_at(r: &Results, path: &[&str]) -> Vec<String> {
     list_of(at(r, path))
         .iter()
         .filter(|v| !matches!(v, Value::Null))
@@ -661,11 +664,11 @@ fn texts_at(r: &Results, path: &[&str]) -> Vec<String> {
         .collect()
 }
 
-fn yes_at(r: &Results, path: &[&str]) -> bool {
+pub(crate) fn yes_at(r: &Results, path: &[&str]) -> bool {
     matches!(at(r, path), Some(Value::Bool(true)))
 }
 
-fn shown(text: &str) -> String {
+pub(crate) fn shown(text: &str) -> String {
     thoron_common::python::repr(text)
 }
 

@@ -614,6 +614,9 @@ and the cause becomes a roadmap task.
 [ ] Linux: thoron-release apt-repo build from the release's .deb files; its files ready for the release `apt` (docs/release/APT.md)
 [ ] thoron-release release publish --version <Thoron version>: draft created
 [ ] The owner has read and published the draft
+[ ] Windows, once it is published (not a critical release, for which no copy waits its turn):
+    thoron-qa-sandbox sandbox-browser-update-check --published --installer <the last release's installer>
+    --newer <this release's installer> --work <scratch dir>, each beside its SHA256SUMS: PASSED (ROADMAP P3.26)
 [ ] Wiki published; advisory published (class E, F); issue closed
 [ ] Deferred checks listed, with a date; section 8 filled in
 [ ] The long measurements run and recorded (thoron-release follow-up record): the 8 h soak and the benchmark

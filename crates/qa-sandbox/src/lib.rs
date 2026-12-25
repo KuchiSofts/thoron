@@ -21,6 +21,7 @@ pub mod guide_setpw;
 pub mod install_logon;
 pub mod logon;
 pub mod pages;
+pub mod published_update;
 pub mod sandbox_browser_update_check;
 pub mod sandbox_chrome_passwords_check;
 pub mod sandbox_first_run_check;

@@ -16670,7 +16670,7 @@ index adb6a07f9c927e2ca655b7e2bf5868f4b982b4c9..b53e6d2018da83e318183170f04ff614
  content_shell.pak: %(VersionDir)s\
  d3dcompiler_47.dll: %(VersionDir)s\
 diff --git a/chrome/installer/setup/BUILD.gn b/chrome/installer/setup/BUILD.gn
-index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..9af8430da90b03c1c45130ed4edbc1d55b23d4a1 100644
+index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..4d9f378936625e095a303e34fbd066c6deed17db 100644
 --- a/chrome/installer/setup/BUILD.gn
 +++ b/chrome/installer/setup/BUILD.gn
 @@ -5,6 +5,7 @@
@@ -16707,6 +16707,49 @@ index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..9af8430da90b03c1c45130ed4edbc1d5
        "//base",
        "//build:branding_buildflags",
        "//chrome/common:constants",
+@@ -184,6 +197,7 @@ if (is_win) {
+       "setup_util_unittest.cc",
+       "setup_util_unittest.h",
+       "taskbar_util_unittest.cc",
++      "thoron_old_versions_unittest.cc",
+       "unpack_archive_unittest.cc",
+       "update_active_setup_version_work_item_unittest.cc",
+       "user_hive_visitor_unittest.cc",
+@@ -197,6 +211,7 @@ if (is_win) {
+       "//base/allocator:buildflags",
+       "//base/test:test_support",
+       "//build:branding_buildflags",
++      "//chrome:other_version",
+       "//chrome/common:constants",
+       "//chrome/common:version_header",
+       "//chrome/common/child_module",
+@@ -204,11 +219,13 @@ if (is_win) {
+       "//chrome/install_static:install_static_util",
+       "//chrome/install_static/test:test_support",
+       "//chrome/installer/mini_installer:unit_tests",
++      "//chrome/installer/test:alternate_version_generator_lib",
+       "//chrome/installer/util:serial_unittests",
+       "//chrome/installer/util:test_support",
+       "//components/crash/core/app:test_support",
+       "//components/crx_file",
+       "//components/crx_file:crx_creator",
++      "//components/thoron_update",
+       "//crypto",
+       "//crypto:test_support",
+       "//testing/gmock",
+diff --git a/chrome/installer/setup/DEPS b/chrome/installer/setup/DEPS
+index 7aade0c44adaa31dfb8817d6b70e8c0b2ad111f1..53ffc0967909300edea295690e64c95c167b0875 100644
+--- a/chrome/installer/setup/DEPS
++++ b/chrome/installer/setup/DEPS
+@@ -28,4 +28,8 @@ specific_include_rules = {
+     "+chrome/browser/enterprise/connectors/device_trust/key_management/core/persistence/mock_key_persistence_delegate.h",
+     "+chrome/chrome_elf/nt_registry/nt_registry.h",
+   ],
++  "thoron_old_versions_unittest\\.cc": [
++    "+chrome/installer/test/alternate_version_generator.h",
++    "+components/thoron_update",
++  ],
+ }
 diff --git a/chrome/installer/setup/install.cc b/chrome/installer/setup/install.cc
 index a1e330eba12530018a2b312adb083f8aa8ecce3b..6eb90bfdb4efed3d46fdd3bf996adb55e3a36401 100644
 --- a/chrome/installer/setup/install.cc
@@ -16934,6 +16977,174 @@ index 223feac31da442cc250596ab3741780de05dd4b9..29228e5c2b8a8dadf54ef131550f5c5b
  }
  
  TEST(SetupUtilTest, ContainsUnsupportedSwitch) {
+diff --git a/chrome/installer/setup/thoron_old_versions_unittest.cc b/chrome/installer/setup/thoron_old_versions_unittest.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..0994822476b30a2508e89fff39d7bc14de31cf94
+--- /dev/null
++++ b/chrome/installer/setup/thoron_old_versions_unittest.cc
+@@ -0,0 +1,162 @@
++// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// ROADMAP P3.48: after an update, the installer's setup.exe may start a
++// --delete-old-versions process (install.cc, LaunchDeleteOldVersionsProcess)
++// that leaves any job and can outlive ThoronSetup, the browser's install and
++// the update lock they hold. It runs installer::DeleteOldVersions on the
++// copy's Application folder, and it never runs beside an installer: between
++// its attempts it stops when one starts (SetupSingleton::WaitForInterrupt,
++// setup_singleton_unittest.cc), and an installer that starts during an attempt
++// waits up to 5 s for it, else ends with 60 and installs nothing. So it never
++// runs beside a version being put in place or rolled back. These tests run it
++// on a copy laid out as Thoron lays one out, with the update lock held: a
++// guard that Chromium's own DeleteOldVersions keeps to what Thoron reads.
++
++#include <map>
++#include <optional>
++#include <string>
++
++#include "base/files/file.h"
++#include "base/files/file_enumerator.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/files/scoped_temp_dir.h"
++#include "base/path_service.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/utf_string_conversions.h"
++#include "chrome/installer/test/alternate_version_generator.h"
++#include "chrome/installer/util/delete_old_versions.h"
++#include "chrome/installer/util/util_constants.h"
++#include "components/thoron_update/package.h"
++#include "components/thoron_update/release_record.h"
++#include "components/thoron_update/setup_plan.h"
++#include "components/thoron_update/way_back.h"
++#include "testing/gtest/include/gtest/gtest.h"
++
++namespace {
++
++using thoron_update::BuildVersion;
++
++// Every file under `folder` and its bytes; a file held open without sharing
++// counts by its size.
++std::map<base::FilePath, std::string> Contents(const base::FilePath& folder) {
++  std::map<base::FilePath, std::string> files;
++  base::FileEnumerator all(folder, /*recursive=*/true, base::FileEnumerator::FILES);
++  for (base::FilePath path = all.Next(); !path.empty(); path = all.Next()) {
++    std::string bytes;
++    if (!base::ReadFileToString(path, &bytes)) {
++      bytes = "size " + base::NumberToString(all.GetInfo().GetSize());
++    }
++    files[path] = bytes;
++  }
++  return files;
++}
++
++// A version folder of the copy, with the library each one holds.
++bool MakeVersionFolder(const base::FilePath& application, const std::string& version) {
++  const base::FilePath folder = application.AppendASCII(version);
++  return base::CreateDirectory(folder.AppendASCII("Installer")) &&
++         base::WriteFile(folder.AppendASCII(thoron_update::kVersionLibrary), "dll") &&
++         base::WriteFile(folder.AppendASCII("ThoronSetup.exe"), "setup");
++}
++
++class ThoronOldVersionsTest : public testing::Test {
++ protected:
++  void SetUp() override {
++    ASSERT_TRUE(dir_.CreateUniqueTempDir());
++    application_ = dir_.GetPath().AppendASCII("Thoron").AppendASCII("Application");
++    update_ = thoron_update::SetupUpdateFolder(application_);
++    ASSERT_TRUE(base::CreateDirectory(application_));
++    ASSERT_TRUE(base::CreateDirectory(update_));
++  }
++
++  // thoron.exe, or new_thoron.exe, a copy of this test's program with a
++  // version below or above its own; empty when it cannot be made.
++  std::string MakeProgram(const wchar_t* name, upgrade_test::Direction direction) {
++    base::FilePath test_exe;
++    if (!base::PathService::Get(base::FILE_EXE, &test_exe)) {
++      return std::string();
++    }
++    const std::wstring version = upgrade_test::GenerateAlternatePEFileVersion(
++        test_exe, application_.Append(name), direction);
++    return base::WideToASCII(version);
++  }
++
++  base::ScopedTempDir dir_;
++  base::FilePath application_;
++  base::FilePath update_;
++};
++
++}  // namespace
++
++// The retry deletes only the version folders that neither thoron.exe nor
++// new_thoron.exe names: never the version that runs or the one that waits for
++// a relaunch, which are all Thoron's own code reads of Application while it
++// holds the lock. The update folder beside Application (the lock, the
++// download, the records, the start guard, update.log) is outside what
++// DeleteOldVersions lists; the test keeps it as a guard.
++TEST_F(ThoronOldVersionsTest, TheRetryChangesNothingTheUpdateLockGuards) {
++  const std::string running = MakeProgram(installer::kChromeExe, upgrade_test::PREVIOUS_VERSION);
++  const std::string waiting = MakeProgram(installer::kChromeNewExe, upgrade_test::NEXT_VERSION);
++  ASSERT_FALSE(running.empty());
++  ASSERT_FALSE(waiting.empty());
++  ASSERT_TRUE(MakeVersionFolder(application_, running));
++  ASSERT_TRUE(MakeVersionFolder(application_, waiting));
++  ASSERT_TRUE(MakeVersionFolder(application_, "1.0.0.1"));
++
++  // What an update leaves in the update folder, with the lock held as the
++  // daily task, a person's run of Setup, the browser or a way back holds it.
++  thoron_update::UpdateLock taken = thoron_update::UpdateLock::kBusy;
++  base::File lock = thoron_update::TakeUpdateLock(update_, &taken);
++  ASSERT_EQ(taken, thoron_update::UpdateLock::kHeld);
++  for (const char* name :
++       {thoron_update::kInstalledReleaseFile, thoron_update::kPreviousReleaseFile, "start-guard",
++        "update.log", "passed-over", "snapshot-marker", "ThoronSetup-download.exe"}) {
++    ASSERT_TRUE(base::WriteFile(update_.AppendASCII(name), std::string(name) + " record"));
++  }
++  const std::map<base::FilePath, std::string> before = Contents(update_);
++  const std::optional<BuildVersion> installed = thoron_update::InstalledVersion(application_, {});
++  ASSERT_EQ(installed, thoron_update::ParseBuildVersion(running));
++
++  installer::DeleteOldVersions(application_);
++
++  // It did its work: the old version is gone.
++  EXPECT_FALSE(base::PathExists(application_.AppendASCII("1.0.0.1")));
++  // And nothing the lock guards changed.
++  EXPECT_EQ(Contents(update_), before);
++  EXPECT_EQ(thoron_update::InstalledVersion(application_, {}), installed);
++  EXPECT_TRUE(base::PathExists(application_.AppendASCII(running).AppendASCII(
++      thoron_update::kVersionLibrary)));
++  EXPECT_TRUE(base::PathExists(application_.AppendASCII(waiting).AppendASCII(
++      thoron_update::kVersionLibrary)));
++  EXPECT_EQ(thoron_update::ProgramVersion(application_.Append(installer::kChromeNewExe)),
++            thoron_update::ParseBuildVersion(waiting));
++  // The lock is still held: no other update of the copy can start.
++  base::File other = thoron_update::TakeUpdateLock(update_, &taken);
++  EXPECT_FALSE(other.IsValid());
++  EXPECT_EQ(taken, thoron_update::UpdateLock::kBusy);
++}
++
++// A way back puts the older release in place with its own installer, whose
++// setup.exe stops any retry first (SetupSingleton). A retry that the older
++// installer itself starts runs after it: it deletes the newer version's
++// folder, which thoron.exe no longer names, and keeps the one the way back
++// checks (WayBackInstalled) and records.
++TEST_F(ThoronOldVersionsTest, ARetryAfterAWayBackKeepsTheVersionGoneBackTo) {
++  const std::string older = MakeProgram(installer::kChromeExe, upgrade_test::PREVIOUS_VERSION);
++  ASSERT_FALSE(older.empty());
++  ASSERT_TRUE(MakeVersionFolder(application_, older));
++  ASSERT_TRUE(MakeVersionFolder(application_, "999.0.0.1"));
++  const std::optional<BuildVersion> target = thoron_update::ParseBuildVersion(older);
++  ASSERT_TRUE(target);
++  ASSERT_TRUE(
++      thoron_update::WayBackInstalled(application_, *target, &thoron_update::ProgramVersion));
++
++  installer::DeleteOldVersions(application_);
++
++  EXPECT_FALSE(base::PathExists(application_.AppendASCII("999.0.0.1")));
++  EXPECT_TRUE(
++      thoron_update::WayBackInstalled(application_, *target, &thoron_update::ProgramVersion));
++  EXPECT_EQ(thoron_update::InstalledVersion(application_, {}), target);
++}
 diff --git a/chrome/installer/setup/thoron_update_task.cc b/chrome/installer/setup/thoron_update_task.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..80f3daf7dbc4dc2d7cc0c2cdc98d356325349bbe
@@ -32287,10 +32498,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..cbb6d62cfde0160667445ae538a71bf439ed4cca
+index 0000000000000000000000000000000000000000..286abf54288a0365acc583fbc1aabd5b0373e8f5
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,591 @@
+@@ -0,0 +1,602 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32589,13 +32800,24 @@ index 0000000000000000000000000000000000000000..cbb6d62cfde0160667445ae538a71bf4
 +  with no lock taken and no `Update` folder made. A person's run of Setup reads neither, but takes the
 +  same lock before it downloads (`BeginHandInstall`, P3.46) and holds it to the end of the install, the
 +  installer's own window (its Install and OK buttons) included: when another update of the copy holds it,
-+  Setup says so and ends with 15 (`busy`). A first install and a copy installed for every user take none,
++  Setup says so and ends with 15 (`busy`). A first install takes none,
 +  and an `Update` folder or lock file that cannot be made does not stop it: the browser and the daily task
 +  install nothing then, so none runs beside it, and a person's run is how a broken copy is installed
 +  again. It finds the copy with `SetupCopyFolder`
 +  and `SetupUserCopy` (the per-user install under the local app data folder for a person's run of a
-+  downloaded Setup; none under Program Files); their unit tests hold the order, the folders and a
-+  person's run. That `wWinMain` calls them rests on reading the code and on the Sandbox check, which runs
++  downloaded Setup, and for one of the Setup in a version folder of a copy installed for every user,
++  since its installer, run as this user, changes only this user's copy (P3.48); none under Program
++  Files); their unit tests hold the order, the folders and a person's run. Setup waits for the
++  installer to end, not for what the installer's `setup.exe` leaves running: the browser it starts
++  after a run by hand, which takes the lock itself for any update, and its `--delete-old-versions`
++  retry, which leaves any job by design and lives up to about 10 minutes. The retry deletes only
++  version folders that neither `thoron.exe` nor `new_thoron.exe` names and writes nothing in `Update`,
++  and it never runs beside an installer (Chromium's `SetupSingleton`): between its attempts it stops
++  when one starts, and an installer that starts during an attempt waits up to 5 seconds for it, else
++  ends with 60 and installs nothing (a failed install, which the next look or run tries again). So
++  the lock guards none of it; Chromium's
++  `DeleteOldVersions` is run on a copy laid out this way, with the lock held, in
++  `chrome/installer/setup/thoron_old_versions_unittest.cc` (in `setup_unittests`, P3.48). That `wWinMain` calls them rests on reading the code and on the Sandbox check, which runs
 +  the build for tests with `--program-folder`; a run by hand while another update holds the lock is not in
 +  that check yet (P3.46). The same file serves every release. Its build for
 +  tests (`thoron_setup_for_tests`, never shipped) trusts only the published test key and takes the release
@@ -43689,10 +43911,10 @@ index 0000000000000000000000000000000000000000..c0d3378e76e75947e48d6d3c8c0523eb
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0213469f9a18bf2fb39a0f570556669ad5d02247
+index 0000000000000000000000000000000000000000..db2dc1b2880bd12724849a98e1798eb76b4943a1
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,1290 @@
+@@ -0,0 +1,1305 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43745,8 +43967,22 @@ index 0000000000000000000000000000000000000000..0213469f9a18bf2fb39a0f570556669a
 +// A person's run (no --scheduled) takes the same lock of the copy installed
 +// for this user before it downloads, and holds it to the end of the install,
 +// the installer's own window included (ROADMAP P3.46): when another update of
-+// the copy holds it, Setup says so and ends with 15. A first install and a copy
-+// installed for every user take none (setup_plan.h, BeginHandInstall).
++// the copy holds it, Setup says so and ends with 15. A first install takes
++// none (setup_plan.h, BeginHandInstall). Run from a copy installed for every
++// user, Setup works on this user's copy, the only one its installer can change
++// as this user (P3.48, SetupCopyFolder).
++//
++// Setup waits for the installer (mini_installer) to end; the installer's
++// setup.exe waits for its own work. What it may leave running is the browser
++// it starts after a run by hand, which takes the lock itself for any update,
++// and its --delete-old-versions retry (install.cc), which leaves any job by
++// design and lives up to about 10 minutes: it deletes only version folders
++// that are neither thoron.exe's nor new_thoron.exe's and writes nothing in the
++// update folder. It never runs beside an installer (SetupSingleton): between
++// its attempts it stops when one starts, and an installer that starts during
++// an attempt waits up to 5 s for it, else ends with 60 and installs nothing.
++// The lock guards none of that (chrome/installer/setup/
++// thoron_old_versions_unittest.cc, P3.48).
 +//
 +// The installer installed only when it ended with 0 (ROADMAP P3.45). Its
 +// codes 3 (a copy installed for every user is there, which it started), 4 (a
@@ -44298,22 +44534,6 @@ index 0000000000000000000000000000000000000000..0213469f9a18bf2fb39a0f570556669a
 +  return exe.DirName().DirName();
 +}
 +
-+// Where Setup keeps the serial it accepted: the folder named by the tests, the
-+// installed copy's Application folder when Setup runs from it, else the
-+// per-user install's Application folder (SetupCopyFolder, setup_plan.h).
-+base::FilePath SerialFolder() {
-+  // The build for tests keeps nothing outside the folder it is given, so a
-+  // test never writes into a Thoron installed on the PC.
-+  if (ForTests()) {
-+    return Command().GetSwitchValuePath("program-folder");
-+  }
-+  base::FilePath exe;
-+  base::FilePath local;
-+  base::PathService::Get(base::FILE_EXE, &exe);
-+  base::PathService::Get(base::DIR_LOCAL_APP_DATA, &local);
-+  return thoron_update::SetupCopyFolder(exe, local);
-+}
-+
 +// A system install lives under Program Files.
 +std::vector<base::FilePath> EveryUserRoots() {
 +  std::vector<base::FilePath> roots;
@@ -44325,6 +44545,23 @@ index 0000000000000000000000000000000000000000..0213469f9a18bf2fb39a0f570556669a
 +    }
 +  }
 +  return roots;
++}
++
++// Where Setup keeps the serial it accepted: the folder named by the tests, the
++// installed copy's Application folder when Setup runs from it, else the
++// per-user install's Application folder, also when Setup runs from a copy
++// installed for every user (SetupCopyFolder, setup_plan.h).
++base::FilePath SerialFolder() {
++  // The build for tests keeps nothing outside the folder it is given, so a
++  // test never writes into a Thoron installed on the PC.
++  if (ForTests()) {
++    return Command().GetSwitchValuePath("program-folder");
++  }
++  base::FilePath exe;
++  base::FilePath local;
++  base::PathService::Get(base::FILE_EXE, &exe);
++  base::PathService::Get(base::DIR_LOCAL_APP_DATA, &local);
++  return thoron_update::SetupCopyFolder(exe, local, EveryUserRoots());
 +}
 +
 +bool ForEveryUser(const base::FilePath& program) {
@@ -44985,10 +45222,10 @@ index 0000000000000000000000000000000000000000..0213469f9a18bf2fb39a0f570556669a
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c1d719a13c090b2dd24156ac616e795d6d90679
+index 0000000000000000000000000000000000000000..16797090e439bb1ac85d9901cf0f02c423c01705
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,555 @@
+@@ -0,0 +1,575 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45257,9 +45494,11 @@ index 0000000000000000000000000000000000000000..2c1d719a13c090b2dd24156ac616e795
 +}
 +
 +base::FilePath SetupCopyFolder(const base::FilePath& setup_exe,
-+                               const base::FilePath& local_app_data) {
++                               const base::FilePath& local_app_data,
++                               const std::vector<base::FilePath>& every_user_roots) {
 +  const base::FilePath application = setup_exe.DirName().DirName();
-+  if (!setup_exe.empty() && base::PathExists(application.AppendASCII("thoron.exe"))) {
++  if (!setup_exe.empty() && !ForEveryUser(application, every_user_roots) &&
++      base::PathExists(application.AppendASCII("thoron.exe"))) {
 +    return application;
 +  }
 +  if (local_app_data.empty()) {
@@ -45270,8 +45509,26 @@ index 0000000000000000000000000000000000000000..2c1d719a13c090b2dd24156ac616e795
 +
 +bool ForEveryUser(const base::FilePath& program,
 +                  const std::vector<base::FilePath>& every_user_roots) {
++  base::FilePath path = program;
++#if BUILDFLAG(IS_WIN)
++  // P3.48: a program started by a short (8.3) path names its folder that way.
++  const base::FilePath long_path = base::MakeLongFilePath(program);
++  if (!long_path.empty()) {
++    path = long_path;
++  }
++#endif
++  const std::vector<base::FilePath::StringType> parts =
++      path.StripTrailingSeparators().GetComponents();
++  // Windows names a folder without regard to case: a program started as
++  // c:\program files\... is under Program Files too.
 +  return std::ranges::any_of(every_user_roots, [&](const base::FilePath& root) {
-+    return !root.empty() && (root == program || root.IsParent(program));
++    const std::vector<base::FilePath::StringType> root_parts =
++        root.StripTrailingSeparators().GetComponents();
++    return !root.empty() && root_parts.size() <= parts.size() &&
++           std::equal(root_parts.begin(), root_parts.end(), parts.begin(),
++                      [](const base::FilePath::StringType& a, const base::FilePath::StringType& b) {
++                        return base::FilePath::CompareEqualIgnoreCase(a, b);
++                      });
 +  });
 +}
 +
@@ -45546,10 +45803,10 @@ index 0000000000000000000000000000000000000000..2c1d719a13c090b2dd24156ac616e795
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..bda007ad71e94e9c34224a0c4d822e0ebe0479a1
+index 0000000000000000000000000000000000000000..50d7329120519c2b817383be1446f7d6e3963c5b
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,368 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45724,12 +45981,18 @@ index 0000000000000000000000000000000000000000..bda007ad71e94e9c34224a0c4d822e0e
 +// works on: the one above Setup's own version folder when it holds thoron.exe
 +// (Setup run from the copy, as the daily task runs it), else the per-user
 +// install's under `local_app_data` (a person's run of a downloaded Setup).
-+// Empty when neither can be told.
++// P3.48: a copy in one of `every_user_roots` (Program Files) is not the one:
++// its installer, run by this user, installs or updates this user's own copy,
++// so Setup run from it works on the per-user install as well, takes its lock
++// and writes its records. Empty when neither can be told.
 +base::FilePath SetupCopyFolder(const base::FilePath& setup_exe,
-+                               const base::FilePath& local_app_data);
++                               const base::FilePath& local_app_data,
++                               const std::vector<base::FilePath>& every_user_roots);
 +
 +// True when `program` lies in one of `every_user_roots` (the Program Files
 +// folders): a copy installed for every user, which its administrator updates.
++// Compared without regard to case, and on Windows with a short (8.3) path made
++// long first, as the path a program was started by may be either (P3.48).
 +bool ForEveryUser(const base::FilePath& program,
 +                  const std::vector<base::FilePath>& every_user_roots);
 +
@@ -45849,8 +46112,9 @@ index 0000000000000000000000000000000000000000..bda007ad71e94e9c34224a0c4d822e0e
 +// update folder's lock of the copy installed for this user in `copy`
 +// (SetupUserCopy), as the daily task and the browser take it, before anything
 +// is downloaded; `lock` holds it until the install has ended. False when
-+// another update of the copy holds it: nothing is done. A first install and a
-+// copy installed for every user take none, and no update folder is made. A
++// another update of the copy holds it: nothing is done. A first install takes
++// none, and no update folder is made (nor does Setup run from a copy installed
++// for every user while this user has no copy: SetupCopyFolder). A
 +// folder or lock file that cannot be made does not stop the run: the browser
 +// and the daily task install nothing then, so none runs beside it, and a
 +// person's run is how a broken copy is installed again. Nor does a file system
@@ -45913,10 +46177,10 @@ index 0000000000000000000000000000000000000000..bda007ad71e94e9c34224a0c4d822e0e
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c2bc0c6b327b87709b319b00f315c556ad620a1
+index 0000000000000000000000000000000000000000..4102507edd13924809040bd639f871480192faa0
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,1164 @@
+@@ -0,0 +1,1215 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -46455,7 +46719,7 @@ index 0000000000000000000000000000000000000000..8c2bc0c6b327b87709b319b00f315c55
 +  ASSERT_TRUE(base::WriteFile(downloaded, "x"));
 +  const base::FilePath program_files = dir_.GetPath().AppendASCII("Program Files");
 +  const base::FilePath application =
-+      SetupUserCopy(SetupCopyFolder(downloaded, local_), {program_files});
++      SetupUserCopy(SetupCopyFolder(downloaded, local_, {program_files}), {program_files});
 +  EXPECT_EQ(application, application_);
 +  EXPECT_EQ(SetupUpdateFolder(application), update_);
 +  EXPECT_EQ(InstalledVersion(application, Hosts()), ParseBuildVersion(kOld));
@@ -46468,21 +46732,33 @@ index 0000000000000000000000000000000000000000..8c2bc0c6b327b87709b319b00f315c55
 +  // Run from the copy's own version folder (as the daily task runs it), the
 +  // copy above it; with nothing to go by, none.
 +  EXPECT_EQ(SetupCopyFolder(application_.AppendASCII(kOld).AppendASCII("ThoronSetup.exe"),
-+                            base::FilePath()),
++                            base::FilePath(), {program_files}),
 +            application_);
-+  EXPECT_TRUE(SetupCopyFolder(downloaded, base::FilePath()).empty());
-+  EXPECT_TRUE(SetupCopyFolder(base::FilePath(), base::FilePath()).empty());
-+  // A copy installed for every user, run from its own version folder: Setup
-+  // works on none (no marker, no update folder); nor without a copy at all.
++  EXPECT_TRUE(SetupCopyFolder(downloaded, base::FilePath(), {}).empty());
++  EXPECT_TRUE(SetupCopyFolder(base::FilePath(), base::FilePath(), {}).empty());
++  // A copy installed for every user, run from its own version folder: its
++  // installer, run as this user, changes only this user's copy, so Setup works
++  // on that one (P3.48); the copy for every user itself never gets a marker
++  // or an update folder, and without a copy for this user Setup works on none.
 +  const base::FilePath system_copy =
 +      program_files.AppendASCII("Thoron").AppendASCII("Application");
 +  ASSERT_TRUE(base::CreateDirectory(system_copy.AppendASCII(kOld)));
 +  ASSERT_TRUE(base::WriteFile(system_copy.AppendASCII("thoron.exe"), "x"));
-+  const base::FilePath from_system =
-+      SetupCopyFolder(system_copy.AppendASCII(kOld).AppendASCII("ThoronSetup.exe"), local_);
-+  EXPECT_EQ(from_system, system_copy);
-+  EXPECT_TRUE(ForEveryUser(from_system, {program_files}));
-+  EXPECT_TRUE(SetupUserCopy(from_system, {program_files}).empty());
++  const base::FilePath system_setup = system_copy.AppendASCII(kOld).AppendASCII("ThoronSetup.exe");
++  EXPECT_TRUE(ForEveryUser(system_copy, {program_files}));
++  EXPECT_EQ(SetupCopyFolder(system_setup, local_, {program_files}), application_);
++  EXPECT_TRUE(SetupUserCopy(system_copy, {program_files}).empty());
++  // Started by a path typed in another case, it is under Program Files all
++  // the same; a folder whose name only begins like the root is not.
++  const base::FilePath lower_root = dir_.GetPath().AppendASCII("program files");
++  EXPECT_TRUE(ForEveryUser(system_copy, {lower_root}));
++  EXPECT_TRUE(ForEveryUser(lower_root, {program_files}));
++  EXPECT_EQ(SetupCopyFolder(system_setup, local_, {lower_root}), application_);
++  EXPECT_FALSE(ForEveryUser(dir_.GetPath().AppendASCII("Program Files Extra"), {program_files}));
++  EXPECT_TRUE(SetupUserCopy(SetupCopyFolder(system_setup, dir_.GetPath().AppendASCII("Nobody"),
++                                            {program_files}),
++                            {program_files})
++                  .empty());
 +  EXPECT_FALSE(ForEveryUser(application_, {program_files, base::FilePath()}));
 +  EXPECT_TRUE(SetupUserCopy(dir_.GetPath().AppendASCII("none"), {}).empty());
 +}
@@ -46845,6 +47121,45 @@ index 0000000000000000000000000000000000000000..8c2bc0c6b327b87709b319b00f315c55
 +  ASSERT_TRUE(base::WriteFile(blocked.DirName().AppendASCII("Update"), "x"));
 +  EXPECT_TRUE(BeginHandInstall(blocked, {}, &lock));
 +  EXPECT_FALSE(lock.IsValid());
++}
++
++// P3.48: Setup run by hand from a version folder of a copy installed for every
++// user takes the lock of this user's copy, the one its installer would update,
++// and stops while another update of that copy holds it. When this user has no
++// copy it takes none and makes no update folder: the installer then starts the
++// copy for every user and installs nothing (16, SetupInstallerEndingOf).
++TEST_F(ThoronUpdateSetupInstallTest, ARunByHandFromACopyForEveryUserTakesThisUsersLock) {
++  const base::FilePath program_files = dir_.GetPath().AppendASCII("Program Files");
++  const base::FilePath system_copy =
++      program_files.AppendASCII("Thoron").AppendASCII("Application");
++  ASSERT_TRUE(base::CreateDirectory(system_copy.AppendASCII(kOld)));
++  ASSERT_TRUE(base::WriteFile(system_copy.AppendASCII("thoron.exe"), "x"));
++  const base::FilePath setup = system_copy.AppendASCII(kOld).AppendASCII("ThoronSetup.exe");
++  const base::FilePath copy = SetupCopyFolder(setup, local_, {program_files});
++
++  // This user's browser installs an update: the run stops.
++  UpdateLock taken = UpdateLock::kBusy;
++  base::File browser = TakeUpdateLock(update_, &taken);
++  ASSERT_EQ(taken, UpdateLock::kHeld);
++  base::File lock;
++  EXPECT_FALSE(BeginHandInstall(copy, {program_files}, &lock));
++  EXPECT_FALSE(lock.IsValid());
++  browser.Close();
++  // Free: the run holds it to the end of its install.
++  EXPECT_TRUE(BeginHandInstall(copy, {program_files}, &lock));
++  EXPECT_TRUE(lock.IsValid());
++  EXPECT_FALSE(TakeUpdateLock(update_, &taken).IsValid());
++  EXPECT_EQ(taken, UpdateLock::kBusy);
++  lock.Close();
++  EXPECT_FALSE(base::PathExists(system_copy.DirName().AppendASCII("Update")));
++
++  // No copy for this user: no lock, and no update folder anywhere.
++  const base::FilePath nobody = dir_.GetPath().AppendASCII("Nobody");
++  EXPECT_TRUE(
++      BeginHandInstall(SetupCopyFolder(setup, nobody, {program_files}), {program_files}, &lock));
++  EXPECT_FALSE(lock.IsValid());
++  EXPECT_FALSE(base::PathExists(nobody));
++  EXPECT_FALSE(base::PathExists(system_copy.DirName().AppendASCII("Update")));
 +}
 +
 +// P3.43: a way back that could not remove the newer version's folder (a file

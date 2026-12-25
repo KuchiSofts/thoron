@@ -2272,6 +2272,28 @@ response's body. Thoron is the browser, so it does it for every page:
   the file keeps the one it has here, or is left out. The file is saved where the person chooses (a folder
   that is synced, Google Drive's for one, keeps it in the cloud). Thoron does not sign in to Google Drive
   itself: it has no Google API keys by design.
+- **Changed 2026-12-25 (an internal review of the portable lock; Thoron 0.1.13; threat model E12).**
+  os_crypt's format says nothing about what a value is for. In a portable copy, whose drive someone else may
+  write to, an encrypted value of the profile could be copied into a mailbox entry that named another
+  server, and the next look would have signed in there with it. In a portable copy, locked or not, and in
+  any copy opened with its passphrase in that start, a password is now encrypted together with what it is
+  for (`bound_secret`, `thoron_mail::SecretOf`: a label, then the server, the port, the pinned certificate,
+  the address, the mail page and the sign-in name, then the password). `TakeSecret` gives the password back
+  only when the value starts with exactly the entry's details.
+  - An entry in the old form (`secret`) is kept, but nothing connects to it until the person confirms its
+    server: the list says "Confirm its server", the page shows the server, the port and the sign-in name the
+    password would be sent to, and "This is its server" or the password typed again confirms it. The
+    confirmation names those three and does nothing for an entry not kept with exactly them. Until then
+    the entry is written back in the old form, marked `unconfirmed`.
+  - An installed copy keeps the old form and asks nothing: whoever can write its profile already runs as
+    the person.
+  - A backup read back takes the password kept here only when the server, the port, the sign-in name and
+    the pin are the same (`SameServer`); else the mailbox waits for the same confirmation, on every copy.
+    One entry counts for an address.
+  - Thoron 0.1.12 does not read the new form: on a portable copy it leaves those mailboxes out until their
+    passwords are typed there again.
+  - Checked by `thoron-qa-mail mail-portable-bind-check` (Windows; a local stand-in mail server that counts
+    each connection) and four tests of `components/thoron_mail/imap_check_unittest.cc`.
 - Checked by `thoron-qa-mail mail-imap-check` (a local stand-in mail server; a switch that takes only a
   loopback address sends every look there in plain text): a refused password, a mailbox added and read with
   its words decoded, the password nowhere in the profile's files as it is nor given to the page, new mail and
@@ -2447,6 +2469,15 @@ response's body. Thoron is the browser, so it does it for every page:
   be decrypted here are kept and shown on the Backup tab; the next look tries again.
 - Checked: `mail-auto-backup-check` (off, plain, unchanged, changed, sealed, kept, restart, gone, now)
   with the browser told to look every few seconds and given the folder.
+- **Changed 2026-12-25 (found while fixing 12.71's weakness; Thoron 0.1.13; threat model E12).** The
+  passphrase kept for this backup had the same weakness: another encrypted value of the profile put in its
+  place would have sealed the next backup, passwords included, with a passphrase someone else knew. Where
+  12.71 binds a mailbox's password, the passphrase is encrypted together with a label of its own
+  (`bound_secret` in `thoron_mail.auto_backup`), and a value without that label is not used. A passphrase
+  kept in the old form in such a copy is asked for again on the Backup tab, and no backup is written until
+  then. An installed copy keeps the old form. Thoron 0.1.12 does not read the new form and writes the
+  backup without passwords until the passphrase is typed there again. Checked by the `backup-` steps of
+  `thoron-qa-mail mail-portable-bind-check`.
 
 ### 12.78 Proton Mail through Proton Mail Bridge (P5.77, 2026-11-20)
 

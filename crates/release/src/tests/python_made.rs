@@ -33,13 +33,21 @@ fn read(path: &Path) -> Vec<u8> {
 
 /// A tar's blocks are 512 bytes: a member's header is the block before its data, and its data ends on a block.
 const BLOCK: usize = 512;
+/// tarfile fills an archive up to a whole record.
+const RECORD: usize = 10240;
+
+/// Where `data`, a member's data as `tar_members` gave it, starts in `tar`.
+fn offset_in(tar: &[u8], data: &[u8]) -> usize {
+    assert!(tar.as_ptr_range().contains(&data.as_ptr()));
+    data.as_ptr() as usize - tar.as_ptr() as usize
+}
 
 /// Where the launcher's data lies in a Linux portable package's tar.
 fn launcher_at(tar: &[u8]) -> std::ops::Range<usize> {
     let name = format!("{}/{}", portable_linux::FOLDER, portable_linux::LAUNCHER);
     let members = portable_linux::tar_members(tar).unwrap();
     let (_, data) = members.iter().find(|(header, _)| header.name == name).unwrap();
-    let start = data.as_ptr() as usize - tar.as_ptr() as usize;
+    let start = offset_in(tar, data);
     start..start + data.len()
 }
 
@@ -53,10 +61,20 @@ fn header_without_size(tar: &[u8], data: usize) -> Vec<u8> {
 }
 
 /// What follows the member whose data ends at `end`, without the zeros that end a tar (their number follows the
-/// length of what is before them).
+/// length of what is before them: `ends_as_tarfile_ends` holds them).
 fn after(tar: &[u8], end: usize) -> &[u8] {
     let rest = &tar[end.next_multiple_of(BLOCK)..];
     &rest[..rest.len() - rest.iter().rev().take_while(|byte| **byte == 0).count()]
+}
+
+/// How tarfile ends an archive: nothing but zeros after the last member's data, its block filled, two blocks of
+/// zeros, and then zeros up to a whole record.
+fn ends_as_tarfile_ends(tar: &[u8]) -> bool {
+    let members = portable_linux::tar_members(tar).unwrap();
+    let (_, data) = members.last().unwrap();
+    let end = offset_in(tar, data) + data.len();
+    tar[end..].iter().all(|byte| *byte == 0)
+        && tar.len() == (end.next_multiple_of(BLOCK) + 2 * BLOCK).next_multiple_of(RECORD)
 }
 
 #[test]
@@ -103,8 +121,18 @@ fn test_the_linux_package_and_its_update_zip_are_the_pythons() {
         "the launcher's header"
     );
     assert!(
+        ours[at.end..at.end.next_multiple_of(BLOCK)]
+            .iter()
+            .all(|byte| *byte == 0),
+        "the zeros that fill the launcher's last block"
+    );
+    assert!(
         after(&ours, at.end) == after(&pythons, pythons_at.end),
         "the members after the launcher"
+    );
+    assert!(
+        ends_as_tarfile_ends(&pythons) && ends_as_tarfile_ends(&ours),
+        "the end of the archive"
     );
     // the .xz around it is the system's liblzma (Windows' tar.exe, the xz program elsewhere): Python's bytes where
     // that liblzma encodes as the one Python shipped

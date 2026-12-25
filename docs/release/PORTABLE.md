@@ -35,7 +35,8 @@ ThoronPortable/
 - `Application` and `User Data` are the names an installed Thoron uses under `%LOCALAPPDATA%\Thoron`.
 - `variant` and `current` are one line of ASCII each, ended by a line feed, as the launcher reads them.
 - The folder can be moved and renamed at any time. Nothing in the package holds a full path.
-- To remove a portable Thoron, close it and delete the folder.
+- To remove a portable Thoron, close it and delete the folder. Its profile snapshots are in `Snapshots`
+  inside that folder and go with it; the package has no uninstaller.
 
 ## 2. How it is made
 

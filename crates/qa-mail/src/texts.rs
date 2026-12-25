@@ -338,7 +338,9 @@ Setup passes on. Then:
                 (ROADMAP P3.29, exit 11) and downloads nothing: that case's release has no installer, so a
                 download would end in exit 4; a release kept as refused before (refused-release in the update
                 folder names it with every_user_copy, ROADMAP P3.47) is not downloaded either (exit 16, its
-                release has no installer), and Setup says it was not downloaded again and why
+                release has no installer), and Setup says it was not downloaded again and why; a release older
+                than what a browser of the copy accepted (update-serial in the update folder is one higher,
+                ROADMAP P3.49) is a replay, and nothing is downloaded (exit 2)
     by hand     (ROADMAP P3.45, P3.46, P3.47) a run without `--scheduled` of a copy installed for this user,
                 given a program folder: an installer that ends with 3 (a copy for every user is there, which
                 it started) ends Setup with 16, with 4 (a newer version is installed) with 17, and with 125
@@ -348,10 +350,9 @@ Setup passes on. Then:
                 update folder
     update.log  (ROADMAP P3.32) the daily looks wrote one line each into the update folder beside their
                 program folders (installer_failed with installer=1, up_to_date, mode_notify, mode_off,
-                metered, take_up, refused_before), and the runs by hand one each (every_user_copy with installer=3,
-                newer_installed with installer=4, cancelled with installer=125, installed with installer=0), with
-                codes
-                and numbers only, and the verified manifest renewed last-verified there. The build for tests keeps
+                metered, take_up, refused_before, replayed), and the runs by hand one each (every_user_copy with
+                installer=3, newer_installed with installer=4, cancelled with installer=125, installed with
+                installer=0), with codes and numbers only, and the verified manifest renewed last-verified there. The build for tests keeps
                 its serial only in the folder --program-folder names, and update.log, last-verified and take-up
                 only in the Update folder beside it (<program folder>\..\Update); without --program-folder it
                 keeps nothing

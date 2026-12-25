@@ -216,6 +216,7 @@ fn test_an_install_that_works_passes_the_check() {
         "entry_after",
         "profile_after",
         "local_state_after",
+        "snapshots_after",
         "task_after",
         "temp_listing",
         "done",
@@ -323,6 +324,13 @@ fn test_the_installer_runs_silently_from_the_sandbox_disk_and_the_task_is_only_r
     // the profile marked so the uninstall can be seen to keep it
     let marker = format!(r"{}\Default\sandbox-marker.txt", data(&s));
     assert_eq!(s.files.borrow()[&marker], b"kept\r\n");
+    // and a snapshot next to it, which the uninstall without --delete-profile keeps (ROADMAP S.27)
+    let snapshot = format!(
+        r"{}\Thoron\Snapshots\sandbox-check\snapshot.json",
+        s.env("LOCALAPPDATA")
+    );
+    assert_eq!(s.files.borrow()[&snapshot], b"{}\r\n");
+    assert_eq!(results(&s)["snapshots_after"], true);
     // the installer's log and what TEMP holds
     assert_eq!(
         s.text(r"C:\ThoronTest\out\log-thoron_installer.log").as_deref(),
@@ -545,6 +553,29 @@ fn test_a_task_that_cannot_be_switched_off_says_why() {
     let found = problems(&found);
     let task = found.iter().find(|(step, _)| step == "task").unwrap();
     assert!(task.1[0].contains("could not switch the task off"), "{task:?}");
+}
+
+/// An uninstall without "Also delete browsing data" that takes the profile snapshots is found (ROADMAP S.27).
+#[test]
+fn test_an_uninstall_that_takes_the_snapshots_is_found() {
+    let mut s = installed();
+    s.on_start.retain(|(at, _)| *at != 8);
+    s.on_start.push((
+        8,
+        Box::new(|s: &FakeSystem| {
+            uninstall(s);
+            let snapshots = format!(r"{}\Thoron\Snapshots\", s.env("LOCALAPPDATA"));
+            s.files.borrow_mut().retain(|path, _| !path.starts_with(&snapshots));
+        }),
+    ));
+    run(&s);
+    let found = results(&s);
+    assert_eq!(found["snapshots_after"], false);
+    assert_eq!(found["profile_after"], true);
+    let found = problems(&found);
+    let step = found.iter().find(|(step, _)| step == "uninstall").unwrap();
+    assert_eq!(step.1.len(), 1, "{step:?}");
+    assert!(step.1[0].contains("snapshots were not kept"), "{step:?}");
 }
 
 #[test]

@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-83%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-87%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -27,7 +27,7 @@ Ad blocking and a mail notifier are part of the browser, and every update is sig
 </div>
 
 > [!TIP]
-> **Thoron 0.1.11 is out** for Windows 11 x64. `ThoronSetup.exe` installs it and
+> **Thoron 0.1.12 is out** for Windows 11 x64. `ThoronSetup.exe` installs it and
 > every release after it; an installed Thoron updates itself. What is in it:
 > [release notes](https://github.com/KuchiSofts/thoron/releases/latest).
 
@@ -172,7 +172,7 @@ release has:
 
 Thoron installs for your Windows account, without administrator rights, and offers to import from your other
 browser. After that it updates itself; you can also look for an update on its About page or turn automatic
-updates off, and from 0.1.12 go back there to the release it ran before. The [wiki](https://github.com/KuchiSofts/thoron/wiki) walks through installing, importing,
+updates off, and from 0.1.12 go back there to the release it ran before (a portable copy from 0.1.13). The [wiki](https://github.com/KuchiSofts/thoron/wiki) walks through installing, importing,
 updating and the portable package.
 
 Thoron has its own version numbers (the first public release is **0.1.5**); the About page shows it with the Chromium
@@ -212,7 +212,7 @@ Verify the download as shown above, then choose **More info** and **Run anyway**
 
 | Platform | When | Packages |
 |---|---|---|
-| Windows 11 x64 (AMD and Intel) | **Available**: 0.1.11 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
+| Windows 11 x64 (AMD and Intel) | **Available**: 0.1.12 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
 | Windows 11 ARM64 | Beta (not published yet) | `ThoronSetup-arm64.exe`, the full installer and the portable `.zip` |
 | Ubuntu 24.04 and 26.04 LTS, x64 and ARM64 | After Windows | A `.deb` from a signed APT repository, and a portable `.tar.xz` |
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 83% complete
+### 87% complete
 
-`█████████████████░░░` **251 of 301** tasks done · 35 in progress · updated 2026-12-23
+`█████████████████░░░` **266 of 306** tasks done · 32 in progress · updated 2026-12-25
 
 #### Phases
 
@@ -233,9 +233,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
-| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `█████████████████░░░` 84% | 37 / 44 |
+| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `██████████████████░░` 91% | 40 / 44 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `████████████████░░░░` 78% | 38 / 49 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` 83% | 44 / 53 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `██████████████████░░` 92% | 84 / 91 |
 
@@ -243,21 +243,21 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 | | Area | Progress | Done |
 |:-:|---|---|--:|
-| 🔄 | **S** [Security](ROADMAP.md#security-s) | `█████████████░░░░░░░` 67% | 18 / 27 |
-| 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `████████████░░░░░░░░` 61% | 11 / 18 |
+| 🔄 | **S** [Security](ROADMAP.md#security-s) | `████████████████░░░░` 79% | 22 / 28 |
+| 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `█████████████░░░░░░░` 67% | 12 / 18 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
 | 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
 | ✅ | **B** [Branding](ROADMAP.md#branding-b) | `████████████████████` 100% | 8 / 8 |
-| 🔄 | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `█████████████████░░░` 86% | 6 / 7 |
+| ✅ | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `████████████████████` 100% | 7 / 7 |
 
 #### Now
 
 - 🔄 **P1.9** Thoron build docs written from scratch and followed end-to-end
 - 🔄 **P2.8** Windows packaging: Thoron mini_installer, portable `.zip` with launcher
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
-- 🔄 **P2.38** Chromium 160.0.8195.80 for the security release 0.1.12 (issue #217, class C, 14 days from 2026-12-17)
-- 🔄 **P2.41** `thoron-build buildinfo` reads the toolchain and Chromium revision from the build
 - 🔄 **P2.43** The short messages ("Link copied", "Translated to English", "Thoron was updated") open in the middle of the window, half over the toolbar and half over the page, where many pages have their heading or their search box
+- 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
+- 🔄 **P3.12** Portable launcher (a Windows `.exe` replacing the `.bat`; Linux shell launcher) with swap-on-start
 
 #### Up next
 
@@ -301,7 +301,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P2 · First release</b> · 37 / 44</summary>
+<summary>🔄 <b>P2 · First release</b> · 40 / 44</summary>
 
 - ✅ **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
 - ✅ **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
@@ -340,13 +340,13 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.35** Chromium 160's two fixes to the Linux launcher wrapper, in upstream's per-variant wrappers (`other/thor_ver_linux/wrapper-*` at the pinned commit, which replace Chromium's): 160 turns off a POSIX mode the shell may inherit, and starts the browser without `exec -a "$0"`, which ran the wrapper again on every restart from inside the browser and chained two more `cat` processes each time (crbug.com/40555961)
 - ✅ **P2.37** Two of Chromium 160's Linux packaging changes the ported installer patch does not take yet: the second desktop file (named by the app ID) is a full, visible copy of the package's own (160 drops its `MimeType` and `StartupWMClass`; the patch's template has no `@@EXTRA_DESKTOP_ENTRIES@@`, so `NoDisplay=true` never reaches it, as in 159), and `enable_snap_package` follows the Snap runtime's checkout where 159 had it false, though the patch's packaging builds no snap
 - ✅ **P2.36** The Linux checks wait for dpkg's lock: a fresh test machine with networking on can run Ubuntu's unattended upgrades while a check installs, and `apt-get` then stops at once ("Could not get lock /var/lib/dpkg/lock-frontend")
-- 🔄 **P2.38** Chromium 160.0.8195.80 for the security release 0.1.12 (issue #217, class C, 14 days from 2026-12-17): Chrome's stable update of 2026-12-17 (159.0.8154.112) fixed 16 bugs, and four High ones that apply to Windows and Linux (CVE-2026-155244 Downloads, CVE-2026-155246 WebUI, CVE-2026-155250 Storage, CVE-2026-155251 Interstitials) reached Chromium's 160 branch only after 160.0.8195.45, the build of 0.1.11; tag 160.0.8195.80 holds all four. A newer 160 build is taken instead if Chrome Stable ships one before the 0.1.12 build starts
+- ✅ **P2.38** Chromium 160.0.8195.80 for the security release 0.1.12 (issue #217, class C, 14 days from 2026-12-17): Chrome's stable update of 2026-12-17 (159.0.8154.112) fixed 16 bugs, and four High ones that apply to Windows and Linux (CVE-2026-155244 Downloads, CVE-2026-155246 WebUI, CVE-2026-155250 Storage, CVE-2026-155251 Interstitials) reached Chromium's 160 branch only after 160.0.8195.45, the build of 0.1.11; tag 160.0.8195.80 holds all four. A newer 160 build is taken instead if Chrome Stable ships one before the 0.1.12 build starts
 - ✅ **P2.39** The Chrome watch sees fixes the pinned build lacks when it is ahead of Chrome Stable: `thoron-audit chrome-watch` compares the pinned version with the newest Stable version only, so while the pin is an early stable build of a newer major (160.0.8195.45) it stayed quiet on 2026-12-17 to 2026-12-20, when Stable's update of the older major (159.0.8154.112) fixed bugs the pinned build did not have yet (issue #217)
 - ✅ **P2.40** The Chrome watch reads the post of a version Chrome writes in short form, and fetches the feed over HTTPS only: `parse_blog_match` looks for the newest Stable version as written, but Chrome's posts name two builds as `160.0.8195.44/.45`, so a post that names the newest Windows build only that way is not found, and the "Security release" issue lists no CVEs and cannot see an exploit in the wild (class A): the post of 2026-12-16 names 160.0.8195.45 only as `.44/.45` (its log link ends at `.44`), and issue #160, opened for 160.0.8195.45, names no post and no CVE. The feed address the workflow fetches answers with a redirect to `http://feeds.feedburner.com/GoogleChromeReleases`, so the feed comes over plain HTTP; with `&redirect=false` the same 25 posts come over HTTPS with no redirect
-- 🔄 **P2.41** `thoron-build buildinfo` reads the toolchain and Chromium revision from the build
+- ✅ **P2.41** `thoron-build buildinfo` reads the toolchain and Chromium revision from the build
 - ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names: the release scripts set `vs2026_install` (or use the environment `thoron-build win-env` sets up)
+- ✅ **P2.44** (bug, Windows) An extension, a browser component or a cached package that updated while Thoron ran with full administrator rights opens again when Thoron later runs as an ordinary user. With User Account Control off, or in the built-in administrator account, Chromium unpacks each update in a Windows folder only administrators may open, and a move inside one disk keeps that folder's permissions, so every extension that updated that way then fails with `ERR_FILE_NOT_FOUND` although its files are whole
 - 🔄 **P2.43** The short messages ("Link copied", "Translated to English", "Thoron was updated") open in the middle of the window, half over the toolbar and half over the page, where many pages have their heading or their search box
-- 🔄 **P2.44** (bug, Windows) An extension, a browser component or a cached package that updated while Thoron ran with full administrator rights opens again when Thoron later runs as an ordinary user. With User Account Control off, or in the built-in administrator account, Chromium unpacks each update in a Windows folder only administrators may open, and a move inside one disk keeps that folder's permissions, so every extension that updated that way then fails with `ERR_FILE_NOT_FOUND` although its files are whole
 
 </details>
 <details>
@@ -360,7 +360,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 38 / 49</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 44 / 53</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -391,7 +391,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **P3.27** In the browser itself, a profile snapshot before a major update, and a way back: before it installs a release with a higher major version the browser takes the snapshot of P3.7 by itself (verified, the last 2 kept, next to `User Data`), and offers the way back of P3.8 with its warning and confirmation. Today a portable copy's command line has both; the browser takes no snapshot (the updates from 0.1.5 to 0.1.9, Chromium 159 to 160, ran without one), and an installed Thoron has no way back: Chromium's installer keeps no version before, so that part needs a design first
 - ✅ **P3.28** The installer reads Thoron's own registry keys: the mini installer still looks for an installed copy under upstream's key names (`docs/build/IDENTITY_LEFT.md`, section 1), finds none, and so takes every run that shows its window for a first install (a silent update is not affected)
 - 🔄 **P3.29** A bad release can be stopped: releases now go out before their long measurements, so there is a way to halt one. The halt needs nothing new in the copies people have: `update.json` (schema 1, which refuses a key it does not know) is signed again with a higher serial and names the last good release, so a copy still on that release finds itself current and installs nothing, and a copy that already took the bad one is never sent back (threat model U11): it says in plain words that its version was halted and that the fix comes with the next release, and such a look counts as a good one for P3.32. The signer refuses a lower version today, so the release tools get a `halt` command of their own, with its procedure. A new release is also taken up in steps: each copy waits its own share of a short window before it installs by itself, counted from the moment that copy first saw the version (kept beside the serial; the manifest's `published` moves at every renewal, so it cannot be the start), never longer than a limit fixed in the code, and with the share worked out on the PC and never sent. No wait for a `critical` release or for a person who asks on the About page. The limit is short for one more reason: a copy that skipped a critical release cannot know it, and it waits no longer than that. Today the browser looks 10 minutes after it starts and every 5 hours, an automatic per-user or portable copy off a metered connection installs at once, and nothing stops a release short of publishing a newer one
-- 🔄 **P3.30** A new version that crashes at start is not kept: after an update, the starts that end in a crash before the first window is shown are counted (a start a person closes or one ended from outside does not count, and one good start clears the count), and after three in a row the previous version is started again and the person is told. The copy alone decides this, on its own PC; no manifest field can cause it (threat model U11). The failed version is passed over until the next release, which is taken as usual. A portable copy has the previous version as its way back (P3.12). An installed copy has none today, because the installer removes the old version's folder, so keeping it until the new version has started well is part of this task
+- ✅ **P3.30** A new version that crashes at start is not kept: after an update, the starts that end in a crash before the first window is shown are counted (a start a person closes or one ended from outside does not count, and one good start clears the count), and after three in a row the previous version is started again and the person is told. The copy alone decides this, on its own PC; no manifest field can cause it (threat model U11). The failed version is passed over until the next release, which is taken as usual. A portable copy has the previous version as its way back (P3.12). An installed copy has none today, because the installer removes the old version's folder, so keeping it until the new version has started well is part of this task
 - ✅ **P3.31** No fetch without a time limit: the three small files of a look get a fixed limit and the package a watchdog for no progress, so a server that accepts the connection and never answers cannot hold the updater. Today the update client sets no limit, and a look that hangs keeps every later look waiting behind it
 - ✅ **P3.32** A look that fails is not silent: the browser keeps the time of the last look that verified a manifest, shows it on the About page, gives a notice after 14 days without one, and writes what each look and each install did into an `update.log` beside the update files (the Setup program too), with no address, path or personal data in it. Today the scheduled look drops its result, the update code writes no log line, and Chromium's own outdated-build check is off
 - ✅ **P3.33** A release is announced where it is not installed by itself: a copy installed for all users, a copy on a metered connection, a `.deb` copy and the mode "tell me" learn of a new release from a badge on the menu and a line on the About page, and a `critical` release stands out. For that the mode "tell me" looks on the browser's schedule and only tells; today it never looks on its own
@@ -405,12 +405,16 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P3.41** A stopped snapshot attempt is cleaned up under the label of the version that made it: the cleanup of `pending-snapshot.try` works under the running version's label (`before-<running>`), so when another version starts first (a minor update, or the next major version, installed before the stopped one started again), the stopped attempt's partial `before-<version>` (up to 2 GB) is never removed, since only snapshots with a record are counted, and a `-older` it set aside never gets its name back
 - ✅ **P3.42** What P3.36 left: a second browser of a copy that another browser already updated downloads the whole package again before its install answers that the version is current (`download_done` twice in the Windows and Linux runs: the client does not know what the copy holds before it downloads); on an installed copy, a second browser whose installer only repairs the version in place counts as installed and may write the `pending-snapshot` marker again (found in review, not checked); and on Linux the updater a browser hands its install to can outlive that browser (on Windows a job object ends it with its caller), so the lock the browser held is gone while the updater still works
 - ✅ **P3.43** Setup takes a version folder that holds no program for the installed version: a way back that could not remove the newer version's folder (a file held open in it) leaves that folder, and Setup reads the newest version folder as the version installed, so the daily task ends "The installed Thoron is the newest." (up_to_date) instead of "was passed over", `update.log` names the newer version as installed, and a delta for the next release would start from a version whose files are gone (found in the Sandbox run of `sandbox-thoron-setup-check --way-back --hold-newer`; the way back itself was right)
-- ⬜ **P3.44** What P3.32 left: the overdue notice is shown on the About page only, and the app menu's update badge says nothing of it (it needs a label of its own); a copy installed for every user never counts as overdue, so a look that fails there stays silent however long it lasts; the daily task's `update-serial` can be below the browser's, so a manifest replayed to the daily task renews `last-verified` and holds the notice back for up to 90 days; and the take-up wait of P3.29 is suspected of never ending in some case
+- ✅ **P3.44** What P3.32 left: the overdue notice is shown on the About page only, and the app menu's update badge says nothing of it (it needs a label of its own); a copy installed for every user never counts as overdue, so a look that fails there stays silent however long it lasts; the daily task's `update-serial` can be below the browser's, so a manifest replayed to the daily task renews `last-verified` and holds the notice back for up to 90 days; and the take-up wait of P3.29 is suspected of never ending in some case
 - ✅ **P3.45** The installer's exit code 1 counts as installed: the browser's `kInstalledCodes` (0, 1, 2, 30) and ThoronSetup's `SetupInstallerInstalled` take 1 for Chromium's INSTALL_REPAIRED, but Chromium's `setup.exe` ends a repair with 0 (`GetInstallReturnCode`), and 1 is the mini installer's GENERIC_ERROR, so an install that failed that way counts as done: the browser asks for a relaunch, and both record the release as installed
 - ✅ **P3.46** A run of ThoronSetup by hand takes no update lock: the daily task and the browser hold the update folder's lock through their install, but a person's run of a downloaded ThoronSetup installs and records the release without it, so it can run while the browser or the daily task installs
 - ✅ **P3.47** ThoronSetup and the browser take the installer's codes 3 and 4 for something else: 3 is Chromium's EXISTING_VERSION_LAUNCHED (a copy installed for every user is there, and the installer started it instead of installing one for this user) and 4 HIGHER_VERSION_EXISTS (a newer version is installed). Setup ends both with 0 and `reason=installed` in `update.log` and keeps the manifest's serial, and its own words for them (for 3 "Thoron <version> is already installed", as if that version were there) are never shown: Setup shows a message only for an exit other than 0, so the person sees only the installer's own window, which shows both as an error with the code, and for 3 starts the copy installed for every user. Cancel in the installer's window ends it with 125 (INSTALL_CANCELLED), which Setup shows as a warning, "The installer of Thoron stopped with code 125.", and ends with 6 (`installer_failed`). The browser counts 3 and 4 as a failed install, says only that the update couldn't be installed, and may download the same release again at its next look
-- ⬜ **P3.48** What P3.46 left: ThoronSetup waits for the mini installer only (it starts it in no job), so a process the installer's `setup.exe` starts that outlives the mini installer (its `--delete-old-versions` retry, for one) also outlives the update lock; and a run by hand of the ThoronSetup in a version folder of a copy installed for every user takes no lock (`SetupCopyFolder` picks that copy, and `SetupUserCopy` gives none for a copy under Program Files), while its installer, run as this user, can update this user's own copy
+- ✅ **P3.48** What P3.46 left: ThoronSetup waits for the mini installer only (it starts it in no job), so a process the installer's `setup.exe` starts that outlives the mini installer (its `--delete-old-versions` retry, for one) also outlives the update lock; and a run by hand of the ThoronSetup in a version folder of a copy installed for every user takes no lock (`SetupCopyFolder` picks that copy, and `SetupUserCopy` gives none for a copy under Program Files), while its installer, run as this user, can update this user's own copy
+- ✅ **P3.49** The copy's serial as the replay floor for installs: each part of a copy refuses a replayed manifest only against its own serial (the browser's in `Local State`, ThoronSetup's in the program folder), so a manifest one part refuses can still be acted on by another: shown, downloaded or installed, or noted in the take-up record. P3.44 made the copy's `update-serial` (the highest serial any part accepted, in the update folder) the floor for renewing `last-verified` only
+- ✅ **P3.50** Chromium's `DeleteOldVersions` looks for `old_chrome*.exe`, while Thoron's installer renames `thoron.exe` to `old_thoron.exe` at an in-use update (`kChromeOldExe`): the older version's folder is then deleted as a stray one, without the check that none of its programs or libraries is in use, and `old_thoron.exe` stays until the next install
 - 🔄 **P3.51** The app menu's button says "Update" or "Updates not verified" and the menu does not say why while Safety Hub has a notice of its own ("Safe Browsing is off"): Chromium's menu shows the first of the two only. And a screen reader hears only the button's text, not the name the button is given ("Thoron (Update is available)")
+- 🔄 **P3.52** After three crashed starts of a new Chromium major version the person decides about the profile before the copy goes back: the older version would open profiles the newer one may have changed, erase some of their databases and be unable to read others (design doc 7.6a, call 7; split from P3.30)
+- ✅ **P3.53** The snapshot of a database that keeps a write-ahead log: SQLite holds its newest changes in a file beside the database (`-wal`), and the snapshot copies the database alone. No database it holds uses one in Chromium 160 (the features for History and Web Data are off), and a restore removes one it finds (P3.52)
 
 </details>
 <details>
@@ -526,7 +530,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>S · Security</b> · 18 / 27</summary>
+<summary>🔄 <b>S · Security</b> · 22 / 28</summary>
 
 - ✅ **S.1** Audit every upstream merge and release with `tools/audit` (`--strict`, with every finding reviewed by a human)
 - 🔄 **S.2** Threat model for the updater, import and portable encryption (`docs/security/THREAT_MODEL.md`)
@@ -552,13 +556,14 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **S.22** Thoron's own parsers fuzzed on a schedule: the update manifest, the delta package, the key statements and the adblock filter reader run under their fuzzers (libFuzzer, already in the tree) for an hour each week, with any crash turned into a test
 - ✅ **S.24** A pull request cannot hide text from its reader: every file a pull request changes, of any type, is checked for invisible characters by the main branch's own copy of the check, so a pull request cannot change the check that judges it
 - 🔄 **S.23** Chromium's own Rust parts turned on: where Chromium ships a memory-safe Rust replacement of a C++ part that reads untrusted data (images, fonts, other parsers), Thoron uses it once it is stable
-- ⬜ **S.25** Settings import refuses links and junctions (threat model I4): refuse symlinks and Windows junctions on the source profile folder, subfolders (`Network`, `Sessions`) and copied files in `components/user_data_importer/chromium_family/chromium_family_reader.cc`
-- ⬜ **S.26** Settings import refuses recently written profiles and mid-import browser starts (threat model I2): refuse a source profile written less than 15 s ago and void an import if the source browser starts or modifies copied files during `ChromiumFamilyReader::Import` (`components/user_data_importer/chromium_family/chromium_family_reader.cc`)
-- ⬜ **S.27** Snapshot folder permissions test and uninstall cleanup (threat model updater residual 6): pin Linux `0700`/`0600` modes on `Snapshots` (next to `User Data`, or `<name>-snapshots`, `SnapshotsFolder`) with a unit test in `components/thoron_update/snapshot_unittest.cc`, and delete `Snapshots` when uninstalling with "Also delete browsing data" ticked (`chrome/installer/setup/uninstall.cc`)
+- ✅ **S.25** Settings import refuses links and junctions (threat model I4): refuse symlinks and Windows junctions on the source profile folder, subfolders (`Network`, `Sessions`) and copied files in `components/user_data_importer/chromium_family/chromium_family_reader.cc`
+- ✅ **S.26** Settings import refuses recently written profiles and mid-import browser starts (threat model I2): refuse a source profile written less than 15 s ago and void an import if the source browser starts or modifies copied files during `ChromiumFamilyReader::Import` (`components/user_data_importer/chromium_family/chromium_family_reader.cc`)
+- ✅ **S.28** Browser detection reads `Local State` only as a plain file (threat model I4, import residual 6): refuse a link or a special file before the read in `components/user_data_importer/chromium_family/browser_detection.cc`, with a test; the parent folders of the user data folder checked or named as a residual
+- ✅ **S.27** Snapshot folder permissions test and uninstall cleanup (threat model updater residual 6): pin Linux `0700`/`0600` modes on `Snapshots` (next to `User Data`, or `<name>-snapshots`, `SnapshotsFolder`) with a unit test in `components/thoron_update/snapshot_unittest.cc`, and delete `Snapshots` when uninstalling with "Also delete browsing data" ticked (`chrome/installer/setup/uninstall.cc`)
 
 </details>
 <details>
-<summary>🔄 <b>Q · Quality & performance</b> · 11 / 18</summary>
+<summary>🔄 <b>Q · Quality & performance</b> · 12 / 18</summary>
 
 - ✅ **Q.1** Benchmark suite `tools/qa/bench`: Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU
 - ✅ **Q.2** Baselines: Thorium M156 and Chrome of the same major version
@@ -577,7 +582,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **Q.15** JavaScript and CSS work cut where the browser can: compiled code cached between visits (V8's code cache kept for scripts of sites a person returns to), style and layout of hidden content skipped (`content-visibility`) where Chromium allows it by default, and the build's PGO profile made from Thoron's own runs of Speedometer and JetStream instead of Chromium's
 - ✅ **Q.16** Release evidence tied to the binary it ran, not to its time: every report a release is held against (the sandbox evidence, the network report, the two update checks, the soak, the benchmark) carries the SHA-256 of the browser binary it ran, and `thoron-release release prepare` and `follow-up record` refuse a report whose hash is not the build's
 - ✅ **Q.17** A release's short soak judged beside the release before it: the 1 h gate soak runs the new build and the published one at the same time on the same PC, and fails only when the new build grows faster than the old one by more than the limit, beyond the noise of both
-- ⬜ **Q.18** Chromium's own unit tests build with every Thoron patch: `components_unittests` does not link with the series applied, because `keep-expired-flags.patch` (from ungoogled-chromium) makes `components/webui/flags/flags_state.cc` include `chrome/browser/unexpire_flags.h` and call `flags::IsFlagExpired`, which lives in `chrome/browser`, a layer a component may not reach; the import tests of S.25 and S.26 ran in Thoron's own `thoron_chromium_import_unittests` meanwhile
+- ✅ **Q.18** Chromium's own unit tests build with every Thoron patch: `components_unittests` does not link with the series applied, because `keep-expired-flags.patch` (from ungoogled-chromium) makes `components/webui/flags/flags_state.cc` include `chrome/browser/unexpire_flags.h` and call `flags::IsFlagExpired`, which lives in `chrome/browser`, a layer a component may not reach; the import tests of S.25 and S.26 ran in Thoron's own `thoron_chromium_import_unittests` meanwhile
 
 </details>
 <details>
@@ -624,7 +629,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>R · Rust tools</b> · 6 / 7</summary>
+<summary>✅ <b>R · Rust tools</b> · 7 / 7</summary>
 
 - ✅ **R.1** Rust workspace: `Cargo.toml` and `crates/`, one crate per program, a few libraries pinned with their checksums in `Cargo.lock` (built offline here with Chromium's own Rust toolchain; the runners' stable Rust and crates.io in CI), the C runtime inside every Windows program; CI formats, lints with warnings as errors and tests on Windows and Linux
 - ✅ **R.2** The tools a person runs beside Thoron, in Rust: the Chrome passwords guide, browser detection, the profile import, the portable takeover, the program rename, the session readers and their fuzzers; releases carry the programs
@@ -632,7 +637,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **R.4** The build tools in Rust (the patch series tools, the source export and its check)
 - ✅ **R.5** The docs, audit, legal, branding and credits tools in Rust
 - ✅ **R.6** The QA checks in Rust (`tools/qa`, the largest part: the browser driven through DevTools and UI Automation, Windows Sandbox, the benchmarks)
-- ⬜ **R.7** The updater component's two Python scripts: `make_client_test_data.py` makes `update_client_test_data.h` (the release the browser's update tests serve) from the Python reference tool `tools/update/manifest.py`, which R.3 replaced with `thoron-update-manifest`, so it no longer runs and the header cannot be made again; `make_test_vectors.py` no longer runs either, and `thoron-update-manifest vectors` makes its header
+- ✅ **R.7** The updater component's two Python scripts: `make_client_test_data.py` makes `update_client_test_data.h` (the release the browser's update tests serve) from the Python reference tool `tools/update/manifest.py`, which R.3 replaced with `thoron-update-manifest`, so it no longer runs and the header cannot be made again; `make_test_vectors.py` no longer runs either, and `thoron-update-manifest vectors` makes its header
 
 </details>
 <!-- roadmap:end -->

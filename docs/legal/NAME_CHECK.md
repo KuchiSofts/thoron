@@ -18,6 +18,22 @@ Sources: [alternativeto.net, Thor](https://alternativeto.net/software/thor-brows
 [trademarkdir.com, THORIZON 98486512](https://trademarkdir.com/trademark/thorizon-98486512),
 [deep-tech-week.com, Thoron](https://www.deep-tech-week.com/organizations/thoron).
 
+## A second search, 2026-12-24
+
+Again no clearance: no register could be searched by name, because their search pages need a person.
+
+- **Exact name:** no browser and no trademark called Thoron found. In use elsewhere: the public-safety software company
+  above ([thoron.io](https://thoron.io/)), a drone maker in the United States ([thoron.us](https://www.thoron.us/)), a
+  real estate company ([thoron.com](https://thoron.com/)) and an npm package for Node developers
+  ([npm](https://www.npmjs.com/package/thoron)).
+- **Without a program of that name:** PyPI, crates.io, Debian, Ubuntu, AUR, Fedora, Flathub, Snap, Homebrew casks,
+  Chocolatey and the App Store of several countries; on Google Play and in the Microsoft
+  Store only the first results were read.
+- **Near marks:** THORIUM (US 79440254, infrastructure modelling software) is no longer refused: its review is complete
+  and it is set to be published on 2027-01-05 ([USPTO](https://tsdr.uspto.gov/statusview/sn79440254)). TOR (US
+  registration 7709684, The Tor Project) covers software for browsing ([USPTO](https://tsdr.uspto.gov/statusview/sn98067131)):
+  a different word, so Thoron's pictures and texts keep clear of anything that suggests a link to it.
+
 ## The logo
 
 Compared by its own design rules (`branding/thoron/README.md`): Chrome's and Chromium's ring is cut by
@@ -30,7 +46,7 @@ person outside the project yet.
 ## For the owner
 
 1. Search the registers themselves, for "Thoron" in classes 9 and 42: the USPTO's trademark search, EUIPO's
-   eSearch plus, and WIPO's Global Brand Database (it holds many national registers), and any market where
+   eSearch plus, TMview, and WIPO's Global Brand Database (it holds many national registers), and any market where
    Thoron will be offered.
 2. Decide about the public-safety company of the same name: different field, same word.
 3. Record the decision here; then L.5 can be closed, or the name or logo changed.

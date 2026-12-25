@@ -6,7 +6,7 @@ the upstream `docs/PATCHES.md`, matched against the project licences in `CREDITS
 **UNKNOWN** need research and rows marked **NOT STATED** need the author's permission (or a rewrite)
 before the first release (ROADMAP **L.1**).
 
-Summary: BSD-3-Clause: 153, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT AND BSD-3-Clause: 1 (total 160)
+Summary: BSD-3-Clause: 157, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT AND BSD-3-Clause: 1 (total 164)
 
 | Patch | Origin | Licence | Evidence |
 |---|---|---|---|
@@ -79,12 +79,14 @@ Summary: BSD-3-Clause: 153, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `keep-expired-flags.patch` | ungoogled-chromium | BSD-3-Clause | ungoogled-chromium keep expired flags patch |
 | `keyboard_shortcuts.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `ks-about-page.patch` | Thoron | BSD-3-Clause | patch header |
+| `ks-app-menu-notices.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-authors-page-default-csp.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-ffmpeg-158-hevc-x86-pred.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-ffmpeg-158-no-duplicate-bswapdsp.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-file-type-icons.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-fuzz-asan-no-folding.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-https-first-default.patch` | Thoron | BSD-3-Clause | patch header |
+| `ks-inherit-permissions.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-adblock-crates.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-adblock-engine.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-native-adblock-hook.patch` | Thoron | BSD-3-Clause | patch header |
@@ -92,6 +94,7 @@ Summary: BSD-3-Clause: 153, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `ks-remove-easter-egg-pages.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-rust-readers-on.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-security-flag-warnings.patch` | Thoron | BSD-3-Clause | patch header |
+| `ks-short-messages-side.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-tab-loading-icon.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-thoron-version.patch` | Thoron | BSD-3-Clause | patch header |
 | `ks-version-page-design.patch` | Thoron | BSD-3-Clause | patch header |
@@ -144,6 +147,7 @@ Summary: BSD-3-Clause: 153, BSD-3-Clause AND GPL-3.0: 1, GPL-3.0: 2, MIT: 3, MIT
 | `thorium-install-static-branding.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-internal-url-scheme-alias.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-internal-url-scheme-branding.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
+| `thorium-linux-installer-packaging.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-media-switches.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-root-build-targets.patch` | Thorium (Alex313031, gz83) | BSD-3-Clause | research: Alex313031 in the copyright line; no code match in the 13 compared projects (docs/legal/PATCH_ORIGINS.md); part of the BSD-3-Clause Thorium tree (LICENSE.md) |
 | `thorium-sandbox-compat.patch` | chromium-ubuntu-build (saiarcot895), Thorium | BSD-3-Clause | research: 2 of 4 distinctive lines identical to fix-audio-sandbox.patch; its debian/copyright licenses debian/patches as the patched sources (Chromium, BSD-3-Clause) |

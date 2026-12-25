@@ -481,6 +481,7 @@ pub struct SoakResult {
     pub loaded: i64,
     pub peak: f64,
     pub errors: Vec<String>,
+    /// A note for each settled sample taken before the browser was at rest ([`unsettled`]).
     pub unforced: Vec<String>,
     pub crash_dumps: Vec<String>,
     pub build: String,
@@ -1457,6 +1458,20 @@ fn settle(port: u16, base: &Value) -> Result<String> {
     }
 }
 
+/// Why a settled sample is not like the others (None: it is): one note for each sample, as `unforced` counts them.
+pub fn unsettled(missed: String, quiet: bool, limit: f64) -> Option<String> {
+    let restless = format!(
+        "the browser's processes did not stand still within {} s",
+        py::format_g(limit)
+    );
+    match (missed.is_empty(), quiet) {
+        (true, true) => None,
+        (false, true) => Some(missed),
+        (true, false) => Some(restless),
+        (false, false) => Some(format!("{missed}; {restless}")),
+    }
+}
+
 /// The run's state that its samples write to.
 struct Sampler<'a> {
     pid: u64,
@@ -1493,18 +1508,16 @@ impl Sampler<'_> {
 
     fn rest(&mut self, port: u16, base: &Value, settle_s: f64, rounds: i64, unforced: &mut Vec<String>) -> Result<()> {
         let missed = settle(port, base)?;
-        if !missed.is_empty() {
-            unforced.push(missed);
-        }
         // the processes of the closed tabs take a moment to leave, longer on a busy machine
         let pid = self.pid;
-        wait_quiet(
+        let quiet = wait_quiet(
             &mut || Ok(process_tree(pid)?.len()),
             settle_s,
             6.0 * settle_s,
             &py::sleep,
             &py::monotonic,
         )?;
+        unforced.extend(unsettled(missed, quiet, 6.0 * settle_s));
         self.sample("settled", 0, rounds)?;
         Ok(())
     }

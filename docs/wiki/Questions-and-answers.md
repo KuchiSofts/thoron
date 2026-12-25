@@ -23,7 +23,7 @@ Thoron is the gas that thorium naturally turns into: a browser born from Thorium
 
 ### Is there a release I can download?
 
-Yes. Thoron 0.1.11 for Windows 11 x64 is in the
+Yes. Thoron 0.1.12 for Windows 11 x64 is in the
 [latest release](https://github.com/KuchiSofts/thoron/releases/latest), with `ThoronSetup.exe`, the installers
 and the portable packages. Linux and ARM64 follow; what is left is in the
 [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md).
@@ -120,7 +120,7 @@ tabs or extensions ([Updates](Updates)).
 
 ### Can I go back to the version before?
 
-A portable copy can, with its updater's `--rollback` ([Updates](Updates#roll-back)). A Thoron installed for
+A portable copy can, from the About page from 0.1.13, or with its updater's `--rollback` ([Updates](Updates#roll-back)). A Thoron installed for
 you can from 0.1.12, from the About page ("Go back to Thoron 0.1.x"), once a 0.1.12 or later copy has
 updated from a release it recorded ([Updates](Updates#roll-back)); copy your profile before you install a newer version by hand. Never put an older
 version over a newer one: a profile a newer Chromium version has opened cannot be opened by an older one.

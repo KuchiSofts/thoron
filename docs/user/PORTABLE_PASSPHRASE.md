@@ -63,6 +63,10 @@ All on `chrome://thoron-portable` in the unlocked copy:
   quits, so you can put it back from a backup; **Yes** keeps a whole copy of each of those databases beside it
   (`.thoron-without-key`), never deleted, and takes out only the values that cannot be opened. A copy locked
   by Thoron 0.1.9 has no such file and is not asked.
+- From Thoron 0.1.13, a lock and its removal delete the snapshots of the profile kept in `Snapshots` (taken
+  before an update to a new major version): one from before the lock holds your passwords outside it, and one from
+  before a removal needs the lock's key. Until the next such update, a way back across a major version then keeps
+  the profile as it is.
 - Do not go back to Thoron 0.1.9 with a copy that Thoron 0.1.10 or later has opened. From 0.1.10 on, the
   copy's values are kept in a form 0.1.9 cannot read on Windows: 0.1.9 would drop such cookies and could not
   open the passwords saved since. A locked copy is protected: 0.1.10 marks its key file at the first start, and
@@ -113,7 +117,9 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   desktop dialog (zenity or kdialog, whichever the desktop has), or the terminal. Type the passphrase or the
   recovery key in the same field. What you type goes to Thoron on its input, never on its command line, so other
   programs on the PC do not see it in the list of processes. Start the copy with that file, not with the program
-  inside `Application`, which only says it is locked.
+  inside `Application`, which only says it is locked. When Thoron starts again by itself (**Relaunch** after an
+  update), there is no terminal to ask in: without zenity and kdialog, start the copy again by hand.
+- Going back to the version before from the About page starts the copy twice, so it asks twice ([Updates](UPDATES.md), section 6).
 - The first start after the lock encrypts the saved passwords, cookies and cards again (and sign-in tokens
   and Autofill's other saved values). Linux keeps no key of its own for a portable copy, so the lock gives the
   copy a new key. At that start Thoron first makes a copy of each database, checks that the copy is the same,

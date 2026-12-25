@@ -6,7 +6,7 @@ Thoron for Windows x64 comes in two forms:
   stays inside the folder.
 - The installer puts Thoron into your own Windows account.
 
-**Thoron 0.1.11 for Windows x64 is out:** [`ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) installs it, or take a file from the
+**Thoron 0.1.12 for Windows x64 is out:** [`ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) installs it, or take a file from the
 [latest release](https://github.com/KuchiSofts/thoron/releases/latest). For Linux see [Install on Linux](INSTALL_LINUX.md); ARM64 follows later
 (ROADMAP P2b.1).
 
@@ -18,8 +18,6 @@ Every Windows package is made for one kind of processor, and its file name says 
 |---|---|
 | `win-x64-avx2` | x64 processors with AVX2. The faster build: try this one first |
 | `win-x64-sse4` | Older x64 processors without AVX2 (they need SSE4.2 at least) |
-
-The SSE4 build is part of ROADMAP P2.7, which is not finished, so the first packages may be AVX2 only.
 
 **Not sure which processor you have?** Take the portable AVX2 package and start it (section 2). Its
 launcher checks the processor first. When the package does not fit, it shows a message and starts nothing:
@@ -36,7 +34,7 @@ message. Only the portable launcher tells you.
 ## 2. The portable package
 
 The file is called `thoron-<version>-<variant>-portable.zip`, for example
-`thoron-160.0.8195.4500-win-x64-avx2-portable.zip`.
+`thoron-160.0.8195.8000-win-x64-avx2-portable.zip`.
 
 1. Download the `.zip` for your processor from the
    [releases page](https://github.com/KuchiSofts/thoron/releases).

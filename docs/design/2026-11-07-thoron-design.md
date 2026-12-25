@@ -212,7 +212,11 @@ Debian/Ubuntu derivatives are best-effort.
   anything is parsed. HTTPS only.
 - Freeze-attack protection (inspired by The Update Framework): if the only manifest the updater
   can obtain has expired, it warns that it "cannot verify updates" instead of silently reporting
-  "up to date".
+  "up to date". A copy that has not verified a manifest for 14 days says so on its About page and with an
+  app menu badge of its own; a copy installed for every user keeps that date in `Local State`. The parts
+  of one copy (its browsers, the daily task) keep the highest serial any of them accepted in the update
+  folder, and from 0.1.13 each of them refuses a manifest below it as replayed (ROADMAP P3.32, P3.44,
+  P3.49).
 - Downgrade protection: a manifest older than the installed version is rejected, except through
   the explicit rollback command.
 - Key management: the root signing key is kept offline. A key rotation is valid only if the old
@@ -313,7 +317,7 @@ Linux has three install types, each with one updater (never both):
 ### 7.6a The way back for an installed copy [call]
 Written 2026-12-19 for ROADMAP P3.27 and P3.30, before any code, and revised after its first review the
 same day: decided on 2026-12-20 (section 15, call 12). Calls 1 to 6 are built in Thoron 0.1.12 (5 and 6
-with the changes noted under them); call 7 comes next. What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
+with the changes noted under them); call 7 is built in Thoron 0.1.13 (2026-12-22, with the changes noted under it), and so is the About page's way back of a copy that keeps its version folders (call 8). What it starts from, read in the code of Chromium 160 and Thoron 0.1.11:
 
 - An installed copy keeps one version folder, and its `Installer` folder holds only `setup.exe`.
   Nothing on the PC can put the version before back.
@@ -427,7 +431,14 @@ The calls:
    be made, Setup ends with 12 and installs nothing); both have unit tests. A person's run of ThoronSetup does not honour `passed-over`: it is the person's choice. From 0.1.12 it
    takes the update lock, from before its download to the end of the install, and ends with 15 when
    another update of the copy holds it (P3.46); one that cannot be made does not stop it, as none of the
-   others installs then. After a way back, `previous-release` is cleared and `installed-release` is the release
+   others installs then. Run from a version folder of a copy installed for every user, it takes the lock of this
+   user's copy, the one its installer changes as this user (P3.48); the path is compared without regard to
+   case, a short (8.3) one made long first. It does not wait for what the
+   installer's `setup.exe` may leave running: the `--delete-old-versions` retry leaves any job, deletes only
+   version folders that `thoron.exe` and `new_thoron.exe` do not name, and writes nothing in `Update`. It
+   never runs beside an installer (`SetupSingleton`): between its attempts it stops when one starts, and an
+   installer that starts during an attempt waits up to 5 seconds for it, else ends with 60 and installs
+   nothing. So the lock guards none of it (P3.48). After a way back, `previous-release` is cleared and `installed-release` is the release
    gone back to. The invariant: only releases that carry call 1 write records, so every target of a
    way back carries it too; call 1 and the records ship in one release.
 5. **The person goes back from the About page.** "Go back to Thoron `<version>`" is shown when
@@ -476,7 +487,7 @@ The calls:
    process of the program folder runs, after every end but a wait the person stopped (`kStopped`):
    there Thoron still runs. A version's `Installer\setup.exe` does not count, there and in the wait
    before the install: Chromium's installer leaves it running with `--delete-old-versions` after a
-   rename or a folder it could not delete, for minutes, and it gives way to the next install itself.
+   rename or a folder it could not delete, for minutes, and between its attempts it gives way to the next install itself.
    It waits 60 seconds at most for the browser to end; a Thoron still running then is left as it is.
    The marker counts only while the way back holds both the lock and the marker open (a file held
    open cannot be deleted on Windows): a stale marker found while another update holds the lock is
@@ -507,25 +518,84 @@ The calls:
    files go, and no link is followed.
 7. **After three crashed starts, the person decides about the profile.** An installed copy falls back
    by itself as a portable copy does (P3.30): the fourth start hands off to `--way-back` without the
-   restore and ends. When the fall-back crossed a major version, the first start of the older version
-   asks before any profile opens (where `TakePendingSnapshot` runs today): put back the snapshot from
+   restore and ends. Across a major version the version that crashed asks first (P3.52), at that same
+   start and before any profile opens (right after `TakePendingSnapshot`): put back the snapshot from
    before the update, recommended, since the newer version never finished a start and so changed
-   little, or keep the profile as it is, with the warning that the older version erases a database
-   a newer one moved ahead (`sql::MetaTable` does so for Web Data, the favicons and the top sites).
-   With no snapshot that verifies, it offers to keep the profile as it is, with that warning, or to
-   close so the person can copy the profile folder first. The crash path downloads in every update
-   mode and on a metered connection: without it the copy cannot start.
-   When the download fails, the start says so, retries at the next start with a network, and says
-   how to go back by hand: uninstall Thoron keeping its data, then run the older release's installer
+   little; keep the profile as it is, with the warning that the older version erases a database
+   a newer one moved ahead (`sql::MetaTable` does so for Web Data, the favicons and the top sites);
+   start this version once more; or close, so the person can copy the profile folder first. With no
+   snapshot that verifies the first answer is not offered, and the text says so. The crash path
+   downloads in every update mode and on a metered connection: without it the copy cannot start.
+   When the download fails, Setup says so, the newer version opens at its next start and a crash of it
+   tries again (see the note below), and Setup says how to go back by hand: uninstall Thoron keeping its data, then run the older release's installer
    (an older installer over a newer install stops with "a higher version is installed"), with the
    same warning about the databases when the versions differ in their Chromium major. When the
    release left was `critical`, the message says that the older version lacks its security fixes.
+   Built 2026-12-22, the hand-off: `ThoronSetup --way-back --crashed-starts`, with
+   `--without-snapshot` unless the person has the profile put back. The first design had the older
+   version ask at its first start; the version that crashed asks instead (decided 2026-12-22, P3.52).
+   Asked by the older one, the question came after the switch: only a marker between two versions kept
+   the profile from being opened, an older version from before the question would not have asked at all,
+   and an install would have had to wait for the answer. Asked before, nothing changes until the answer,
+   and the snapshot goes back before the older version is installed or made current, as in call 6. What
+   crashed may be the browser's own windows, so the question uses the system's dialogs only: a task
+   dialog on Windows; zenity, kdialog or xmessage on Linux, as Chromium does for a profile in use. The
+   default button is "Try this version again" and a closed dialog ends the start, so neither changes
+   anything, and the next start asks again. A start without a person (the daily task,
+   `--no-startup-window`, `--headless`, a test driver) asks nobody and goes on, watched. A portable copy
+   and a Linux copy do the same with the older version they have: `passed-over`, the snapshot, then
+   `current`; a step that fails is told and asked about again. The browser that put the snapshot back
+   writes its own `Local State` at its end, so it puts that one file back once more after its last
+   write; on Linux the profile's lock is free by then, so a start by hand in that moment can still read
+   the newer file.
+   After two reviews (2026-12-22) every file is copied into `thoron-put-back` in the profile folder and
+   checked there before the first one is replaced, so what can fail fails before anything changed. The
+   replacing itself is many steps, and a third review (2026-12-23) found that a power cut between two of
+   them left a profile of both versions. So `thoron-put-back-from` names the snapshot from the first file
+   replaced to the last, and the next start, once it holds the profile and before it reads any of it, puts
+   the snapshot back once more. It does not when `Local State` is newer than that file: then a browser
+   that does not know the file (0.1.12 and before) has used the profile since. A database's journal and
+   write-ahead log are moved away before the database is replaced, never after: SQLite would write them
+   into the older file. Chromium 160 keeps an encrypted copy of the bookmarks and of the session files and reads it
+   first, so the snapshot holds those too, and a restore removes the ones that are newer than the
+   snapshot; else the older version would show the newer version's bookmarks. `Local State` is merged: a
+   profile added since stays known, or "Add profile" would take its folder and empty it. The start that
+   asks or puts back holds a locked mark (in `thoron-put-back`): a second start sees it and
+   ends, where Chromium would take the first one for a hung browser and end it in the middle. The mark
+   counts for one hour. A mark that nobody holds is a restore that was cut off, and the next start clears
+   the copies. And a start of the newer version that waited while the copy went back gives way to the older one
+   (`start_given_to_older`), so it never opens the profile the older one now has.
+   A way back that did not end in the older version is not tried again at once: the next start opens
+   the newer version, watched with the count kept, and only a start right after another crashed one hands off again. So a
+   person who closed Setup to keep the newer version, or a release whose installer can no longer be
+   downloaded, never shuts the copy out, and Setup runs once for each new crash. Setup tells the end
+   of every crash way back, one that worked too, starts Thoron only in the older version and without
+   `--restore-last-session` (what the session restores may be what crashed), and its way by hand adds
+   setting Updates to Tell me until a newer release is out, since Automatic would install the newer
+   release again.
 8. **Scope.** A copy installed for one user on Windows. A copy installed for every user has no update
    folder and is the administrator's: the docs say how to reinstall the older release and keep the
    profile. A `.deb` copy: the APT repository keeps one version, so its way back is the older
    release's `.deb` from GitHub, installed with `apt install ./<file> --allow-downgrades`, by hand. A
-   Linux per-user install keeps its version folders like a portable copy, but has no crash fall-back
-   yet (P3.30).
+   Linux per-user install keeps its version folders like a portable copy, and falls back like one
+   (P3.30).
+   Built 2026-12-22 for Thoron 0.1.13: on a copy that keeps its version folders the About page has the
+   line, the warnings and the second warning of call 5 (`OfferKeptWayBack`). The version before is in
+   the folder, so nothing is downloaded and no other program does the work: the OK restarts the
+   browser, and that start goes back before any profile is opened, by the steps of calls 6 and 7 (the
+   update lock, `passed-over`, the snapshot when the update crossed a major version, then `current`).
+   Both versions are named by their build numbers, since no record of such a copy holds their release
+   numbers. The first design left a marker file for the next start. It was set aside: a restart that a
+   page's "Leave this site?" stopped, or a crash on the way, would have left the marker, and some later
+   start would have gone back without anyone asking. The request is two switches on that one restart's
+   command line instead (`--thoron-go-back=<version>`, `--thoron-put-profile-back`), and every start
+   takes them off before it hands its command line on. The start goes back only to the version before
+   that `current` names at that moment, whatever the switch says. It counts no crash and leaves the
+   start guard's record as it is, so the older version does not say that the newer one crashed. A way
+   back that did not work starts the version as it is, and the page says why. A restart that is called
+   off takes the request with it, so closing Thoron later does not go back either. The warning says that
+   the older version lacks the newer one's fixes, but not that they are security fixes: no record of
+   such a copy says whether the release it leaves was `critical`.
 
 Security (THREAT_MODEL U3, U11): the way back adds one path to an older version. No manifest can
 start it, the file is the one a verified manifest named for this copy's own earlier release, and only
@@ -589,7 +659,10 @@ The installer, and later Settings, shows **"Import from…"** with:
 
 **Safety**
 - The source browser must be closed, because open tabs are only consistent then. The installer
-  asks the user to close it and **never** force-closes it.
+  asks the user to close it and **never** force-closes it. Settings' import then waits once, until
+  15 s have passed since the profile's last write, and stops with a message when the profile is still
+  written, changes while it is read, or contains a link, a junction or a special file (THREAT_MODEL
+  I2, I4).
 - Read-only: the source is never modified. Everything is copied, and verified (hash plus SQLite
   integrity) before use.
 
@@ -625,8 +698,8 @@ The installer, and later Settings, shows **"Import from…"** with:
 **Rules**
 - Never bypass another browser's protection (for example Chrome's app-bound encryption).
   Techniques for that are what password-stealing malware uses, and contradict "most secure".
-- Every import writes a short local report: what was imported, counts per type, and what was skipped
-  and why. The report contains no secrets.
+- Every import writes a short local report: what was imported, counts per type, what was skipped
+  and why; Settings' import also says whether it was stopped. The report contains no secrets.
 
 ### 7.8 Portable encryption **[owner: passphrase-encrypted]**
 - How it works: portable profiles encrypt saved passwords and cookies with a random profile key.

@@ -246,8 +246,9 @@ directly, its renderer, utility and GPU processes through Chromium's own launch 
 stop it with an illegal instruction; the AVX2 package, run the same way as the control, must stop so.
 
 **Fuzzing (S.2, P4.9, P3.22).** libFuzzer with AddressSanitizer, in its own out folder (`is_asan = true`,
-`use_libfuzzer = true`, a release and static build): `thoron_update_manifest_fuzzer`,
-`thoron_update_delta_list_fuzzer`, `thoron_portable_key_file_fuzzer` and `thoron_open_tabs_fuzzer`, each started
+`use_libfuzzer = true`, `dcheck_always_on = true`, `treat_warnings_as_errors = false`, a release and static build):
+`thoron_update_manifest_fuzzer`, `thoron_update_delta_list_fuzzer`, `thoron_update_key_statement_fuzzer`,
+`thoron_update_release_record_fuzzer`, `thoron_portable_key_file_fuzzer` and `thoron_open_tabs_fuzzer`, each started
 from its seeds (`thoron-qa-mail update-fuzz seeds`; the golden session files of `tools/migrate/tests/data/sessions`)
 with `-max_total_time`. On Windows the AddressSanitizer build of these targets stops in the build's own `protoc`,
 so they run on Linux.

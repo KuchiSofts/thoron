@@ -754,12 +754,14 @@ fn steps<D: Desktop>(system: &dyn System, desktop: &D, r: &mut Ps) -> Result<(),
         let request = the_request::<D>(&windows)?;
         press_enter(system, request)?;
         let end = system.now_ms() + 90_000;
-        let mut again = system.now_ms() + 20_000;
+        // 30 s: the import itself waits up to 16 s for the other browser's last writes (THREAT_MODEL I2)
+        let mut again = system.now_ms() + 30_000;
         let mut presses = 1;
         r.set("presses", Ps::Int(presses));
         let ended = |status: &Ps| {
             let text = status.text().to_lowercase();
-            text.contains("succeeded") || text.contains("failed")
+            // a refused import has ended too: Enter would start it again
+            text.contains("succeeded") || text.contains("failed") || text.contains("refused")
         };
         let status = loop {
             system.sleep(3000);
@@ -769,7 +771,7 @@ fn steps<D: Desktop>(system: &dyn System, desktop: &D, r: &mut Ps) -> Result<(),
                 press_enter(system, request)?;
                 presses += 1;
                 r.set("presses", Ps::Int(presses));
-                again = system.now_ms() + 20_000;
+                again = system.now_ms() + 30_000;
             }
             if ended(&status) || system.now_ms() >= end {
                 break status;

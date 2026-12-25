@@ -55,6 +55,9 @@ pub struct How {
     /// The release is kept as refused before (ROADMAP P3.47) with this reason, in the update folder's
     /// refused-release beside the program folder: the daily look downloads nothing.
     pub refused_before: Option<&'static str>,
+    /// Before the run, the update folder's `update-serial` is one above the release's (ROADMAP P3.49), as a browser of
+    /// the copy leaves it that accepted a newer manifest; it is removed after the run, as the cases share the folder.
+    pub seen_by_a_browser: bool,
     /// After the run, the update folder's refused-release must name the release with this reason (ROADMAP P3.47),
     /// which proves the write of the Setup built.
     pub kept_after: Option<&'static str>,
@@ -209,6 +212,19 @@ pub fn cases() -> Vec<Case> {
             16,
             "was not downloaded again: its installer refused it before, because Thoron is installed for every user",
         ),
+        // P3.49: a browser of the copy accepted a newer manifest, so this one is a replay for Setup too, and nothing is
+        // downloaded (the release has no installer to download)
+        case(
+            "scheduled replayed",
+            How {
+                seen_by_a_browser: true,
+                no_installer: true,
+                ..program(&["158.0.8127.3010"])
+            },
+            &["--scheduled", "--variant=win-x64-avx2"],
+            2,
+            "cannot verify the release (replayed)",
+        ),
         // P3.47: a run by hand whose installer says why it installed nothing: Thoron is installed for every user
         // and it started that copy (3), a newer version is installed (4), the person pressed Cancel (125)
         case(
@@ -275,6 +291,7 @@ pub fn log_problems(update: &Path) -> Vec<String> {
         ("metered", true, None),
         ("take_up", true, None),
         ("refused_before", true, None),
+        ("replayed", true, None),
         ("every_user_copy", false, Some("installer=3")),
         ("newer_installed", false, Some("installer=4")),
         ("cancelled", false, Some("installer=125")),
@@ -434,7 +451,19 @@ pub fn run(setup: &Path, stand_in: &Path, installs: &Path, work: &Path, out: &mu
             }
             extra.push(format!("--program-folder={}", program_folder.display()));
         }
+        let copy_serial = work.join("Update").join("update-serial");
+        if case.how.seen_by_a_browser {
+            let manifest = thoron_common::pyjson::loads_bytes(&std::fs::read(folder.join("update.json"))?)
+                .map_err(|e| Error::Value(e.to_string()))?;
+            let serial = manifest["serial"]
+                .as_int()
+                .ok_or_else(|| Error::Value("update.json has no serial".into()))?;
+            std::fs::write(&copy_serial, format!("{}\n", serial + 1))?;
+        }
         let (code, said) = run_setup(setup, &folder, &work.join("message.txt"), &extra, case.how.ends_with)?;
+        if case.how.seen_by_a_browser {
+            std::fs::remove_file(&copy_serial)?;
+        }
         let ok = judge(code, &said, case.want, case.words);
         let shown: String = said.chars().take(110).collect();
         let _ = writeln!(

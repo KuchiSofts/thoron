@@ -42,8 +42,8 @@ problems.
 
 Every release since the first (0.1.5) has traceable builds, signed checksums, signed self-updates, built-in ad
 and phishing/malware blocking, and the portable passphrase lock (with per-update profile snapshots on the
-portable updater's command line; automatic snapshots before major browser updates come later under ROADMAP
-P3.27). The upstream audit, the binary policy and the automated Chrome Releases watch run on every change.
+portable updater's command line; since 0.1.11 the browser also takes one before a new major version opens the
+profiles, ROADMAP P3.27). The upstream audit, the binary policy and the automated Chrome Releases watch run on every change.
 
 - Every release is built from a tagged commit, with build details in `BUILDINFO.json`.
 - `SHA256SUMS` and the update manifest are signed (Ed25519). The updater verifies the signature before
@@ -65,8 +65,9 @@ P3.27). The upstream audit, the binary policy and the automated Chrome Releases 
   ROADMAP **S.10**).
 - The updater never writes inside your profile. A portable copy's updater can take a verified snapshot of
   the profile before an update and put it back on a rollback. Since Thoron 0.1.11 the browser takes one by
-  itself at the first start of a new major version, before it opens the profiles (ROADMAP P3.27, P3.39); going
-  back to the version before from the About page is still being built.
+  itself at the first start of a new major version, before it opens the profiles (ROADMAP P3.27, P3.39).
+  From Thoron 0.1.12 a copy installed for one user can go back to the release it ran before from its About
+  page, once it has updated from a release it recorded; a portable copy goes back with its updater.
 - What the updater, the import and portable encryption defend against, and what they do not, is in
   [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md).
 - Every Windows program of a release is checked for ASLR, DEP, Control Flow Guard and hardware shadow stacks

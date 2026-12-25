@@ -330,6 +330,19 @@ fn test_waiting_until_the_processes_stand_still() {
 }
 
 #[test]
+fn test_a_sample_taken_before_the_browser_was_at_rest_has_one_note() {
+    let gc = "garbage collection could not be forced: timed out";
+    let restless = "the browser's processes did not stand still within 60 s";
+    assert_eq!(soak::unsettled(String::new(), true, 60.0), None);
+    assert_eq!(soak::unsettled(gc.into(), true, 60.0), Some(gc.into()));
+    assert_eq!(soak::unsettled(String::new(), false, 60.0), Some(restless.into()));
+    assert_eq!(
+        soak::unsettled(gc.into(), false, 60.0),
+        Some(format!("{gc}; {restless}"))
+    );
+}
+
+#[test]
 fn test_lengths_of_time() {
     let got: Vec<f64> = ["8h", "5m", "90s", "45", "1.5h", " 10 M "]
         .iter()

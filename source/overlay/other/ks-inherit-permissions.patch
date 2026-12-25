@@ -1,0 +1,292 @@
+Thoron: what an update moves into the profile takes the profile's permissions.
+
+A browser with an administrator's full token (User Account Control off, or the built-in administrator) unpacks each
+extension, component and package in C:\Windows\SystemTemp, which only administrators may open, and then moves it into
+the profile. A move inside a volume keeps the permissions of the place it came from. Once the browser runs as an
+ordinary user, Windows refuses it those folders: every extension that updated in between fails with ERR_FILE_NOT_FOUND
+although its files are whole, and so do the browser's components (ROADMAP P2.44).
+
+After each of the three moves (an extension's version folder, a component's version folder, a cached package) the moved
+folder or file drops the permissions it brought and takes what the folder it now lies in hands down, as a newly made one
+does. Only for such an account; for any other the folders stay as they are. The unpacking itself stays where Chromium
+does it, in the folder no other program can write to. When the folder above hands nothing down, or Windows
+refuses the change, the log says so and the installation goes on as before.
+
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clause
+
+diff --git a/base/win/security_util.cc b/base/win/security_util.cc
+index cbb773c5b1e24349912ea55f6a2eb7a4f493321c..755b0418f7dc02bba4671358dc2bdde7a968c3c6 100644
+--- a/base/win/security_util.cc
++++ b/base/win/security_util.cc
+@@ -7,11 +7,15 @@
+ #include <windows.h>
+ #include <winternl.h>
+ 
++#include <aclapi.h>
++
+ #include <optional>
++#include <string>
+ 
+ #include "base/check.h"
+ #include "base/containers/to_vector.h"
+ #include "base/files/file_path.h"
++#include "base/files/file_util.h"
+ #include "base/logging.h"
+ #include "base/threading/scoped_blocking_call.h"
+ #include "base/win/access_control_list.h"
+@@ -143,6 +147,67 @@ bool HasAccessToPath(const FilePath& path,
+   return true;
+ }
+ 
++namespace {
++
++// Whether what is put into |dir| gets permissions from it: a file, or with
++// |for_directory| a directory and what is in that.
++bool HandsDownPermissions(const FilePath& dir, bool for_directory) {
++  std::optional<SecurityDescriptor> sd =
++      SecurityDescriptor::FromFile(dir, DACL_SECURITY_INFORMATION);
++  if (!sd || !sd->dacl() || !sd->dacl()->get()) {
++    return false;
++  }
++  PACL pacl = sd->dacl()->get();
++  BYTE handed_down = 0;
++  for (DWORD ace_index = 0; ace_index < pacl->AceCount; ++ace_index) {
++    PACCESS_ALLOWED_ACE ace = nullptr;
++    if (::GetAce(pacl, ace_index, reinterpret_cast<LPVOID*>(&ace)) &&
++        ace->Header.AceType == ACCESS_ALLOWED_ACE_TYPE &&
++        !(ace->Header.AceFlags & NO_PROPAGATE_INHERIT_ACE)) {
++      handed_down |= ace->Header.AceFlags;
++    }
++  }
++  const BYTE needed = for_directory ? OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
++                                    : OBJECT_INHERIT_ACE;
++  return (handed_down & needed) == needed;
++}
++
++}  // namespace
++
++bool InheritPermissionsFromParent(const FilePath& path) {
++  DCHECK(!path.empty());
++  base::ScopedBlockingCall scoped_blocking_call(FROM_HERE,
++                                                base::BlockingType::MAY_BLOCK);
++  if (!HandsDownPermissions(path.DirName(), DirectoryExists(path))) {
++    LOG(ERROR) << "No permissions to inherit for \"" << path.value() << "\"";
++    return false;
++  }
++  // An empty list that is not protected: only what is inherited stays.
++  ACL no_entries;
++  if (!::InitializeAcl(&no_entries, sizeof(no_entries), ACL_REVISION)) {
++    return false;
++  }
++  std::wstring name = path.value();
++  const DWORD error = ::SetNamedSecurityInfo(
++      name.data(), SE_FILE_OBJECT,
++      DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION,
++      /*psidOwner=*/nullptr, /*psidGroup=*/nullptr, &no_entries,
++      /*pSacl=*/nullptr);
++  if (error != ERROR_SUCCESS) {
++    ::SetLastError(error);
++    PLOG(ERROR) << "Failed to inherit permissions for \"" << path.value()
++                << "\"";
++    return false;
++  }
++  return true;
++}
++
++void InheritPermissionsIfDefaultAdmin(const FilePath& path) {
++  if (::base::internal::IsUserDefaultAdmin()) {
++    InheritPermissionsFromParent(path);
++  }
++}
++
+ std::vector<Sid> CloneSidVector(const std::vector<Sid>& sids) {
+   return base::ToVector(sids, &Sid::Clone);
+ }
+diff --git a/base/win/security_util.h b/base/win/security_util.h
+index 0ec44d5d1e4f1593a86241a173260f64d2c1b0af..d51de04a228232487207a6aa78ab699fe3e11fae 100644
+--- a/base/win/security_util.h
++++ b/base/win/security_util.h
+@@ -45,6 +45,18 @@ BASE_EXPORT bool HasAccessToPath(const FilePath& path,
+                                  DWORD access_mask,
+                                  DWORD inheritance);
+ 
++// Gives |path|, and everything in it when it is a directory, the permissions
++// that the directory it is in hands down, in place of those it came with. A
++// file or directory moved inside a volume keeps the permissions of the place it
++// was moved from. Changes nothing and returns false when that directory hands
++// down no permissions: |path| would be left with none at all.
++BASE_EXPORT bool InheritPermissionsFromParent(const FilePath& path);
++
++// The same for |path| that was made by CreateNewTempDirectory() and moved: only
++// for the default admin, whose temporary directories nobody but administrators
++// may open. Does nothing for anyone else.
++BASE_EXPORT void InheritPermissionsIfDefaultAdmin(const FilePath& path);
++
+ // Clone a vector of Sids.
+ BASE_EXPORT std::vector<Sid> CloneSidVector(const std::vector<Sid>& sids);
+ 
+diff --git a/base/win/security_util_unittest.cc b/base/win/security_util_unittest.cc
+index 2dc0e627a31386eed32ff3a4981ff02f5a2e95b4..9616732b202571217656da90ba539b0e5df1b858 100644
+--- a/base/win/security_util_unittest.cc
++++ b/base/win/security_util_unittest.cc
+@@ -11,9 +11,11 @@
+ #include <aclapi.h>
+ #include <sddl.h>
+ 
++#include <string>
+ #include <utility>
+ 
+ #include "base/files/file.h"
++#include "base/files/file_util.h"
+ #include "base/files/scoped_temp_dir.h"
+ #include "base/strings/string_number_conversions_win.h"
+ #include "base/test/test_file_util.h"
+@@ -39,6 +41,8 @@ constexpr wchar_t kBaseDirDacl[] = L"D:P(A;OICI;FA;;;WD)";
+ constexpr wchar_t kTest1InheritedDacl[] = L"D:(A;ID;FA;;;WD)";
+ constexpr wchar_t kBaseDir2Dacl[] = L"D:PAI(A;OICI;FR;;;AU)(A;OICI;FA;;;WD)";
+ constexpr wchar_t kTest2InheritedDacl[] = L"D:AI(A;ID;FR;;;AU)(A;ID;FA;;;WD)";
++constexpr wchar_t kInheritedDirDacl[] =
++    L"D:AI(A;OICIID;FR;;;AU)(A;OICIID;FA;;;WD)";
+ constexpr wchar_t kBaseDir2DaclNoInherit[] =
+     L"D:P(A;OICI;FR;;;AU)(A;OICI;FA;;;WD)";
+ constexpr wchar_t kTest2InheritedDaclNoInherit[] = L"D:P(A;;FA;;;WD)";
+@@ -275,6 +279,47 @@ TEST(SecurityUtilTest, HasAccessToPathDirectory) {
+       HasAccessToPath(file_path, *sids, FILE_GENERIC_READ, NO_INHERITANCE));
+ }
+ 
++TEST(SecurityUtilTest, InheritPermissionsFromParent) {
++  ScopedTempDir temp_dir;
++  ASSERT_TRUE(temp_dir.CreateUniqueTempDir());
++  const FilePath from = temp_dir.GetPath().Append(L"from");
++  const FilePath to = temp_dir.GetPath().Append(L"to");
++  ASSERT_TRUE(CreateWithDacl(from, kBaseDirDacl, true));
++  ASSERT_TRUE(CreateWithDacl(to, kBaseDir2Dacl, true));
++  // Protected permissions of its own, as an administrator's temporary directory
++  // has them, and a file that has them from the directory.
++  ASSERT_TRUE(CreateWithDacl(from.Append(L"dir"), kBaseDirDacl, true));
++  ASSERT_TRUE(WriteFile(from.Append(L"dir").Append(L"file"), "content"));
++  ASSERT_TRUE(Move(from.Append(L"dir"), to.Append(L"dir")));
++  const FilePath dir = to.Append(L"dir");
++  const FilePath file = dir.Append(L"file");
++  EXPECT_EQ(kBaseDirDacl, GetFileDacl(dir));
++  EXPECT_EQ(kTest1InheritedDacl, GetFileDacl(file));
++
++  EXPECT_TRUE(InheritPermissionsFromParent(dir));
++  EXPECT_EQ(kInheritedDirDacl, GetFileDacl(dir));
++  EXPECT_EQ(kTest2InheritedDacl, GetFileDacl(file));
++  std::string content;
++  EXPECT_TRUE(ReadFileToString(file, &content));
++  EXPECT_EQ("content", content);
++
++  // A file alone.
++  ASSERT_TRUE(CreateWithDacl(from.Append(L"alone"), kBaseDacl, false));
++  ASSERT_TRUE(Move(from.Append(L"alone"), to.Append(L"alone")));
++  EXPECT_TRUE(InheritPermissionsFromParent(to.Append(L"alone")));
++  EXPECT_EQ(kTest2InheritedDacl, GetFileDacl(to.Append(L"alone")));
++
++  EXPECT_FALSE(InheritPermissionsFromParent(to.Append(L"missing")));
++
++  // Under a directory that hands nothing down it would be left with nothing.
++  const FilePath plain = temp_dir.GetPath().Append(L"plain");
++  ASSERT_TRUE(CreateWithDacl(plain, kBaseDacl, true));
++  ASSERT_TRUE(CreateWithDacl(from.Append(L"kept"), kBaseDirDacl, true));
++  ASSERT_TRUE(Move(from.Append(L"kept"), plain.Append(L"kept")));
++  EXPECT_FALSE(InheritPermissionsFromParent(plain.Append(L"kept")));
++  EXPECT_EQ(kBaseDirDacl, GetFileDacl(plain.Append(L"kept")));
++}
++
+ TEST(SecurityUtilTest, CloneSidVector) {
+   std::vector<Sid> sids =
+       Sid::FromKnownSidVector({WellKnownSid::kNull, WellKnownSid::kWorld});
+diff --git a/components/component_updater/component_installer.cc b/components/component_updater/component_installer.cc
+index 8676cf9612aeff910c5cd40087a2fa3b67682a5b..3709847b26b699e68fce52cecdd82d27a35b966e 100644
+--- a/components/component_updater/component_installer.cc
++++ b/components/component_updater/component_installer.cc
+@@ -43,6 +43,10 @@
+ #include "base/mac/mac_util.h"
+ #endif
+ 
++#if BUILDFLAG(IS_WIN)
++#include "base/win/security_util.h"
++#endif
++
+ namespace component_updater {
+ 
+ constexpr char kNullVersion[] = "0.0.0.0";
+@@ -203,6 +207,12 @@ Result ComponentInstaller::InstallHelper(const base::FilePath& unpack_path,
+     return Result(InstallError::MOVE_FILES_ERROR);
+   }
+ 
++#if BUILDFLAG(IS_WIN)
++  // A browser with an administrator's full token unpacks in a directory that
++  // only administrators may open, and the move keeps those permissions.
++  base::win::InheritPermissionsIfDefaultAdmin(local_install_path);
++#endif
++
+   // Acquire the ownership of the |local_install_path|.
+   base::ScopedTempDir install_path_owner;
+   if (!install_path_owner.Set(local_install_path)) {
+diff --git a/components/update_client/crx_cache.cc b/components/update_client/crx_cache.cc
+index 6e83c34755167d9cd2c6f2195d4988565838c44f..a583cadcb149f1aed566bb4d9026840d3411cc38 100644
+--- a/components/update_client/crx_cache.cc
++++ b/components/update_client/crx_cache.cc
+@@ -26,11 +26,16 @@
+ #include "base/task/thread_pool.h"
+ #include "base/threading/sequence_bound.h"
+ #include "base/types/expected.h"
++#include "build/build_config.h"
+ #include "components/prefs/json_pref_store.h"
+ #include "components/update_client/update_client_errors.h"
+ #include "components/update_client/utils.h"
+ #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+ 
++#if BUILDFLAG(IS_WIN)
++#include "base/win/security_util.h"
++#endif
++
+ namespace update_client {
+ 
+ // Intended to be used in a base::SequenceBound: functions may block.
+@@ -174,6 +179,11 @@ base::expected<base::FilePath, UnpackerError> CrxCacheImpl::Put(
+   if (!base::Move(file, dest)) {
+     return base::unexpected(UnpackerError::kFailedToAddToCache);
+   }
++#if BUILDFLAG(IS_WIN)
++  // A browser with an administrator's full token unpacks in a directory that
++  // only administrators may open, and the move keeps those permissions.
++  base::win::InheritPermissionsIfDefaultAdmin(dest);
++#endif
+   LOG_IF(ERROR, !base::IsDirectoryEmpty(file.DirName()))
+       << "Unexpected, directory not empty: " << file.DirName();
+   if (!DeleteEmptyDirectory(file.DirName())) {
+diff --git a/extensions/common/file_util.cc b/extensions/common/file_util.cc
+index 4c4765bde71edd0a0775433d37645a46289ec026..7999386d15dd5feb6b92dbfd0c9986ea412e4c34 100644
+--- a/extensions/common/file_util.cc
++++ b/extensions/common/file_util.cc
+@@ -46,6 +46,10 @@
+ #include "ui/base/l10n/l10n_util.h"
+ #include "url/gurl.h"
+ 
++#if BUILDFLAG(IS_WIN)
++#include "base/win/security_util.h"
++#endif
++
+ using extensions::mojom::ManifestLocation;
+ 
+ namespace extensions::file_util {
+@@ -216,6 +220,13 @@ base::FilePath InstallExtension(const base::FilePath& unpacked_source_dir,
+     return base::FilePath();
+   }
+ 
++#if BUILDFLAG(IS_WIN)
++  // A browser with an administrator's full token unpacks in a directory that
++  // only administrators may open, and the move keeps those permissions: the
++  // extension would not load once the browser runs as an ordinary user.
++  base::win::InheritPermissionsIfDefaultAdmin(version_dir);
++#endif
++
+   // Flush one file in the new version_dir to make sure the dir move above is
+   // persisted on disk. This is guaranteed on POSIX systems. ExtensionPrefs
+   // is going to be updated with the new version_dir later. In the event of

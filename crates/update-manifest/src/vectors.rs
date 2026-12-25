@@ -4,7 +4,8 @@
 //! The test vectors of the C++ updater (ROADMAP P3.3): manifest_test_vectors.h, which manifest_unittest.cc reads.
 //! Every vector is made by this crate: the manifest bytes, the signature, and what check_update() makes of them.
 //! The cases are those of the crate's own tests (cases.rs), so the C++ updater is held to the same answers. The
-//! header is byte for byte the one the Python generator (make_test_vectors.py) made from the Python tool.
+//! header was byte for byte the one the Python generator made from the Python tool; since ROADMAP R.7 its comment
+//! names this tool instead of that script, which is gone.
 //!
 //! The header is no file of the repository: it is a new file in an overlay patch, so `--check` reads it from there.
 //!
@@ -31,8 +32,8 @@ pub const PATCH: &str = "source/overlay/other/ks-native-adblock-hook.patch";
 /// The spec, whose copies and vector some vectors are.
 pub const SPEC: &str = "docs/update/MANIFEST.md";
 
-const TEST_KEY_PHRASE: &[u8] = b"thoron-update test vectors: a key for tests only, never a release key";
-const OTHER_KEY_PHRASE: &[u8] = b"thoron-update test vectors: another key for tests only";
+pub(crate) const TEST_KEY_PHRASE: &[u8] = b"thoron-update test vectors: a key for tests only, never a release key";
+pub(crate) const OTHER_KEY_PHRASE: &[u8] = b"thoron-update test vectors: another key for tests only";
 /// A vector that shares less with the example is written out whole.
 const MIN_SHARED: usize = 16;
 /// What a vector says when the copy itself is wrong: the reference raised an error.
@@ -1494,14 +1495,14 @@ impl Vectors {
 // clang-format off
 
 // Test vectors for manifest_unittest.cc: {count} manifests and signatures, each
-// with what the reference tool (tools/update/manifest.py of Thoron's
-// repository) makes of it.
+// with what the reference tool (thoron-update-manifest, crates/update-manifest
+// of Thoron's repository) makes of it.
 //
-// MADE BY make_test_vectors.py. Do not edit: run the script again, or with
+// MADE BY thoron-update-manifest vectors. Do not edit: run it again, or with
 // --check to see that this file is what the reference gives.
 //
 // TEST KEY ONLY. The vectors are signed with a key made for these tests. Its
-// private half is the SHA-256 of a phrase in the script, so it is no secret
+// private half is the SHA-256 of a phrase in the tool, so it is no secret
 // and anyone can make the vectors again. It is not a release key and no build
 // of Thoron trusts it.
 

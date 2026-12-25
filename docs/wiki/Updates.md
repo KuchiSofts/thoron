@@ -87,6 +87,8 @@ installer until the next check in a running browser.
 | "Thoron `<version>` is available: a newer version of Thoron is already installed for you, so this copy doesn't install it." | The installer found a newer version already installed. This copy's own looks and its daily task do not download that release again; in `auto`, **Check again** tries it once more |
 | "Thoron couldn't verify the update information, so nothing was installed: `<why>` (`<code>`)." | Something about the release files did not check out. Nothing was installed |
 | A red line with a **Check again** button | The look or the download failed. Nothing was installed. The button looks once more |
+| "Update information last verified on `<date>`." under the update line | The day of the last look that verified the signed update information |
+| "Thoron hasn't been able to verify its update information since `<date>`, so it may be missing security fixes." under the update line | No look has verified the update information for 14 days. The app menu says it too ("Updates not verified"), unless it shows a newer release. Check the internet connection and the PC's date and time, or get the newest version from the releases page |
 
 `<version>` is the Thoron version followed by the build version in brackets ([Versions](Versions)). The
 reasons and the failures in the last two lines are listed on
@@ -196,6 +198,13 @@ A portable copy's `Application` folder can hold two versions: the one that start
 The version before is kept when Thoron's updater put the update in place; an update by copying the files
 keeps none.
 
+From Thoron 0.1.13 you go back from the About page: "Go back to Thoron 160.0.8195.8000", then **Go back**, then
+**Go back** again in the warning. Thoron starts again in the version before, and nothing is downloaded. After an
+update across a Chromium major version your profile is put back as it was before that update, once you agreed. A
+Thoron installed for you on Linux does the same.
+
+From the command line, also when Thoron does not start:
+
 1. Close Thoron.
 2. See what the folder holds, with the `thoron_update.exe` of any version folder:
 
@@ -239,6 +248,14 @@ PowerShell shows the exit code of the last command with `$LASTEXITCODE`.
 3. Put the copy you made before the update in its place, and start `Thoron.exe`.
 
 What you did after the backup (new bookmarks, saved passwords, open tabs) is only in the renamed folder.
+
+### A new version that crashes at start
+
+After three starts in a row that crashed, a portable copy and a Thoron installed for you go back to the version
+before by themselves and skip the failed release (from Thoron 0.1.13 on Linux too). When that update crossed a
+Chromium major version, Thoron 0.1.13 and later ask first what happens to your profile: put it back as it was
+before the update, keep it as it is, start the new version once more, or close. Nothing changes before you
+answer.
 
 ### An installed Thoron
 
@@ -288,7 +305,5 @@ against it, so Thoron finds the published releases by itself. To update by hand 
 ## Comes later
 
 - The update mode in Settings.
-- A rollback button for a portable copy, and an installed Thoron going back by itself after three crashed
-  starts of a new version.
 
 The full guide, with every command: [UPDATES.md](https://github.com/KuchiSofts/thoron/blob/main/docs/user/UPDATES.md).

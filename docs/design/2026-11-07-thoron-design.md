@@ -610,7 +610,10 @@ The installer, and later Settings, shows **"Import from…"** with:
 
 **Safety**
 - The source browser must be closed, because open tabs are only consistent then. The installer
-  asks the user to close it and **never** force-closes it.
+  asks the user to close it and **never** force-closes it. Settings' import then waits once, until
+  15 s have passed since the profile's last write, and stops with a message when the profile is still
+  written, changes while it is read, or contains a link, a junction or a special file (THREAT_MODEL
+  I2, I4).
 - Read-only: the source is never modified. Everything is copied, and verified (hash plus SQLite
   integrity) before use.
 
@@ -646,8 +649,8 @@ The installer, and later Settings, shows **"Import from…"** with:
 **Rules**
 - Never bypass another browser's protection (for example Chrome's app-bound encryption).
   Techniques for that are what password-stealing malware uses, and contradict "most secure".
-- Every import writes a short local report: what was imported, counts per type, and what was skipped
-  and why. The report contains no secrets.
+- Every import writes a short local report: what was imported, counts per type, what was skipped
+  and why; Settings' import also says whether it was stopped. The report contains no secrets.
 
 ### 7.8 Portable encryption **[owner: passphrase-encrypted]**
 - How it works: portable profiles encrypt saved passwords and cookies with a random profile key.

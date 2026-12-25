@@ -187,7 +187,7 @@ index a6086876f801e1444f86b24a32ec2fa3c38f6a45..88ded9041df7ed9584b5f93e1efed1bc
  chrome/app/vr_strings.grdp
  chrome/app/whats_new_strings.grdp
 diff --git a/chrome/app/settings_strings.grdp b/chrome/app/settings_strings.grdp
-index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..876349ff50894bca4a635a822b80049fdc587523 100644
+index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..bdc5c88a49f30469208a3a13a42e4e6a0a7c0769 100644
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
 @@ -3624,6 +3624,22 @@
@@ -213,7 +213,7 @@ index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..876349ff50894bca4a635a822b80049f
  
        <message name="IDS_SETTINGS_IMPORT_CHOOSE_FILE" desc="Text for the Choose File on dialog">
          Choose File
-@@ -3634,6 +3650,22 @@
+@@ -3634,6 +3650,26 @@
        <message name="IDS_SETTINGS_IMPORT_SUCCESS" desc="Message displayed after settings and bookmarks have been imported">
          Your bookmarks and settings are ready
        </message>
@@ -232,6 +232,10 @@ index 77d18ec349cc37f7cfad894ab35b7f35eadc6dd9..876349ff50894bca4a635a822b80049f
 +      </message>
 +      <message name="IDS_SETTINGS_IMPORT_CHANGED_CONTINUE" desc="Value of what opens at the start: the pages that were open when Thoron was last closed.">
 +        the pages that were open when it was last closed
++      </message>
++      <!-- Thoron (ROADMAP S.25, S.26): an import from another browser that stopped because that browser's profile was refused. -->
++      <message name="IDS_SETTINGS_IMPORT_REFUSED" desc="Shown in the import dialog when an import from another browser stopped because that browser's profile was still being written, changed while it was read, or contains a link or a special file such as a pipe. What was imported before it stopped stays.">
++        Thoron stopped the import because the other browser's profile was being written, changed while it was read, or contains a link or a special file. Anything imported before that stays. Close the other browser and try again; a profile that contains a link or a special file cannot be imported.
 +      </message>
        <message name="IDS_SETTINGS_IMPORT_NO_PROFILE_FOUND" desc="Message displayed when we do not find any supported browser to import from.">
          No supported browser found
@@ -1249,7 +1253,7 @@ index 6f0957d48299e596d4e4e79054f76aec52f77124..bb1f6633d3ef11bc2340ee111a0e84a9
 +  "+components/sessions/core",
  ]
 diff --git a/chrome/browser/importer/external_process_importer_client.cc b/chrome/browser/importer/external_process_importer_client.cc
-index cf319714e5c89d052477e42686a5ccdcdfdf9f5f..0581e9ecc6e566659e14a6dbbbbc1b9ad5bb735c 100644
+index cf319714e5c89d052477e42686a5ccdcdfdf9f5f..886bb391c52ecc6205c4043db7c0006f7a7969cf 100644
 --- a/chrome/browser/importer/external_process_importer_client.cc
 +++ b/chrome/browser/importer/external_process_importer_client.cc
 @@ -9,6 +9,7 @@
@@ -1283,7 +1287,7 @@ index cf319714e5c89d052477e42686a5ccdcdfdf9f5f..0581e9ecc6e566659e14a6dbbbbc1b9a
  
    mojo::PendingRemote<user_data_importer::mojom::BookmarkHtmlParser>
        bookmark_html_parser;
-@@ -126,6 +136,38 @@ void ExternalProcessImporterClient::OnImportFinished(
+@@ -126,6 +136,42 @@ void ExternalProcessImporterClient::OnImportFinished(
    Cleanup();
  }
  
@@ -1316,13 +1320,17 @@ index cf319714e5c89d052477e42686a5ccdcdfdf9f5f..0581e9ecc6e566659e14a6dbbbbc1b9a
 +  base::DictValue counts;
 +  counts.Set("imported", std::move(imported));
 +  counts.Set("left_out", std::move(left_out));
++  // Thoron (ROADMAP S.25, S.26): the import stopped because the source was
++  // refused. It comes from the utility process, so it is read only as a yes
++  // or no, never as a count, an index or a size.
++  counts.Set("refused", report->refused);
 +  process_importer_host_->SetThoronImportReport(std::move(counts));
 +}
 +
  void ExternalProcessImporterClient::OnImportItemStart(
      user_data_importer::ImportItem import_item) {
    if (cancelled_)
-@@ -257,6 +299,60 @@ void ExternalProcessImporterClient::OnAutofillFormDataImportGroup(
+@@ -257,6 +303,60 @@ void ExternalProcessImporterClient::OnAutofillFormDataImportGroup(
      bridge_->SetAutofillFormData(autofill_form_data_);
  }
  
@@ -1430,7 +1438,7 @@ index 42b466d3ce66beb8cbd6af2ac11d52b4e03507d5..dc6f9ab5d4c5da154c16ac0111f0443e
    // to process_importer_host_, which calls the ProfileWriter to record the
    // import data.  When the import process is done, process_importer_host_
 diff --git a/chrome/browser/importer/external_process_importer_host.cc b/chrome/browser/importer/external_process_importer_host.cc
-index 051ffd1259dd1373470c56e8a49dd21ad8e57170..c1a4e82d05e49f80dba003637d811e5e2b706311 100644
+index 051ffd1259dd1373470c56e8a49dd21ad8e57170..6145f30a773bb3efa7f50d92205da2aebdefb3a3 100644
 --- a/chrome/browser/importer/external_process_importer_host.cc
 +++ b/chrome/browser/importer/external_process_importer_host.cc
 @@ -6,7 +6,14 @@
@@ -1480,13 +1488,18 @@ index 051ffd1259dd1373470c56e8a49dd21ad8e57170..c1a4e82d05e49f80dba003637d811e5e
    CheckForLoadedModels(items);
  
    LaunchImportIfReady();
-@@ -81,9 +102,37 @@ void ExternalProcessImporterHost::NotifyImportItemEnded(
+@@ -81,9 +102,42 @@ void ExternalProcessImporterHost::NotifyImportItemEnded(
      observer_->ImportItemEnded(item);
  }
  
 +void ExternalProcessImporterHost::SetThoronImportReport(
 +    base::DictValue counts) {
 +  thoron_report_ = std::move(counts);
++}
++
++bool ExternalProcessImporterHost::thoron_import_refused() const {
++  return thoron_report_ &&
++         thoron_report_->FindBool("refused").value_or(false);
 +}
 +
  void ExternalProcessImporterHost::NotifyImportEnded() {
@@ -1518,7 +1531,7 @@ index 051ffd1259dd1373470c56e8a49dd21ad8e57170..c1a4e82d05e49f80dba003637d811e5e
    if (observer_)
      observer_->ImportEnded();
    delete this;
-@@ -133,16 +182,28 @@ void ExternalProcessImporterHost::ShowWarningDialog() {
+@@ -133,16 +187,28 @@ void ExternalProcessImporterHost::ShowWarningDialog() {
    importer::ShowImportLockDialog(
        parent_window_,
        base::BindOnce(&ExternalProcessImporterHost::OnImportLockDialogEnd,
@@ -1553,7 +1566,7 @@ index 051ffd1259dd1373470c56e8a49dd21ad8e57170..c1a4e82d05e49f80dba003637d811e5e
        is_source_readable_ = true;
        LaunchImportIfReady();
      } else {
-@@ -153,6 +214,29 @@ void ExternalProcessImporterHost::OnImportLockDialogEnd(bool is_continue) {
+@@ -153,6 +219,29 @@ void ExternalProcessImporterHost::OnImportLockDialogEnd(bool is_continue) {
    }
  }
  
@@ -1584,7 +1597,7 @@ index 051ffd1259dd1373470c56e8a49dd21ad8e57170..c1a4e82d05e49f80dba003637d811e5e
      const user_data_importer::SourceProfile& source_profile) {
    if (source_profile.importer_type != user_data_importer::TYPE_FIREFOX) {
 diff --git a/chrome/browser/importer/external_process_importer_host.h b/chrome/browser/importer/external_process_importer_host.h
-index e30cfba33a058c8fab9fedceab4563af4c358338..471cbc6ad58ba438c16d291b14aeeeeb2b2d6a01 100644
+index e30cfba33a058c8fab9fedceab4563af4c358338..330ee54a7e481c9aee0b24412f919114ac777266 100644
 --- a/chrome/browser/importer/external_process_importer_host.h
 +++ b/chrome/browser/importer/external_process_importer_host.h
 @@ -8,13 +8,17 @@
@@ -1605,7 +1618,7 @@ index e30cfba33a058c8fab9fedceab4563af4c358338..471cbc6ad58ba438c16d291b14aeeeeb
  #include "components/bookmarks/browser/base_bookmark_model_observer.h"
  #include "components/search_engines/template_url_service.h"
  #include "components/user_data_importer/common/importer_data_types.h"
-@@ -81,6 +85,10 @@ class ExternalProcessImporterHost
+@@ -81,6 +85,14 @@ class ExternalProcessImporterHost
    void NotifyImportItemEnded(user_data_importer::ImportItem item);
    void NotifyImportEnded();
  
@@ -1613,10 +1626,14 @@ index e30cfba33a058c8fab9fedceab4563af4c358338..471cbc6ad58ba438c16d291b14aeeeeb
 +  // Chromium-family importer, for the local report written when it ends.
 +  void SetThoronImportReport(base::DictValue counts);
 +
++  // Thoron (ROADMAP S.25, S.26): whether the Chromium-family importer stopped
++  // because it refused the source. Valid until ImportEnded returns.
++  bool thoron_import_refused() const;
++
   private:
    // ExternalProcessImporterHost deletes itself in OnImportEnded().
    ~ExternalProcessImporterHost() override;
-@@ -117,6 +125,14 @@ class ExternalProcessImporterHost
+@@ -117,6 +129,14 @@ class ExternalProcessImporterHost
    bool CheckForFirefoxLock(
        const user_data_importer::SourceProfile& source_profile);
  
@@ -1631,7 +1648,7 @@ index e30cfba33a058c8fab9fedceab4563af4c358338..471cbc6ad58ba438c16d291b14aeeeeb
    // Make sure BookmarkModel and TemplateURLService are loaded before import
    // process starts, if bookmarks and/or search engines are among the items
    // which are to be imported.
-@@ -150,6 +166,15 @@ class ExternalProcessImporterHost
+@@ -150,6 +170,15 @@ class ExternalProcessImporterHost
    // True if source profile is readable.
    bool is_source_readable_;
  
@@ -2449,7 +2466,7 @@ index 07a0e5b6616cc309fcad046156aaef81b0818493..e8eb639790e737719e288db5f99dee9e
        ExecInspectBackgroundPage();
        break;
 diff --git a/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts b/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
-index ca628e702953f73b9fbebcdc716b845c7978f1ba..fb89e8fa174f91fe425077cb58c1129673372d06 100644
+index ca628e702953f73b9fbebcdc716b845c7978f1ba..d9f711a8ef4149a63edbefcc9a1bd9a56d514b7f 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_browser_proxy.ts
 @@ -19,6 +19,14 @@ export interface BrowserProfile {
@@ -2467,6 +2484,15 @@ index ca628e702953f73b9fbebcdc716b845c7978f1ba..fb89e8fa174f91fe425077cb58c11296
  }
  
  /**
+@@ -29,6 +37,8 @@ export enum ImportDataStatus {
+   IN_PROGRESS = 'inProgress',
+   SUCCEEDED = 'succeeded',
+   FAILED = 'failed',
++  // Thoron (ROADMAP S.25, S.26): the other browser's profile was refused.
++  REFUSED = 'refused',
+ }
+ 
+ export interface ImportDataBrowserProxy {
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.css b/chrome/browser/resources/settings/people_page/import_data_dialog.css
 index 35085c9fdf56643df7aa027baf06519b52cb95d7..4c0f89d7cd5e7a76118d7ff9d15b9d071c8a68b3 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.css
@@ -2486,27 +2512,33 @@ index 35085c9fdf56643df7aa027baf06519b52cb95d7..4c0f89d7cd5e7a76118d7ff9d15b9d07
 +  overflow-wrap: anywhere;
 +}
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
-index a368f7d22dab9635a5a9eba5b65f0b18ea381227..70348212ca7d2efcd865fe2cb086de1d7f478087 100644
+index a368f7d22dab9635a5a9eba5b65f0b18ea381227..d8439b94960eb7920d89dd7d253007793ddcc872 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.html.ts
-@@ -20,6 +20,16 @@ export function getHtml(this: SettingsImportDataDialogElement) {
-             pref-key="bookmark_bar.show_on_all_tabs">
-         </settings-toggle-button>
+@@ -22,6 +22,22 @@ export function getHtml(this: SettingsImportDataDialogElement) {
        </div>
-+      <!-- Thoron (I5 of the threat model): the settings the import changed,
-+           each named; an address is text of its own, never a translation's
-+           argument. -->
-+      <div id="changedSettings" ?hidden="${!this.changedSettings_().length}">
-+        <div class="description">$i18n{importChangedSettings}</div>
-+        ${this.changedSettings_().map(item => html`
-+          <div class="changed-setting">
-+            ${item.label} <span class="changed-value">${item.value}</span>
-+          </div>`)}
-+      </div>
      </div>
  
++    <!-- Thoron (ROADMAP S.25, S.26): why the last import stopped. -->
++    <div id="refused" class="description" role="alert"
++        ?hidden="${!this.hasImportStatus_(ImportDataStatus.REFUSED)}">
++      $i18n{importRefused}
++    </div>
++    <!-- Thoron (I5 of the threat model): the settings the import changed,
++         each named, also when it stopped part way; an address is text of its
++         own, never a translation's argument. -->
++    <div id="changedSettings" ?hidden="${!this.changedSettings_().length}">
++      <div class="description">$i18n{importChangedSettings}</div>
++      ${this.changedSettings_().map(item => html`
++        <div class="changed-setting">
++          ${item.label} <span class="changed-value">${item.value}</span>
++        </div>`)}
++    </div>
++
      <div ?hidden="${this.hasImportStatus_(ImportDataStatus.SUCCEEDED)}">
-@@ -67,6 +77,30 @@ export function getHtml(this: SettingsImportDataDialogElement) {
+       <select id="browserSelect" class="md-select"
+           aria-label="$i18n{importFromLabel}"
+@@ -67,6 +83,30 @@ export function getHtml(this: SettingsImportDataDialogElement) {
              pref-key="import_dialog_autofill_form_data"
              label="$i18n{importAutofillFormData}" no-set-pref>
          </settings-checkbox>
@@ -2538,7 +2570,7 @@ index a368f7d22dab9635a5a9eba5b65f0b18ea381227..70348212ca7d2efcd865fe2cb086de1d
      </div>
    </div>
 diff --git a/chrome/browser/resources/settings/people_page/import_data_dialog.ts b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
-index 515cea435e5c09065f4be554b1627d7be243f58f..4c3a57fcac6ba0f3cfce90ab1527d6d48fc21423 100644
+index 515cea435e5c09065f4be554b1627d7be243f58f..bb9d08cb1b7ecf481a4d1c0683a527b92cd55ba5 100644
 --- a/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 +++ b/chrome/browser/resources/settings/people_page/import_data_dialog.ts
 @@ -63,9 +63,27 @@ export class SettingsImportDataDialogElement extends
@@ -2595,7 +2627,7 @@ index 515cea435e5c09065f4be554b1627d7be243f58f..4c3a57fcac6ba0f3cfce90ab1527d6d4
  
      PrefService.getInstance().whenInitialized().then(async () => {
        if (!this.isConnected) {
-@@ -175,7 +205,48 @@ export class SettingsImportDataDialogElement extends
+@@ -175,7 +205,51 @@ export class SettingsImportDataDialogElement extends
      this.selected_ = this.browserProfiles_[this.$.browserSelect.selectedIndex];
    }
  
@@ -2629,7 +2661,10 @@ index 515cea435e5c09065f4be554b1627d7be243f58f..4c3a57fcac6ba0f3cfce90ab1527d6d4
 +  }
 +
 +  protected changedSettings_(): Array<{label: string, value: string}> {
-+    if (!this.hasImportStatus_(ImportDataStatus.SUCCEEDED) ||
++    // Also when the import stopped part way: a setting handed over before the
++    // refusal stays changed (ROADMAP S.26).
++    if (!(this.hasImportStatus_(ImportDataStatus.SUCCEEDED) ||
++          this.hasImportStatus_(ImportDataStatus.REFUSED)) ||
 +        this.startSettingsBefore_ === null) {
 +      return [];
 +    }
@@ -9780,10 +9815,20 @@ index d9b2085047ed09ed8f717f093919b1f472808e1f..19b2b4da059b0dd6742f509e23ba2cc0
  
  #if BUILDFLAG(IS_MAC)
 diff --git a/chrome/browser/ui/webui/settings/import_data_handler.cc b/chrome/browser/ui/webui/settings/import_data_handler.cc
-index 9e8523ea452d31c56e1109ef18818e210889e5ee..74a21f369b5971c064b50a85bce48c4f75f31ae6 100644
+index 9e8523ea452d31c56e1109ef18818e210889e5ee..f8b30fa8ea7742b1ea7801af73774d02990d4a09 100644
 --- a/chrome/browser/ui/webui/settings/import_data_handler.cc
 +++ b/chrome/browser/ui/webui/settings/import_data_handler.cc
-@@ -150,6 +150,22 @@ void ImportDataHandler::HandleImportData(const base::ListValue& args) {
+@@ -41,6 +41,9 @@ namespace {
+ const char kImportStatusInProgress[] = "inProgress";
+ const char kImportStatusSucceeded[] = "succeeded";
+ const char kImportStatusFailed[] = "failed";
++// Thoron (ROADMAP S.25, S.26): the other browser's profile was refused, and
++// the dialog says why.
++const char kImportStatusRefused[] = "refused";
+ }  // namespace
+ 
+ ImportDataHandler::ImportDataHandler() : importer_host_(nullptr) {
+@@ -150,6 +153,22 @@ void ImportDataHandler::HandleImportData(const base::ListValue& args) {
    if (*type_dict.FindBool(prefs::kImportDialogSearchEngine)) {
      selected_items |= user_data_importer::SEARCH_ENGINES;
    }
@@ -9806,7 +9851,7 @@ index 9e8523ea452d31c56e1109ef18818e210889e5ee..74a21f369b5971c064b50a85bce48c4f
  
    const user_data_importer::SourceProfile& source_profile =
        importer_list_->GetSourceProfileAt(browser_index);
-@@ -231,6 +247,18 @@ void ImportDataHandler::SendBrowserProfileData(const std::string& callback_id) {
+@@ -231,6 +250,18 @@ void ImportDataHandler::SendBrowserProfileData(const std::string& callback_id) {
      browser_profile.Set(
          "autofillFormData",
          (browser_services & user_data_importer::AUTOFILL_FORM_DATA) != 0);
@@ -9825,8 +9870,26 @@ index 9e8523ea452d31c56e1109ef18818e210889e5ee..74a21f369b5971c064b50a85bce48c4f
  
      browser_profiles.Append(std::move(browser_profile));
    }
+@@ -258,12 +289,15 @@ void ImportDataHandler::ImportItemEnded(user_data_importer::ImportItem item) {
+ void ImportDataHandler::ImportEnded() {
+   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
+ 
++  // Thoron (ROADMAP S.25, S.26): asked while the host is still there.
++  const bool refused = importer_host_->thoron_import_refused();
+   importer_host_->set_observer(nullptr);
+   importer_host_ = nullptr;
+ 
+   FireWebUIListener("import-data-status-changed",
+-                    base::Value(import_did_succeed_ ? kImportStatusSucceeded
+-                                                    : kImportStatusFailed));
++                    base::Value(refused               ? kImportStatusRefused
++                                : import_did_succeed_ ? kImportStatusSucceeded
++                                                      : kImportStatusFailed));
+ }
+ 
+ void ImportDataHandler::FileSelected(const ui::SelectedFileInfo& file,
 diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-index 2fb9b5a72df664af25143c041a6403312cf91738..5fce2de945abb70c0e93b6eb381c5b1ad5ad219c 100644
+index 2fb9b5a72df664af25143c041a6403312cf91738..cdb593e76145fd5ef2616e0cc344140f405e5b52 100644
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 @@ -111,6 +111,7 @@
@@ -9837,7 +9900,7 @@ index 2fb9b5a72df664af25143c041a6403312cf91738..5fce2de945abb70c0e93b6eb381c5b1a
  #include "components/subresource_filter/core/browser/subresource_filter_features.h"
  #include "components/subscription_eligibility/subscription_eligibility_service.h"
  #include "components/supervised_user/core/common/features.h"
-@@ -1437,10 +1438,24 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
+@@ -1437,10 +1438,26 @@ void AddImportDataStrings(content::WebUIDataSource* html_source) {
        {"importSearch", IDS_SETTINGS_IMPORT_SEARCH_ENGINES_CHECKBOX},
        {"importAutofillFormData",
         IDS_SETTINGS_IMPORT_AUTOFILL_FORM_DATA_CHECKBOX},
@@ -9859,10 +9922,12 @@ index 2fb9b5a72df664af25143c041a6403312cf91738..5fce2de945abb70c0e93b6eb381c5b1a
 +      {"importChangedStartup", IDS_SETTINGS_IMPORT_CHANGED_STARTUP},
 +      {"importChangedNewTabPage", IDS_SETTINGS_IMPORT_CHANGED_NEW_TAB_PAGE},
 +      {"importChangedContinue", IDS_SETTINGS_IMPORT_CHANGED_CONTINUE},
++      // Thoron (ROADMAP S.25, S.26): why an import stopped.
++      {"importRefused", IDS_SETTINGS_IMPORT_REFUSED},
    };
    html_source->AddLocalizedStrings(kLocalizedStrings);
  }
-@@ -4313,6 +4328,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
+@@ -4313,6 +4330,33 @@ void AddSiteSettingsStrings(content::WebUIDataSource* html_source,
    // The exception placeholder should not be translated. See
    // crbug.com/40700443.
    html_source->AddString("addSiteExceptionPlaceholder", "[*.]example.com");
@@ -16196,10 +16261,10 @@ index 9aecb7847e3f707853bdc2db0fd05bc41223a0b0..cb43492c09c6a2777bc282364e3bb64f
    ]
  
 diff --git a/chrome/common/importer/importer_bridge.h b/chrome/common/importer/importer_bridge.h
-index 1738a3baff3e4a2f45de8c8c54c64e34156d1a1b..8d56f3682d63bf9634b26742ec0a34f4ecf78e6d 100644
+index 1738a3baff3e4a2f45de8c8c54c64e34156d1a1b..37bc6a45c741aaf9a0d6f7fb167bd6e7101947bc 100644
 --- a/chrome/common/importer/importer_bridge.h
 +++ b/chrome/common/importer/importer_bridge.h
-@@ -17,10 +17,36 @@
+@@ -17,10 +17,40 @@
  class GURL;
  struct ImporterAutofillFormDataEntry;
  
@@ -16231,12 +16296,16 @@ index 1738a3baff3e4a2f45de8c8c54c64e34156d1a1b..8d56f3682d63bf9634b26742ec0a34f4
 +  int extensions = 0;
 +  int extensions_skipped = 0;
 +  int open_tabs = 0;
++  // Thoron (ROADMAP S.25, S.26): the source was refused (a link, a profile
++  // still being written, or a file that changed while it was read), so the
++  // import stopped there.
++  bool refused = false;
 +};
 +
  class ImporterBridge : public base::RefCountedThreadSafe<ImporterBridge> {
   public:
    ImporterBridge();
-@@ -51,6 +77,29 @@ class ImporterBridge : public base::RefCountedThreadSafe<ImporterBridge> {
+@@ -51,6 +81,29 @@ class ImporterBridge : public base::RefCountedThreadSafe<ImporterBridge> {
    virtual void SetAutofillFormData(
        const std::vector<ImporterAutofillFormDataEntry>& entries) = 0;
  
@@ -16266,7 +16335,7 @@ index 1738a3baff3e4a2f45de8c8c54c64e34156d1a1b..8d56f3682d63bf9634b26742ec0a34f4
    // Notifies the coordinator that the import operation has begun.
    virtual void NotifyStarted() = 0;
  
-@@ -71,6 +120,10 @@ class ImporterBridge : public base::RefCountedThreadSafe<ImporterBridge> {
+@@ -71,6 +124,10 @@ class ImporterBridge : public base::RefCountedThreadSafe<ImporterBridge> {
    // external import process, since the importer only needs a few strings.
    virtual std::u16string GetLocalizedString(int message_id) = 0;
  
@@ -16278,7 +16347,7 @@ index 1738a3baff3e4a2f45de8c8c54c64e34156d1a1b..8d56f3682d63bf9634b26742ec0a34f4
    friend class base::RefCountedThreadSafe<ImporterBridge>;
  
 diff --git a/chrome/common/importer/profile_import.mojom b/chrome/common/importer/profile_import.mojom
-index 815b91161f772d93e6114b0843895cfd020275fb..fa6f15e96655bf152f3acba125e9ad3213427d75 100644
+index 815b91161f772d93e6114b0843895cfd020275fb..ab4a9931a70ae6e96b59d33954c8ba76f19e4df1 100644
 --- a/chrome/common/importer/profile_import.mojom
 +++ b/chrome/common/importer/profile_import.mojom
 @@ -7,6 +7,8 @@ module chrome.mojom;
@@ -16290,7 +16359,7 @@ index 815b91161f772d93e6114b0843895cfd020275fb..fa6f15e96655bf152f3acba125e9ad32
  import "url/mojom/url.mojom";
  
  [Native]
-@@ -57,6 +59,28 @@ struct ImportedPasswordForm {
+@@ -57,6 +59,31 @@ struct ImportedPasswordForm {
  // These are messages sent from the profile import process to the browser.
  // These messages send information about the status of the import and individual
  // import tasks.
@@ -16314,12 +16383,15 @@ index 815b91161f772d93e6114b0843895cfd020275fb..fa6f15e96655bf152f3acba125e9ad32
 +  int32 extensions;
 +  int32 extensions_skipped;
 +  int32 open_tabs;
++  // Thoron (ROADMAP S.25, S.26): the import stopped because the source was
++  // refused. Sent by the utility process, so only a yes or no.
++  bool refused;
 +};
 +
  interface ProfileImportObserver {
    OnImportStart();
    OnImportFinished(bool succeeded, string error_msg);
-@@ -83,6 +107,27 @@ interface ProfileImportObserver {
+@@ -83,6 +110,27 @@ interface ProfileImportObserver {
    OnAutofillFormDataImportStart(uint32 total_autofill_form_data_entry_count);
    OnAutofillFormDataImportGroup(
        array<ImporterAutofillFormDataEntry> autofill_form_data_entry_group);
@@ -17900,10 +17972,10 @@ index 6daab6abc938eedd90b9ba4cce01ab6291a37dc1..f3e13103462901cc0c289afbd41e62de
    "+components/user_data_importer/utility",
 diff --git a/chrome/utility/importer/chromium_family_importer.cc b/chrome/utility/importer/chromium_family_importer.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..4c750ac03d23614f037f42f37f76e708eedbed06
+index 0000000000000000000000000000000000000000..ed04912c9f8e479df27c8fb45c53d06238c91cef
 --- /dev/null
 +++ b/chrome/utility/importer/chromium_family_importer.cc
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,267 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -17913,7 +17985,9 @@ index 0000000000000000000000000000000000000000..4c750ac03d23614f037f42f37f76e708
 +#include <utility>
 +#include <vector>
 +
++#include "base/functional/bind.h"
 +#include "base/memory/raw_ptr.h"
++#include "base/memory/scoped_refptr.h"
 +#include "base/strings/string_util.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "chrome/common/importer/importer_autofill_form_data_entry.h"
@@ -18107,7 +18181,16 @@ index 0000000000000000000000000000000000000000..4c750ac03d23614f037f42f37f76e708
 +      bridge_->GetLocalizedString(IDS_BOOKMARK_GROUP_FROM_CHROMIUM_FAMILY),
 +      browser_name, nullptr);
 +
-+  cf::ChromiumFamilyReader reader(options);
++  reader_ = std::make_unique<cf::ChromiumFamilyReader>(options);
++  // A browser closed a moment ago has just written its files: the reader
++  // waits for them, once, before anything is read (THREAT_MODEL I2).
++  reader_->WaitUntilQuiet(base::BindOnce(&ChromiumFamilyImporter::ImportItems,
++                                         base::WrapRefCounted(this), items));
++}
++
++void ChromiumFamilyImporter::ImportItems(
++    uint16_t items,
++    cf::ChromiumFamilyReader::Refusal refusal) {
 +  BridgeAdapter adapter(bridge_.get());
 +
 +  // Drive one item at a time so the progress UI sees each start and end. The
@@ -18119,13 +18202,19 @@ index 0000000000000000000000000000000000000000..4c750ac03d23614f037f42f37f76e708
 +      user_data_importer::AUTOFILL_FORM_DATA, user_data_importer::PASSWORDS,
 +      user_data_importer::COOKIES, user_data_importer::HOME_PAGE,
 +      user_data_importer::EXTENSIONS, user_data_importer::OPEN_TABS};
++  // A refused source brings nothing over, and no item more is started once
++  // one was refused: what came over before stays (ROADMAP S.26).
 +  cf::ChromiumFamilyReader::Stats stats;
++  stats.refused = refusal;
 +  for (user_data_importer::ImportItem item : kOrder) {
++    if (stats.refused != cf::ChromiumFamilyReader::Refusal::kNone) {
++      break;
++    }
 +    if (!(items & item) || cancelled()) {
 +      continue;
 +    }
 +    bridge_->NotifyItemStarted(item);
-+    stats = reader.Import(item, &adapter);  // the counts so far
++    stats = reader_->Import(item, &adapter);  // the counts so far
 +    bridge_->NotifyItemEnded(item);
 +  }
 +
@@ -18148,15 +18237,18 @@ index 0000000000000000000000000000000000000000..4c750ac03d23614f037f42f37f76e708
 +  counts.extensions_skipped = stats.extensions_skipped;
 +  counts.open_tabs = stats.open_tabs;
 +  counts.databases_refused = stats.databases_refused;
++  counts.refused = stats.refused != cf::ChromiumFamilyReader::Refusal::kNone;
 +  bridge_->ReportThoronImport(counts);
++  // The copies of the other browser's files go now, not with the importer.
++  reader_.reset();
 +  bridge_->NotifyEnded();
 +}
 diff --git a/chrome/utility/importer/chromium_family_importer.h b/chrome/utility/importer/chromium_family_importer.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..ceb675a6d6e938f56ed905d2eb9e762821ee2f48
+index 0000000000000000000000000000000000000000..b862f919effd415f8f1820cd5c6d389783be9e61
 --- /dev/null
 +++ b/chrome/utility/importer/chromium_family_importer.h
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,46 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -18165,7 +18257,10 @@ index 0000000000000000000000000000000000000000..ceb675a6d6e938f56ed905d2eb9e7628
 +
 +#include <stdint.h>
 +
++#include <memory>
++
 +#include "chrome/utility/importer/importer.h"
++#include "components/user_data_importer/chromium_family/chromium_family_reader.h"
 +
 +// Thoron (ROADMAP P3.14): the utility-process importer for a Chromium-family
 +// browser profile. Thin glue over
@@ -18185,11 +18280,23 @@ index 0000000000000000000000000000000000000000..ceb675a6d6e938f56ed905d2eb9e7628
 +
 + private:
 +  ~ChromiumFamilyImporter() override;
++
++  // Imports the chosen items once the reader has looked at the source
++  // (ROADMAP S.26): a refused source brings nothing over, and the report says
++  // it was refused.
++  void ImportItems(
++      uint16_t items,
++      user_data_importer::chromium_family::ChromiumFamilyReader::Refusal
++          refusal);
++
++  // Kept from StartImport to the end of the import, across the wait.
++  std::unique_ptr<user_data_importer::chromium_family::ChromiumFamilyReader>
++      reader_;
 +};
 +
 +#endif  // CHROME_UTILITY_IMPORTER_CHROMIUM_FAMILY_IMPORTER_H_
 diff --git a/chrome/utility/importer/external_process_importer_bridge.cc b/chrome/utility/importer/external_process_importer_bridge.cc
-index 67092331c3801deddd2848162f5e4f3d41bff257..233f73db61694de134ff4e7a02e1a5421b0db774 100644
+index 67092331c3801deddd2848162f5e4f3d41bff257..dcb88e7bf64a38034b9a382c4f5da5af896111db 100644
 --- a/chrome/utility/importer/external_process_importer_bridge.cc
 +++ b/chrome/utility/importer/external_process_importer_bridge.cc
 @@ -17,6 +17,8 @@
@@ -18260,7 +18367,7 @@ index 67092331c3801deddd2848162f5e4f3d41bff257..233f73db61694de134ff4e7a02e1a542
  void ExternalProcessImporterBridge::NotifyStarted() {
    observer_->OnImportStart();
  }
-@@ -149,6 +196,30 @@ void ExternalProcessImporterBridge::NotifyItemEnded(
+@@ -149,6 +196,31 @@ void ExternalProcessImporterBridge::NotifyItemEnded(
    observer_->OnImportItemFinished(item);
  }
  
@@ -18285,6 +18392,7 @@ index 67092331c3801deddd2848162f5e4f3d41bff257..233f73db61694de134ff4e7a02e1a542
 +  report->extensions_skipped = counts.extensions_skipped;
 +  report->open_tabs = counts.open_tabs;
 +  report->databases_refused = counts.databases_refused;
++  report->refused = counts.refused;
 +  observer_->OnThoronImportReport(std::move(report));
 +}
 +
@@ -59490,10 +59598,10 @@ index 0000000000000000000000000000000000000000..efa51aa54b2f5bfcb132213c0491e5d0
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_IMPORT_BRIDGE_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.cc b/components/user_data_importer/chromium_family/chromium_family_reader.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2e9b9cd68
+index 0000000000000000000000000000000000000000..b9244ef4cbb9ebb1508efdcbd8a948db7e0cd27f
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.cc
-@@ -0,0 +1,790 @@
+@@ -0,0 +1,1080 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -59504,14 +59612,20 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +#include <string_view>
 +#include <utility>
 +
++#include "base/files/file.h"
 +#include "base/files/file_enumerator.h"
 +#include "base/files/file_util.h"
++#include "base/functional/bind.h"
 +#include "base/json/json_reader.h"
++#include "base/location.h"
 +#include "base/strings/string_number_conversions.h"
 +#include "base/strings/string_util.h"
 +#include "base/strings/utf_string_conversions.h"
++#include "base/task/sequenced_task_runner.h"
++#include "base/time/clock.h"
 +#include "base/time/time.h"
 +#include "base/values.h"
++#include "build/build_config.h"
 +#include <optional>
 +#include "components/sessions/core/session_command.h"
 +#include "components/sessions/core/session_types.h"
@@ -59520,6 +59634,10 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +#include "sql/database.h"
 +#include "sql/statement.h"
 +#include "url/gurl.h"
++
++#if BUILDFLAG(IS_POSIX)
++#include <sys/stat.h>
++#endif
 +
 +#if BUILDFLAG(IS_WIN)
 +#include "components/user_data_importer/chromium_family/password_decryptor_win.h"
@@ -59546,6 +59664,137 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +constexpr base::FilePath::CharType kLocalStateFile[] = FILE_PATH_LITERAL("Local State");
 +constexpr base::FilePath::CharType kNetworkDir[] = FILE_PATH_LITERAL("Network");
 +constexpr base::FilePath::CharType kCookiesFile[] = FILE_PATH_LITERAL("Cookies");
++constexpr base::FilePath::CharType kSessionsDir[] = FILE_PATH_LITERAL("Sessions");
++
++// THREAT_MODEL I2, as the CLI import tools: a source written less than this
++// ago may belong to a browser that is still closing.
++constexpr base::TimeDelta kQuietTime = base::Seconds(15);
++// A drive's clock may run a little ahead of this one: a date that far ahead
++// counts as now, one further ahead is a wrong clock, not a write.
++constexpr base::TimeDelta kClockSlack = base::Seconds(5);
++// The second look comes a second after the 15 s: the wait runs on the task
++// clock, and files are dated by the wall clock.
++constexpr base::TimeDelta kWaitMargin = base::Seconds(1);
++
++// A plain file: not a link, a folder, a pipe or a device (THREAT_MODEL I4).
++bool IsPlainFile(const base::FilePath& path) {
++#if BUILDFLAG(IS_POSIX)
++  base::stat_wrapper_t info;
++  return base::File::Lstat(path, &info) == 0 && S_ISREG(info.st_mode);
++#else
++  // base::IsLink is the attribute check for links and junctions; a OneDrive
++  // placeholder is a plain file.
++  return base::PathExists(path) && !base::DirectoryExists(path) &&
++         !base::IsLink(path);
++#endif
++}
++
++// A Linux browser marks its user data folder with three links of its own
++// (its process singleton, left behind after a crash): they name the computer
++// and the process, hold no profile data and are never read. As in the CLI
++// tools, they are left alone there, and only there.
++bool IsSingletonLink(const base::FilePath& file) {
++  constexpr base::FilePath::StringViewType kSingletons[] = {
++      FILE_PATH_LITERAL("SingletonLock"), FILE_PATH_LITERAL("SingletonCookie"),
++      FILE_PATH_LITERAL("SingletonSocket")};
++  const base::FilePath name = file.BaseName();
++  return std::ranges::contains(kSingletons, name.value()) &&
++         base::IsLink(file);
++}
++
++// Whether `path` still has the size and last write time it had in `before`.
++bool Unchanged(const base::FilePath& path, const base::File::Info& before) {
++  base::File::Info now;
++  return base::GetFileInfo(path, &now) && now.size == before.size &&
++         now.last_modified == before.last_modified;
++}
++
++// Holds what one Import call hands over until every file it copied is known
++// to be whole (THREAT_MODEL I2), in the order it came.
++class HeldBridge : public ChromiumFamilyImportBridge {
++ public:
++  void AddBookmarks(const std::vector<ImportedBookmarkEntry>& bookmarks,
++                    const std::u16string& top_level_folder_name) override {
++    Hold(base::BindOnce(
++        [](const std::vector<ImportedBookmarkEntry>& bookmarks,
++           const std::u16string& folder, ChromiumFamilyImportBridge* to) {
++          to->AddBookmarks(bookmarks, folder);
++        },
++        bookmarks, top_level_folder_name));
++  }
++  void SetHistory(const std::vector<ImporterURLRow>& rows) override {
++    Hold(base::BindOnce(
++        [](const std::vector<ImporterURLRow>& rows,
++           ChromiumFamilyImportBridge* to) { to->SetHistory(rows); },
++        rows));
++  }
++  void SetKeywords(
++      const std::vector<SearchEngineInfo>& search_engines) override {
++    Hold(base::BindOnce(
++        [](const std::vector<SearchEngineInfo>& engines,
++           ChromiumFamilyImportBridge* to) { to->SetKeywords(engines); },
++        search_engines));
++  }
++  void AddPasswordForm(const ImportedPasswordForm& form) override {
++    Hold(base::BindOnce(
++        [](const ImportedPasswordForm& form, ChromiumFamilyImportBridge* to) {
++          to->AddPasswordForm(form);
++        },
++        form));
++  }
++  void SetAutofillEntries(
++      const std::vector<ImportedAutofillEntry>& entries) override {
++    Hold(base::BindOnce(
++        [](const std::vector<ImportedAutofillEntry>& entries,
++           ChromiumFamilyImportBridge* to) {
++          to->SetAutofillEntries(entries);
++        },
++        entries));
++  }
++  void SetCookies(const std::vector<ImportedCookie>& cookies) override {
++    Hold(base::BindOnce(
++        [](const std::vector<ImportedCookie>& cookies,
++           ChromiumFamilyImportBridge* to) { to->SetCookies(cookies); },
++        cookies));
++  }
++  void SetStartupSettings(const ImportedStartupSettings& settings) override {
++    Hold(base::BindOnce(
++        [](const ImportedStartupSettings& settings,
++           ChromiumFamilyImportBridge* to) {
++          to->SetStartupSettings(settings);
++        },
++        settings));
++  }
++  void SetWebStoreExtensions(const std::vector<std::string>& ids) override {
++    Hold(base::BindOnce(
++        [](const std::vector<std::string>& ids,
++           ChromiumFamilyImportBridge* to) {
++          to->SetWebStoreExtensions(ids);
++        },
++        ids));
++  }
++  void SetOpenTabsSession(const std::vector<uint8_t>& session_file) override {
++    Hold(base::BindOnce(
++        [](const std::vector<uint8_t>& session_file,
++           ChromiumFamilyImportBridge* to) {
++          to->SetOpenTabsSession(session_file);
++        },
++        session_file));
++  }
++
++  void HandTo(ChromiumFamilyImportBridge* bridge) {
++    for (Call& call : calls_) {
++      std::move(call).Run(bridge);
++    }
++    calls_.clear();
++  }
++
++ private:
++  using Call = base::OnceCallback<void(ChromiumFamilyImportBridge*)>;
++  void Hold(Call call) { calls_.push_back(std::move(call)); }
++
++  std::vector<Call> calls_;
++};
 +
 +// The home page and startup pages: web pages only (http, https, file); a
 +// script or an internal page is never set as one.
@@ -59668,6 +59917,123 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +
 +ChromiumFamilyReader::~ChromiumFamilyReader() = default;
 +
++ChromiumFamilyReader::Refusal ChromiumFamilyReader::LookAtFiles(
++    base::Time now,
++    base::Time* newest) const {
++  const base::FilePath profile =
++      options_.profile_path.StripTrailingSeparators();
++  const base::FilePath user_data =
++      options_.user_data_path.StripTrailingSeparators();
++  const base::FilePath folders[] = {profile, profile.Append(kNetworkDir),
++                                    profile.Append(kSessionsDir)};
++  // A folder that is a link or junction is refused before anything in it is
++  // listed (THREAT_MODEL I4).
++  for (const base::FilePath& folder : folders) {
++    if (base::IsLink(folder)) {
++      return Refusal::kLink;
++    }
++  }
++  auto look_at = [now, newest](const base::FilePath& file,
++                               base::Time written) {
++    if (base::IsLink(file)) {
++      return Refusal::kLink;
++    }
++    if (!IsPlainFile(file)) {
++      return Refusal::kNotAFile;
++    }
++    if (newest && written <= now + kClockSlack) {
++      *newest = std::max(*newest, std::min(written, now));
++    }
++    return Refusal::kNone;
++  };
++  // Every file a type may copy is in one of these folders, or is Local State.
++  for (const base::FilePath& folder : folders) {
++    base::FileEnumerator files(folder, /*recursive=*/false,
++                               base::FileEnumerator::FILES);
++    for (base::FilePath file = files.Next(); !file.empty();
++         file = files.Next()) {
++      if (folder == user_data && IsSingletonLink(file)) {
++        continue;
++      }
++      const Refusal refusal =
++          look_at(file, files.GetInfo().GetLastModifiedTime());
++      if (refusal != Refusal::kNone) {
++        return refusal;
++      }
++    }
++  }
++  const base::FilePath local_state =
++      options_.user_data_path.Append(kLocalStateFile);
++  base::File::Info info;
++  if (base::GetFileInfo(local_state, &info)) {
++    return look_at(local_state, info.last_modified);
++  }
++  return Refusal::kNone;
++}
++
++ChromiumFamilyReader::Refusal ChromiumFamilyReader::CheckSource(
++    base::TimeDelta* wait) const {
++  const base::Time now =
++      options_.clock ? options_.clock->Now() : base::Time::Now();
++  // The newest write among the files (null if none).
++  base::Time newest;
++  const Refusal refusal = LookAtFiles(now, &newest);
++  if (refusal != Refusal::kNone) {
++    return refusal;
++  }
++  if (newest.is_null() || now - newest >= kQuietTime) {
++    return Refusal::kNone;
++  }
++  if (wait) {
++    *wait = kQuietTime - (now - newest) + kWaitMargin;
++  }
++  return Refusal::kWrittenRecently;
++}
++
++void ChromiumFamilyReader::WaitUntilQuiet(
++    base::OnceCallback<void(Refusal)> done) {
++  base::TimeDelta wait;
++  if (CheckSource(&wait) != Refusal::kWrittenRecently) {
++    wait = base::TimeDelta();
++  }
++  // One wait at most: the look after it decides.
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(&ChromiumFamilyReader::LookAgain,
++                     weak_factory_.GetWeakPtr(), std::move(done)),
++      wait);
++}
++
++void ChromiumFamilyReader::LookAgain(base::OnceCallback<void(Refusal)> done) {
++  if (stats_.refused == Refusal::kNone) {
++    stats_.refused = CheckSource(/*wait=*/nullptr);
++  }
++  // A task of its own, so `done` may destroy the reader.
++  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++      FROM_HERE, base::BindOnce(std::move(done), stats_.refused));
++}
++
++bool ChromiumFamilyReader::CopyAndRemember(
++    const base::FilePath& source,
++    const base::FilePath& destination) {
++  // A pipe, a device or a folder where a file belongs is never opened: a pipe
++  // would block the copy, and Cancel with it (THREAT_MODEL I4).
++  if (!IsPlainFile(source)) {
++    stats_.refused = Refusal::kNotAFile;
++    return false;
++  }
++  base::File::Info before;
++  if (!base::GetFileInfo(source, &before) ||
++      !base::CopyFile(source, destination)) {
++    return false;
++  }
++  if (options_.after_copy_for_testing) {
++    options_.after_copy_for_testing.Run(source);
++  }
++  copied_.emplace_back(source, before);
++  return true;
++}
++
 +base::FilePath ChromiumFamilyReader::CopyForReading(
 +    const base::FilePath& source_file) {
 +  if (!base::PathExists(source_file)) {
@@ -59683,7 +60049,7 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +  if (base::PathExists(destination)) {
 +    return destination;
 +  }
-+  if (!base::CopyFile(source_file, destination)) {
++  if (!CopyAndRemember(source_file, destination)) {
 +    return {};
 +  }
 +  // A browser that did not close cleanly leaves its last writes in the
@@ -59691,8 +60057,8 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +  // itself is never opened.
 +  const base::FilePath wal(source_file.value() + FILE_PATH_LITERAL("-wal"));
 +  if (base::PathExists(wal)) {
-+    base::CopyFile(wal,
-+                   base::FilePath(destination.value() + FILE_PATH_LITERAL("-wal")));
++    CopyAndRemember(wal, base::FilePath(destination.value() +
++                                        FILE_PATH_LITERAL("-wal")));
 +  }
 +  return destination;
 +}
@@ -59716,34 +60082,66 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +ChromiumFamilyReader::Stats ChromiumFamilyReader::Import(
 +    uint16_t items,
 +    ChromiumFamilyImportBridge* bridge) {
++  // Each call looks again: a browser started since the last item has written
++  // its files. A refused source stays refused.
++  if (stats_.refused == Refusal::kNone) {
++    stats_.refused = CheckSource(/*wait=*/nullptr);
++  }
++  if (stats_.refused != Refusal::kNone) {
++    return stats_;
++  }
++  const Stats before = stats_;
++  HeldBridge held;
++  copied_.clear();
 +  // History before bookmarks, like Chromium's own importers.
 +  if (items & HISTORY) {
-+    ImportHistory(bridge);
++    ImportHistory(&held);
 +  }
 +  if (items & FAVORITES) {
-+    ImportBookmarks(bridge);
++    ImportBookmarks(&held);
 +  }
 +  if (items & SEARCH_ENGINES) {
-+    ImportSearchEngines(bridge);
++    ImportSearchEngines(&held);
 +  }
 +  if (items & AUTOFILL_FORM_DATA) {
-+    ImportAutofill(bridge);
++    ImportAutofill(&held);
 +  }
 +  if (items & PASSWORDS) {
-+    ImportPasswords(bridge);
++    ImportPasswords(&held);
 +  }
 +  if (items & COOKIES) {
-+    ImportCookies(bridge);
++    ImportCookies(&held);
 +  }
 +  if (items & HOME_PAGE) {
-+    ImportStartup(bridge);
++    ImportStartup(&held);
 +  }
 +  if (items & EXTENSIONS) {
-+    ImportExtensions(bridge);
++    ImportExtensions(&held);
 +  }
 +  if (items & OPEN_TABS) {
-+    ImportOpenTabs(bridge);
++    ImportOpenTabs(&held);
 +  }
++  // A browser that starts again writes its files, and a copy taken meanwhile
++  // may be torn (THREAT_MODEL I2): every file this call copied must still be
++  // as it was before its copy, and a link or special file put in place during
++  // the call is refused as at the start (I4). Otherwise nothing the call read
++  // is handed over, and its counts go too.
++  Refusal refusal = stats_.refused;  // a special file met while copying
++  if (refusal == Refusal::kNone) {
++    refusal = LookAtFiles(base::Time(), /*newest=*/nullptr);
++  }
++  if (refusal == Refusal::kNone &&
++      !std::ranges::all_of(copied_, [](const auto& copy) {
++        return Unchanged(copy.first, copy.second);
++      })) {
++    refusal = Refusal::kChangedDuringCopy;
++  }
++  if (refusal != Refusal::kNone) {
++    stats_ = before;
++    stats_.refused = refusal;
++    return stats_;
++  }
++  held.HandTo(bridge);
 +  return stats_;
 +}
 +
@@ -60286,10 +60684,10 @@ index 0000000000000000000000000000000000000000..59e413f7683d94791d1e2e3741ed49e2
 +}  // namespace user_data_importer::chromium_family
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader.h b/components/user_data_importer/chromium_family/chromium_family_reader.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9e8a0679b
+index 0000000000000000000000000000000000000000..0743db5432a40873b824967ace72281a9602d7bb
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader.h
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,191 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -60301,10 +60699,21 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +#include <memory>
 +#include <set>
 +#include <string>
++#include <utility>
++#include <vector>
 +
++#include "base/files/file.h"
 +#include "base/files/file_path.h"
 +#include "base/files/scoped_temp_dir.h"
++#include "base/functional/callback.h"
++#include "base/memory/raw_ptr.h"
++#include "base/memory/weak_ptr.h"
++#include "base/time/time.h"
 +#include "components/user_data_importer/chromium_family/chromium_family_import_bridge.h"
++
++namespace base {
++class Clock;
++}  // namespace base
 +
 +namespace sql {
 +class Database;
@@ -60317,7 +60726,9 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +// P3.14). The source is never written: each file a type needs is copied to a
 +// temporary folder, the copies are opened read only, and each SQLite copy is
 +// refused unless `PRAGMA quick_check` passes. The copies are deleted when the
-+// reader is destroyed.
++// reader is destroyed. A source that holds a link or junction (THREAT_MODEL
++// I4), was written in the last 15 s, or changes while it is copied (I2) is
++// refused, and nothing of it is handed over.
 +class ChromiumFamilyReader {
 + public:
 +  struct Options {
@@ -60331,6 +60742,29 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +    // The folder imported bookmarks go under, already localized, e.g.
 +    // "Imported from Brave". The glue builds it from a string resource.
 +    std::u16string bookmark_folder_name;
++    // The clock the 15 s rule reads; null is the real one.
++    raw_ptr<const base::Clock> clock = nullptr;
++    // Tests only: runs with each source file after it is copied and before it
++    // is looked at again, so a test can change it as a running browser would.
++    base::RepeatingCallback<void(const base::FilePath&)> after_copy_for_testing;
++  };
++
++  // Why the source was refused. Once refused, the reader hands over nothing
++  // more. The import report carries these numbers.
++  enum class Refusal {
++    kNone = 0,
++    // The profile folder, its Network or Sessions folder, or a file in them
++    // or Local State is a link or junction (THREAT_MODEL I4).
++    kLink = 1,
++    // A file there was written less than 15 s ago, after one wait for the
++    // rest of the 15 s: its browser may still be closing, or runs again
++    // (THREAT_MODEL I2).
++    kWrittenRecently = 2,
++    // A file changed while it was copied: its browser is running again.
++    kChangedDuringCopy = 3,
++    // A pipe, a device or a folder where a file belongs (THREAT_MODEL I4):
++    // a pipe would block the copy.
++    kNotAFile = 4,
 +  };
 +
 +  // Counts for the import report. No secrets.
@@ -60364,6 +60798,9 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +    // A SQLite file whose copy failed PRAGMA quick_check, so its type was
 +    // skipped.
 +    int databases_refused = 0;
++    // Set when the source was refused; the counts are then of what was handed
++    // over before (none for a refusal at the first Import).
++    Refusal refused = Refusal::kNone;
 +  };
 +
 +  explicit ChromiumFamilyReader(const Options& options);
@@ -60374,7 +60811,17 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +  // Reads the chosen `items` (a bitmask of ImportItem) and reports them to
 +  // `bridge`. Returns the counts so far. May be called once per item; the
 +  // copies are kept between calls and deleted when the reader is destroyed.
++  // What one call reads is handed to `bridge` only once every file it copied
++  // is known to be whole; a refused call hands over nothing.
 +  Stats Import(uint16_t items, ChromiumFamilyImportBridge* bridge);
++
++  // Looks at the source before the first Import call. A browser closed a
++  // moment ago has just written its files: when the newest of them is less
++  // than 15 s old, it waits once, without blocking, on the current sequence
++  // for the rest of the 15 s, then looks again (THREAT_MODEL I2). `done` gets
++  // why the source is refused, or kNone; a refusal is kept for Import. `done`
++  // runs as a task of its own, so it may destroy the reader.
++  void WaitUntilQuiet(base::OnceCallback<void(Refusal)> done);
 +
 +  // The folder holding the copies (empty until the first copy is made).
 +  base::FilePath copies_folder_for_testing() const {
@@ -60385,6 +60832,22 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +  // Copies `source_file` into the temp folder once and returns the copy's
 +  // path, or empty if the source is missing or the copy fails.
 +  base::FilePath CopyForReading(const base::FilePath& source_file);
++  // Copies one source file and remembers its size and last write time from
++  // before the copy, for Import to look at again; false if the copy fails.
++  bool CopyAndRemember(const base::FilePath& source,
++                       const base::FilePath& destination);
++  // Why the source may not be read now: a link or junction, a special file,
++  // or a file written in the last 15 s. Looked at before anything is read or
++  // copied. For a file written in the last 15 s, `wait` (if given) gets the
++  // rest of the 15 s since the newest write, and a second more.
++  Refusal CheckSource(base::TimeDelta* wait) const;
++  // The profile folder, its Network and Sessions folders, each file in them
++  // and Local State: kLink or kNotAFile for the first that is refused, or
++  // kNone. `newest`, if given, gets the newest write among the files that is
++  // not far ahead of `now`.
++  Refusal LookAtFiles(base::Time now, base::Time* newest) const;
++  // The look after WaitUntilQuiet's wait.
++  void LookAgain(base::OnceCallback<void(Refusal)> done);
 +
 +  // Copies a SQLite file and opens the copy read only, returning it only if
 +  // PRAGMA quick_check passes. On a quick_check failure the type is skipped and
@@ -60408,6 +60871,9 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +  // autofill) is not counted twice.
 +  std::set<base::FilePath> refused_databases_;
 +  Stats stats_;
++  // The files this Import call copied, as they were before each copy.
++  std::vector<std::pair<base::FilePath, base::File::Info>> copied_;
++  base::WeakPtrFactory<ChromiumFamilyReader> weak_factory_{this};
 +};
 +
 +}  // namespace user_data_importer::chromium_family
@@ -60415,10 +60881,10 @@ index 0000000000000000000000000000000000000000..3c1dd00df2a8f2af6645439004c3f7c9
 +#endif  // COMPONENTS_USER_DATA_IMPORTER_CHROMIUM_FAMILY_CHROMIUM_FAMILY_READER_H_
 diff --git a/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc b/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3061a17fa
+index 0000000000000000000000000000000000000000..a91ea3174112d250c861a2ebb9e86ca2fe62c469
 --- /dev/null
 +++ b/components/user_data_importer/chromium_family/chromium_family_reader_unittest.cc
-@@ -0,0 +1,845 @@
+@@ -0,0 +1,1315 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -60432,7 +60898,12 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +#include <wincrypt.h>
 +#endif
 +
++#if BUILDFLAG(IS_POSIX)
++#include <sys/stat.h>
++#endif
++
 +#include <array>
++#include <optional>
 +#include <string>
 +#include <vector>
 +
@@ -60440,13 +60911,18 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +#include "base/compiler_specific.h"
 +#include "base/containers/span.h"
 +#include "base/files/file.h"
++#include "base/files/file_enumerator.h"
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
 +#include "base/files/scoped_temp_dir.h"
 +#include "base/strings/strcat.h"
 +#include "base/strings/utf_string_conversions.h"
++#include "base/test/bind.h"
++#include "base/test/simple_test_clock.h"
++#include "base/test/task_environment.h"
 +#include "base/time/time.h"
 +#if BUILDFLAG(IS_WIN)
++#include "base/test/file_path_reparse_point_win.h"
 +#include "base/win/scoped_localalloc.h"
 +#else
 +#include "crypto/aes_cbc.h"
@@ -60574,10 +61050,59 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +
 +#endif  // BUILDFLAG(IS_WIN)
 +
++// A link at `link` to `target`, as a person or a program could leave in a
++// profile: a junction for a folder on Windows (any user may make one), a
++// symbolic link otherwise. The link goes when this does.
++class Link {
++ public:
++  Link() = default;
++  Link(const Link&) = delete;
++  Link& operator=(const Link&) = delete;
++  ~Link() {
++#if BUILDFLAG(IS_WIN)
++    junction_.reset();
++#endif
++    if (!link_.empty()) {
++      base::DeleteFile(link_);
++    }
++  }
++
++  // False when this user may not make it: a symbolic link to a file on
++  // Windows needs Developer Mode or an administrator.
++  bool Make(const base::FilePath& link,
++            const base::FilePath& target,
++            bool folder) {
++    link_ = link;
++#if BUILDFLAG(IS_WIN)
++    if (folder) {
++      if (!base::CreateDirectory(link)) {
++        return false;
++      }
++      junction_ = base::test::FilePathReparsePoint::Create(link, target);
++      return junction_.has_value();
++    }
++    return ::CreateSymbolicLinkW(
++               link.value().c_str(), target.value().c_str(),
++               SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != 0;
++#else
++    return base::CreateSymbolicLink(target, link);
++#endif
++  }
++
++ private:
++  base::FilePath link_;
++#if BUILDFLAG(IS_WIN)
++  std::optional<base::test::FilePathReparsePoint> junction_;
++#endif
++};
++
 +class ChromiumFamilyReaderTest : public ::testing::Test {
 + protected:
 +  void SetUp() override {
 +    ASSERT_TRUE(dir_.CreateUniqueTempDir());
++    // The files a test writes are older than the 15 s rule, unless a test
++    // sets this clock back.
++    clock_.SetNow(base::Time::Now() + base::Hours(1));
 +    user_data_ = dir_.GetPath().Append(FILE_PATH_LITERAL("User Data"));
 +    profile_ = user_data_.Append(FILE_PATH_LITERAL("Default"));
 +    ASSERT_TRUE(base::CreateDirectory(profile_));
@@ -60778,9 +61303,18 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +    options.profile_path = profile_;
 +    options.user_data_path = user_data_;
 +    options.bookmark_folder_name = u"Imported from Brave";
++    options.clock = &clock_;
 +    return options;
 +  }
 +
++  // The time a source file was last written.
++  base::Time WrittenAt(const base::FilePath& path) {
++    base::File::Info info;
++    EXPECT_TRUE(base::GetFileInfo(path, &info)) << path;
++    return info.last_modified;
++  }
++
++  base::SimpleTestClock clock_;
 +  base::ScopedTempDir dir_;
 +  base::FilePath user_data_;
 +  base::FilePath profile_;
@@ -61260,6 +61794,408 @@ index 0000000000000000000000000000000000000000..83da67fc622b0a149eab1805516dc1b3
 +  EXPECT_TRUE(bridge.bookmarks.empty());
 +  EXPECT_TRUE(bridge.history.empty());
 +  EXPECT_EQ(0, stats.passwords);
++}
++
++// THREAT_MODEL I4 (ROADMAP S.25): a profile folder that is a link or junction
++// is refused before anything in it is read or copied.
++TEST_F(ChromiumFamilyReaderTest, ALinkedProfileFolderIsRefusedUnread) {
++  const base::FilePath elsewhere =
++      dir_.GetPath().Append(FILE_PATH_LITERAL("Elsewhere"));
++  ASSERT_TRUE(base::CreateDirectory(elsewhere));
++  profile_ = elsewhere;
++  MakeBookmarks();
++  MakeHistory(base::Time::Now());
++  const base::FilePath linked = user_data_.Append(FILE_PATH_LITERAL("Linked"));
++  Link link;
++  ASSERT_TRUE(link.Make(linked, elsewhere, /*folder=*/true));
++  profile_ = linked;
++
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats = reader.Import(ALL, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++  EXPECT_TRUE(bridge.bookmarks.empty());
++  EXPECT_TRUE(bridge.history.empty());
++  EXPECT_EQ(0, stats.bookmarks);
++  // Nothing was copied.
++  EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++}
++
++// The same for the Network and Sessions folders: the whole import is refused,
++// the other types too.
++TEST_F(ChromiumFamilyReaderTest, ALinkedSubfolderIsRefusedUnread) {
++  MakeBookmarks();
++  for (const base::FilePath::CharType* name :
++       {FILE_PATH_LITERAL("Network"), FILE_PATH_LITERAL("Sessions")}) {
++    SCOPED_TRACE(base::FilePath(name).MaybeAsASCII());
++    const base::FilePath elsewhere = dir_.GetPath().Append(name);
++    ASSERT_TRUE(base::CreateDirectory(elsewhere));
++    Write(elsewhere.Append(FILE_PATH_LITERAL("Session_13400000000000000")),
++          "data");
++    Link link;
++    ASSERT_TRUE(link.Make(profile_.Append(name), elsewhere, /*folder=*/true));
++
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(Options());
++    ChromiumFamilyReader::Stats stats = reader.Import(ALL, &bridge);
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++    EXPECT_TRUE(bridge.bookmarks.empty());
++    EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++  }
++}
++
++// A source file that is a link is refused before any file is copied.
++TEST_F(ChromiumFamilyReaderTest, ALinkedSourceFileIsRefusedUnread) {
++  MakeHistory(base::Time::Now());
++  const base::FilePath elsewhere =
++      dir_.GetPath().Append(FILE_PATH_LITERAL("Elsewhere Bookmarks"));
++  Write(elsewhere, R"({"roots": {}})");
++  Link link;
++  if (!link.Make(profile_.Append(FILE_PATH_LITERAL("Bookmarks")), elsewhere,
++                 /*folder=*/false)) {
++    GTEST_SKIP() << "this user may not make a symbolic link to a file "
++                    "(Windows without Developer Mode or administrator rights)";
++  }
++
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats =
++      reader.Import(HISTORY | FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++  EXPECT_TRUE(bridge.history.empty());
++  EXPECT_TRUE(bridge.bookmarks.empty());
++  EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++}
++
++// A link put in place while the import runs, after the first look, and left
++// there voids the call: what it read is not handed over.
++TEST_F(ChromiumFamilyReaderTest, ALinkMadeDuringTheImportVoidsIt) {
++  MakeHistory(base::Time::Now());
++  MakeBookmarks();
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  const base::FilePath elsewhere =
++      dir_.GetPath().Append(FILE_PATH_LITERAL("Elsewhere"));
++  ASSERT_TRUE(base::CreateDirectory(elsewhere));
++  const base::FilePath elsewhere_file =
++      elsewhere.Append(FILE_PATH_LITERAL("Top Sites"));
++  Write(elsewhere_file, "data");
++  struct Case {
++    const char* what;
++    base::FilePath link;
++    base::FilePath target;
++    bool folder;
++  } cases[] = {
++      {"the Network folder", profile_.Append(FILE_PATH_LITERAL("Network")),
++       elsewhere, true},
++      {"a file", profile_.Append(FILE_PATH_LITERAL("Top Sites")),
++       elsewhere_file, false},
++  };
++  for (const Case& c : cases) {
++    SCOPED_TRACE(c.what);
++    Link link;
++    bool made = false;
++    ChromiumFamilyReader::Options options = Options();
++    options.after_copy_for_testing =
++        base::BindLambdaForTesting([&](const base::FilePath& source) {
++          if (source == bookmarks && !made) {
++            made = link.Make(c.link, c.target, c.folder);
++          }
++        });
++
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(options);
++    ChromiumFamilyReader::Stats stats =
++        reader.Import(HISTORY | FAVORITES, &bridge);
++    if (!made) {
++      // Only a symbolic link to a file may be out of this user's reach
++      // (Windows without Developer Mode or administrator rights).
++      EXPECT_FALSE(c.folder);
++      continue;
++    }
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++    EXPECT_TRUE(bridge.history.empty());
++    EXPECT_TRUE(bridge.bookmarks.empty());
++    EXPECT_EQ(0, stats.bookmarks);
++  }
++}
++
++// A Linux browser leaves three links of its own in its user data folder (its
++// process singleton), and Opera's profile folder is that folder: they are left
++// alone there, as in the CLI tools, and refused anywhere else.
++TEST_F(ChromiumFamilyReaderTest, TheSingletonLinksOfALinuxBrowserAreLeftAlone) {
++  const base::FilePath target =
++      dir_.GetPath().Append(FILE_PATH_LITERAL("Singleton target"));
++  Write(target, "");
++  user_data_ = profile_;
++  MakeBookmarks();
++  const std::array<const base::FilePath::CharType*, 3> names = {
++      FILE_PATH_LITERAL("SingletonLock"), FILE_PATH_LITERAL("SingletonCookie"),
++      FILE_PATH_LITERAL("SingletonSocket")};
++  std::array<Link, 3> links;
++  for (size_t i = 0; i < links.size(); ++i) {
++    if (!links[i].Make(profile_.Append(names[i]), target, /*folder=*/false)) {
++      GTEST_SKIP() << "this user may not make a symbolic link to a file "
++                      "(Windows without Developer Mode or administrator "
++                      "rights)";
++    }
++  }
++  {
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(Options());
++    ChromiumFamilyReader::Stats stats = reader.Import(FAVORITES, &bridge);
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kNone, stats.refused);
++    EXPECT_FALSE(bridge.bookmarks.empty());
++  }
++  // The same links in a profile folder inside the user data folder.
++  user_data_ = profile_.DirName();
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats = reader.Import(FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kLink, stats.refused);
++  EXPECT_TRUE(bridge.bookmarks.empty());
++}
++
++// A folder where a file belongs is never opened as one: the call that meets it
++// is refused, and what it read before is not handed over.
++TEST_F(ChromiumFamilyReaderTest, AFolderWhereAFileBelongsIsRefused) {
++  MakeHistory(base::Time::Now());
++  ASSERT_TRUE(
++      base::CreateDirectory(profile_.Append(FILE_PATH_LITERAL("Bookmarks"))));
++
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats =
++      reader.Import(HISTORY | FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kNotAFile, stats.refused);
++  EXPECT_TRUE(bridge.history.empty());
++  EXPECT_EQ(0, stats.history);
++}
++
++#if BUILDFLAG(IS_POSIX)
++// A pipe named Bookmarks would block the copy for ever, and Cancel with it: it
++// is refused before anything is read or copied.
++TEST_F(ChromiumFamilyReaderTest, APipeWhereAFileBelongsIsRefusedUnread) {
++  MakeHistory(base::Time::Now());
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  ASSERT_EQ(0, mkfifo(bookmarks.value().c_str(), 0600));
++
++  FakeBridge bridge;
++  ChromiumFamilyReader reader(Options());
++  ChromiumFamilyReader::Stats stats =
++      reader.Import(HISTORY | FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kNotAFile, stats.refused);
++  EXPECT_TRUE(bridge.history.empty());
++  EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++}
++#endif  // BUILDFLAG(IS_POSIX)
++
++// THREAT_MODEL I2 (ROADMAP S.26): a source written less than 15 s ago may
++// belong to a browser that is still closing, and is refused unread. A date far
++// ahead of this clock is a wrong clock, not a write.
++TEST_F(ChromiumFamilyReaderTest, AProfileWrittenAMomentAgoIsRefused) {
++  MakeBookmarks();
++  const base::FilePath local_state =
++      user_data_.Append(FILE_PATH_LITERAL("Local State"));
++  Write(local_state, "{}");
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  // The file a case is about is written at `at`; the other one hours before,
++  // so it is old for every clock below.
++  const base::Time at = base::Time::Now() - base::Hours(1);
++  const base::Time old = at - base::Hours(3);
++  struct Case {
++    const char* what;
++    base::FilePath file;
++    base::TimeDelta age;
++    ChromiumFamilyReader::Refusal refused;
++  } cases[] = {
++      {"a profile file 5 s ago", bookmarks, base::Seconds(5),
++       ChromiumFamilyReader::Refusal::kWrittenRecently},
++      {"Local State 14 s ago", local_state, base::Seconds(14),
++       ChromiumFamilyReader::Refusal::kWrittenRecently},
++      {"a file 3 s ahead of the clock", bookmarks, base::Seconds(-3),
++       ChromiumFamilyReader::Refusal::kWrittenRecently},
++      {"a file an hour ahead of the clock", bookmarks, base::Hours(-1),
++       ChromiumFamilyReader::Refusal::kNone},
++      {"a profile file 16 s ago", bookmarks, base::Seconds(16),
++       ChromiumFamilyReader::Refusal::kNone},
++  };
++  for (const Case& c : cases) {
++    SCOPED_TRACE(c.what);
++    ASSERT_TRUE(base::TouchFile(bookmarks, old, old));
++    ASSERT_TRUE(base::TouchFile(local_state, old, old));
++    ASSERT_TRUE(base::TouchFile(c.file, at, at));
++    clock_.SetNow(WrittenAt(c.file) + c.age);
++
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(Options());
++    ChromiumFamilyReader::Stats stats = reader.Import(FAVORITES, &bridge);
++    EXPECT_EQ(c.refused, stats.refused);
++    if (c.refused == ChromiumFamilyReader::Refusal::kNone) {
++      EXPECT_FALSE(bridge.bookmarks.empty());
++    } else {
++      EXPECT_TRUE(bridge.bookmarks.empty());
++      EXPECT_TRUE(reader.copies_folder_for_testing().empty());
++    }
++  }
++}
++
++// A source file that changes while it is copied (its browser started again)
++// voids the whole call: what was read before it is not handed over either, and
++// later calls hand over nothing. A change of size and a change of the time it
++// was written are each enough.
++TEST_F(ChromiumFamilyReaderTest, AFileThatChangesWhileCopiedVoidsTheImport) {
++  MakeHistory(base::Time::Now());
++  MakeBookmarks();
++  MakeWebData();
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  const base::Time written = WrittenAt(bookmarks);
++  const base::FilePath history = profile_.Append(FILE_PATH_LITERAL("History"));
++  const base::Time history_written = WrittenAt(history);
++  // Each case changes a file while Bookmarks is copied.
++  struct Case {
++    const char* what;
++    base::FilePath changed;
++    bool grow;
++    base::Time touched;
++  } cases[] = {
++      {"longer, written at the same time", bookmarks, true, written},
++      {"as long, written later", bookmarks, false, written + base::Seconds(1)},
++      // History was copied whole before; only the last look sees it.
++      {"copied whole, then written while a later file was copied", history,
++       false, history_written + base::Seconds(1)},
++  };
++  for (const Case& c : cases) {
++    SCOPED_TRACE(c.what);
++    MakeBookmarks();
++    ASSERT_TRUE(base::TouchFile(bookmarks, written, written));
++    ChromiumFamilyReader::Options options = Options();
++    options.after_copy_for_testing =
++        base::BindLambdaForTesting([&](const base::FilePath& source) {
++          if (source == bookmarks) {
++            if (c.grow) {
++              ASSERT_TRUE(base::AppendToFile(c.changed, " "));
++            }
++            ASSERT_TRUE(base::TouchFile(c.changed, c.touched, c.touched));
++          }
++        });
++
++    FakeBridge bridge;
++    ChromiumFamilyReader reader(options);
++    // History is read before bookmarks, and is still not handed over.
++    ChromiumFamilyReader::Stats stats =
++        reader.Import(HISTORY | FAVORITES, &bridge);
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kChangedDuringCopy,
++              stats.refused);
++    EXPECT_TRUE(bridge.history.empty());
++    EXPECT_TRUE(bridge.bookmarks.empty());
++    EXPECT_EQ(0, stats.history);
++    EXPECT_EQ(0, stats.bookmarks);
++    // The next item, from a file that did not change, is refused too.
++    stats = reader.Import(SEARCH_ENGINES, &bridge);
++    EXPECT_EQ(ChromiumFamilyReader::Refusal::kChangedDuringCopy,
++              stats.refused);
++    EXPECT_TRUE(bridge.keywords.empty());
++  }
++}
++
++// THREAT_MODEL I2 (ROADMAP S.26): a browser closed a moment ago has just
++// written its files. The reader waits once, for the rest of the 15 s and a
++// second more, on a clock only the test moves, then looks again.
++class ChromiumFamilyReaderWaitTest : public ChromiumFamilyReaderTest {
++ protected:
++  ChromiumFamilyReader::Options WaitOptions() {
++    ChromiumFamilyReader::Options options = Options();
++    options.clock = task_environment_.GetMockClock();
++    return options;
++  }
++
++  // Every file the reader looks at, written at `at` (the mock clock starts in
++  // 1970, so the files' own dates would count as a wrong clock).
++  void TouchAll(base::Time at) {
++    for (const base::FilePath& folder :
++         {profile_, profile_.Append(FILE_PATH_LITERAL("Network")),
++          profile_.Append(FILE_PATH_LITERAL("Sessions"))}) {
++      base::FileEnumerator files(folder, /*recursive=*/false,
++                                 base::FileEnumerator::FILES);
++      for (base::FilePath file = files.Next(); !file.empty();
++           file = files.Next()) {
++        ASSERT_TRUE(base::TouchFile(file, at, at));
++      }
++    }
++    const base::FilePath local_state =
++        user_data_.Append(FILE_PATH_LITERAL("Local State"));
++    if (base::PathExists(local_state)) {
++      ASSERT_TRUE(base::TouchFile(local_state, at, at));
++    }
++  }
++
++  base::test::TaskEnvironment task_environment_{
++      base::test::TaskEnvironment::TimeSource::MOCK_TIME};
++};
++
++TEST_F(ChromiumFamilyReaderWaitTest,
++       ASourceThatGrowsQuietDuringTheWaitIsImported) {
++  MakeBookmarks();
++  const base::Time now = task_environment_.GetMockClock()->Now();
++  ASSERT_NO_FATAL_FAILURE(TouchAll(now - base::Hours(1)));
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  ASSERT_TRUE(base::TouchFile(bookmarks, now - base::Seconds(5),
++                              now - base::Seconds(5)));
++
++  ChromiumFamilyReader reader(WaitOptions());
++  std::optional<ChromiumFamilyReader::Refusal> result;
++  reader.WaitUntilQuiet(base::BindLambdaForTesting(
++      [&](ChromiumFamilyReader::Refusal refusal) { result = refusal; }));
++  // One delayed task, for the rest of the 15 s and a second more.
++  EXPECT_EQ(1u, task_environment_.GetPendingMainThreadTaskCount());
++  EXPECT_EQ(base::Seconds(11),
++            task_environment_.NextMainThreadPendingTaskDelay());
++  task_environment_.FastForwardBy(base::Seconds(11) - base::Milliseconds(1));
++  EXPECT_FALSE(result.has_value());
++  task_environment_.FastForwardBy(base::Milliseconds(1));
++  ASSERT_TRUE(result.has_value());
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kNone, *result);
++
++  FakeBridge bridge;
++  ChromiumFamilyReader::Stats stats = reader.Import(FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kNone, stats.refused);
++  EXPECT_FALSE(bridge.bookmarks.empty());
++}
++
++TEST_F(ChromiumFamilyReaderWaitTest,
++       ASourceWrittenAgainDuringTheWaitIsRefused) {
++  MakeBookmarks();
++  const base::Time start = task_environment_.GetMockClock()->Now();
++  ASSERT_NO_FATAL_FAILURE(TouchAll(start - base::Hours(1)));
++  const base::FilePath bookmarks =
++      profile_.Append(FILE_PATH_LITERAL("Bookmarks"));
++  ASSERT_TRUE(base::TouchFile(bookmarks, start - base::Seconds(5),
++                              start - base::Seconds(5)));
++
++  ChromiumFamilyReader reader(WaitOptions());
++  std::optional<ChromiumFamilyReader::Refusal> result;
++  reader.WaitUntilQuiet(base::BindLambdaForTesting(
++      [&](ChromiumFamilyReader::Refusal refusal) { result = refusal; }));
++  task_environment_.FastForwardBy(base::Seconds(5));
++  // The browser starts again and writes its bookmarks.
++  const base::Time again = task_environment_.GetMockClock()->Now();
++  ASSERT_TRUE(base::TouchFile(bookmarks, again, again));
++  task_environment_.FastForwardBy(base::Seconds(6));
++  ASSERT_TRUE(result.has_value());
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kWrittenRecently, *result);
++  // Refused after one wait, with no second one.
++  EXPECT_EQ(0u, task_environment_.GetPendingMainThreadTaskCount());
++
++  FakeBridge bridge;
++  ChromiumFamilyReader::Stats stats = reader.Import(FAVORITES, &bridge);
++  EXPECT_EQ(ChromiumFamilyReader::Refusal::kWrittenRecently, stats.refused);
++  EXPECT_TRUE(bridge.bookmarks.empty());
++  EXPECT_TRUE(reader.copies_folder_for_testing().empty());
 +}
 +
 +}  // namespace

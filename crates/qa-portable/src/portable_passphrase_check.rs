@@ -220,6 +220,8 @@ pub fn launch(browser: &Path, user_data: &Path) -> Result<Process> {
             "--no-default-browser-check".into(),
             "--disable-background-networking".into(),
             "--disable-component-update".into(),
+            // an extension another program of the PC offers every browser opens a question, which can hold it up
+            "--disable-extensions".into(),
             "--remote-debugging-address=127.0.0.1".into(),
             "--remote-debugging-port=0".into(),
             "about:blank".into(),
@@ -273,7 +275,15 @@ impl Session {
 
     pub fn body(&mut self, url: &str) -> Result<Value> {
         self.go(url, 1.5)?;
-        self.run_text("document.body.innerText")
+        // a busy PC may not have the page yet: an empty one is read again for up to 10 s
+        let end = crate::util::now() + 10.0;
+        loop {
+            let text = self.run_text("document.body.innerText")?;
+            if text != json!("") || crate::util::now() >= end {
+                return Ok(text);
+            }
+            py::sleep(0.5);
+        }
     }
 
     pub fn wait_text(&mut self, element: &str, want: &str, timeout: f64) -> Result<Value> {

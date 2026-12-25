@@ -63,13 +63,16 @@ index 06d9f5b263c3034b868a2bd68faaac2ebece8c59..998a2b8447273b3a6878b411fd946120
        Imported From Firefox
      </message>
 diff --git a/chrome/app/chrome_command_ids.h b/chrome/app/chrome_command_ids.h
-index d0f119dab203b12e3f6f74a35e6671fb64c2e752..ef122ed8f206a55bd8bfca7ec69984c124e4a6fe 100644
+index d0f119dab203b12e3f6f74a35e6671fb64c2e752..1cb674dcf003ede743926b46a5d8e11b98c72e3b 100644
 --- a/chrome/app/chrome_command_ids.h
 +++ b/chrome/app/chrome_command_ids.h
-@@ -272,6 +272,10 @@
+@@ -272,6 +272,13 @@
  #define IDC_TASK_MANAGER_SHORTCUT       40286
  #define IDC_TASK_MANAGER_CONTEXT_MENU   40287
  #define IDC_TASK_MANAGER_MAIN_MENU      40288
++// Thoron (ROADMAP P3.44): the app menu's item for a copy that has not verified its update information.
++// 40291 must stay unique in this file, as 40292 below.
++#define IDC_THORON_UPDATE_OVERDUE       40291
 +// Thoron (ROADMAP P3.33): the app menu's item for a newer release that was not installed.
 +// 40292 must stay unique in this file: the badge is found by this command (thoron_update_badge.cc)
 +// and the app menu button tells it from other global errors by it (browser_app_menu_button.cc).
@@ -77,7 +80,7 @@ index d0f119dab203b12e3f6f74a35e6671fb64c2e752..ef122ed8f206a55bd8bfca7ec69984c1
  #define IDC_SHOW_HISTORY_SIDE_PANEL     40293
  #define IDC_OPEN_GLIC                   40294
  #define IDC_FIND_EXTENSIONS  40295
-@@ -397,6 +401,13 @@
+@@ -397,6 +404,13 @@
  #define IDC_CONTENT_CONTEXT_USE_PASSKEY_FROM_ANOTHER_DEVICE 50194
  // Listen to this page context menu.
  #define IDC_CONTENT_CONTEXT_LISTEN_TO_THIS_PAGE 50195
@@ -4251,10 +4254,10 @@ index 0000000000000000000000000000000000000000..639c96e34e79c38f047b0bba2c728826
 +}
 diff --git a/chrome/browser/thoron_update/thoron_update_badge.cc b/chrome/browser/thoron_update/thoron_update_badge.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..97f3fd01276b1234efed1f6a42ddb40ea4c8d0e6
+index 0000000000000000000000000000000000000000..8b8ea9ba7103c48497fd6bd06c2e58a280007f0d
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_badge.cc
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,184 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4287,24 +4290,22 @@ index 0000000000000000000000000000000000000000..97f3fd01276b1234efed1f6a42ddb40e
 +
 +constexpr char kAboutPage[] = "chrome://settings/help";
 +
-+// The badge and its menu item. Its bubble is never shown: the About page says
-+// the rest.
-+class UpdateAvailableError : public GlobalError {
++// A badge and its menu item: a newer release (IDC_THORON_UPDATE_AVAILABLE) or
++// the notice of a copy that has not verified its update information
++// (IDC_THORON_UPDATE_OVERDUE, P3.44). Its bubble is never shown: the About
++// page says the rest.
++class UpdateBadgeError : public GlobalError {
 + public:
-+  explicit UpdateAvailableError(const thoron_update::UpdateClient::Status& answer) { Set(answer); }
-+  UpdateAvailableError(const UpdateAvailableError&) = delete;
-+  UpdateAvailableError& operator=(const UpdateAvailableError&) = delete;
-+  ~UpdateAvailableError() override = default;
-+
-+  void Set(const thoron_update::UpdateClient::Status& answer) {
-+    label_ = base::UTF8ToUTF16(thoron_update::UpdateClient::BadgeLabel(answer));
-+    critical_ = answer.critical;
-+  }
++  UpdateBadgeError(int command, std::u16string label, Severity severity)
++      : command_(command), label_(std::move(label)), severity_(severity) {}
++  UpdateBadgeError(const UpdateBadgeError&) = delete;
++  UpdateBadgeError& operator=(const UpdateBadgeError&) = delete;
++  ~UpdateBadgeError() override = default;
 +
 +  // GlobalError:
-+  Severity GetSeverity() override { return critical_ ? SEVERITY_HIGH : SEVERITY_MEDIUM; }
++  Severity GetSeverity() override { return severity_; }
 +  bool HasMenuItem() override { return true; }
-+  int MenuItemCommandID() override { return IDC_THORON_UPDATE_AVAILABLE; }
++  int MenuItemCommandID() override { return command_; }
 +  std::u16string MenuItemLabel() override { return label_; }
 +  void ExecuteMenuItem(BrowserWindowInterface* browser) override {
 +    browser->OpenGURL(GURL(kAboutPage), WindowOpenDisposition::kNewForegroundTab);
@@ -4315,24 +4316,31 @@ index 0000000000000000000000000000000000000000..97f3fd01276b1234efed1f6a42ddb40e
 +  GlobalErrorBubbleViewBase* GetBubbleView() override { return nullptr; }
 +
 + private:
-+  std::u16string label_;
-+  bool critical_ = false;
++  const int command_;
++  const std::u16string label_;
++  const Severity severity_;
 +};
 +
-+// The badge's state for the whole browser: the last answer that showed it, put
-+// on every profile loaded now and on every profile loaded later.
++// The badges' state for the whole browser: the last answer that showed each,
++// put on every profile loaded now and on every profile loaded later.
 +class BadgeState : public ProfileManagerObserver {
 + public:
++  using Status = thoron_update::UpdateClient::Status;
++
 +  BadgeState() = default;
 +  BadgeState(const BadgeState&) = delete;
 +  BadgeState& operator=(const BadgeState&) = delete;
 +  ~BadgeState() override = default;
 +
-+  // Off: no answer shows the badge (SetMode).
++  // Off: no answer shows a badge (SetMode).
 +  bool off = false;
 +
-+  void Set(std::optional<thoron_update::UpdateClient::Status> shown) {
-+    shown_ = std::move(shown);
++  const std::optional<Status>& available() const { return available_; }
++  const std::optional<Status>& overdue() const { return overdue_; }
++
++  void Set(std::optional<Status> available, std::optional<Status> overdue) {
++    available_ = std::move(available);
++    overdue_ = std::move(overdue);
 +    ProfileManager* profiles = g_browser_process ? g_browser_process->profile_manager() : nullptr;
 +    if (!profiles) {
 +      return;
@@ -4347,32 +4355,42 @@ index 0000000000000000000000000000000000000000..97f3fd01276b1234efed1f6a42ddb40e
 +
 +  // ProfileManagerObserver:
 +  void OnProfileAdded(Profile* profile) override {
-+    if (shown_) {
++    if (available_ || overdue_) {
 +      ApplyTo(profile);
 +    }
 +  }
 +  void OnProfileManagerDestroying() override { observation_.Reset(); }
 +
 + private:
-+  // The badge is never changed in place: the one shown goes and a new one with
++  // A badge is never changed in place: the one shown goes and a new one with
 +  // the answer comes, so nothing else with the same command is ever taken
-+  // for it.
++  // for it. One badge at most: a newer release before the overdue notice.
 +  void ApplyTo(Profile* profile) {
 +    GlobalErrorService* service = GlobalErrorServiceFactory::GetForProfile(profile);
 +    if (!service) {
 +      return;
 +    }
-+    if (GlobalError* old =
-+            service->GetGlobalErrorByMenuItemCommandID(IDC_THORON_UPDATE_AVAILABLE)) {
-+      // Removing it updates the menu's icon.
-+      std::unique_ptr<GlobalError> removed = service->RemoveGlobalError(old);
++    for (int command : {IDC_THORON_UPDATE_AVAILABLE, IDC_THORON_UPDATE_OVERDUE}) {
++      if (GlobalError* old = service->GetGlobalErrorByMenuItemCommandID(command)) {
++        // Removing it updates the menu's icon.
++        std::unique_ptr<GlobalError> removed = service->RemoveGlobalError(old);
++      }
 +    }
-+    if (shown_) {
-+      service->AddGlobalError(std::make_unique<UpdateAvailableError>(*shown_));
++    if (available_) {
++      service->AddGlobalError(std::make_unique<UpdateBadgeError>(
++          IDC_THORON_UPDATE_AVAILABLE,
++          base::UTF8ToUTF16(thoron_update::UpdateClient::BadgeLabel(*available_)),
++          available_->critical ? GlobalError::SEVERITY_HIGH : GlobalError::SEVERITY_MEDIUM));
++    } else if (overdue_) {
++      service->AddGlobalError(std::make_unique<UpdateBadgeError>(
++          IDC_THORON_UPDATE_OVERDUE,
++          base::UTF8ToUTF16(thoron_update::UpdateClient::OverdueBadgeLabel(*overdue_)),
++          GlobalError::SEVERITY_MEDIUM));
 +    }
 +  }
 +
-+  std::optional<thoron_update::UpdateClient::Status> shown_;
++  std::optional<Status> available_;
++  std::optional<Status> overdue_;
 +  base::ScopedObservation<ProfileManager, ProfileManagerObserver> observation_{this};
 +};
 +
@@ -4381,18 +4399,37 @@ index 0000000000000000000000000000000000000000..97f3fd01276b1234efed1f6a42ddb40e
 +  return *state;
 +}
 +
++// What `change` does to a badge that shows `kept`; true when it changed.
++bool Change(std::optional<BadgeState::Status>& kept,
++            thoron_update::UpdateClient::Badge change,
++            const BadgeState::Status& answer,
++            bool off) {
++  using Badge = thoron_update::UpdateClient::Badge;
++  if (change == Badge::kShow && !off) {
++    kept = answer;
++    return true;
++  }
++  if (change == Badge::kClear && kept) {
++    kept.reset();
++    return true;
++  }
++  return false;
++}
++
 +}  // namespace
 +
 +void OnAnswer(const thoron_update::UpdateClient::Status& answer) {
 +  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
-+  using Badge = thoron_update::UpdateClient::Badge;
-+  const Badge change = thoron_update::UpdateClient::BadgeFor(answer);
-+  if (change == Badge::kKeep || (change == Badge::kShow && TheBadge().off)) {
-+    return;
++  using Client = thoron_update::UpdateClient;
++  BadgeState& badge = TheBadge();
++  std::optional<BadgeState::Status> available = badge.available();
++  std::optional<BadgeState::Status> overdue = badge.overdue();
++  const bool available_changed = Change(available, Client::BadgeFor(answer), answer, badge.off);
++  const bool overdue_changed =
++      Change(overdue, Client::OverdueBadgeFor(answer), answer, badge.off);
++  if (available_changed || overdue_changed) {
++    badge.Set(std::move(available), std::move(overdue));
 +  }
-+  TheBadge().Set(change == Badge::kShow
-+                  ? std::optional<thoron_update::UpdateClient::Status>(answer)
-+                  : std::nullopt);
 +}
 +
 +void SetMode(thoron_update::UpdateMode mode) {
@@ -4400,17 +4437,17 @@ index 0000000000000000000000000000000000000000..97f3fd01276b1234efed1f6a42ddb40e
 +  BadgeState& badge = TheBadge();
 +  badge.off = mode == thoron_update::UpdateMode::kOff;
 +  if (badge.off) {
-+    badge.Set(std::nullopt);
++    badge.Set(std::nullopt, std::nullopt);
 +  }
 +}
 +
 +}  // namespace thoron_update_badge
 diff --git a/chrome/browser/thoron_update/thoron_update_badge.h b/chrome/browser/thoron_update/thoron_update_badge.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..8fe9811acaa6f4b8b341141ffc8cb09ad1c2fb74
+index 0000000000000000000000000000000000000000..a3baa121323585c572951bb7487f30573ef9d367
 --- /dev/null
 +++ b/chrome/browser/thoron_update/thoron_update_badge.h
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,36 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -4424,7 +4461,11 @@ index 0000000000000000000000000000000000000000..8fe9811acaa6f4b8b341141ffc8cb09a
 +// install for every user, a metered connection, a .deb copy, the mode "tell
 +// me") is announced with a badge on the app menu and a menu item that opens the
 +// About page; a critical release has the badge of the highest severity. The
-+// relaunch badge of an installed release stays Chromium's own (P3.6).
++// relaunch badge of an installed release stays Chromium's own (P3.6). P3.44: a
++// copy that has not verified its update information for 14 days gets a badge
++// of its own with the same menu item to the About page, and the button says
++// it in its own words; when a newer release is also out, only that badge is
++// shown. Off takes both away.
 +namespace thoron_update_badge {
 +
 +// The answer of every look (UpdateClient::Config::on_answer); on the UI
@@ -32207,10 +32248,10 @@ index 0000000000000000000000000000000000000000..7ec239331342b7f306c7d09622c231e6
 +]
 diff --git a/components/thoron_update/README.md b/components/thoron_update/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d5993567832de4850b0e48d157805430dcf6dd3
+index 0000000000000000000000000000000000000000..869509e6c51458765a7cee46c05a1c21238db810
 --- /dev/null
 +++ b/components/thoron_update/README.md
-@@ -0,0 +1,569 @@
+@@ -0,0 +1,581 @@
 +# thoron_update
 +
 +The core of Thoron's updater (ROADMAP P3.3): what a copy of Thoron makes of the two files a release
@@ -32538,6 +32579,9 @@ index 0000000000000000000000000000000000000000..1d5993567832de4850b0e48d15780543
 +  installed copy's own install also writes the release's record (`installed-release`, `release_record.h`). The
 +  answer of every look goes to `on_answer` too: a newer release not installed gets the app menu's badge
 +  (`BadgeFor`, `BadgeLabel`; a `critical` release says so first), P3.33.
++  A copy that has not verified its update information for 14 days gets a badge of its own
++  (`OverdueBadgeFor`, `OverdueBadgeLabel`: "Updates not verified since <date>", which the button says too,
++  in place of "Update"), shown when no newer release has the badge; off takes both away (P3.44).
 +  After it installed a release with a higher major version (159 to 160), it writes `pending-snapshot` in
 +  the update folder, holding the version it ran (a number only); the install itself never opens a
 +  profile, and nothing about a snapshot can stop it (P3.27). Each
@@ -32573,6 +32617,15 @@ index 0000000000000000000000000000000000000000..1d5993567832de4850b0e48d15780543
 +  14 days without a verified look the status has `update_overdue`, with `last_verified` for the About
 +  page. All of it is written on the
 +  updater's own sequence, never on the browser's main thread.
++  P3.44: a copy without an update folder (installed for every user, a `.deb` copy) keeps the same record
++  in `Local State` (`thoron_update.last_verified`, in the file's words and with its rules), so it gives
++  the notice too. `update-serial` in the update folder holds the highest serial any part of the copy
++  accepted: each browser raises it to its own at each look that gets a manifest, and ThoronSetup at the
++  end of each run (`SetupKeepVerified`). A manifest whose serial is below it does not renew `last-
++  verified`, so a manifest one part would refuse as a replay cannot hold the notice back through another;
++  each part still refuses a replay only against its own serial. The take-up record moves only to a newer
++  release: the sight of an older one (a halt, or a manifest one part took and the other refused) keeps the
++  record and waits as long, so two parts that see two releases in turn never start the wait again.
 +
 +## The command line
 +
@@ -43587,10 +43640,10 @@ index 0000000000000000000000000000000000000000..c0d3378e76e75947e48d6d3c8c0523eb
 +}
 diff --git a/components/thoron_update/setup/thoron_setup_win.cc b/components/thoron_update/setup/thoron_setup_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..72caf1719d1412aa0c1008e492d91dfa82e97e5a
+index 0000000000000000000000000000000000000000..9a7ae6d0bb664547e8444b1d1cb5866844dae740
 --- /dev/null
 +++ b/components/thoron_update/setup/thoron_setup_win.cc
-@@ -0,0 +1,1250 @@
+@@ -0,0 +1,1256 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -43825,6 +43878,10 @@ index 0000000000000000000000000000000000000000..72caf1719d1412aa0c1008e492d91dfa
 +  // P3.45: the installer's exit code, once it ran.
 +  std::optional<int> installer;
 +  bool verified = false;
++  // P3.44: the serial of the manifest verified, and the highest Setup
++  // accepted, for the copy's update-serial.
++  int64_t serial = 0;
++  int64_t highest_serial = 0;
 +};
 +State g_state;
 +
@@ -44263,16 +44320,16 @@ index 0000000000000000000000000000000000000000..72caf1719d1412aa0c1008e492d91dfa
 +}
 +
 +// P3.32: the end of the run in update.log, and a verified manifest in the
-+// record of the last verified look, which the browser of the copy reads.
++// record of the last verified look, which the browser of the copy reads; not
++// one below the serial a browser of the copy accepted (P3.44).
 +void WriteLog() {
 +  const base::FilePath folder = UpdateFolder();
 +  if (folder.empty()) {
 +    return;
 +  }
 +  const base::Time now = base::Time::UnixEpoch() + base::Seconds(Now());
-+  if (g_state.verified) {
-+    thoron_update::WriteLastVerified(folder, {now, now});
-+  }
++  thoron_update::SetupKeepVerified(folder, g_state.verified, g_state.serial,
++                                   g_state.highest_serial, now);
 +  thoron_update::AppendUpdateLog(
 +      folder, thoron_update::SetupLogLine(now, Scheduled(), g_state.exit_code, g_state.reason,
 +                                          g_state.version, g_state.installed, g_state.installer));
@@ -44612,6 +44669,8 @@ index 0000000000000000000000000000000000000000..72caf1719d1412aa0c1008e492d91dfa
 +  }
 +  g_state.version = plan.version;
 +  g_state.verified = plan.verified;
++  g_state.serial = plan.remember_serial.value_or(0);
++  g_state.highest_serial = std::max(last_serial, g_state.serial);
 +  if (plan.outcome != thoron_update::Outcome::kUpdate || !plan.file) {
 +    const int code = plan.outcome == thoron_update::Outcome::kNoPackage ? kNoInstaller
 +                     : plan.outcome == thoron_update::Outcome::kUpdaterTooOld
@@ -44843,10 +44902,10 @@ index 0000000000000000000000000000000000000000..72caf1719d1412aa0c1008e492d91dfa
 +}
 diff --git a/components/thoron_update/setup_plan.cc b/components/thoron_update/setup_plan.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..4543e6863e42595df63ca5144d4a73bcd7434beb
+index 0000000000000000000000000000000000000000..2c1d719a13c090b2dd24156ac616e795d6d90679
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.cc
-@@ -0,0 +1,561 @@
+@@ -0,0 +1,555 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -44880,10 +44939,6 @@ index 0000000000000000000000000000000000000000..4543e6863e42595df63ca5144d4a73bc
 +namespace thoron_update {
 +
 +namespace {
-+
-+constexpr char kUpdateSerialFile[] = "update-serial";
-+// A serial is at most ten digits; the extra room allows a line end or spaces.
-+constexpr size_t kMostSerialBytes = 32;
 +
 +// The installer's exit codes (InstallerEndOf): every install that worked, two
 +// statuses setup.exe ends with as they are
@@ -44984,21 +45039,8 @@ index 0000000000000000000000000000000000000000..4543e6863e42595df63ca5144d4a73bc
 +}
 +
 +int64_t ReadSetupSerial(const base::FilePath& root) {
-+  if (root.empty()) {
-+    return 0;
-+  }
-+  std::string text;
-+  if (!base::ReadFileToStringWithMaxSize(root.AppendASCII(kUpdateSerialFile),
-+                                         &text, kMostSerialBytes)) {
-+    return 0;
-+  }
-+  const std::string_view number =
-+      base::TrimWhitespaceASCII(text, base::TRIM_ALL);
-+  int64_t serial = 0;
-+  if (!base::StringToInt64(std::string(number), &serial) || serial <= 0) {
-+    return 0;
-+  }
-+  return serial;
++  // The same file as the copy's in its update folder (update_log.h).
++  return ReadCopySerial(root);
 +}
 +
 +bool WriteSetupSerial(const base::FilePath& root, int64_t serial) {
@@ -45006,8 +45048,19 @@ index 0000000000000000000000000000000000000000..4543e6863e42595df63ca5144d4a73bc
 +    return false;
 +  }
 +  return base::ImportantFileWriter::WriteFileAtomically(
-+      root.AppendASCII(kUpdateSerialFile),
++      root.AppendASCII(kCopySerialFile),
 +      base::NumberToString(serial) + "\n");
++}
++
++bool SetupKeepVerified(const base::FilePath& update_folder,
++                       bool verified,
++                       int64_t serial,
++                       int64_t highest,
++                       base::Time now) {
++  const bool renew = verified && serial >= ReadCopySerial(update_folder) &&
++                     WriteLastVerified(update_folder, {now, now});
++  RaiseCopySerial(update_folder, highest);
++  return renew;
 +}
 +
 +InstallerEnd InstallerEndOf(int installer_code) {
@@ -45410,10 +45463,10 @@ index 0000000000000000000000000000000000000000..4543e6863e42595df63ca5144d4a73bc
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/setup_plan.h b/components/thoron_update/setup_plan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..cacaa20d74ff7788dd3ce3c501fe8d8fe8450cdb
+index 0000000000000000000000000000000000000000..bda007ad71e94e9c34224a0c4d822e0ebe0479a1
 --- /dev/null
 +++ b/components/thoron_update/setup_plan.h
-@@ -0,0 +1,350 @@
+@@ -0,0 +1,361 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45490,6 +45543,17 @@ index 0000000000000000000000000000000000000000..cacaa20d74ff7788dd3ce3c501fe8d8f
 +// Stores `serial` in the program folder (the file `update-serial`). False,
 +// and nothing written, when the folder is missing or the write fails.
 +bool WriteSetupSerial(const base::FilePath& root, int64_t serial);
++
++// P3.44: the end of a run in the copy's update folder. A manifest the run
++// verified (`serial`) renews the record of the last verified look at `now`,
++// unless its serial is below the copy's (kCopySerialFile there, which the
++// browser raises too), and the highest serial Setup accepted, `highest`,
++// raises the copy's. True when the record was renewed.
++bool SetupKeepVerified(const base::FilePath& update_folder,
++                       bool verified,
++                       int64_t serial,
++                       int64_t highest,
++                       base::Time now);
 +
 +// P3.47: what the installer's exit code says (Chromium's installer,
 +// chrome/installer/util/util_constants.h, and the mini installer that ends
@@ -45766,10 +45830,10 @@ index 0000000000000000000000000000000000000000..cacaa20d74ff7788dd3ce3c501fe8d8f
 +#endif  // COMPONENTS_THORON_UPDATE_SETUP_PLAN_H_
 diff --git a/components/thoron_update/setup_plan_unittest.cc b/components/thoron_update/setup_plan_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..f6632ec6b8ede53fbd4550f74c03c60f7bbb90aa
+index 0000000000000000000000000000000000000000..8c2bc0c6b327b87709b319b00f315c556ad620a1
 --- /dev/null
 +++ b/components/thoron_update/setup_plan_unittest.cc
-@@ -0,0 +1,1136 @@
+@@ -0,0 +1,1164 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -45981,6 +46045,34 @@ index 0000000000000000000000000000000000000000..f6632ec6b8ede53fbd4550f74c03c60f
 +    ASSERT_TRUE(base::WriteFile(file, bad));
 +    EXPECT_EQ(ReadSetupSerial(root), 0) << bad;
 +  }
++}
++
++// P3.44: at the end of a run, a manifest Setup verified renews the copy's
++// record of the last verified look only when its serial is not below the
++// copy's (a browser of the copy may have accepted a newer one), and the
++// highest serial Setup accepted raises the copy's, also in a run that
++// verified nothing.
++TEST(ThoronUpdateSetupPlanTest, SetupRenewsLastVerifiedOnlyAtTheCopysSerialOrAbove) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath folder = temp.GetPath().AppendASCII("Update");
++  const base::Time now = base::Time::UnixEpoch() + base::Seconds(data::kNow);
++  const base::Time long_ago = now - base::Days(20);
++  ASSERT_TRUE(WriteLastVerified(folder, {long_ago, long_ago}));
++  ASSERT_TRUE(RaiseCopySerial(folder, data::kSerial + 1));
++  EXPECT_FALSE(SetupKeepVerified(folder, true, data::kSerial, data::kSerial, now));
++  EXPECT_EQ(ReadLastVerified(folder, now)->verified, long_ago);
++  EXPECT_EQ(ReadCopySerial(folder), data::kSerial + 1);
++
++  EXPECT_TRUE(SetupKeepVerified(folder, true, data::kSerial + 1, data::kSerial + 1, now));
++  EXPECT_EQ(ReadLastVerified(folder, now)->verified, now);
++  EXPECT_TRUE(SetupKeepVerified(folder, true, data::kSerial + 2, data::kSerial + 2, now));
++  EXPECT_EQ(ReadCopySerial(folder), data::kSerial + 2);
++
++  const base::Time later = now + base::Days(1);
++  EXPECT_FALSE(SetupKeepVerified(folder, false, 0, data::kSerial + 3, later));
++  EXPECT_EQ(ReadLastVerified(folder, later)->verified, now);
++  EXPECT_EQ(ReadCopySerial(folder), data::kSerial + 3);
 +}
 +
 +// P3.47: Setup ends each code the installer can give with an exit code, a
@@ -50831,10 +50923,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58fa9751697
+index 0000000000000000000000000000000000000000..81d86c96e42986185aeb06403582e65d6e559ebf
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1381 @@
+@@ -0,0 +1,1450 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -50883,6 +50975,9 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +
 +constexpr char kLastSerialPref[] = "thoron_update.last_serial";
 +constexpr char kKeyStatementsPref[] = "thoron_update.key_statements";
++// P3.44: the record of the last verified look of a copy without an update
++// folder, in the words of the file (kLastVerifiedFile).
++constexpr char kLastVerifiedPref[] = "thoron_update.last_verified";
 +// P3.47: the reasons of a release its installer refused (kRefusedReleaseFile).
 +constexpr char kEveryUserCopyReason[] = "every_user_copy";
 +constexpr char kNewerInstalledReason[] = "newer_installed";
@@ -51024,6 +51119,7 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +void UpdateClient::RegisterPrefs(PrefRegistrySimple* registry) {
 +  registry->RegisterInt64Pref(kLastSerialPref, 0);
 +  registry->RegisterListPref(kKeyStatementsPref);
++  registry->RegisterStringPref(kLastVerifiedPref, std::string());
 +}
 +
 +// static
@@ -51246,6 +51342,29 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +                         : "Thoron " + version + " is available";
 +}
 +
++// static
++UpdateClient::Badge UpdateClient::OverdueBadgeFor(const Status& answer) {
++  switch (answer.state) {
++    case State::kChecking:
++    case State::kDownloading:
++    case State::kInstalling:
++      return Badge::kKeep;
++    case State::kDisabled:
++      return Badge::kClear;
++    default:
++      return answer.update_overdue ? Badge::kShow : Badge::kClear;
++  }
++}
++
++// static
++std::string UpdateClient::OverdueBadgeLabel(const Status& answer) {
++  const std::string date =
++      answer.last_verified.is_null() ? std::string() : PageDate(answer.last_verified);
++  return date.empty() ? "Updates not verified for more than " +
++                            base::NumberToString(kUpdateOverdueAfter.InDays()) + " days"
++                      : "Updates not verified since " + date;
++}
++
 +bool UpdateHoldsWayBack(UpdateClient::State state) {
 +  using State = UpdateClient::State;
 +  return state == State::kChecking || state == State::kDownloading ||
@@ -51348,6 +51467,7 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +            LookStart start;
 +            start.last_verified = LastVerifiedOrStart(folder, now);
 +            start.take_up = ReadTakeUp(folder);
++            start.copy_serial = ReadCopySerial(folder);
 +            return start;
 +          },
 +          config_.download_dir, now,
@@ -51408,6 +51528,10 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +}
 +
 +void UpdateClient::OnLookBegun(LookStart start) {
++  if (config_.download_dir.empty()) {
++    start.last_verified = LastVerifiedOrStartInPrefs(clock_->Now());
++  }
++  copy_serial_ = start.copy_serial;
 +  // A look that verified a manifest meanwhile is newer than what was read.
 +  if (last_verified_.since.is_null() || start.last_verified.since > last_verified_.since) {
 +    last_verified_ = start.last_verified;
@@ -51420,14 +51544,43 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +        base::BindOnce(&UpdateClient::OnManifest, weak_factory_.GetWeakPtr()));
 +}
 +
++LastVerified UpdateClient::LastVerifiedOrStartInPrefs(base::Time now) {
++  const std::string text = local_state_->GetString(kLastVerifiedPref);
++  if (std::optional<LastVerified> record = ParseLastVerified(text, now)) {
++    return *record;
++  }
++  LastVerified start;
++  start.since = now;
++  // As the file: only a missing record is written.
++  if (text.empty()) {
++    local_state_->SetString(kLastVerifiedPref, LastVerifiedText(start));
++  }
++  return start;
++}
++
++void UpdateClient::KeepLastVerified() {
++  if (config_.download_dir.empty()) {
++    local_state_->SetString(kLastVerifiedPref, LastVerifiedText(last_verified_));
++    return;
++  }
++  lock_task_runner_->PostTask(FROM_HERE,
++                              base::BindOnce(base::IgnoreResult(&WriteLastVerified),
++                                             config_.download_dir, last_verified_));
++}
++
 +void UpdateClient::ReadRecordForPage(base::OnceCallback<void(const Status&)> done) {
++  if (config_.download_dir.empty()) {
++    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++        FROM_HERE, base::BindOnce(&UpdateClient::OnRecordForPage, weak_factory_.GetWeakPtr(),
++                                  std::move(done),
++                                  ParseLastVerified(local_state_->GetString(kLastVerifiedPref),
++                                                    clock_->Now())));
++    return;
++  }
 +  lock_task_runner_->PostTaskAndReplyWithResult(
 +      FROM_HERE,
 +      base::BindOnce(
 +          [](const base::FilePath& folder, base::Time now) -> std::optional<LastVerified> {
-+            if (folder.empty()) {
-+              return std::nullopt;
-+            }
 +            return ReadLastVerified(folder, now);
 +          },
 +          config_.download_dir, clock_->Now()),
@@ -51491,9 +51644,7 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +  // gives no notice before the first release that it could update to.
 +  if (status.reason == kNoReleaseYet && last_verified_.verified.is_null()) {
 +    last_verified_.since = now;
-+    lock_task_runner_->PostTask(
-+        FROM_HERE, base::BindOnce(base::IgnoreResult(&WriteLastVerified), config_.download_dir,
-+                                  last_verified_));
++    KeepLastVerified();
 +  }
 +}
 +
@@ -51706,10 +51857,13 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +  // downgrade counts: it is how a halted release (P3.29) looks to the copies
 +  // on it. A replay, an expired or not yet valid manifest, another channel, a
 +  // bad signature or a damaged file never does: they may carry a good
-+  // signature and still keep the copy from its updates.
++  // signature and still keep the copy from its updates. Nor does one whose
++  // serial is below the copy's (P3.44): the daily task may have accepted a
++  // newer manifest than this browser has seen.
 +  const bool verified =
 +      decision_->manifest.has_value() &&
-+      (!CannotVerify(decision_->outcome) || decision_->outcome == Outcome::kDowngrade);
++      (!CannotVerify(decision_->outcome) || decision_->outcome == Outcome::kDowngrade) &&
++      decision_->manifest->serial >= copy_serial_;
 +  if (verified) {
 +    const base::Time verified_at = clock_->Now();
 +    last_verified_.verified = verified_at;
@@ -51719,13 +51873,20 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +                       {"thoron", decision_->manifest->thoron_version, UpdateLogKind::kNumber},
 +                       {"serial", base::NumberToString(decision_->manifest->serial), UpdateLogKind::kNumber},
 +                       {"installed", ToString(config_.installed), UpdateLogKind::kNumber}}));
-+    lock_task_runner_->PostTask(
-+        FROM_HERE, base::BindOnce(base::IgnoreResult(&WriteLastVerified), config_.download_dir,
-+                                  last_verified_));
++    KeepLastVerified();
 +  }
 +
 +  if (decision_->remember_serial && *decision_->remember_serial > copy.last_serial) {
 +    local_state_->SetInt64(kLastSerialPref, *decision_->remember_serial);
++  }
++  // P3.44: the highest serial this browser accepted raises the copy's, also
++  // when it was accepted before the copy kept one.
++  const int64_t accepted = local_state_->GetInt64(kLastSerialPref);
++  if (accepted > copy_serial_ && !config_.download_dir.empty()) {
++    copy_serial_ = accepted;
++    lock_task_runner_->PostTask(FROM_HERE,
++                                base::BindOnce(base::IgnoreResult(&RaiseCopySerial),
++                                               config_.download_dir, accepted));
 +  }
 +  // The statements that lead to a trusted key are kept, so the next look
 +  // trusts the new key without update.key (P4.7).
@@ -52218,10 +52379,10 @@ index 0000000000000000000000000000000000000000..c79bd977b1d8492952824f16c94aa58f
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..4bd187a766a779b314c97866567d8ac5f6a8fde1
+index 0000000000000000000000000000000000000000..2cedb47fb005b4afdfa1a7d68b5b6c55f946cb4f
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,439 @@
+@@ -0,0 +1,459 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -52274,7 +52435,9 @@ index 0000000000000000000000000000000000000000..4bd187a766a779b314c97866567d8ac5
 +// update.key, then for the package, without cookies, credentials or a cache, and
 +// only over https, redirects included. What it keeps is in the browser's Local
 +// State, outside every profile: the highest serial accepted on the channel
-+// (P4.5) and the key statements that led to a key it trusts (P4.7). It never
++// (P4.5), the key statements that led to a key it trusts (P4.7), and for a
++// copy without an update folder the record of the last verified look (P3.44;
++// a copy with one keeps it in that folder, last-verified). It never
 +// opens a profile. After it installed a release with a higher major version,
 +// it leaves the marker pending-snapshot in the update folder, and the new
 +// version's first start takes the snapshot of the profiles (snapshot.h,
@@ -52481,6 +52644,14 @@ index 0000000000000000000000000000000000000000..4bd187a766a779b314c97866567d8ac5
 +  static Badge BadgeFor(const Status& answer);
 +  // The badge's menu item; a critical release says so first.
 +  static std::string BadgeLabel(const Status& answer);
++  // P3.44: what the answer does to the app menu's notice that the copy has not
++  // verified its update information for kUpdateOverdueAfter, a badge of its
++  // own: shown while the answer is overdue, cleared when it is not or the
++  // build has no updater, kept as it is while a look runs. Where both apply,
++  // the menu shows the badge of a newer release alone.
++  static Badge OverdueBadgeFor(const Status& answer);
++  // Its menu item, which the app menu button also says.
++  static std::string OverdueBadgeLabel(const Status& answer);
 +
 +  // The line update.log gets for the end of a look (P3.32): the event the
 +  // state names, the release's version and Thoron's version of it, the fixed
@@ -52551,12 +52722,20 @@ index 0000000000000000000000000000000000000000..4bd187a766a779b314c97866567d8ac5
 +  // Appends `line` to update.log, after what was posted before it.
 +  void Log(std::string line);
 +  // What a look reads before its first fetch: the record of the last
-+  // verified look (P3.32) and the take-up record (P3.29).
++  // verified look (P3.32), the take-up record (P3.29) and the copy's serial
++  // (P3.44, kCopySerialFile).
 +  struct LookStart {
 +    LastVerified last_verified;
 +    TakeUpRecord take_up;
++    int64_t copy_serial = 0;
 +  };
 +  void OnLookBegun(LookStart start);
++  // P3.44: a copy without an update folder keeps the record of the last
++  // verified look in Local State, with the file's rules: as
++  // LastVerifiedOrStart, and KeepLastVerified stores last_verified_ there or
++  // in the update folder.
++  LastVerified LastVerifiedOrStartInPrefs(base::Time now);
++  void KeepLastVerified();
 +  void OnRecordForPage(base::OnceCallback<void(const Status&)> done,
 +                       std::optional<LastVerified> record);
 +  // P3.29: notes this look's sight of `release` in the take-up record
@@ -52618,6 +52797,8 @@ index 0000000000000000000000000000000000000000..4bd187a766a779b314c97866567d8ac5
 +  LastVerified last_verified_;
 +  // P3.29: the take-up record as read at the start of the look that runs.
 +  TakeUpRecord take_up_;
++  // P3.44: the copy's serial as read at the start of the look that runs.
++  int64_t copy_serial_ = 0;
 +  int attempts_ = 0;
 +  // The part of the download that had arrived when this attempt began.
 +  int64_t had_ = 0;
@@ -52953,10 +53134,10 @@ index 0000000000000000000000000000000000000000..6916462b08c6c710513038a5bc51287a
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..1281c07a23824d832e5c3ddf579c239c01b4753c
+index 0000000000000000000000000000000000000000..027437c4e3a322c6612082e2784912e171055dc4
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,2143 @@
+@@ -0,0 +1,2260 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -53052,7 +53233,7 @@ index 0000000000000000000000000000000000000000..1281c07a23824d832e5c3ddf579c239c
 +    const std::string name = path.BaseName().MaybeAsASCII();
 +    return name == kUpdateLockFile || name == kUpdateLogFile || name == kLastVerifiedFile ||
 +           name == kTakeUpFile || name == kInstalledReleaseFile || name == kPreviousReleaseFile ||
-+           name == kRefusedReleaseFile;
++           name == kRefusedReleaseFile || name == kCopySerialFile;
 +  }
 +
 +  std::optional<ReleaseRecord> ReadRelease(const char* name) {
@@ -53198,7 +53379,7 @@ index 0000000000000000000000000000000000000000..1281c07a23824d832e5c3ddf579c239c
 +  }
 +
 +  // Empty but for the folder's lock (P3.36), which stays for the next holder,
-+  // and the log and the record (P3.32).
++  // and the log and the records (P3.32, and the copy's serial, P3.44).
 +  bool DownloadFolderIsEmpty() {
 +    task_environment_.RunUntilIdle();
 +    base::FileEnumerator left(config_.download_dir, /*recursive=*/false,
@@ -53577,6 +53758,41 @@ index 0000000000000000000000000000000000000000..1281c07a23824d832e5c3ddf579c239c
 +  EXPECT_EQ(UpdateClient::BadgeLabel(answer), "Thoron 0.1.2 is available");
 +  answer.critical = true;
 +  EXPECT_EQ(UpdateClient::BadgeLabel(answer), "Important security update: Thoron 0.1.2");
++}
++
++// P3.44: the app menu's notice of a copy that has not verified its update
++// information has a badge and words of its own: shown while an answer is
++// overdue, cleared by one that is not or by a build without an updater, kept
++// while a look runs.
++TEST_F(ThoronUpdateClientTest, TheOverdueBadgeFollowsTheAnswers) {
++  using Badge = UpdateClient::Badge;
++  UpdateClient::Status answer;
++  answer.update_overdue = true;
++  const std::pair<State, Badge> wants[] = {
++      {State::kError, Badge::kShow},       {State::kCannotVerify, Badge::kShow},
++      {State::kUpToDate, Badge::kShow},    {State::kAvailable, Badge::kShow},
++      {State::kBusy, Badge::kShow},        {State::kIdle, Badge::kShow},
++      {State::kChecking, Badge::kKeep},    {State::kDownloading, Badge::kKeep},
++      {State::kInstalling, Badge::kKeep},  {State::kDisabled, Badge::kClear},
++  };
++  for (const auto& [state, badge] : wants) {
++    answer.state = state;
++    EXPECT_EQ(UpdateClient::OverdueBadgeFor(answer), badge) << static_cast<int>(state);
++  }
++  answer.state = State::kError;
++  answer.update_overdue = false;
++  EXPECT_EQ(UpdateClient::OverdueBadgeFor(answer), Badge::kClear);
++  EXPECT_EQ(UpdateClient::OverdueBadgeLabel(answer), "Updates not verified for more than 14 days");
++  answer.last_verified = clock_.Now() - base::Days(20);
++  EXPECT_EQ(UpdateClient::OverdueBadgeLabel(answer),
++            "Updates not verified since " + UpdateClient::PageDate(answer.last_verified));
++  // The answer of a look that failed 15 days after the last verified one.
++  Publish();
++  auto client = Client();
++  ASSERT_EQ(Look(*client, /*install=*/false).state, State::kAvailable);
++  FailTheNetwork();
++  clock_.Advance(base::Days(15));
++  EXPECT_EQ(UpdateClient::OverdueBadgeFor(Look(*client, /*install=*/false)), Badge::kShow);
 +}
 +
 +// P3.33: the mode that only tells looks without installing or downloading,
@@ -54657,6 +54873,88 @@ index 0000000000000000000000000000000000000000..1281c07a23824d832e5c3ddf579c239c
 +  EXPECT_NE(ReadLog().find(" up_to_date reason=no_release_yet "), std::string::npos);
 +}
 +
++// P3.44: a copy without an update folder (installed for every user, a .deb
++// copy) keeps the record of the last verified look in Local State, with the
++// file's rules: its first look starts the count, which a restart keeps; after
++// 14 days without a verified look it is overdue, on the page that did not
++// look too; a verified look ends it; a record dated ahead is not taken, and
++// is left as it is.
++TEST_F(ThoronUpdateClientTest, ACopyWithoutAnUpdateFolderCountsTheDaysInLocalState) {
++  constexpr char kRecord[] = "thoron_update.last_verified";
++  config_.download_dir = base::FilePath();
++  config_.install = UpdateClient::Installer();
++  config_.by_hand = "this copy is installed for every user of this computer";
++  FailTheNetwork();
++  const base::Time first = clock_.Now();
++  auto client = Client();
++  EXPECT_FALSE(Look(*client, /*install=*/false).update_overdue);
++  EXPECT_EQ(prefs_.GetString(kRecord), LastVerifiedText({base::Time(), first}));
++  clock_.Advance(base::Days(13));
++  EXPECT_FALSE(Look(*Client(), /*install=*/false).update_overdue);
++  clock_.Advance(base::Days(2));
++  EXPECT_TRUE(Look(*client, /*install=*/false).update_overdue);
++  EXPECT_TRUE(Look(*Client(), /*install=*/false).update_overdue);
++  UpdateClient::Status page = RecordForPage(*Client());
++  EXPECT_TRUE(page.update_overdue);
++  EXPECT_TRUE(page.last_verified.is_null());
++
++  network_.ClearResponses();
++  Publish();
++  const base::Time verified = clock_.Now();
++  const UpdateClient::Status status = Look(*client, /*install=*/false);
++  EXPECT_EQ(status.state, State::kAvailable);
++  EXPECT_FALSE(status.update_overdue);
++  EXPECT_EQ(prefs_.GetString(kRecord), LastVerifiedText({verified, verified}));
++  page = RecordForPage(*Client());
++  EXPECT_EQ(page.last_verified, verified);
++  EXPECT_FALSE(page.update_overdue);
++
++  const base::Time later = clock_.Now() + base::Days(2);
++  const std::string ahead = LastVerifiedText({later, later});
++  prefs_.SetString(kRecord, ahead);
++  page = RecordForPage(*Client());
++  EXPECT_TRUE(page.last_verified.is_null());
++  EXPECT_FALSE(page.update_overdue);
++  FailTheNetwork();
++  EXPECT_FALSE(Look(*Client(), /*install=*/false).update_overdue);
++  EXPECT_EQ(prefs_.GetString(kRecord), ahead);
++}
++
++// P3.44: each browser of a copy checks a replay against its own serial and the
++// daily task against its own, so one can take a manifest the other refuses as
++// replayed. A manifest below the highest serial any part of the copy accepted
++// (the copy's update-serial) does not renew last-verified: here the daily
++// task accepted a newer one than this browser has seen. What the browser
++// accepted raises the copy's serial, also a serial it accepted before the copy
++// kept one.
++TEST_F(ThoronUpdateClientTest, AManifestBelowTheCopysSerialDoesNotRenewLastVerified) {
++  Publish();
++  const base::Time long_ago = clock_.Now() - base::Days(20);
++  ASSERT_TRUE(WriteLastVerified(config_.download_dir, {long_ago, long_ago}));
++  ASSERT_TRUE(RaiseCopySerial(config_.download_dir, data::kSerial + 1));
++  auto client = Client();
++  UpdateClient::Status status = Look(*client, /*install=*/false);
++  // Not a replay for this browser, which has not seen the newer serial.
++  EXPECT_EQ(status.state, State::kAvailable);
++  EXPECT_TRUE(status.update_overdue);
++  EXPECT_EQ(status.last_verified, long_ago);
++  std::optional<LastVerified> record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_EQ(record->verified, long_ago);
++  EXPECT_EQ(ReadCopySerial(config_.download_dir), data::kSerial + 1);
++
++  ASSERT_TRUE(base::DeleteFile(config_.download_dir.AppendASCII(kCopySerialFile)));
++  clock_.Advance(base::Hours(1));
++  status = Look(*client, /*install=*/false);
++  EXPECT_FALSE(status.update_overdue);
++  EXPECT_EQ(status.last_verified, clock_.Now());
++  task_environment_.RunUntilIdle();
++  EXPECT_EQ(ReadCopySerial(config_.download_dir), data::kSerial);
++  record = ReadRecord();
++  ASSERT_TRUE(record);
++  EXPECT_EQ(record->verified, clock_.Now());
++}
++
 +TEST_F(ThoronUpdateClientTest, EachLookAndEachInstallIsInTheLog) {
 +  Publish();
 +  EXPECT_EQ(Look(*Client(), /*install=*/true).state, State::kReadyToRelaunch);
@@ -55102,10 +55400,10 @@ index 0000000000000000000000000000000000000000..1281c07a23824d832e5c3ddf579c239c
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.cc b/components/thoron_update/update_log.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3af36f492
+index 0000000000000000000000000000000000000000..90920708d009eecc39030f00c3025a067c66b6a9
 --- /dev/null
 +++ b/components/thoron_update/update_log.cc
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,341 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -55123,6 +55421,7 @@ index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3
 +#include "base/strings/string_split.h"
 +#include "base/strings/string_util.h"
 +#include "base/strings/stringprintf.h"
++#include "components/thoron_update/manifest.h"
 +
 +namespace thoron_update {
 +
@@ -55130,6 +55429,8 @@ index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3
 +
 +constexpr size_t kMostWordBytes = 64;
 +constexpr int64_t kMostRecordBytes = 64;
++// A serial is at most ten digits; the extra room allows a line end or spaces.
++constexpr size_t kMostSerialBytes = 32;
 +constexpr char kVerifiedWord[] = "verified";
 +constexpr char kStartWord[] = "start";
 +
@@ -55254,6 +55555,13 @@ index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3
 +                                         kMostRecordBytes)) {
 +    return std::nullopt;
 +  }
++  return ParseLastVerified(text, now);
++}
++
++std::optional<LastVerified> ParseLastVerified(std::string_view text, base::Time now) {
++  if (text.size() > static_cast<size_t>(kMostRecordBytes)) {
++    return std::nullopt;
++  }
 +  const std::string_view trimmed = base::TrimWhitespaceASCII(text, base::TRIM_ALL);
 +  const size_t space = trimmed.find(' ');
 +  if (space == std::string_view::npos) {
@@ -55281,13 +55589,16 @@ index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3
 +  if (folder.empty() || !base::CreateDirectory(folder)) {
 +    return false;
 +  }
++  return base::ImportantFileWriter::WriteFileAtomically(folder.AppendASCII(kLastVerifiedFile),
++                                                        LastVerifiedText(record));
++}
++
++std::string LastVerifiedText(const LastVerified& record) {
 +  const bool verified = !record.verified.is_null();
 +  const base::Time when = verified ? record.verified : record.since;
 +  const int64_t seconds = (when - base::Time::UnixEpoch()).InSeconds();
-+  return base::ImportantFileWriter::WriteFileAtomically(
-+      folder.AppendASCII(kLastVerifiedFile),
-+      std::string(verified ? kVerifiedWord : kStartWord) + " " + base::NumberToString(seconds) +
-+          "\n");
++  return std::string(verified ? kVerifiedWord : kStartWord) + " " +
++         base::NumberToString(seconds) + "\n";
 +}
 +
 +LastVerified LastVerifiedOrStart(const base::FilePath& folder, base::Time now) {
@@ -55306,6 +55617,31 @@ index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3
 +
 +bool UpdateIsOverdue(base::Time since, base::Time now) {
 +  return !since.is_null() && now - since > kUpdateOverdueAfter;
++}
++
++int64_t ReadCopySerial(const base::FilePath& folder) {
++  std::string text;
++  int64_t serial = 0;
++  if (folder.empty() ||
++      !base::ReadFileToStringWithMaxSize(folder.AppendASCII(kCopySerialFile), &text,
++                                         kMostSerialBytes) ||
++      !base::StringToInt64(base::TrimWhitespaceASCII(text, base::TRIM_ALL), &serial) ||
++      serial <= 0) {
++    return 0;
++  }
++  return serial;
++}
++
++bool RaiseCopySerial(const base::FilePath& folder, int64_t serial) {
++  if (folder.empty() || serial <= 0) {
++    return false;
++  }
++  if (serial <= ReadCopySerial(folder)) {
++    return true;
++  }
++  return base::CreateDirectory(folder) &&
++         base::ImportantFileWriter::WriteFileAtomically(folder.AppendASCII(kCopySerialFile),
++                                                        base::NumberToString(serial) + "\n");
 +}
 +
 +base::TimeDelta TakeUpWait(double share) {
@@ -55371,6 +55707,15 @@ index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3
 +                base::Time now,
 +                base::FunctionRef<double()> draw) {
 +  bool changed = false;
++  // P3.44: a sight of a release older than the one the record names (the
++  // browser and the daily task can see two in turn) leaves the record as it
++  // is: the wait for the newer one is not started again, and the older one
++  // waits as long.
++  const std::optional<BuildVersion> kept = ParseBuildVersion(record.version);
++  const std::optional<BuildVersion> seen = ParseBuildVersion(version);
++  if (kept && seen && *seen < *kept) {
++    version = record.version;
++  }
 +  if (!record.version.empty() && record.version != version) {
 +    // Another release: a share of its own, so the time a copy takes a
 +    // release tells nothing of when it takes the next one.
@@ -55402,10 +55747,10 @@ index 0000000000000000000000000000000000000000..bdf8e2abebc04c815d105ee8f975e8e3
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.h b/components/thoron_update/update_log.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..ab157aea60a486a8a9e1dbdc3fa67ab3880d6b06
+index 0000000000000000000000000000000000000000..1ab067a3269d97719b89020d3e794f0425c76ffa
 --- /dev/null
 +++ b/components/thoron_update/update_log.h
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,195 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -55498,6 +55843,12 @@ index 0000000000000000000000000000000000000000..ab157aea60a486a8a9e1dbdc3fa67ab3
 +// otherwise hold the notice back).
 +std::optional<LastVerified> ReadLastVerified(const base::FilePath& folder, base::Time now);
 +
++// The record in the words of the file, and back, with the same rules. A copy
++// without an update folder (installed for every user, a .deb copy) keeps
++// them in the browser's Local State (P3.44).
++std::optional<LastVerified> ParseLastVerified(std::string_view text, base::Time now);
++std::string LastVerifiedText(const LastVerified& record);
++
 +// Writes `verified <seconds>` when `record.verified` is set, else
 +// `start <seconds>` of `record.since`, replacing the file at once.
 +bool WriteLastVerified(const base::FilePath& folder, const LastVerified& record);
@@ -55512,6 +55863,23 @@ index 0000000000000000000000000000000000000000..ab157aea60a486a8a9e1dbdc3fa67ab3
 +// True when more than kUpdateOverdueAfter has passed from `since` to `now`.
 +// False for a null `since` and for a clock set back before it.
 +bool UpdateIsOverdue(base::Time since, base::Time now);
++
++// P3.44: the highest serial any part of the copy accepted (each browser of
++// the copy, and ThoronSetup's daily task, which check a replay each against
++// their own), in the update folder beside last-verified: the serial alone, as
++// ThoronSetup keeps its own in the program folder. Each part raises it to its
++// own at every look, and a manifest whose serial is below it does not renew
++// last-verified, so a replay one part refuses cannot hold the notice back
++// through another.
++inline constexpr char kCopySerialFile[] = "update-serial";
++
++// The serial in `folder`; 0 when there is none or the file is not one.
++int64_t ReadCopySerial(const base::FilePath& folder);
++
++// Raises the serial in `folder` (made when missing) to `serial`; one not
++// above the serial there changes nothing. False when it was to be written
++// and could not be, and for an empty `folder` or a `serial` below 1.
++bool RaiseCopySerial(const base::FilePath& folder, int64_t serial);
 +
 +// P3.29: the staged take-up of a new release, for the browser's looks
 +// (update_client.h) and the daily task of ThoronSetup. A copy that installs by
@@ -55555,7 +55923,9 @@ index 0000000000000000000000000000000000000000..ab157aea60a486a8a9e1dbdc3fa67ab3
 +
 +// Notes a look's sight of `version` in `record`: a release other than the one
 +// the record names gets a new share from `draw` and `now` as its first sight,
-+// so no share lasts beyond one release; a record without a share (none yet, or
++// so no share lasts beyond one release, but one older than it is taken as the
++// record's own release, so two releases seen in turn never start the wait
++// again (P3.44); a record without a share (none yet, or
 +// damaged) gets one from `draw`, and a record without a release keeps its share
 +// for the first one; a first sight dated after `now` (a clock set back) counts
 +// from `now`. True when the record changed and is to be written.
@@ -55578,16 +55948,17 @@ index 0000000000000000000000000000000000000000..ab157aea60a486a8a9e1dbdc3fa67ab3
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_LOG_H_
 diff --git a/components/thoron_update/update_log_unittest.cc b/components/thoron_update/update_log_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..498e476a15f27a2a8ee53918d72b5a1107bea8f9
+index 0000000000000000000000000000000000000000..385fe1fb124d1fc15e66c1eaba4992a762ffbc89
 --- /dev/null
 +++ b/components/thoron_update/update_log_unittest.cc
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,452 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "components/thoron_update/update_log.h"
 +
 +#include <string>
++#include <string_view>
 +#include <vector>
 +
 +#include "base/files/file_path.h"
@@ -55896,6 +56267,30 @@ index 0000000000000000000000000000000000000000..498e476a15f27a2a8ee53918d72b5a11
 +  EXPECT_EQ(read->verified, later);
 +}
 +
++// P3.44: the copy's serial (update-serial in the update folder), which every
++// part of the copy raises to the highest it accepted: it never goes down, a
++// file that is not a serial reads as none and is replaced, and nothing is
++// written without a folder or a serial.
++TEST_F(ThoronUpdateLogTest, TheCopysSerialOnlyRises) {
++  EXPECT_EQ(ReadCopySerial(Folder()), 0);
++  EXPECT_EQ(ReadCopySerial(base::FilePath()), 0);
++  EXPECT_FALSE(RaiseCopySerial(base::FilePath(), 2026120100));
++  EXPECT_FALSE(RaiseCopySerial(Folder(), 0));
++  EXPECT_FALSE(base::PathExists(Folder()));
++  EXPECT_TRUE(RaiseCopySerial(Folder(), 2026120100));
++  std::string text;
++  ASSERT_TRUE(base::ReadFileToString(Folder().AppendASCII(kCopySerialFile), &text));
++  EXPECT_EQ(text, "2026120100\n");
++  EXPECT_TRUE(RaiseCopySerial(Folder(), 2026113000));
++  EXPECT_EQ(ReadCopySerial(Folder()), 2026120100);
++  EXPECT_TRUE(RaiseCopySerial(Folder(), 2026120200));
++  EXPECT_EQ(ReadCopySerial(Folder()), 2026120200);
++  ASSERT_TRUE(base::WriteFile(Folder().AppendASCII(kCopySerialFile), "x"));
++  EXPECT_EQ(ReadCopySerial(Folder()), 0);
++  EXPECT_TRUE(RaiseCopySerial(Folder(), 2026120100));
++  EXPECT_EQ(ReadCopySerial(Folder()), 2026120100);
++}
++
 +// P3.29: the take-up record every browser of a copy and its daily task share:
 +// each release draws a share of its own at its first sight, a later look at
 +// the same release draws nothing, a clock set back counts from now, a damaged
@@ -55948,6 +56343,38 @@ index 0000000000000000000000000000000000000000..498e476a15f27a2a8ee53918d72b5a11
 +  EXPECT_EQ(kept.share, 0.5);
 +  EXPECT_EQ(kept.version, "");
 +  EXPECT_EQ(kept.seen, base::Time::UnixEpoch() + base::Seconds(1));
++}
++
++// P3.44: the browser and the daily task can see two releases in turn (a halt,
++// or a manifest one of them took and the other refused as replayed). A sight
++// of the older one leaves the record of the newer one as it is, so the wait
++// for the newer one ends when it would have, and the older one waits no
++// longer. A newer release still gets a wait of its own.
++TEST(ThoronUpdateTakeUpTest, TwoReleasesSeenInTurnDoNotStartTheWaitAgain) {
++  base::ScopedTempDir temp;
++  ASSERT_TRUE(temp.CreateUniqueTempDir());
++  const base::FilePath folder = temp.GetPath();
++  size_t drawn = 0;
++  auto draw = [&] {
++    ++drawn;
++    return 1.0;  // the whole limit
++  };
++  const base::Time first = base::Time::UnixEpoch() + base::Days(20000);
++  const base::Time end = first + kMostTakeUpWait;
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", first, draw), end);
++  for (int hour = 1; hour < 48; ++hour) {
++    const std::string_view seen = hour % 2 ? "158.0.8127.4500" : "158.0.8127.4600";
++    EXPECT_EQ(TakeUpAtIn(folder, seen, first + base::Hours(hour), draw), end) << hour;
++  }
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4600", end, draw), end);
++  EXPECT_EQ(drawn, 1u);
++  const TakeUpRecord kept = ReadTakeUp(folder);
++  EXPECT_EQ(kept.version, "158.0.8127.4600");
++  EXPECT_EQ(kept.seen, first);
++
++  const base::Time later = first + base::Days(3);
++  EXPECT_EQ(TakeUpAtIn(folder, "158.0.8127.4700", later, draw), later + kMostTakeUpWait);
++  EXPECT_EQ(drawn, 2u);
 +}
 +
 +// P3.29: a line this build does not know (a newer build's, after the copy went

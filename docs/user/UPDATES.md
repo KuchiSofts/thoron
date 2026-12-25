@@ -75,7 +75,12 @@ user or computer name. It keeps its newest 64 KiB. The time of the last look tha
 is kept beside it in `last-verified`. The About page says it under the update line ("Update information last
 verified on December 19, 2026"), also in the mode `off`; after 14 days without one it says instead that
 Thoron hasn't been able to verify its update information since that day, so it may be missing security
-fixes, and what to check. On a drive that keeps no file locks, the update goes on without one.
+fixes, and what to check. The app menu then says it too, with its own words ("Updates not verified") and a
+menu item that opens the About page; when a newer release is out, the menu shows that release instead. A
+copy installed for every user, which has no update folder, keeps that day in the browser's own settings
+(`Local State`), so it says it as well. The newest serial any part of the copy took (a browser, or the daily
+task) is kept in `update-serial` in the update folder, and an update file older than it does not count as
+verified, even when the part that read it had not seen the newer one. On a drive that keeps no file locks, the update goes on without one.
 
 **New releases come in turns (from Thoron 0.1.11).** A copy that installs by itself (the mode `auto`) waits
 its own share of at most 48 hours before it installs a new release, counted from the first time it saw that
@@ -87,7 +92,8 @@ copy takes one release says nothing of when it takes the next; it is never sent 
 `update.log`. It is kept with the release it belongs to and the time it was first seen in the file `take-up` in
 the update folder, which every browser of the copy and its daily task read, so they wait one wait (two of
 them seeing a release at the same moment may each draw a share, and the one written last counts; when the file
-cannot be written, the copy does not wait at all). While the
+cannot be written, the copy does not wait at all). A copy that sees an older release after a newer one (a
+halted release, for example) keeps the newer one's turn, so its wait never starts again. While the
 copies take a release in turns, a release found to be bad can still be halted before most of them have it.
 
 **A version newer than the one on offer (from Thoron 0.1.11).** When the signed update information names an

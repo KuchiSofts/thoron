@@ -1,0 +1,66 @@
+Thoron: the app menu names every notice, and its button keeps its name.
+
+Chromium's app menu left out the line of a global error while Safety Hub had a notice of its own ("Safe Browsing is
+off"), so the button said "Update" or "Updates not verified" and the menu didn't say why. Both lines are there now
+(ROADMAP P3.51).
+
+A button takes its text as its name for screen readers: they heard only "Update" for the app menu, not the "Thoron
+(Update is available)" it is given, and "Customize and control Thoron" once the text was gone. The name it is given
+stays now, with the text after it where the name does not say it: "Thoron (Error)".
+
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clause
+
+diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
+index da789ca48e3b9ad31958de7bba9e75f6a5d7768c..63158d14041aa98cbcb83fe244f42f617a71338e 100644
+--- a/chrome/browser/ui/toolbar/app_menu_model.cc
++++ b/chrome/browser/ui/toolbar/app_menu_model.cc
+@@ -2225,7 +2225,11 @@ void AppMenuModel::Build() {
+     }
+   }
+ 
+-  if (AddSafetyHubMenuItem() || AddGlobalErrorMenuItems() ||
++  // Both, not the first that has something to say: a Safety Hub notice kept out
++  // the line that says why the button says "Update" or "Updates not verified".
++  const bool has_safety_hub_item = AddSafetyHubMenuItem();
++  const bool has_global_error_items = AddGlobalErrorMenuItems();
++  if (has_safety_hub_item || has_global_error_items ||
+       AddDefaultBrowserMenuItems() || has_scheduled_restart_item) {
+     AddSeparator(ui::NORMAL_SEPARATOR);
+   }
+diff --git a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
+index 2dc3e702e3b8b8bca2cbf92709498926f7c24068..b6db68d7dc9d4cbc5f719d69e180e3af63750145 100644
+--- a/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
++++ b/chrome/browser/ui/views/toolbar/browser_app_menu_button.cc
+@@ -214,6 +214,18 @@ void BrowserAppMenuButton::UpdateIcon() {
+   }
+ }
+ 
++void BrowserAppMenuButton::SetText(std::u16string_view text) {
++  // A button takes its text as its name, so a screen reader heard only "Update"
++  // for this menu. The name SetTypeAndSeverity() gave stays, with the text
++  // after it where the name doesn't say it yet: "Thoron (Error)".
++  std::u16string name(GetViewAccessibility().GetCachedName());
++  AppMenuButton::SetText(text);
++  if (!name.contains(text)) {
++    name += u" (" + std::u16string(text) + u")";
++  }
++  GetViewAccessibility().SetName(name);
++}
++
+ void BrowserAppMenuButton::OnBoundsChanged(const gfx::Rect& previous_bounds) {
+   ToolbarButton::OnBoundsChanged(previous_bounds);
+   UpdateLayoutInsets();
+diff --git a/chrome/browser/ui/views/toolbar/browser_app_menu_button.h b/chrome/browser/ui/views/toolbar/browser_app_menu_button.h
+index ec7c460cdcd4f8d69837a953bd8f799653f85099..a98e0558c2108a684de129a946daf424b4b5cee5 100644
+--- a/chrome/browser/ui/views/toolbar/browser_app_menu_button.h
++++ b/chrome/browser/ui/views/toolbar/browser_app_menu_button.h
+@@ -56,6 +56,7 @@ class BrowserAppMenuButton : public AppMenuButton {
+   void UpdateIcon() override;
+ 
+   // ToolbarButton:
++  void SetText(std::u16string_view text) override;
+   void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
+ 
+   // Need to override to implement the Expand and Collapse actions.

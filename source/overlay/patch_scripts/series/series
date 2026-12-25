@@ -191,3 +191,5 @@ other/ks-tab-loading-icon.patch
 other/ks-https-first-default.patch
 other/ks-fuzz-asan-no-folding.patch
 other/ks-rust-readers-on.patch
+other/ks-short-messages-side.patch
+other/ks-app-menu-notices.patch

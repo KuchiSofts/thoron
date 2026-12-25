@@ -1,0 +1,358 @@
+Thoron: the short messages open at the side of the page, not in its middle.
+
+Chromium shows its short messages ("Link copied", "Translated to ...", "Thoron was updated") in the middle of the
+window, half over the toolbar and half over the page, where many pages have their heading or their search box. They
+open at the end of the page now (the right; the left in a right-to-left language), where the browser's other bubbles
+open, clear of the scrollbar (ROADMAP P2.43).
+
+The find bar opens at the same place. A message stands beside it, and one that is already there makes way when the
+find bar opens and goes back when it closes. In a window too narrow for both it hangs under the find bar.
+
+A message for the whole window ("Thoron was updated"), and any message in full screen, is anchored to the page too: it
+moves with the page when an information bar, a side panel or docked developer tools open. In an app that hides its title
+bar, messages open below the window's own buttons.
+
+A message still reaches over the edge of the toolbar, by 6 px instead of half its height: a page can draw nothing
+there, so it can't fake one, and the toolbar's buttons stay free (with the bookmarks bar shown, or in the 2024 look, it
+covers their lowest 3 px). In an app with an ordinary title bar it covers the lowest 6 px of the window's buttons while
+it shows. Three places have no such edge, and a message lies wholly over the page there: full screen, as before, an app
+that hides its title bar, and under the find bar of a window too narrow for both.
+
+The bubble that says how to leave full screen, the page's dialogs and the permission questions stay where Chromium has
+them.
+
+Origin: Thoron
+Author: KuchiSofts
+License: BSD-3-Clause
+
+diff --git a/chrome/browser/ui/toasts/BUILD.gn b/chrome/browser/ui/toasts/BUILD.gn
+index bec505fd817f67f5607005808a3de9035e9b4b44..eb3737fa1cf8a3b97f068a2740a146de32413aa5 100644
+--- a/chrome/browser/ui/toasts/BUILD.gn
++++ b/chrome/browser/ui/toasts/BUILD.gn
+@@ -69,6 +69,7 @@ source_set("impl") {
+     "//chrome/browser/ui/side_panel",
+     "//chrome/browser/ui/side_panel:side_panel_views_dependent",
+     "//chrome/browser/ui/tabs/saved_tab_groups",
++    "//chrome/browser/ui/views:find_bar_views",
+     "//chrome/browser/ui/views:layout_provider",
+     "//chrome/browser/ui/views/frame:multi_contents_view",
+     "//chrome/browser/ui/views/interaction",
+diff --git a/chrome/browser/ui/toasts/toast_controller.cc b/chrome/browser/ui/toasts/toast_controller.cc
+index 77b520e599e7aac412305de3a27885ae7215fa5b..44b1db73e55e3a33bc4c6b6a1265120eb67792c2 100644
+--- a/chrome/browser/ui/toasts/toast_controller.cc
++++ b/chrome/browser/ui/toasts/toast_controller.cc
+@@ -212,6 +212,12 @@ void ToastController::OnWidgetDestroyed(views::Widget* widget) {
+   }
+ }
+ 
++void ToastController::OnFindBarVisibilityChanged() {
++  if (toast_view_) {
++    toast_view_->OnAnchorBoundsChanged();
++  }
++}
++
+ base::CallbackListSubscription ToastController::RegisterOnWidgetDestroyed(
+     WidgetDestroyedCallback callback) {
+   return on_widget_destroyed_callbacks_.Add(std::move(callback));
+@@ -237,6 +243,13 @@ void ToastController::OnActiveTabChanged(
+   omnibox_helper_observer_.Observe(tab_helper);
+   Observe(web_contents);
+   ClearTabScopedToasts(/*is_navigation=*/false);
++  // A toast for the whole window goes on, at the page that is active now.
++  if (toast_view_ &&
++      toast_registry_
++          ->GetToastSpecification(currently_showing_toast_id_.value())
++          ->is_global_scope()) {
++    UpdateToastAnchor();
++  }
+ }
+ 
+ void ToastController::QueueToast(ToastParams params) {
+@@ -332,7 +345,7 @@ void ToastController::CreateToast(ToastParams params,
+                                   const ToastSpecification* spec) {
+   // TODO(crbug.com/364730656): Replace this logic when improving
+   // ToastController testability.
+-  views::View* anchor_view = GetAnchorView(spec->is_global_scope());
++  views::View* anchor_view = GetAnchorView();
+   if (!anchor_view) {
+     // Don't actually create the toast in unit tests
+     // TODO(webium): show toast in webui browser.
+@@ -436,11 +449,7 @@ void ToastController::OnFullscreenStateChanged() {
+ }
+ 
+ void ToastController::UpdateToastAnchor() {
+-  bool global_scope =
+-      toast_registry_
+-          ->GetToastSpecification(currently_showing_toast_id_.value())
+-          ->is_global_scope();
+-  views::View* anchor_view = GetAnchorView(global_scope);
++  views::View* anchor_view = GetAnchorView();
+   if (!anchor_view) {
+     return;
+   }
+@@ -453,25 +462,18 @@ void ToastController::UpdateToastAnchor() {
+   UpdateToastWidgetFocusTraversableParent(anchor_view);
+ }
+ 
+-views::View* ToastController::GetAnchorView(bool global_scope) {
++// The active page, for a toast of the whole window and in fullscreen mode too:
++// every toast then moves with the page when an information bar, a side panel or
++// developer tools open.
++views::View* ToastController::GetAnchorView() {
+   if (browser_window_interface_) {
+-    ExclusiveAccessManager* exclusive_access_manager =
+-        ExclusiveAccessManager::From(browser_window_interface_);
+-    bool browser_full_screen = exclusive_access_manager->context() &&
+-                               exclusive_access_manager->fullscreen_controller()
+-                                   ->IsFullscreenForBrowser();
+-    BrowserElementsViews* browser_elements_views =
+-        BrowserElementsViews::From(browser_window_interface_);
+-    if (global_scope || browser_full_screen) {
+-      return browser_elements_views->GetView(kTopContainerElementId);
+-    } else {
+-      MultiContentsView* multi_contents_view = AsViewClass<MultiContentsView>(
+-          browser_elements_views->GetView(kMultiContentsViewElementId));
+-      return multi_contents_view
+-                 ? multi_contents_view->GetActiveContentsContainerView()
+-                       ->GetToastAnchorView()
+-                 : nullptr;
+-    }
++    MultiContentsView* multi_contents_view = AsViewClass<MultiContentsView>(
++        BrowserElementsViews::From(browser_window_interface_)
++            ->GetView(kMultiContentsViewElementId));
++    return multi_contents_view
++               ? multi_contents_view->GetActiveContentsContainerView()
++                     ->GetToastAnchorView()
++               : nullptr;
+   }
+   return nullptr;
+ }
+diff --git a/chrome/browser/ui/toasts/toast_controller.h b/chrome/browser/ui/toasts/toast_controller.h
+index be962bdd086d3aafea6bbdb26dcadc7829a82cd4..ec9c1a89ca60b35bf05e47be8e69db05a68018c4 100644
+--- a/chrome/browser/ui/toasts/toast_controller.h
++++ b/chrome/browser/ui/toasts/toast_controller.h
+@@ -113,6 +113,10 @@ class ToastController : public views::WidgetObserver,
+   base::CallbackListSubscription RegisterOnWidgetDestroyed(
+       WidgetDestroyedCallback callback);
+ 
++  // Called when the find bar opens, moves or closes: the toast that is showing
++  // makes way for it.
++  void OnFindBarVisibilityChanged();
++
+   // views::WidgetObserver:
+ #if BUILDFLAG(IS_MAC)
+   void OnWidgetActivationChanged(views::Widget* widget, bool active) override;
+@@ -163,7 +167,7 @@ class ToastController : public views::WidgetObserver,
+   void UpdateToastAnchor();
+ 
+   // Gets the anchor view for a toast.
+-  views::View* GetAnchorView(bool global_scope);
++  views::View* GetAnchorView();
+ 
+   // Updates the focus traversable parent of the toast widget so that keyboard
+   // focus is properly handled.
+diff --git a/chrome/browser/ui/toasts/toast_view.cc b/chrome/browser/ui/toasts/toast_view.cc
+index 4971285a2d2691d2daa1b43cc40be86f238f60c5..675422f8e0d17a67d3e59ef28645b3485dbf504b 100644
+--- a/chrome/browser/ui/toasts/toast_view.cc
++++ b/chrome/browser/ui/toasts/toast_view.cc
+@@ -10,10 +10,12 @@
+ #include <utility>
+ 
+ #include "base/functional/bind.h"
++#include "base/i18n/rtl.h"
+ #include "chrome/app/vector_icons/vector_icons.h"
+ #include "chrome/browser/ui/browser_element_identifiers.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
++#include "chrome/browser/ui/views/find_bar_view.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/strings/grit/components_strings.h"
+ #include "components/vector_icons/vector_icons.h"
+@@ -25,6 +27,8 @@
+ #include "ui/base/mojom/menu_source_type.mojom.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/compositor/layer.h"
++#include "ui/gfx/geometry/rect.h"
++#include "ui/gfx/geometry/size.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/animation/animation_builder.h"
+ #include "ui/views/border.h"
+@@ -37,6 +41,7 @@
+ #include "ui/views/controls/menu/menu_model_adapter.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/controls/throbber.h"
++#include "ui/views/interaction/element_tracker_views.h"
+ #include "ui/views/layout/flex_layout.h"
+ #include "ui/views/layout/flex_layout_types.h"
+ #include "ui/views/layout/layout_provider.h"
+@@ -51,6 +56,71 @@ constexpr int kAnimationExitDuration = 150;
+ constexpr int kAnimationHeightOffset = 50;
+ constexpr float kAnimationHeightScale = 0.5;
+ 
++// How far a toast stays from the side of the page: clear of a scrollbar.
++constexpr int kDistanceFromSide = 24;
++
++// How far a toast reaches over the toolbar. A page can't draw there, so it
++// can't fake a toast; more would cover the toolbar's buttons.
++constexpr int kDistanceOverToolbar = 6;
++
++// The clear rim that a toast's shadow puts around it. The shadow lies 2 px
++// lower than the toast, so there is less of it above.
++constexpr int kRim = views::BubbleBorder::kShadowBlur;
++constexpr int kRimAbove = kRim - 2;
++
++// Where a toast of `size` goes: at the end of the page, where the browser's
++// other bubbles open. In the middle, Chromium's place, it hid what pages have
++// there, such as their search box. `page` is the page's upper edge, `over` how
++// far the toast reaches over it, and `window` the room there is. The find bar
++// opens at the end too: a toast stands beside `find_bar` (empty while closed),
++// or hangs under it in a window too narrow for both.
++constexpr gfx::Rect GetToastBounds(const gfx::Rect& page,
++                                   int over,
++                                   const gfx::Rect& find_bar,
++                                   const gfx::Rect& window,
++                                   const gfx::Size& size,
++                                   bool is_rtl) {
++  constexpr int kMargin = kDistanceFromSide - kRim;
++  const int last_x = window.right() - size.width();
++  int x = std::clamp(
++      is_rtl ? page.x() + kMargin : page.right() - kMargin - size.width(),
++      window.x(), last_x);
++  int y = page.bottom() - kRimAbove - over;
++  if (find_bar.width() > 0 && x < find_bar.right() &&
++      find_bar.x() < x + size.width() && y < find_bar.bottom() &&
++      find_bar.y() < y + size.height()) {
++    const int beside = is_rtl ? find_bar.right() : find_bar.x() - size.width();
++    if (beside >= window.x() && beside <= last_x) {
++      x = beside;
++    } else {
++      y = find_bar.bottom() - kRimAbove - over;
++    }
++  }
++  return gfx::Rect(x, y, size.width(), size.height());
++}
++
++constexpr bool ToastGoesTo(int x,
++                           int y,
++                           const gfx::Rect& find_bar,
++                           bool is_rtl = false,
++                           const gfx::Rect& page = {100, 90, 1000, 0}) {
++  const gfx::Rect toast =
++      GetToastBounds(page, 6, find_bar, {98, 0, 1004, 900}, {200, 60}, is_rtl);
++  return toast.x() == x && toast.y() == y;
++}
++static_assert(ToastGoesTo(882, 80, {}));
++static_assert(ToastGoesTo(118, 80, {}, true));
++static_assert(ToastGoesTo(400, 80, {600, 80, 400, 50}));
++static_assert(ToastGoesTo(600, 80, {200, 80, 400, 50}, true));
++// No room beside the find bar.
++static_assert(ToastGoesTo(882, 120, {250, 80, 800, 50}));
++static_assert(ToastGoesTo(118, 120, {150, 80, 800, 50}, true));
++// The find bar is over the other page of a split view.
++static_assert(
++    ToastGoesTo(382, 80, {700, 80, 400, 50}, false, {100, 90, 500, 0}));
++// The page is narrower than the toast.
++static_assert(ToastGoesTo(98, 80, {}, false, {100, 90, 150, 0}));
++
+ gfx::Transform GetScaleTransformation(gfx::Rect bounds) {
+   gfx::Transform transform;
+   transform.Translate(0,
+@@ -460,30 +530,42 @@ gfx::Rect ToastView::GetBubbleBounds() {
+     return gfx::Rect();
+   }
+ 
+-  const gfx::Size preferred_size =
+-      GetWidget()->GetContentsView()->GetPreferredSize();
+-  const gfx::Rect anchor_bounds = anchor_view->GetBoundsInScreen();
+-  const gfx::Rect anchor_widget_bounds =
+-      anchor_view->GetWidget()->GetWindowBoundsInScreen();
++  const auto find_view = [&](ui::ElementIdentifier id) {
++    return views::ElementTrackerViews::GetInstance()->GetFirstMatchingView(
++        id, views::ElementTrackerViews::GetContextForView(anchor_view),
++        /*require_visible=*/true);
++  };
++
++  // A toast crosses the "line of death", the edge no page can draw over, unless
++  // in fullscreen mode where the top container isn't rendered.
++  gfx::Rect page = anchor_view->GetBoundsInScreen();
++  int over = render_toast_over_web_contents_ ? 0 : kDistanceOverToolbar;
++
++  // The page of an app that hides its title bar is behind the window's buttons,
++  // which are as high as the row that the app menu's button is in.
++  if (const auto* const menu_button =
++          find_view(kToolbarAppMenuButtonElementId)) {
++    const int row_bottom = menu_button->parent()->GetBoundsInScreen().bottom();
++    if (row_bottom > page.bottom()) {
++      page.set_y(row_bottom);
++      over = 0;
++    }
++  }
+ 
+   // A wide toast in a narrow browser window needs to be compressed to fit.
+-  const int minimum_margin = ChromeLayoutProvider::Get()->GetDistanceMetric(
+-                                 DISTANCE_TOAST_BUBBLE_BROWSER_WINDOW_MARGIN) -
+-                             views::BubbleBorder::kShadowBlur;
+-  const int width =
+-      std::min(preferred_size.width(),
+-               std::max(anchor_widget_bounds.width() - 2 * minimum_margin, 0));
+-  const int x =
+-      std::clamp(anchor_bounds.x() + ((anchor_bounds.width() - width) / 2),
+-                 anchor_widget_bounds.x() + minimum_margin,
+-                 anchor_widget_bounds.right() - minimum_margin - width);
+-
+-  // Take bubble out of its original bounds to cross "line of death", unless in
+-  // fullscreen mode where the top container isn't rendered.
+-  const int y = anchor_bounds.bottom() - (render_toast_over_web_contents_
+-                                              ? views::BubbleBorder::kShadowBlur
+-                                              : (preferred_size.height() / 2));
+-  return gfx::Rect(x, y, width, preferred_size.height());
++  gfx::Rect window = anchor_view->GetWidget()->GetWindowBoundsInScreen();
++  window.Inset(
++      gfx::Insets::VH(0, ChromeLayoutProvider::Get()->GetDistanceMetric(
++                             DISTANCE_TOAST_BUBBLE_BROWSER_WINDOW_MARGIN) -
++                             kRim));
++  gfx::Size size = GetWidget()->GetContentsView()->GetPreferredSize();
++  size.set_width(std::min(size.width(), window.width()));
++
++  const views::View* const find_bar = find_view(FindBarView::kElementId);
++  return GetToastBounds(
++      page, over,
++      find_bar ? find_bar->GetWidget()->GetWindowBoundsInScreen() : gfx::Rect(),
++      window, size, base::i18n::IsRTL());
+ }
+ 
+ void ToastView::AnimateOut(base::OnceClosure callback,
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index c5d86ed07676b4a91959662c14c6c4ce0cf7cc82..f4d4e589f440d6ece69f7f1186e4b7bd6f0a9dbd 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -1603,6 +1603,7 @@ source_set("find_bar_owner_views_impl") {
+     "//chrome/browser/ui/browser_window",
+     "//chrome/browser/ui/find_bar",
+     "//chrome/browser/ui/immersive:immersive_mode_controller",
++    "//chrome/browser/ui/toasts",
+     "//chrome/browser/ui/views/frame:browser_view_header",
+     "//chrome/browser/ui/views/translate",
+     "//chrome/browser/ui/window_metadata",
+diff --git a/chrome/browser/ui/views/frame/find_bar_owner_views.cc b/chrome/browser/ui/views/frame/find_bar_owner_views.cc
+index 3080d1f3b06de36ae6f98efe433b5dc88223777f..535e35ab5cc080d6b153593b4dfc5445f07d7644 100644
+--- a/chrome/browser/ui/views/frame/find_bar_owner_views.cc
++++ b/chrome/browser/ui/views/frame/find_bar_owner_views.cc
+@@ -9,6 +9,7 @@
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/find_bar/find_bar_controller.h"
+ #include "chrome/browser/ui/immersive/immersive_mode_controller.h"
++#include "chrome/browser/ui/toasts/toast_controller.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/translate/translate_bubble_controller.h"
+ #include "chrome/browser/ui/window_metadata/window_metadata_controller.h"
+@@ -57,6 +58,9 @@ void FindBarOwnerViews::OnFindBarVisibilityChanged(gfx::Rect visible_bounds) {
+       ->OnFindBarVisibleBoundsChanged(visible_bounds);
+   FindBarController::From(browser_view_->browser())
+       ->OnFindBarVisibilityChanged();
++  if (auto* const toasts = ToastController::From(browser_view_->browser())) {
++    toasts->OnFindBarVisibilityChanged();
++  }
+ }
+ 
+ void FindBarOwnerViews::CloseOverlappingBubbles() {

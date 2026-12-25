@@ -8,7 +8,7 @@ On Windows and on Linux; Linux works a little differently (section 5).
 Windows with its passphrase, its sign-ins and settings intact), and on Linux end to end on a clean Ubuntu with
 GNOME's keyring (lock, unlock, recovery key, remember, change, removal). It is in the Windows releases since
 0.1.5. Its own security review by someone other than its author is still to come, so read section 4 for
-what it covers before you rely on it. An internal review in December 2026 found weaknesses that someone who
+what it covers before you rely on it. An internal review of 2026-12-25 found weaknesses that someone who
 could change files on the drive, without the passphrase, could have used. Thoron 0.1.13 fixes them: use
 0.1.13 or later with a locked copy ([changelog](../../CHANGELOG.md), under Security).
 
@@ -156,8 +156,9 @@ locks the same way, on `chrome://thoron-portable`, with these differences:
   Thoron by a small process that ends at once. Before, it stayed in the memory of the `thoron` file's shell
   until you closed Thoron.
 - Started right after it was closed, a locked copy may take a moment: the `thoron` file gives the closing
-  Thoron up to 20 seconds to let go of the profile, then asks for the passphrase as always. Before 0.1.13
-  such a start ended without a word.
+  Thoron up to 20 seconds to let go of the profile, and asks for the passphrase as always once it has.
+  Before 0.1.13 such a start ended without a word. It still does when the closing Thoron has not let go
+  after 20 seconds: start the copy again then.
 - Going back to the version before from the About page starts the copy twice, so it asks twice ([Updates](UPDATES.md), section 6).
 - The first start after the lock encrypts the saved passwords, cookies and cards again (and sign-in tokens
   and Autofill's other saved values). Linux keeps no key of its own for a portable copy, so the lock gives the

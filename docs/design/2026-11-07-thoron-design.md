@@ -918,8 +918,9 @@ The installer, and later Settings, shows **"Import from…"** with:
   - a start that fails for a link, or because a database cannot be set aside, ends with 82 and its reason
     reaches the launcher's window;
   - a locked copy started while its browser is still closing: the launcher runs the program, and when the
-    closing browser still holds the profile (exit 21) it waits up to 20 seconds for it to let go, then asks
-    for the passphrase;
+    closing browser still holds the profile (exit 21) it waits up to 20 seconds for it to let go, and asks
+    for the passphrase once it has. A browser that has not let go by then still ends the start with 21 and
+    no question;
   - the launcher keeps crash reports off the drive also while only a `.new` or `.old` key file is there (a
     change of the passphrase cut short), and leaves such a copy to the browser, which finishes or undoes the
     change.

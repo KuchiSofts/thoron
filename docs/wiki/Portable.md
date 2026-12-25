@@ -117,7 +117,7 @@ any PC once you type it, and stay locked for anyone else who holds the drive.
 
 Status: in the Windows releases since 0.1.5. It was tested on test copies, on a second PC (a copy locked on
 one PC opened on a clean Windows with its passphrase, sign-ins and settings intact) and on Linux end to end.
-An independent security review is still to come. An internal review in December 2026 found weaknesses that
+An independent security review is still to come. An internal review of 2026-12-25 found weaknesses that
 someone who could change files on the drive, without the passphrase, could have used. Thoron 0.1.13 fixes
 them: use 0.1.13 or later with a locked copy.
 
@@ -206,7 +206,8 @@ The Linux portable folder locks the same way, on `chrome://thoron-portable`, wit
   power cut, a drive pulled out) is finished by the next start; if it cannot be done, the lock stays whole and
   Thoron says so in the terminal.
 - Started right after it was closed, a locked copy may take a moment: the `thoron` file gives the closing
-  Thoron up to 20 seconds, then asks for the passphrase as always (0.1.13).
+  Thoron up to 20 seconds to let go of the profile, and asks for the passphrase as always once it has
+  (0.1.13). If it has not let go by then, the start ends without a word: start the copy again.
 - If the passphrase is right but its key opens none of the saved values (the file
   `Thoron Portable Key.prelock` is lost), the `thoron` file asks whether to start without them: **Quit**
   leaves every file as it was, **Start without them** keeps a whole copy of each database aside (0.1.13).

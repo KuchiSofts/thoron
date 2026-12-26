@@ -2168,6 +2168,14 @@ fn list_of<'a>(found: &'a mut Map, key: &str) -> &'a mut Vec<Value> {
     entry.as_array_mut().expect("an array")
 }
 
+/// How a look that found no update line is noted.
+const NOT_SHOWN: &str = "line not shown: ";
+
+/// The page's line was read: the looks before it came while the page was still being drawn, and are no problem.
+pub(crate) fn drop_not_shown(errors: &mut Vec<Value>) {
+    errors.retain(|e| !e.as_str().is_some_and(|text| text.starts_with(NOT_SHOWN)));
+}
+
 fn kind_and_text(e: &Error) -> String {
     format!("{}: {e}", shared::type_name(e))
 }
@@ -2322,7 +2330,7 @@ impl Drive {
         let errors_len = list_of(&mut self.found, "errors").len();
         if !shown && errors_len < 3 {
             let cut = py::slice_to(&value, 300)?;
-            list_of(&mut self.found, "errors").push(json!(format!("line not shown: {}", py::str(&cut))));
+            list_of(&mut self.found, "errors").push(json!(format!("{NOT_SHOWN}{}", py::str(&cut))));
         }
         Ok(if shown {
             py::str(py::get_of(&status, "text")?.unwrap_or(&json!("")))
@@ -2420,6 +2428,9 @@ impl Drive {
                     String::new()
                 }
             };
+            if !text.is_empty() {
+                drop_not_shown(list_of(&mut self.found, "errors"));
+            }
             let texts = list_of(&mut self.found, "texts");
             if !text.is_empty() && texts.last().is_none_or(|last| last != &json!(text)) {
                 texts.push(json!(text));

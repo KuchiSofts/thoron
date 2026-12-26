@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use thoron_common::pyjson::{json, Map, Value};
 
@@ -566,6 +567,68 @@ fn test_a_busy_tab_run_fails_when_a_busy_tab_is_not_in_the_background() {
     let err = run_busy_tabs_with(&env, Path::new("thoron.exe"), tmp.path(), 1, 2, 30.0, 5.0).unwrap_err();
     assert_eq!(err.to_string(), "only 1 of the 2 busy tabs are in the background");
     assert_eq!(*sleeps.borrow(), vec![5.0]);
+}
+
+/// A page server whose first page never loads.
+struct Stuck;
+
+impl Pages for Stuck {
+    fn url(&self, name: &str) -> String {
+        Loaded(0).url(name)
+    }
+
+    fn wait(&self, _: f64) -> bool {
+        false
+    }
+
+    fn first_ping(&self) -> Option<f64> {
+        None
+    }
+
+    fn loaded(&self) -> usize {
+        0
+    }
+}
+
+#[test]
+fn test_a_first_page_that_never_loads_is_opened_through_devtools() {
+    let tmp = Temp::new("bench-first-page");
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let heard = asked.clone();
+    let devtools = http::Server::start(move |request, reply| {
+        heard
+            .lock()
+            .unwrap()
+            .push(format!("{} {}", request.method, request.path));
+        let body: &[u8] = if request.path == "/json/list" {
+            br#"[{"type": "service_worker", "id": "W"}, {"type": "page", "id": "T"}]"#
+        } else {
+            b"{}"
+        };
+        let _ = reply.send(200, &[("Content-Type", "application/json")], body);
+    })
+    .unwrap();
+    let port = devtools.port();
+    let env = Env {
+        ping_server: Box::new(|| Ok(Box::new(Stuck) as Box<dyn Pages>)),
+        launch: Box::new(move |_, profile, _, _| {
+            fs::write(profile.join("DevToolsActivePort"), format!("{port}\n")).unwrap();
+            Ok(Process::fake(1))
+        }),
+        sleep: Box::new(|_| {}),
+        stop: Box::new(|_, _| {}),
+        ..Env::default()
+    };
+    run_memory_with(&env, Path::new("chrome.exe"), tmp.path(), 1, 2, 0.0, false).unwrap_err();
+    assert_eq!(
+        *asked.lock().unwrap(),
+        vec![
+            "GET /json/list",
+            "PUT /json/new?http://127.0.0.1:1/page?0",
+            "GET /json/close/T",
+            "PUT /json/new?http://127.0.0.1:1/page?1",
+        ]
+    );
 }
 
 #[test]

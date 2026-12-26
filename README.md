@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 89% complete
 
-`██████████████████░░` **272 of 306** tasks done · 27 in progress · updated 2026-12-26
+`██████████████████░░` **272 of 307** tasks done · 27 in progress · updated 2026-12-26
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 93% | 41 / 44 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████████░░` 89% | 47 / 53 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` 87% | 47 / 54 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `███████████████████░` 95% | 86 / 91 |
 
@@ -263,7 +263,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 - ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
-- ⬜ **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
+- ⬜ **P3.54** The daily update task of a copy that was once installed with administrator rights
 
 #### Every task
 
@@ -360,7 +360,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 47 / 53</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 47 / 54</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -415,6 +415,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P3.51** The app menu's button says "Update" or "Updates not verified" and the menu does not say why while Safety Hub has a notice of its own ("Safe Browsing is off"): Chromium's menu shows the first of the two only. And a screen reader hears only the button's text, not the name the button is given ("Thoron (Update is available)")
 - 🔄 **P3.52** After three crashed starts of a new Chromium major version the person decides about the profile before the copy goes back: the older version would open profiles the newer one may have changed, erase some of their databases and be unable to read others (design doc 7.6a, call 7; split from P3.30)
 - ✅ **P3.53** The snapshot of a database that keeps a write-ahead log: SQLite holds its newest changes in a file beside the database (`-wal`), and the snapshot copies the database alone. No database it holds uses one in Chromium 160 (the features for History and Web Data are off), and a restore removes one it finds (P3.52)
+- ⬜ **P3.54** The daily update task of a copy that was once installed with administrator rights: Windows gives such a task to the administrators, so a later update without those rights may not change it. The task keeps naming the version folder of before, which the update deletes, and the daily look ends there; the browser's own looks go on while it runs. The install writes the refusal only into the installer's log
 
 </details>
 <details>

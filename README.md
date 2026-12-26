@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 89% complete
 
-`██████████████████░░` **271 of 306** tasks done · 28 in progress · updated 2026-12-26
+`██████████████████░░` **272 of 306** tasks done · 27 in progress · updated 2026-12-26
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 93% | 41 / 44 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` 87% | 46 / 53 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████████░░` 89% | 47 / 53 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `███████████████████░` 95% | 86 / 91 |
 
@@ -360,7 +360,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 46 / 53</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 47 / 53</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -412,7 +412,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P3.48** What P3.46 left: ThoronSetup waits for the mini installer only (it starts it in no job), so a process the installer's `setup.exe` starts that outlives the mini installer (its `--delete-old-versions` retry, for one) also outlives the update lock; and a run by hand of the ThoronSetup in a version folder of a copy installed for every user takes no lock (`SetupCopyFolder` picks that copy, and `SetupUserCopy` gives none for a copy under Program Files), while its installer, run as this user, can update this user's own copy
 - ✅ **P3.49** The copy's serial as the replay floor for installs: each part of a copy refuses a replayed manifest only against its own serial (the browser's in `Local State`, ThoronSetup's in the program folder), so a manifest one part refuses can still be acted on by another: shown, downloaded or installed, or noted in the take-up record. P3.44 made the copy's `update-serial` (the highest serial any part accepted, in the update folder) the floor for renewing `last-verified` only
 - ✅ **P3.50** Chromium's `DeleteOldVersions` looks for `old_chrome*.exe`, while Thoron's installer renames `thoron.exe` to `old_thoron.exe` at an in-use update (`kChromeOldExe`): the older version's folder is then deleted as a stray one, without the check that none of its programs or libraries is in use, and `old_thoron.exe` stays until the next install
-- 🔄 **P3.51** The app menu's button says "Update" or "Updates not verified" and the menu does not say why while Safety Hub has a notice of its own ("Safe Browsing is off"): Chromium's menu shows the first of the two only. And a screen reader hears only the button's text, not the name the button is given ("Thoron (Update is available)")
+- ✅ **P3.51** The app menu's button says "Update" or "Updates not verified" and the menu does not say why while Safety Hub has a notice of its own ("Safe Browsing is off"): Chromium's menu shows the first of the two only. And a screen reader hears only the button's text, not the name the button is given ("Thoron (Update is available)")
 - 🔄 **P3.52** After three crashed starts of a new Chromium major version the person decides about the profile before the copy goes back: the older version would open profiles the newer one may have changed, erase some of their databases and be unable to read others (design doc 7.6a, call 7; split from P3.30)
 - ✅ **P3.53** The snapshot of a database that keeps a write-ahead log: SQLite holds its newest changes in a file beside the database (`-wal`), and the snapshot copies the database alone. No database it holds uses one in Chromium 160 (the features for History and Web Data are off), and a restore removes one it finds (P3.52)
 

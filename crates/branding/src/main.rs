@@ -22,7 +22,7 @@ Thoron's branding images, rendered from the logo SVG with a headless Chromium-fa
 
 Commands:
     thoron-branding export-icons --svg <logo.svg> --out <folder> [--browser B] [--small-svg S] [--sizes N ...]
-    thoron-branding wordmark --svg <logo.svg> --out <folder>
+    thoron-branding wordmark --svg <logo.svg> --small-svg <small.svg> --out <folder> [--browser B]
     thoron-branding social --svg <logo.svg> --out <folder> [--browser B]
     thoron-branding file-icons --svg <logo.svg> --small-svg <small.svg> --out <folder> [--browser B]
 
@@ -33,9 +33,12 @@ const WORDMARK: &str = "\
 Thoron wordmark (logo + \"thoron\") for the places Chromium shows a product wordmark, such as the
 header of chrome://version (ROADMAP B.3). Built from the logo SVG, so it never drifts from it, and
 rendered with the same headless browser as export-icons.
-    thoron-branding wordmark --svg branding/thoron/thoron-logo.svg --out branding/thoron/png
+    thoron-branding wordmark --svg branding/thoron/thoron-logo.svg
+        --small-svg branding/thoron/thoron-logo-small.svg --out branding/thoron/png
 writes thoron_wordmark.png (dark text) and thoron_wordmark_white.png (white text), 342 x 64 like
-Chromium's product_logo.png.";
+Chromium's product_logo.png, and the same two at 97 x 22 and 194 x 44 (thoron_wordmark_22.png,
+thoron_wordmark_44.png and their _white) for the footer of the payment dialog; the logo at 97 x 22 is
+the small drawing.";
 
 /// The help of `thoron-branding social`: the Python tool's docstring, its command line the program's.
 const SOCIAL: &str = "\
@@ -92,14 +95,19 @@ fn export_icons(
     Ok(())
 }
 
-fn make_wordmark(svg: &Path, out: &Path) -> Result<(), String> {
-    let browser = find_browser()?;
-    let logo = read_logo(svg)?;
+fn make_wordmark(svg: &Path, small: &Path, out: &Path, browser: Option<&str>) -> Result<(), String> {
+    let browser = browser_or_found(browser)?;
+    let (logo, small) = (read_logo(svg)?, read_logo(small)?);
     mkdir_parents(out)?;
-    for (name, colour) in wordmark::VARIANTS {
+    for (name, colour, (width, height)) in wordmark::VARIANTS {
         let target = out.join(name);
-        let text = wordmark::wordmark_svg(&logo, colour)?;
-        wordmark::render(&text, &target, &browser, wordmark::WIDTH, wordmark::HEIGHT)?;
+        let drawing = if height <= wordmark::SMALL_HEIGHT {
+            &small
+        } else {
+            &logo
+        };
+        let text = wordmark::wordmark_svg(drawing, colour, (width, height))?;
+        wordmark::render(&text, &target, &browser, width, height)?;
         println!("wrote {}", display(&target));
     }
     Ok(())
@@ -146,7 +154,12 @@ fn main() -> ExitCode {
         "wordmark" => Parser::new(
             prog,
             WORDMARK,
-            vec![Opt::value("--svg").required(), Opt::value("--out").required()],
+            vec![
+                Opt::value("--svg").required(),
+                Opt::value("--small-svg").required(),
+                Opt::value("--out").required(),
+                Opt::value("--browser").help("a headless-capable Chromium-family browser"),
+            ],
         ),
         "social" => Parser::new(
             prog,
@@ -185,7 +198,12 @@ fn main() -> ExitCode {
         .map(|given| given.iter().filter_map(|s| int64(s)).collect());
     let done = match command.as_str() {
         "export-icons" => export_icons(&svg, &out, a.get("--browser"), a.get("--small-svg"), sizes.as_deref()),
-        "wordmark" => make_wordmark(&svg, &out),
+        "wordmark" => make_wordmark(
+            &svg,
+            Path::new(a.get("--small-svg").unwrap_or_default()),
+            &out,
+            a.get("--browser"),
+        ),
         "file-icons" => make_file_icons(
             &svg,
             Path::new(a.get("--small-svg").unwrap_or_default()),

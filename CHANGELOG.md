@@ -9,6 +9,9 @@ Explanations live in the design docs under `docs/design/`.
 ### Added
 - **Release:** Thoron 0.1.13 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.80, signed with the release keys. [`docs/perf/follow-up/0.1.13.json`](docs/perf/follow-up/0.1.13.json) lists what it owes: the 8 hour soak and the benchmark of each variant, the speed report against 0.1.12, and the page loads. An hour's soak of each variant beside 0.1.12 passed before it went out.
 
+### Changed
+- **UI (Thoron 0.1.14):** the tab of a new tab page has Thoron's own mark as its icon, where it still had Chrome's logo in grey, and the footer of the payment dialog shows Thoron's name and logo, where it said "chromium" (ROADMAP P2.45).
+
 ### Fixed
 - **Release tools:** the release notes name Thoron's own patches added, removed and changed since the last release. `thoron-release release prepare` never compared them, so the notes of every release until 0.1.12 said "none" for each (0.1.13's were corrected by hand). Notes made without a comparison leave the section out.
 

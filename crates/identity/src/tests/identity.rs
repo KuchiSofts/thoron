@@ -693,6 +693,25 @@ mod apply_tests {
         }
     }
 
+    /// Each scale gets the picture of its own size (P2.45): Chromium reads the size from the file.
+    #[test]
+    fn test_the_tab_icon_and_the_payment_wordmark_fit_their_scale() {
+        for (scale, tab, wordmark) in [(100, (16, 16), (97, 22)), (200, (32, 32), (194, 44))] {
+            let theme = format!("chrome/app/theme/default_{scale}_percent");
+            for (dest, wanted) in [
+                (format!("{theme}/common/favicon_ntp.png"), tab),
+                (format!("{theme}/chromium/product_logo_name_22.png"), wordmark),
+                (format!("{theme}/chromium/product_logo_name_22_white.png"), wordmark),
+            ] {
+                let (source, _) = ICON_MAP.iter().find(|(_, to)| *to == dest).expect(&dest);
+                assert_eq!(source.contains("_white"), dest.contains("_white"), "{dest}");
+                let png = fs::read(repo().join(source)).unwrap();
+                let number = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+                assert_eq!((number(16), number(20)), wanted, "{source}");
+            }
+        }
+    }
+
     #[test]
     fn test_the_new_file_icons_are_made_and_then_left_alone() {
         let tree = set_up("new-icons");

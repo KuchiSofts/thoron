@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="414" viewBox="0 0 760 414" role="img" aria-label="Offline measures: Thoron 0.1.12 against Thoron 0.1.11">
+  <style>
+    .bg { fill: #ffffff; stroke: #d0d7de; stroke-width: 1; }
+    .title { font: 700 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; fill: #0f172a; }
+    .sub { font: 400 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; fill: #475569; }
+    .label { font: 600 13px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; fill: #1e293b; }
+    .val { font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #334155; }
+    .legend { font: 500 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; fill: #334155; }
+    .pill-text { font: 600 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    .divider { stroke: #e2e8f0; stroke-width: 1; }
+    .track { fill: #f1f5f9; }
+    .bar-before { fill: #94a3b8; }
+    .bar-after { fill: #4338ca; }
+  </style>
+  <rect class="bg" x="0.5" y="0.5" width="759" height="413" rx="10"/>
+  <text class="title" x="24" y="30">Offline measures: Thoron 0.1.12 against Thoron 0.1.11</text>
+  <text class="sub" x="24" y="50">thoron-qa bench medians on the same PC (lower is better)</text>
+  <rect class="bar-before" x="24" y="62" width="12" height="10" rx="2"/>
+  <text class="legend" x="42" y="71">Thoron 0.1.11</text>
+  <rect class="bar-after" x="240" y="62" width="12" height="10" rx="2"/>
+  <text class="legend" x="258" y="71">Thoron 0.1.12</text>
+  <line class="divider" x1="24" y1="84" x2="736" y2="84"/>
+  <text class="label" x="24" y="120">Start-up (1 profile)</text>
+  <rect class="track" x="216" y="96" width="270" height="14" rx="3"/>
+  <rect class="bar-before" x="216" y="96" width="260.9" height="14" rx="3"/>
+  <text class="val" x="496" y="107">288.5 ms</text>
+  <rect class="track" x="216" y="116" width="270" height="14" rx="3"/>
+  <rect class="bar-after" x="216" y="116" width="270.0" height="14" rx="3"/>
+  <text class="val" x="496" y="127">298.6 ms</text>
+  <rect x="610" y="104" width="126" height="22" rx="11" fill="#f1f5f9"/>
+  <text class="pill-text" x="673" y="119" text-anchor="middle" fill="#475569">within noise</text>
+  <line class="divider" x1="24" y1="146" x2="736" y2="146"/>
+  <text class="label" x="24" y="182">Start-up (4 profiles)</text>
+  <rect class="track" x="216" y="158" width="270" height="14" rx="3"/>
+  <rect class="bar-before" x="216" y="158" width="270.0" height="14" rx="3"/>
+  <text class="val" x="496" y="169">201.9 ms</text>
+  <rect class="track" x="216" y="178" width="270" height="14" rx="3"/>
+  <rect class="bar-after" x="216" y="178" width="267.1" height="14" rx="3"/>
+  <text class="val" x="496" y="189">199.7 ms</text>
+  <rect x="610" y="166" width="126" height="22" rx="11" fill="#f1f5f9"/>
+  <text class="pill-text" x="673" y="181" text-anchor="middle" fill="#475569">within noise</text>
+  <line class="divider" x1="24" y1="208" x2="736" y2="208"/>
+  <text class="label" x="24" y="244">Memory (1 tab)</text>
+  <rect class="track" x="216" y="220" width="270" height="14" rx="3"/>
+  <rect class="bar-before" x="216" y="220" width="270.0" height="14" rx="3"/>
+  <text class="val" x="496" y="231">270.8 MB</text>
+  <rect class="track" x="216" y="240" width="270" height="14" rx="3"/>
+  <rect class="bar-after" x="216" y="240" width="269.3" height="14" rx="3"/>
+  <text class="val" x="496" y="251">270.1 MB</text>
+  <rect x="610" y="228" width="126" height="22" rx="11" fill="#f1f5f9"/>
+  <text class="pill-text" x="673" y="243" text-anchor="middle" fill="#475569">within noise</text>
+  <line class="divider" x1="24" y1="270" x2="736" y2="270"/>
+  <text class="label" x="24" y="306">Memory (20 tabs)</text>
+  <rect class="track" x="216" y="282" width="270" height="14" rx="3"/>
+  <rect class="bar-before" x="216" y="282" width="266.7" height="14" rx="3"/>
+  <text class="val" x="496" y="293">626.3 MB</text>
+  <rect class="track" x="216" y="302" width="270" height="14" rx="3"/>
+  <rect class="bar-after" x="216" y="302" width="270.0" height="14" rx="3"/>
+  <text class="val" x="496" y="313">634.1 MB</text>
+  <rect x="610" y="290" width="126" height="22" rx="11" fill="#f1f5f9"/>
+  <text class="pill-text" x="673" y="305" text-anchor="middle" fill="#475569">within noise</text>
+  <line class="divider" x1="24" y1="332" x2="736" y2="332"/>
+  <text class="label" x="24" y="368">Idle CPU</text>
+  <rect class="track" x="216" y="344" width="270" height="14" rx="3"/>
+  <rect class="bar-before" x="216" y="344" width="4.0" height="14" rx="3"/>
+  <text class="val" x="496" y="355">0.00 %</text>
+  <rect class="track" x="216" y="364" width="270" height="14" rx="3"/>
+  <rect class="bar-after" x="216" y="364" width="4.0" height="14" rx="3"/>
+  <text class="val" x="496" y="375">0.00 %</text>
+  <rect x="610" y="352" width="126" height="22" rx="11" fill="#f1f5f9"/>
+  <text class="pill-text" x="673" y="367" text-anchor="middle" fill="#475569">within noise</text>
+</svg>

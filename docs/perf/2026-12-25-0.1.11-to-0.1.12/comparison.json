@@ -1,0 +1,121 @@
+{
+  "before": "Thoron 0.1.11",
+  "after": "Thoron 0.1.12",
+  "date": "2026-12-25",
+  "online": [
+    {
+      "key": "speedometer3",
+      "label": "Speedometer 3.0",
+      "unit": "runs/min",
+      "higher_is_better": true,
+      "before": 31.8,
+      "after": 31.3,
+      "before_spread_pct": 4.4,
+      "after_spread_pct": 3.5,
+      "delta": -0.4,
+      "change_pct": -1.4,
+      "verdict": "within noise",
+      "gate_regression": false
+    },
+    {
+      "key": "jetstream2",
+      "label": "JetStream 2.1",
+      "unit": "score",
+      "higher_is_better": true,
+      "before": 394.1,
+      "after": 389.9,
+      "before_spread_pct": 4.8,
+      "after_spread_pct": 3.4,
+      "delta": -4.2,
+      "change_pct": -1.1,
+      "verdict": "within noise",
+      "gate_regression": false
+    },
+    {
+      "key": "motionmark",
+      "label": "MotionMark 1.3.1",
+      "unit": "score",
+      "higher_is_better": true,
+      "before": 3753.4,
+      "after": 4089.7,
+      "before_spread_pct": 20.6,
+      "after_spread_pct": 6.0,
+      "delta": 336.3,
+      "change_pct": 9.0,
+      "verdict": "within noise",
+      "gate_regression": false
+    }
+  ],
+  "offline": [
+    {
+      "key": "startup_ms",
+      "label": "Start-up (1 profile)",
+      "unit": "ms",
+      "higher_is_better": false,
+      "before": 288.5,
+      "after": 298.6,
+      "before_spread_pct": 9.9,
+      "after_spread_pct": 8.2,
+      "delta": 10.1,
+      "change_pct": 3.5,
+      "verdict": "within noise",
+      "gate_regression": false
+    },
+    {
+      "key": "startup_4_profiles_ms",
+      "label": "Start-up (4 profiles)",
+      "unit": "ms",
+      "higher_is_better": false,
+      "before": 201.9,
+      "after": 199.7,
+      "before_spread_pct": 7.1,
+      "after_spread_pct": 1.8,
+      "delta": -2.2,
+      "change_pct": -1.1,
+      "verdict": "within noise",
+      "gate_regression": false
+    },
+    {
+      "key": "memory_1_tab_mb",
+      "label": "Memory (1 tab)",
+      "unit": "MB",
+      "higher_is_better": false,
+      "before": 270.8,
+      "after": 270.1,
+      "before_spread_pct": 1.3,
+      "after_spread_pct": 0.6,
+      "delta": -0.7,
+      "change_pct": -0.3,
+      "verdict": "within noise",
+      "gate_regression": false
+    },
+    {
+      "key": "memory_20_tabs_mb",
+      "label": "Memory (20 tabs)",
+      "unit": "MB",
+      "higher_is_better": false,
+      "before": 626.3,
+      "after": 634.1,
+      "before_spread_pct": 0.3,
+      "after_spread_pct": 1.3,
+      "delta": 7.8,
+      "change_pct": 1.2,
+      "verdict": "within noise",
+      "gate_regression": false
+    },
+    {
+      "key": "idle_cpu_pct",
+      "label": "Idle CPU",
+      "unit": "%",
+      "higher_is_better": false,
+      "before": 0.0,
+      "after": 0.0,
+      "before_spread_pct": 33.3,
+      "after_spread_pct": 13.3,
+      "delta": 0.0,
+      "change_pct": null,
+      "verdict": "within noise",
+      "gate_regression": false
+    }
+  ]
+}

@@ -1155,6 +1155,30 @@ pub fn open_tabs(profile: &Path, urls: &[String], timeout: f64) -> Result<()> {
     Ok(())
 }
 
+/// How long the page of the command line gets for its first `/ping`, in seconds; it takes well under one.
+const FIRST_PAGE_S: f64 = 10.0;
+
+/// Waits for the page the browser was started with, before more tabs are opened. Chrome 160 (Chrome for Testing
+/// 160.0.8195.19) never starts that navigation headless in a new profile, however long one waits; its tab is then
+/// closed and the page opened through DevTools, as the other tabs are.
+fn first_page(env: &Env, server: &dyn Pages, profile: &Path, url: &str) -> Result<()> {
+    if server.wait(FIRST_PAGE_S) {
+        return Ok(());
+    }
+    let devtools = format!("http://127.0.0.1:{}/json", (env.port_file)(profile, 30.0)?);
+    let listing = py::loads_bytes(&http::get(&format!("{devtools}/list"), 10.0)?)?;
+    // the new tab first: a browser whose last tab closes ends
+    http::open("PUT", &format!("{devtools}/new?{url}"), 10.0)?;
+    for tab in listing.as_array().into_iter().flatten() {
+        if tab["type"] == "page" {
+            if let Some(id) = tab["id"].as_str() {
+                http::get(&format!("{devtools}/close/{id}"), 10.0)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Private memory of the browser's whole tree (MB) after `settle` seconds with `tabs` tabs, one value a run; when
 /// `sites` is true tab `i` is a page of `site-<i>.test`, a site of its own.
 pub fn run_memory(browser: &Path, work: &Path, runs: i64, tabs: i64, settle: f64, sites: bool) -> Result<Vec<f64>> {
@@ -1178,6 +1202,7 @@ pub fn run_memory_with(
         let mut proc = (env.launch)(browser, &profile, &urls[..1], tabs > 1)?;
         let measured = (|| -> Result<f64> {
             if tabs > 1 {
+                first_page(env, &*server, &profile, &urls[0])?;
                 open_tabs(&profile, &urls[1..], 30.0)?;
             }
             (env.sleep)(settle);
@@ -1249,6 +1274,7 @@ pub fn run_busy_tabs_with(
         urls.push(server.url("page"));
         let mut proc = (env.launch)(browser, &profile, &urls[..1], true)?;
         let measured = (|| -> Result<f64> {
+            first_page(env, &*server, &profile, &urls[0])?;
             open_tabs(&profile, &urls[1..], 30.0)?;
             (env.sleep)(settle);
             let loaded = server.loaded() as i64;

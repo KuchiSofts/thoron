@@ -484,6 +484,57 @@ fn test_sections_in_design_order() {
 }
 
 #[test]
+fn test_patches_that_were_not_compared_are_not_said_to_be_the_same() {
+    let r = Repos::new();
+    assert!(!r.notes(|n| n.series = None).contains("## Patches"));
+}
+
+#[test]
+fn test_the_patches_changed_since_a_release_come_from_git() {
+    let tmp = Temp::new("patches");
+    let repo = tmp.join("repo");
+    let folder = repo.join("source/overlay/other");
+    let series = repo.join("source/overlay/patch_scripts/series");
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&series).unwrap();
+    let git = |args: &[&str]| git_as(&repo, "t", args);
+    let write = |name: &str, text: &str| fs::write(folder.join(name), text).unwrap();
+    git(&["init", "-q"]);
+    for name in ["same", "changed", "gone", "waiting", "resting", "back"] {
+        write(&format!("{name}.patch"), "one\n");
+    }
+    write("note.txt", "one\n");
+    let first =
+        "# the series\nother/same.patch\nv8: other/changed.patch\nother/gone.patch\n[sse2] other/resting.patch\n\
+                 # other/back.patch\n";
+    fs::write(series.join("series"), first).unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "first"]);
+    git(&["tag", "v0.1.1"]);
+    write("changed.patch", "two\n");
+    write("waiting.patch", "two\n"); // in neither series
+    write("note.txt", "two\n");
+    write("new.patch", "one\n");
+    fs::remove_file(folder.join("gone.patch")).unwrap();
+    // resting.patch leaves the series and back.patch returns to it, both with their file as it was
+    let second =
+        "other/same.patch\nv8: other/changed.patch\n# other/resting.patch\nother/back.patch\nother/new.patch\n";
+    fs::write(series.join("series"), second).unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "second"]);
+    write("same.patch", "not committed\n");
+    assert_eq!(
+        cl::overlay_changes(&repo, "v0.1.1").unwrap(),
+        [
+            ("added".into(), strings(&["back.patch", "new.patch"])),
+            ("removed".into(), strings(&["gone.patch", "resting.patch"])),
+            ("refreshed".into(), strings(&["changed.patch"])),
+        ]
+    );
+    assert!(cl::overlay_changes(&repo, "v0.0.9").is_err());
+}
+
+#[test]
 fn test_content() {
     let r = Repos::new();
     let text = r.notes(|_| {});

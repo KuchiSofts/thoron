@@ -17,6 +17,8 @@ use thoron_qa::process::Process;
 use thoron_qa::{files, py};
 
 pub const PAGE_URL: &str = "chrome://thoron-portable/";
+/// The page asks for the lock to be confirmed; it shows a recovery key at the same moment.
+pub const CONFIRM_SHOWN: &str = "!document.getElementById('confirm').hidden";
 pub const PASSPHRASE: &str = "violet harbour lantern seven";
 pub const NEW_PASSPHRASE: &str = "quiet orchard copper ninety";
 pub const KEY_FILE: &str = "Thoron Portable Key";
@@ -303,6 +305,43 @@ impl Session {
         Ok(text)
     }
 
+    /// Waits up to 60 s for `expression` to be `true` in the page. A script that throws on a page not drawn yet is
+    /// no answer.
+    pub fn wait_true(&mut self, expression: &str) -> Result<()> {
+        let end = crate::util::now() + 60.0;
+        while crate::util::now() < end {
+            if matches!(self.run(expression), Ok(Value::Bool(true))) {
+                return Ok(());
+            }
+            py::sleep(0.3);
+        }
+        Err(Error::Runtime(format!("the page did not get to: {expression}")))
+    }
+
+    /// `chrome://thoron-portable`, once it shows whether the copy is locked: what is typed or pressed before its
+    /// script ran is lost.
+    pub fn go_lock_page(&mut self) -> Result<()> {
+        self.go(PAGE_URL, 0.0)?;
+        self.wait_true(
+            "document.readyState === 'complete' && (!document.getElementById('unlocked').hidden || \
+             !document.getElementById('locked').hidden)",
+        )
+    }
+
+    /// The lock page's message once it holds `want`; an error with the page's own words when it does not.
+    pub fn answered(&mut self, want: &str) -> Result<Value> {
+        let said = self.wait_text("message", want, 90.0)?;
+        if py::in_of(want, &said)? {
+            return Ok(said);
+        }
+        let problem = self.run_text("document.getElementById('problem').textContent")?;
+        Err(Error::Runtime(format!(
+            "the lock page did not say {want:?}: {} {}",
+            py::repr(&said),
+            py::repr(&problem)
+        )))
+    }
+
     pub fn page(&mut self, script: &str) -> Result<()> {
         self.run(&format!("(() => {{{script}}})()"))?;
         Ok(())
@@ -551,12 +590,12 @@ pub fn last4(value: &Value) -> Result<Value> {
 
 /// The copy locked on its page with [`PASSPHRASE`]; the recovery key it showed.
 pub fn lock_on_page(s: &mut Session) -> Result<Value> {
-    s.go(PAGE_URL, 3.0)?;
+    s.go_lock_page()?;
     s.page(&lock_script(&js(PASSPHRASE), true, 19))?;
-    py::sleep(1.5);
+    s.wait_true(CONFIRM_SHOWN)?;
     let recovery = s.run_text("document.getElementById('recovery-key').textContent")?;
     s.page(&last_group_script(&py::dumps(&last4(&recovery)?), 19))?;
-    s.wait_text("message", "locked with your passphrase", 90.0)?;
+    s.answered("locked with your passphrase")?;
     Ok(recovery)
 }
 
@@ -707,7 +746,7 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
 
     // forget
     let s = session.as_mut().expect("still open");
-    s.go(PAGE_URL, 3.0)?;
+    s.go_lock_page()?;
     s.page("document.getElementById('forget-pc').click();")?;
     let forgotten = s.wait_text("message", "forgotten", 90.0)?;
     s.close()?;
@@ -730,7 +769,7 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
 
     // change
     let s = session.as_mut().expect("still open");
-    s.go(PAGE_URL, 3.0)?;
+    s.go_lock_page()?;
     s.page(&change_script())?;
     let changed = s.wait_text("message", "changed", 90.0)?;
     s.close()?;
@@ -782,7 +821,7 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     c.unlock(&proc, NEW_PASSPHRASE, false, false, "")?;
     *session = Some(Session::new(proc, &c.user_data)?);
     let s = session.as_mut().expect("just made");
-    s.go(PAGE_URL, 3.0)?;
+    s.go_lock_page()?;
     s.page(&remove_script())?;
     let removed = s.wait_text("message", "removed", 90.0)?;
     s.close()?;
@@ -915,7 +954,7 @@ fn relock_remove(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<Str
     *session = Some(Session::new(c.start()?, &c.user_data)?);
     let s = session.as_mut().expect("just made");
     lock_on_page(s)?;
-    s.go(PAGE_URL, 3.0)?;
+    s.go_lock_page()?;
     s.page(&remove_script_with(PASSPHRASE))?;
     let removed = s.wait_text("message", "removed", 90.0)?;
     s.close()?;

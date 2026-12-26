@@ -20,7 +20,7 @@ use thoron_qa::process::Process;
 use thoron_qa::{bench, files, py};
 use thoron_qa_portable::portable_passphrase_check::{
     close_quietly, junction, lock_on_page, make_layout, remove_script_with, unlink_junction, Session, Win32, EDIT,
-    IDOK, KEY_FILE, PAGE_URL, PASSPHRASE,
+    IDOK, KEY_FILE, PASSPHRASE,
 };
 
 use crate::common::{
@@ -307,9 +307,9 @@ impl<'a> Copy<'a> {
             lock_on_page(&mut session).map(|_| ())
         } else {
             session
-                .go(PAGE_URL, 3.0)
+                .go_lock_page()
                 .and_then(|()| session.page(&remove_script_with(PASSPHRASE)))
-                .and_then(|()| session.wait_text("message", "removed", 90.0))
+                .and_then(|()| session.answered("removed"))
                 .map(|_| ())
         };
         close_quietly(Some(session));

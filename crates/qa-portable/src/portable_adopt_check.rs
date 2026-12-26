@@ -230,10 +230,10 @@ fn steps(
     c.report("settings", problems, &py::str(&home));
 
     // lock
-    s.go(pp::PAGE_URL, 3.0).map_err(caught)?;
+    s.go_lock_page().map_err(caught)?;
     s.page(&pp::lock_script(&py::dumps(&json!(pp::PASSPHRASE)), false, 25))
         .map_err(caught)?;
-    py::sleep(1.5);
+    s.wait_true(pp::CONFIRM_SHOWN).map_err(caught)?;
     s.page("document.getElementById('lock').click();").map_err(caught)?;
     let said = s
         .wait_text("message", "locked with your passphrase", 90.0)

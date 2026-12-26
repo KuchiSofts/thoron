@@ -190,7 +190,7 @@ impl Search<'_> {
     /// The recovery key the page shows in `id`.
     fn shown_key(&mut self, session: &mut pp::Session, id: &str) -> Result<String> {
         let ready = format!("document.getElementById('{id}').textContent.length > 0");
-        wait_true(session, &ready)?;
+        session.wait_true(&ready)?;
         let codes = session.run_text(&masked_text_script(id))?;
         unmasked(&py::str(&codes))
             .filter(|key| key.replace('-', "").len() == 32)
@@ -198,25 +198,12 @@ impl Search<'_> {
     }
 }
 
-/// Waits up to 60 s for `expression` to be true in the page.
-fn wait_true(session: &mut pp::Session, expression: &str) -> Result<()> {
-    let end = crate::util::now() + 60.0;
-    while crate::util::now() < end {
-        if py::truthy(&session.run(expression).unwrap_or(thoron_common::pyjson::Value::Null)) {
-            return Ok(());
-        }
-        py::sleep(0.3);
-    }
-    Err(Error::Runtime(format!("the page did not get to: {expression}")))
-}
-
 /// chrome://thoron-portable, once it shows the part `id` ("unlocked" or "locked").
 fn open_page(session: &mut pp::Session, id: &str) -> Result<()> {
     session.go(pp::PAGE_URL, 0.0)?;
-    wait_true(
-        session,
-        &format!("document.readyState === 'complete' && !document.getElementById('{id}').hidden"),
-    )
+    session.wait_true(&format!(
+        "document.readyState === 'complete' && !document.getElementById('{id}').hidden"
+    ))
 }
 
 fn steps(s: &mut Search, session: &mut Option<pp::Session>) -> Result<()> {

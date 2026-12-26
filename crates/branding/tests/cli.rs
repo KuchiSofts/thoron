@@ -23,8 +23,7 @@ fn wrong_arguments_are_refused_with_status_2() {
     let output = run(&["export-icons", "--svg", "a.svg", "--out", "o", "--sizes", "big"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("argument --sizes: invalid int value: 'big'"));
-    assert_eq!(run(&["wordmark", "--browser", "b.exe"]).status.code(), Some(2));
-    // wordmark takes no --browser
+    assert_eq!(run(&["wordmark", "--sizes", "22"]).status.code(), Some(2));
 }
 
 #[test]
@@ -55,7 +54,7 @@ fn help_shows_what_each_command_does() {
     let help = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
     // argparse's help: the usage, then the Python tool's docstring
     assert!(help.starts_with(
-        "usage: thoron-branding wordmark [-h] --svg SVG --out OUT\n\nThoron wordmark (logo + \"thoron\")"
+        "usage: thoron-branding wordmark [-h] --svg SVG --out OUT [--browser BROWSER]\n\nThoron wordmark (logo + \"thoron\")"
     ));
 }
 

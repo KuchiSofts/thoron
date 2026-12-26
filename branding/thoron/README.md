@@ -21,10 +21,12 @@ that study (it was shown as "Vortex Mono"); all three are in [`concepts/2026-11-
 | `thoron-logo-small.svg` | The same logo for 16 to 32 px: a wider white band (from radius 96 to 144 of 512) and a slightly smaller core, so the band stays 1.5 px wide at 16 px, where the primary drawing's blurs into the blades |
 | `thoron-logo-mono.svg` | Single-colour mark on a transparent background (three blades with gaps and the core), for monochrome or symbolic icons; recolour as needed |
 | `thoron-logo-mono-white.svg` | The same mark in white, 24 px: the small mark next to the title of the settings, history, downloads and extensions pages in dark mode (the identity step puts it in place of Chromium's) |
+| `thoron-tab-icon.svg`, `tab-icon/png/thoron_<size>.png` (16 and 32 px) | The same mark with wider gaps, in one dark grey and with a pixel free on each side: the icon in the tab of a new tab page, which the tab strip draws in the colour of the tab's text (ROADMAP P2.45) |
 | `png/thoron_<size>.png`, `thoron.ico` | Generated raster sizes (16-512 px) and the Windows multi-size icon: regenerate, never edit by hand |
 | `social/thoron-social-preview.png` (1280 x 640), `social/thoron-release-banner.png` (1280 x 320), each with its `.svg` | The repository's social preview (GitHub, Settings, Social preview) and the banner at the top of every release's notes: regenerate, never edit by hand |
 | `file-icons/<type>.svg`, `<type>-small.svg`, `png/<type>_<size>.png`, `<type>.ico` | The icons of the files Thoron opens (HTML, SHTML, XHTML, MHTML, SVG, WEBP, PDF): a page with the mark and a band in the type's colour with its name, without the name up to 32 px. The identity step puts the `.ico` files in the browser's program, and the Windows installer gives each type its own (ROADMAP B.5): regenerate, never edit by hand |
 | `png/thoron_wordmark.png`, `png/thoron_wordmark_white.png` | The mark plus the name "thoron" (342 x 64), dark and white text, where Chromium shows a product wordmark: regenerate, never edit by hand |
+| `png/thoron_wordmark_22.png`, `png/thoron_wordmark_44.png`, each also `_white` | The same wordmark at 97 x 22 and 194 x 44, for the header of the payment dialog (ROADMAP P2.45): regenerate, never edit by hand |
 
 ### Concepts for a new icon in indigo (ROADMAP B.6, 2026-12-11)
 
@@ -60,6 +62,7 @@ is scaled by 1.085 around its centre, so the blades reach the edge of the 512 sq
 ```shell
 cargo run -q -p thoron-branding -- export-icons --svg branding/thoron/thoron-logo.svg --out branding/thoron --small-svg branding/thoron/thoron-logo-small.svg
 cargo run -q -p thoron-branding -- export-icons --svg branding/thoron/thoron-logo.svg --out branding/thoron --sizes 252 504 70 150
+cargo run -q -p thoron-branding -- export-icons --svg branding/thoron/thoron-tab-icon.svg --out branding/thoron/tab-icon --sizes 16 32
 cargo run -q -p thoron-branding -- wordmark --svg branding/thoron/thoron-logo.svg --out branding/thoron/png
 cargo run -q -p thoron-branding -- social --svg branding/thoron/thoron-logo.svg --out branding/thoron/social
 cargo run -q -p thoron-branding -- file-icons --svg branding/thoron/thoron-logo.svg --small-svg branding/thoron/thoron-logo-small.svg --out branding/thoron/file-icons

@@ -5,12 +5,12 @@ your profile inside the folder. Nothing is installed. This page is about Windows
 is on [Install on Linux](Install-on-Linux#the-portable-package), and its passphrase lock below
 ([On Linux](#on-linux)).
 
-The portable packages of Thoron 0.1.12 for Windows x64 are in the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
+The portable packages of Thoron 0.1.13 for Windows x64 are in the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
 
 ## What the folder holds
 
 The release file is `thoron-<version>-<variant>-portable.zip`, for example
-`thoron-160.0.8195.8000-win-x64-avx2-portable.zip`. It holds one folder:
+`thoron-160.0.8195.8001-win-x64-avx2-portable.zip`. It holds one folder:
 
 ```
 ThoronPortable\

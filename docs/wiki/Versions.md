@@ -18,7 +18,7 @@ product version show it too.
 
 ## The build version
 
-The build version has four numbers, like Chromium's: `160.0.8195.8000`. The first three are Chromium's. The
+The build version has four numbers, like Chromium's: `160.0.8195.8001`. The first three are Chromium's. The
 last one is Chromium's own last number times 100, plus the number of the rebuild:
 
 | Chromium | Thoron build | What it is |
@@ -30,13 +30,14 @@ last one is Chromium's own last number times 100, plus the number of the rebuild
 | 160.0.8195.19 | 160.0.8195.1901 | A rebuild of the same Chromium version (Thoron 0.1.10) |
 | 160.0.8195.45 | 160.0.8195.4500 | The first Thoron build on that Chromium version (Thoron 0.1.11) |
 | 160.0.8195.80 | 160.0.8195.8000 | The first Thoron build on that Chromium version (Thoron 0.1.12) |
+| 160.0.8195.80 | 160.0.8195.8001 | A rebuild of the same Chromium version (Thoron 0.1.13) |
 
 It stays Chromium-based because websites, extensions, Chromium's component updates and the installer's
 upgrade order rely on it. Websites and extensions see the Chromium version, as they expect.
 
 You meet the build version:
 
-- in the names of the packages, such as `thoron-160.0.8195.8000-win-x64-avx2-portable.zip`;
+- in the names of the packages, such as `thoron-160.0.8195.8001-win-x64-avx2-portable.zip`;
 - as the name of the version folder in `Application`, next to `thoron.exe`;
 - in the updater's messages, after the Thoron version, in brackets: "Thoron `<version>` is out"
   ([Updates](Updates#what-the-about-page-says)).
@@ -49,8 +50,8 @@ Open the About page (menu, Help, About Thoron), or `chrome://version`. When you 
 
 The browser's source is pinned to one upstream commit and one Chromium version, named in
 [source/UPSTREAM.json](https://github.com/KuchiSofts/thoron/blob/main/source/UPSTREAM.json). Today that is
-Chromium 160.0.8195.80, which Thoron 0.1.12 is built on (0.1.11 was built on 160.0.8195.45, 0.1.9 and 0.1.10
-on 160.0.8195.19, and the first release, 0.1.5, on Chromium 159.0.8154.34). A new Chromium version, or a
+Chromium 160.0.8195.80, which Thoron 0.1.13 and 0.1.12 are built on (0.1.11 was built on 160.0.8195.45, 0.1.9
+and 0.1.10 on 160.0.8195.19, and the first release, 0.1.5, on Chromium 159.0.8154.34). A new Chromium version, or a
 security update of it, comes as a new Thoron release ([Privacy and security](Privacy-and-security#upstream-changes)).
 
 ## Supported versions

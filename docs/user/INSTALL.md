@@ -6,7 +6,7 @@ Thoron for Windows x64 comes in two forms:
   stays inside the folder.
 - The installer puts Thoron into your own Windows account.
 
-**Thoron 0.1.12 for Windows x64 is out:** [`ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) installs it, or take a file from the
+**Thoron 0.1.13 for Windows x64 is out:** [`ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) installs it, or take a file from the
 [latest release](https://github.com/KuchiSofts/thoron/releases/latest). For Linux see [Install on Linux](INSTALL_LINUX.md); ARM64 follows later
 (ROADMAP P2b.1).
 
@@ -34,7 +34,7 @@ message. Only the portable launcher tells you.
 ## 2. The portable package
 
 The file is called `thoron-<version>-<variant>-portable.zip`, for example
-`thoron-160.0.8195.8000-win-x64-avx2-portable.zip`.
+`thoron-160.0.8195.8001-win-x64-avx2-portable.zip`.
 
 1. Download the `.zip` for your processor from the
    [releases page](https://github.com/KuchiSofts/thoron/releases).

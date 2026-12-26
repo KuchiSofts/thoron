@@ -99,7 +99,7 @@ mod probe {
     use thoron_qa::bench::kill_tree;
     use thoron_qa::error::{Error, Result};
     use thoron_qa::linux_keyring_check::{evaluate, Browser};
-    use thoron_qa::linux_settings_import_check::{add_fixed_password, call, page};
+    use thoron_qa::linux_settings_import_check::{add_fixed_password, call};
     use thoron_qa::process::Process;
     use thoron_qa::{files, py};
 
@@ -107,25 +107,17 @@ mod probe {
     use crate::dark_mode::named;
     use crate::keyring::has_password;
     use crate::machine::{list_repr, tail};
-    use crate::portable_lock::probe::{add, close, code_text, cookies, lock_form, opened, wait_text, Copy, Problems};
+    use crate::portable_lock::probe::{
+        add, close, code_text, confirm_step, cookies, lock_form, lock_page, opened, wait_text, wait_until, Copy,
+        Problems,
+    };
     use crate::portable_lock::{
         asked, flipped, tags_problems, ARGS, COOKIE_DOMAIN, COOKIE_NAME, COOKIE_VALUE, FIXED_PASSWORD,
-        KEYRING_PASSWORD, KEY_FILE, PAGE_URL, PASSPHRASE,
+        KEYRING_PASSWORD, KEY_FILE, PASSPHRASE,
     };
 
     const TAKEN_OUT: &str = "were taken out of its databases";
     const ASIDE: &str = ".thoron-without-key";
-
-    fn wait_until(what: &str, timeout: f64, ready: &mut dyn FnMut() -> bool) -> Result<()> {
-        let end = py::monotonic() + timeout;
-        while !ready() {
-            if py::monotonic() >= end {
-                return Err(Error::Runtime(format!("not within {timeout:.0} s: {what}")));
-            }
-            py::sleep(0.2);
-        }
-        Ok(())
-    }
 
     struct Edges {
         copy: Copy,
@@ -180,13 +172,7 @@ mod probe {
 
         /// The page of the open browser, once its script showed the copy's state.
         fn page(&self) -> Result<Value> {
-            let tab = page(self.browser()?.port, PAGE_URL)?;
-            let shown = "document.readyState === 'complete' && (!document.getElementById('unlocked').hidden || \
-                         !document.getElementById('locked').hidden)";
-            wait_until("the page of the lock", 60.0, &mut || {
-                evaluate(&tab, shown).is_ok_and(|v| py::truthy(&v))
-            })?;
-            Ok(tab)
+            lock_page(self.browser()?.port)
         }
 
         /// An open, unlocked copy locked on its page, and closed.
@@ -194,9 +180,7 @@ mod probe {
             let tab = self.page()?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&lock_form(PASSPHRASE, false))?;
-            wait_until("the page's confirm step", 60.0, &mut || {
-                run("!document.getElementById('confirm').hidden").is_ok_and(|v| py::truthy(&v))
-            })?;
+            confirm_step(&run)?;
             run("document.getElementById('lock').click()")?;
             let said = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
             self.close();

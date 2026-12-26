@@ -462,6 +462,36 @@ pub(crate) mod probe {
         }
     }
 
+    pub(crate) fn wait_until(what: &str, timeout: f64, ready: &mut dyn FnMut() -> bool) -> Result<()> {
+        let end = py::monotonic() + timeout;
+        while !ready() {
+            if py::monotonic() >= end {
+                return Err(Error::Runtime(format!("not within {timeout:.0} s: {what}")));
+            }
+            py::sleep(0.2);
+        }
+        Ok(())
+    }
+
+    /// `chrome://thoron-portable` in a tab of its own, once it shows whether the copy is locked: what is typed before
+    /// its script ran is lost.
+    pub(crate) fn lock_page(port: u16) -> Result<Value> {
+        let tab = page(port, PAGE_URL)?;
+        let shown = "document.readyState === 'complete' && (!document.getElementById('unlocked').hidden || \
+                     !document.getElementById('locked').hidden)";
+        wait_until("the page of the lock", 60.0, &mut || {
+            evaluate(&tab, shown).is_ok_and(|v| py::truthy(&v))
+        })?;
+        Ok(tab)
+    }
+
+    /// The page asks for the lock to be confirmed; it shows a recovery key at the same moment.
+    pub(crate) fn confirm_step(run: &dyn Fn(&str) -> Result<Value>) -> Result<()> {
+        wait_until("the page's confirm step", 60.0, &mut || {
+            run("!document.getElementById('confirm').hidden").is_ok_and(|v| py::truthy(&v))
+        })
+    }
+
     /// `_wait_text()`: what the page gave (`... or ""`), kept as it is; `want in text` with Python's in.
     pub(crate) fn wait_text(
         run: &dyn Fn(&str) -> Result<Value>,
@@ -580,10 +610,10 @@ pub(crate) mod probe {
             // lock
             b = Some(copy.open(&[])?);
             let browser = b.as_ref().ok_or_else(|| Error::Runtime("no browser".into()))?;
-            let tab = page(browser.port, PAGE_URL)?;
+            let tab = lock_page(browser.port)?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&lock_form(PASSPHRASE, true))?;
-            py::sleep(2.0);
+            confirm_step(&run)?;
             let recovery = run("document.getElementById('recovery-key').textContent")?;
             let recovery = if py::truthy(&recovery) {
                 py::str(&recovery)
@@ -795,7 +825,7 @@ pub(crate) mod probe {
 
             // remember
             b = Some(copy.open(&[PASSPHRASE])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run("document.getElementById('remember-pc').click()")?;
             let remembered = wait_text(&run, "message", "remembered", 120.0)?;
@@ -804,7 +834,7 @@ pub(crate) mod probe {
             let entries = asked(&copy.zenity(), "--entry");
             b = Some(copy.open(&[])?);
             let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run("document.getElementById('forget-pc').click()")?;
             let forgotten = wait_text(&run, "message", "forgotten", 120.0)?;
@@ -866,7 +896,7 @@ pub(crate) mod probe {
 
             // change
             b = Some(copy.open(&[PASSPHRASE])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&format!(
                 "(() => {{ document.getElementById('current').value = {};\n                document.getElementById('fresh').value = {n};\n                document.getElementById('fresh-repeat').value = {n};\n                document.getElementById('change').click(); }})()",
@@ -1006,7 +1036,7 @@ pub(crate) mod probe {
             // remove
             let locked_values = copy.values()?;
             b = Some(copy.open(&[NEW_PASSPHRASE])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&format!(
                 "(() => {{ document.getElementById('check-pass').value = {};\n                document.getElementById('remove').click(); }})()",
@@ -1131,10 +1161,10 @@ pub(crate) mod probe {
                 );
             }
             b = Some(copy.open(&[])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&lock_form(PASSPHRASE, false))?;
-            py::sleep(2.0);
+            confirm_step(&run)?;
             run("document.getElementById('lock').click()")?;
             let relocked = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
             close(&mut b);
@@ -1271,10 +1301,10 @@ pub(crate) mod probe {
 
             // missing
             b = Some(copy.open(&[])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&lock_form(PASSPHRASE, false))?;
-            py::sleep(2.0); // the page's confirm step, here without a recovery key
+            confirm_step(&run)?;
             run("document.getElementById('lock').click()")?;
             let relocked = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
             close(&mut b);

@@ -181,7 +181,7 @@ pub static ICON_MAP: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
             format!("components/resources/default_{s}_percent/chromium/product_logo_white.png"),
         ));
     }
-    // the header of the payment dialog (P2.45)
+    // the footer of the payment dialog (P2.45)
     for (s, high) in [(100, 22), (200, 44)] {
         for white in ["", "_white"] {
             map.push((
@@ -190,7 +190,7 @@ pub static ICON_MAP: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
             ));
         }
     }
-    // the tab of a new tab page, coloured by the tab strip (P2.45)
+    // the tab of a new tab page; the tab strip draws it light on a dark tab (P2.45)
     for s in [100, 200] {
         map.push((
             format!("branding/thoron/tab-icon/png/thoron_{}.png", 16 * s / 100),

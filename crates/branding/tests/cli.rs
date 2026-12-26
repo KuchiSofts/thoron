@@ -23,7 +23,19 @@ fn wrong_arguments_are_refused_with_status_2() {
     let output = run(&["export-icons", "--svg", "a.svg", "--out", "o", "--sizes", "big"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("argument --sizes: invalid int value: 'big'"));
-    assert_eq!(run(&["wordmark", "--sizes", "22"]).status.code(), Some(2));
+    let output = run(&[
+        "wordmark",
+        "--svg",
+        "a.svg",
+        "--small-svg",
+        "b.svg",
+        "--out",
+        "o",
+        "--sizes",
+        "22",
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unrecognized arguments: --sizes 22"));
 }
 
 #[test]
@@ -45,6 +57,25 @@ fn a_browser_that_is_not_there_stops_it_before_anything_is_drawn() {
     // the SVG is written before the browser is asked for its PNG, as the Python tool did
     assert!(out.join("thoron-social-preview.svg").is_file());
     assert!(!out.join("thoron-social-preview.png").exists());
+    // wordmark asks the browser it is given too, not one it finds
+    let out = tmp.path().join("wordmark");
+    let small = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../branding/thoron/thoron-logo-small.svg"
+    );
+    let output = run(&[
+        "wordmark",
+        "--svg",
+        logo,
+        "--small-svg",
+        small,
+        "--out",
+        &out.to_string_lossy(),
+        "--browser",
+        &missing.to_string_lossy(),
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(out.is_dir() && !out.join("thoron_wordmark.png").exists());
 }
 
 #[test]
@@ -54,7 +85,7 @@ fn help_shows_what_each_command_does() {
     let help = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
     // argparse's help: the usage, then the Python tool's docstring
     assert!(help.starts_with(
-        "usage: thoron-branding wordmark [-h] --svg SVG --out OUT [--browser BROWSER]\n\nThoron wordmark (logo + \"thoron\")"
+        "usage: thoron-branding wordmark [-h] --svg SVG --small-svg SMALL_SVG --out OUT\n                                [--browser BROWSER]\n\nThoron wordmark (logo + \"thoron\")"
     ));
 }
 

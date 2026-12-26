@@ -5,7 +5,8 @@
 //! chrome://version (ROADMAP B.3), as the Python tool made it. Built from the logo SVG, so it never
 //! drifts from it, and rendered with the same headless browser as the icons. `thoron_wordmark.png` (dark text) and
 //! `thoron_wordmark_white.png` (white text), 342 x 64 like Chromium's product_logo.png; the same two at 97 x 22 and
-//! 194 x 44 for the header of the payment dialog, like product_logo_name_22.png (ROADMAP P2.45).
+//! 194 x 44 for the footer of the payment dialog, like product_logo_name_22.png (ROADMAP P2.45), the first with the
+//! logo's small drawing.
 
 use std::path::Path;
 
@@ -16,6 +17,8 @@ use crate::browser::{png_file_size, scratch, screenshot};
 
 pub const WIDTH: i64 = 342;
 pub const HEIGHT: i64 = 64;
+/// Up to this height the logo is its small drawing, whose white band stays wide enough (branding/thoron/README.md).
+pub const SMALL_HEIGHT: i64 = 32;
 /// The wordmarks: file name, text colour, and width and height.
 pub const VARIANTS: [(&str, &str, (i64, i64)); 6] = [
     ("thoron_wordmark.png", "#202124", (WIDTH, HEIGHT)),

@@ -234,6 +234,16 @@ Each update registers the task again for the new version; if you switched the ta
 Scheduler, it stays off. Uninstalling Thoron removes the task. A Thoron installed for every user of the PC
 has no task: someone with administrator rights updates it.
 
+If you once ran Thoron's installer as administrator, Windows gave the task to the administrators, and an
+update, which has no such rights, may not change it. The task went on naming the version folder of that day
+and did nothing once that folder was gone; Thoron still looked for updates while it was open. From Thoron
+0.1.14 the update then makes a second task, with `-own` at the end of its name, which works as the first did
+and stays off if you had switched the first off. `update.log` says so (`daily_task state=second_name`). When
+Windows takes neither task, the log says `state=none`, the file `no-daily-task` in the update folder marks it,
+and the About page adds: "Windows did not accept Thoron's daily check for updates, so Thoron looks for
+updates only while it is open." Uninstalling Thoron without administrator rights leaves the first task in Task
+Scheduler, where an administrator can delete it; it starts nothing.
+
 **Setting the mode (from Thoron 0.1.11).** Open `chrome://settings/help` and choose **Automatic**, **Tell
 me** or **Off** under **Updates**. The choice is kept in the file `update-mode` in the `Application`
 folder, which the browser, its About page and the daily task all read; without that file the mode is

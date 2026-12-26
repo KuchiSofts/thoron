@@ -7,7 +7,11 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Checks:** `thoron-qa sandbox-install-check --update-without-admin` installs the newer build as a program without administrator rights and looks at both daily tasks and at `update.log` (ROADMAP P3.54).
 - **Release:** Thoron 0.1.13 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.80, signed with the release keys. [`docs/perf/follow-up/0.1.13.json`](docs/perf/follow-up/0.1.13.json) lists what it owes: the 8 hour soak and the benchmark of each variant, the speed report against 0.1.12, and the page loads. An hour's soak of each variant beside 0.1.12 passed before it went out.
+
+### Fixed
+- **Updates (Thoron 0.1.14):** the daily update task works again in a copy that was once installed as administrator (ROADMAP P3.54). Windows gives such a task to the administrators, so an update without those rights could not point it at the new version, and it did nothing once the old version's folder was gone; Thoron went on looking for updates only while it was open. The update now makes a task of your own next to it, with the same rights as before, still switched off if you had switched the first off, and `update.log` says so. When Windows takes neither, the About page says that Thoron looks for updates only while it is open. An uninstall without administrator rights leaves the first task, which starts nothing.
 
 ## [0.1.13] - 2026-12-26
 

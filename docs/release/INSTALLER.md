@@ -30,6 +30,12 @@ package has its own page, [PORTABLE.md](PORTABLE.md).
   the least privilege), once a day at 12:00 plus up to an hour at random, as soon as the PC is on again
   when it was off then, only with a network, for at most an hour. A task the person switched off stays
   off when it is registered again. The uninstall removes it. An install for every user registers none.
+  A task that an installer with administrator rights registered belongs to the administrators, and an
+  update without those rights may not change it. The update then registers the person's own task,
+  `ThoronUpdateTaskUser<the user's SID>-own`, with the same rights and as switched off or on as the
+  first was, and `update.log` says so (from Thoron 0.1.14, ROADMAP P3.54). The first task starts nothing
+  once the version folder it names is gone. The uninstall removes both, as far as Windows lets it: one
+  without administrator rights leaves the first.
   `ThoronSetup.exe` is in each version folder for this (`chrome.release`).
 - Installed over a running Thoron, it does one of two things. For one user (the default) it leaves Thoron
   running: the new program waits as `new_thoron.exe` beside `thoron.exe` and replaces it when Thoron is

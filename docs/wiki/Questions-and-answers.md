@@ -23,7 +23,7 @@ Thoron is the gas that thorium naturally turns into: a browser born from Thorium
 
 ### Is there a release I can download?
 
-Yes. Thoron 0.1.12 for Windows 11 x64 is in the
+Yes. Thoron 0.1.13 for Windows 11 x64 is in the
 [latest release](https://github.com/KuchiSofts/thoron/releases/latest), with `ThoronSetup.exe`, the installers
 and the portable packages. Linux and ARM64 follow; what is left is in the
 [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md).

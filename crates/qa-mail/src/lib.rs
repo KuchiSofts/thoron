@@ -9,8 +9,9 @@
 //!   the backup), [`mail_bridge_check`] (Proton Mail Bridge, over TLS), [`mail_manage_check`] (the accounts'
 //!   order, edits, the backup saved into a file), [`mail_auto_backup_check`] (the backup written by itself),
 //!   [`mail_place_check`] (the envelope in the toolbar and the address bar, Windows only), [`mail_settings_check`]
-//!   (the settings page, sounds, quiet hours), [`mail_signin_check`] (Gmail asked only with a Google sign-in) and
-//!   [`mail_xn_check`] (X-notifier's file of accounts);
+//!   (the settings page, sounds, quiet hours), [`mail_signin_check`] (Gmail asked only with a Google sign-in),
+//!   [`mail_xn_check`] (X-notifier's file of accounts) and [`mail_portable_bind_check`] (a saved password goes only
+//!   to the server it was saved for, Windows only);
 //! - the updater: [`about_updater_check`] (the About page and what the updater asks for),
 //!   [`about_updater_states_check`] (every state of the About page's update line, Windows only),
 //!   [`thoron_setup_check`] (ThoronSetup.exe with real programs) and [`update_fuzz`] (the fuzzers' seeds and a
@@ -28,6 +29,7 @@ pub mod mail_check;
 pub mod mail_imap_check;
 pub mod mail_manage_check;
 pub mod mail_place_check;
+pub mod mail_portable_bind_check;
 pub mod mail_settings_check;
 pub mod mail_signin_check;
 pub mod mail_xn_check;

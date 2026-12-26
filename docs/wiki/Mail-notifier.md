@@ -102,6 +102,23 @@ To take a mailbox out, open it and choose **Remove** twice (the first press asks
 A mailbox added this way is looked at on the IMAP server you named, over TLS and through the browser's
 network settings, every few minutes as you set. A fresh profile contacts no mail server.
 
+### In a portable copy
+
+A [portable copy](Portable) may be on a drive that someone else can write to. From Thoron 0.1.13 it keeps a
+mailbox's password sealed together with the server, the port and the sign-in name it is for, and uses none
+that does not match, whether the copy is locked with a passphrase or not. Before, someone who could change
+files on the drive could have had a saved password sent to a server of their own.
+
+- After the update to 0.1.13, each mailbox you had added says **Confirm its server**, once. Open it: it shows
+  the server, the port and the sign-in name its password would be sent to. If that is your mail server,
+  choose **This is its server**; typing its password again under **Edit** does the same. If you do not know
+  the server shown, choose **Remove**. Thoron does not connect to the mailbox until you have answered.
+- A mailbox confirmed or added in 0.1.13 is not asked about again.
+- On every copy, an installed one too, a mailbox asks the same when a backup read back names another server
+  for it than the one its kept password belongs to.
+- If you go back to Thoron 0.1.12 with a portable copy, it leaves out the mailboxes confirmed in 0.1.13 and
+  writes the automatic backup without passwords, until they are typed there again.
+
 ## Proton Mail
 
 Proton keeps your mail encrypted, so no mail program reads it directly. Proton's own app, Proton Mail
@@ -171,6 +188,10 @@ your order, a setting), and then writes a new backup into that folder, named wit
   on this PC; on another PC you type it to read a backup. Without a passphrase the backups hold everything
   except the passwords.
 - Choose **Save one now** to write one at once. If the folder is gone or cannot be written, the Backup tab says so.
+- In a portable copy, after the update to 0.1.13, the Backup tab asks once to type the passphrase again
+  ("Thoron now keeps it in a safer form"), and no backup is saved until then. It is kept sealed together
+  with what it is for from then on, as the mailboxes' passwords are
+  ([above](#in-a-portable-copy)).
 
 ## Coming
 

@@ -129,6 +129,7 @@ fn test_a_look() {
         server.state().logins.last().cloned(),
         Some(("u@example.com".to_string(), true))
     );
+    assert_eq!(server.state().connections, 2);
 }
 
 #[test]
@@ -231,6 +232,8 @@ fn test_starttls_then_a_sign_in() {
     let mut rest = String::new();
     while plain.read_line(&mut rest).unwrap_or(0) > 0 {}
     assert_eq!(server.state().secured, 1);
+    // a connection counts without a sign-in too
+    assert_eq!(server.state().connections, 1);
     assert!(server.state().logins.is_empty());
 }
 

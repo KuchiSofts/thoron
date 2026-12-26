@@ -481,7 +481,7 @@ fn test_a_package_with_a_link_gets_no_update_zip() {
 fn test_it_never_turns_the_sandbox_off_and_passes_arguments_as_they_are() {
     assert!(!pl::LAUNCHER_TEXT.contains("--no-sandbox"));
     assert!(pl::LAUNCHER_TEXT.contains(r#"data="$here/User Data""#));
-    assert!(pl::LAUNCHER_TEXT.contains(r#"exec "$program" --user-data-dir="$data" "$@""#));
+    assert!(pl::LAUNCHER_TEXT.contains(r#""$program" --user-data-dir="$data" "$@""#));
     assert!(!pl::LAUNCHER_TEXT.contains("eval"));
 }
 
@@ -674,7 +674,8 @@ mod on_linux {
                     "case \"$*\" in *--thoron-portable-secret-fd=0*) printf \"INPUT %s\\n\" \"$(cat | tr \"\\n\" \"|\")\" >> \"$LOG\" ;; esac\n",
                     "printf \"DUMPS %s\\n\" \"$BREAKPAD_DUMP_LOCATION\" >> \"$LOG\"\n",
                     "code=$(head -n 1 \"$CODES\"); sed -i 1d \"$CODES\"\n",
-                    "[ \"$code\" != 82 ] || printf \"the key file is damaged.\" > \"$PROBLEM\"\n",
+                    "[ \"$code\" != 21 ] || rm -f \"$(dirname \"$PROBLEM\")/SingletonLock\"\n",
+                    "case \"$code\" in 82|84) printf \"the key file is damaged.\" > \"$PROBLEM\" ;; esac\n",
                     "exit \"${code:-0}\"\n",
                 ),
             );
@@ -772,12 +773,67 @@ mod on_linux {
     }
 
     #[test]
+    fn test_a_start_while_the_browser_closes_still_asks() {
+        // the lock names a process that lives (this one), as while the copy's browser is closing
+        let l = Locked::new();
+        let name = Command::new("uname").arg("-n").output().unwrap();
+        let lock = format!("{}-{}", text(&name.stdout).trim(), std::process::id());
+        std::os::unix::fs::symlink(&lock, l.data.join("SingletonLock")).unwrap();
+        let out = l.run_it(&["the right passphrase"], &[83, 83, 0]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_eq!(l.lines("INPUT"), vec!["INPUT passphrase|the right passphrase"]);
+        let inside = l.dir.path().display().to_string();
+        assert!(l.lines("DUMPS").iter().all(|line| !line.contains(&inside)));
+        // the lock went while the closing browser still held the profile (21)
+        let out = l.run_it(&["the right passphrase"], &[21, 83, 0]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_eq!(l.lines("INPUT").len(), 2);
+        std::os::unix::fs::symlink(&lock, l.data.join("SingletonLock")).unwrap();
+        // the open browser took the start: nothing is asked
+        let out = l.run_it(&[], &[0]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert_eq!(l.lines("ZENITY").len(), 2);
+    }
+
+    #[test]
     fn test_quitting_the_question_starts_nothing() {
         let l = Locked::new();
         let out = l.run_it(&["CANCEL"], &[83]);
         assert_eq!(out.status.code(), Some(0));
         assert_eq!(l.lines("ARGS").len(), 1); // only the first try
         assert_eq!(l.lines("INPUT"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_what_was_typed_is_only_in_a_process_that_ends() {
+        // the script itself waits while the browser runs, so no variable of its own may hold it
+        let holders: Vec<&str> = pl::LAUNCHER_TEXT.lines().filter(|l| l.contains("$(ask)")).collect();
+        assert_eq!(holders.len(), 1);
+        assert!(
+            holders[0].trim_start().starts_with("( typed=$(ask) && printf "),
+            "{}",
+            holders[0]
+        );
+    }
+
+    #[test]
+    fn test_a_passphrase_change_cut_short_is_left_to_the_browser() {
+        for left in ["Thoron Portable Key.new", "Thoron Portable Key.old"] {
+            let l = Locked::new();
+            fs::rename(l.data.join("Thoron Portable Key"), l.data.join(left)).unwrap();
+            fs::write(l.data.join("Local State"), r#"{"thoron_portable":{"locked":true}}"#).unwrap();
+            let out = l.run_it(&["the passphrase"], &[83, 0]);
+            assert_eq!(out.status.code(), Some(0), "{left}: {}", text(&out.stderr));
+            assert!(
+                !l.lines("ZENITY").iter().any(|line| line.contains("[--question]")),
+                "{left}"
+            );
+            assert!(
+                !l.lines("ARGS").iter().any(|line| line.contains("start-without-key")),
+                "{left}"
+            );
+            assert_eq!(l.lines("INPUT"), vec!["INPUT passphrase|the passphrase"], "{left}");
+        }
     }
 
     #[test]
@@ -804,6 +860,25 @@ mod on_linux {
     }
 
     #[test]
+    fn test_a_key_that_opens_nothing_asks_and_starts_without_them() {
+        let l = Locked::new();
+        let out = l.run_it(&["the passphrase", "the passphrase"], &[83, 84, 83, 0]);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        assert!(l
+            .lines("ZENITY")
+            .iter()
+            .any(|line| line.contains("[--question]") && line.contains("[--text=the key file is damaged.]")));
+        let args = l.lines("ARGS");
+        assert_eq!(args.len(), 4);
+        assert!(!args[0].contains("start-without-key") && !args[1].contains("start-without-key"));
+        assert!(args[2].contains("[--thoron-portable-start-without-key] [--flag] [two words]"));
+        assert!(args[3]
+            .contains("[--thoron-portable-secret-fd=0] [--thoron-portable-start-without-key] [--flag] [two words]"));
+        assert_eq!(l.lines("INPUT").len(), 2);
+        assert!(!l.data.join("Thoron Unlock Problem").exists());
+    }
+
+    #[test]
     fn test_a_missing_key_file_of_a_locked_copy_asks_before_starting_without_it() {
         let l = Locked::new();
         fs::remove_file(l.data.join("Thoron Portable Key")).unwrap();
@@ -813,6 +888,20 @@ mod on_linux {
         assert!(l.lines("ZENITY").iter().any(|line| line.contains("[--question]")));
         assert!(l.lines("ARGS")[0].contains("[--thoron-portable-start-without-key]"));
         assert_eq!(l.lines("INPUT"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_a_start_without_the_key_file_that_fails_says_why() {
+        let l = Locked::new();
+        fs::remove_file(l.data.join("Thoron Portable Key")).unwrap();
+        fs::write(l.data.join("Local State"), r#"{"thoron_portable":{"locked":true}}"#).unwrap();
+        let out = l.run_it(&[], &[82]);
+        assert_eq!(out.status.code(), Some(82));
+        assert!(l
+            .lines("ZENITY")
+            .iter()
+            .any(|line| line.contains("[--error]") && line.contains("[--text=the key file is damaged.]")));
+        assert!(!l.data.join("Thoron Unlock Problem").exists());
     }
 
     #[test]

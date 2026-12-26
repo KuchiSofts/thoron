@@ -98,6 +98,8 @@ pub struct ImapState {
     pub tls: String,
     /// Its TLS side; a step may give it another certificate, as Bridge makes a new one when installed again.
     pub context: Option<Arc<dyn TlsContext>>,
+    /// The connections made to it, whether or not a sign-in followed.
+    pub connections: usize,
     /// The sessions that reached TLS.
     pub secured: usize,
     /// (UID, INTERNALDATE, headers) of every mail, in order.
@@ -232,7 +234,11 @@ fn start_tls(conn: Conn, state: &Mutex<ImapState>) -> Option<Conn> {
 
 /// `Handler.handle()`: one session, until the client logs out or goes.
 fn handle(stream: TcpStream, state: &Mutex<ImapState>) -> io::Result<()> {
-    let tls = state.lock().unwrap_or_else(|e| e.into_inner()).tls.clone();
+    let tls = {
+        let mut s = state.lock().unwrap_or_else(|e| e.into_inner());
+        s.connections += 1;
+        s.tls.clone()
+    };
     // before TLS a Bridge-like server takes nothing but STARTTLS (no password in plain text)
     let mut plain = tls == "starttls";
     let mut conn = Conn::Plain(BufReader::new(stream));
@@ -367,6 +373,7 @@ impl ImapServer {
             users: HashMap::from([(user.to_string(), password.to_string())]),
             tls: tls.to_string(),
             context,
+            connections: 0,
             secured: 0,
             messages,
             logins: Vec::new(),

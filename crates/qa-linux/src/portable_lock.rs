@@ -152,7 +152,7 @@ pub fn flipped(data: &[u8], at: usize) -> Vec<u8> {
 pub use probe::probe;
 
 #[cfg(unix)]
-mod probe {
+pub(crate) mod probe {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
@@ -184,6 +184,8 @@ mod probe {
         typed: PathBuf,
         zenity_log: PathBuf,
         pub output: PathBuf,
+        /// What the stand-in answers to a question: "0" (start without them) or "1" (Quit).
+        pub answer: &'static str,
     }
 
     /// A browser the launcher started: DevTools on its password page.
@@ -207,7 +209,7 @@ mod probe {
         })
     }
 
-    fn cookies(b: &Browser) -> Result<Vec<Value>> {
+    pub(crate) fn cookies(b: &Browser) -> Result<Vec<Value>> {
         let found = call(&b.page, "Network.getAllCookies", 30.0, json!({}))?;
         // `[c.get("value") for c in found.get("cookies", []) if c.get("name") == COOKIE["name"]]`
         let listed = py::get_of(&found, "cookies")?.cloned().unwrap_or_else(|| json!([]));
@@ -233,23 +235,38 @@ mod probe {
                 typed: work.join("typed"),
                 zenity_log: work.join("zenity.log"),
                 output: work.join("launcher.log"),
+                answer: "0",
             };
             files::write_text(&copy.zenity_log, "")?;
             Ok(copy)
         }
 
         pub fn launch(&self, typed: &[&str]) -> Result<Process> {
+            self.launch_under(&[], typed)
+        }
+
+        /// The launcher started by `before` (a program and its arguments), or by itself.
+        pub fn launch_under(&self, before: &[String], typed: &[&str]) -> Result<Process> {
             let lines: String = typed.iter().map(|t| format!("{t}\n")).collect();
             files::write_text(&self.typed, &lines)?;
             let _ = fs::remove_file(self.data.join("DevToolsActivePort"));
             let log = fs::OpenOptions::new().create(true).append(true).open(&self.output)?;
-            let mut command = Command::new(self.package.join("thoron"));
+            let launcher = self.package.join("thoron");
+            let mut command = match before.split_first() {
+                Some((program, arguments)) => {
+                    let mut command = Command::new(program);
+                    command.args(arguments).arg(&launcher);
+                    command
+                }
+                None => Command::new(&launcher),
+            };
             command
                 .args(ARGS)
                 .env("PATH", format!("{}:/usr/bin:/bin", self.bin.display()))
                 .env("DISPLAY", ":99")
                 .env("TYPED", &self.typed)
                 .env("ZENITY_LOG", &self.zenity_log)
+                .env("ANSWER", self.answer)
                 .stdout(log.try_clone()?)
                 .stderr(log)
                 .stdin(Stdio::null());
@@ -445,8 +462,44 @@ mod probe {
         }
     }
 
+    pub(crate) fn wait_until(what: &str, timeout: f64, ready: &mut dyn FnMut() -> bool) -> Result<()> {
+        let end = py::monotonic() + timeout;
+        while !ready() {
+            if py::monotonic() >= end {
+                return Err(Error::Runtime(format!("not within {timeout:.0} s: {what}")));
+            }
+            py::sleep(0.2);
+        }
+        Ok(())
+    }
+
+    /// `chrome://thoron-portable` in a tab of its own, once it shows whether the copy is locked: what is typed before
+    /// its script ran is lost.
+    pub(crate) fn lock_page(port: u16) -> Result<Value> {
+        let tab = page(port, PAGE_URL)?;
+        let shown = "document.readyState === 'complete' && (!document.getElementById('unlocked').hidden || \
+                     !document.getElementById('locked').hidden)";
+        // only `true`: on a page not drawn yet the script throws, and what it threw is a value too
+        wait_until("the page of the lock", 60.0, &mut || {
+            matches!(evaluate(&tab, shown), Ok(Value::Bool(true)))
+        })?;
+        Ok(tab)
+    }
+
+    /// The page asks for the lock to be confirmed; it shows a recovery key at the same moment.
+    pub(crate) fn confirm_step(run: &dyn Fn(&str) -> Result<Value>) -> Result<()> {
+        wait_until("the page's confirm step", 60.0, &mut || {
+            matches!(run("!document.getElementById('confirm').hidden"), Ok(Value::Bool(true)))
+        })
+    }
+
     /// `_wait_text()`: what the page gave (`... or ""`), kept as it is; `want in text` with Python's in.
-    fn wait_text(run: &dyn Fn(&str) -> Result<Value>, element: &str, want: &str, timeout: f64) -> Result<Value> {
+    pub(crate) fn wait_text(
+        run: &dyn Fn(&str) -> Result<Value>,
+        element: &str,
+        want: &str,
+        timeout: f64,
+    ) -> Result<Value> {
         let end = py::monotonic() + timeout;
         let mut text = json!("");
         let expression = format!(
@@ -463,7 +516,7 @@ mod probe {
         Ok(text)
     }
 
-    fn lock_form(pass: &str, recovery: bool) -> String {
+    pub(crate) fn lock_form(pass: &str, recovery: bool) -> String {
         format!(
             "(() => {{ document.getElementById('pass').value = {p};\n                document.getElementById('repeat').value = {p};\n                document.getElementById('with-recovery').checked = {r};\n                document.getElementById('next').click(); }})()",
             p = py::dumps(&json!(pass)),
@@ -483,9 +536,9 @@ mod probe {
             .unwrap_or(&[])
     }
 
-    type Problems = Vec<(String, Vec<String>)>;
+    pub(crate) type Problems = Vec<(String, Vec<String>)>;
 
-    fn add(problems: &mut Problems, step: &str, issue: String) {
+    pub(crate) fn add(problems: &mut Problems, step: &str, issue: String) {
         crate::machine::push(problems, step, issue);
     }
 
@@ -558,10 +611,10 @@ mod probe {
             // lock
             b = Some(copy.open(&[])?);
             let browser = b.as_ref().ok_or_else(|| Error::Runtime("no browser".into()))?;
-            let tab = page(browser.port, PAGE_URL)?;
+            let tab = lock_page(browser.port)?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&lock_form(PASSPHRASE, true))?;
-            py::sleep(2.0);
+            confirm_step(&run)?;
             let recovery = run("document.getElementById('recovery-key').textContent")?;
             let recovery = if py::truthy(&recovery) {
                 py::str(&recovery)
@@ -773,7 +826,7 @@ mod probe {
 
             // remember
             b = Some(copy.open(&[PASSPHRASE])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run("document.getElementById('remember-pc').click()")?;
             let remembered = wait_text(&run, "message", "remembered", 120.0)?;
@@ -782,7 +835,7 @@ mod probe {
             let entries = asked(&copy.zenity(), "--entry");
             b = Some(copy.open(&[])?);
             let readable = b.as_ref().map(|b| b.readable()).transpose()?.unwrap_or(Value::Null);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run("document.getElementById('forget-pc').click()")?;
             let forgotten = wait_text(&run, "message", "forgotten", 120.0)?;
@@ -844,7 +897,7 @@ mod probe {
 
             // change
             b = Some(copy.open(&[PASSPHRASE])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&format!(
                 "(() => {{ document.getElementById('current').value = {};\n                document.getElementById('fresh').value = {n};\n                document.getElementById('fresh-repeat').value = {n};\n                document.getElementById('change').click(); }})()",
@@ -984,7 +1037,7 @@ mod probe {
             // remove
             let locked_values = copy.values()?;
             b = Some(copy.open(&[NEW_PASSPHRASE])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&format!(
                 "(() => {{ document.getElementById('check-pass').value = {};\n                document.getElementById('remove').click(); }})()",
@@ -1109,10 +1162,10 @@ mod probe {
                 );
             }
             b = Some(copy.open(&[])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&lock_form(PASSPHRASE, false))?;
-            py::sleep(2.0);
+            confirm_step(&run)?;
             run("document.getElementById('lock').click()")?;
             let relocked = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
             close(&mut b);
@@ -1249,10 +1302,10 @@ mod probe {
 
             // missing
             b = Some(copy.open(&[])?);
-            let tab = page(b.as_ref().map(|b| b.port).unwrap_or(0), PAGE_URL)?;
+            let tab = lock_page(b.as_ref().map(|b| b.port).unwrap_or(0))?;
             let run = |expression: &str| evaluate(&tab, expression);
             run(&lock_form(PASSPHRASE, false))?;
-            py::sleep(2.0); // the page's confirm step, here without a recovery key
+            confirm_step(&run)?;
             run("document.getElementById('lock').click()")?;
             let relocked = wait_text(&run, "message", "locked with your passphrase", 120.0)?;
             close(&mut b);
@@ -1307,13 +1360,13 @@ mod probe {
         Ok(0)
     }
 
-    fn close(b: &mut Option<Browser>) {
+    pub(crate) fn close(b: &mut Option<Browser>) {
         if let Some(mut browser) = b.take() {
             browser.close();
         }
     }
 
-    fn code_text(code: Option<i64>) -> String {
+    pub(crate) fn code_text(code: Option<i64>) -> String {
         code.map(|c| c.to_string()).unwrap_or_else(|| "None".into())
     }
 
@@ -1340,6 +1393,7 @@ pub fn run_machine(
     archive: &Path,
     deb: &Path,
     linux_tools: &Path,
+    script_text: &str,
 ) -> Result<Value> {
     vm::restore(root, name)?;
     let folder = work.join(name);
@@ -1347,7 +1401,7 @@ pub fn run_machine(
     machine::remove_writable(&folder)?;
     machine::make(&folder)?;
     let script = folder.join("check.sh");
-    fs::write(&script, vm::waiting_for_dpkg_lock(SCRIPT))?;
+    fs::write(&script, vm::waiting_for_dpkg_lock(script_text))?;
     let tools = folder.join("tools");
     machine::linux_tools(linux_tools, &tools, &PROGRAMS)?;
     let args = vec![
@@ -1410,7 +1464,16 @@ pub(crate) fn report(found: &Value, failed: usize, out: &mut dyn Write) -> Resul
     Ok(failed)
 }
 
-pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+/// One of the two checks of a locked Linux copy: they differ in their steps and share the rest.
+pub struct Check {
+    pub command: &'static str,
+    pub doc: &'static str,
+    pub title: &'static str,
+    pub script: String,
+    pub probe: fn(&Path, &Path, &Path) -> Result<u8>,
+}
+
+pub fn main(check: &Check, a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut failed = 0;
     for name in machine::machines(&a.machines) {
         let _ = writeln!(out, "== {name}");
@@ -1421,6 +1484,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             &machine::resolve(&a.archive),
             &machine::resolve(&a.deb),
             &a.linux_tools,
+            &check.script,
         );
         let found = match found {
             Ok(found) => found,
@@ -1431,10 +1495,21 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             Err(e) => return machine::stopped(err, &e),
         };
     }
-    machine::verdict(out, "LINUX PORTABLE LOCK CHECK", failed)
+    machine::verdict(out, check.title, failed)
 }
 
 pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let check = Check {
+        command: "linux-portable-lock-check",
+        doc: DOC,
+        title: "LINUX PORTABLE LOCK CHECK",
+        script: SCRIPT.to_string(),
+        probe,
+    };
+    cli_of(&check, argv, out, err)
+}
+
+pub(crate) fn cli_of(check: &Check, argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let opts = [
         Opt::new("--archive", Kind::Text),
         Opt::new("--deb", Kind::Text),
@@ -1448,14 +1523,14 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--package", Kind::Text).required(),
         Opt::new("--out", Kind::Text).required(),
     ];
-    let prog = format!("{} linux-portable-lock-check", cli::PROGRAM);
-    let (a, is_probe) = match cli::parse_with_probe(&prog, DOC, &opts, &probe_opts, argv, out, err) {
+    let prog = format!("{} {}", cli::PROGRAM, check.command);
+    let (a, is_probe) = match cli::parse_with_probe(&prog, check.doc, &opts, &probe_opts, argv, out, err) {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
     let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     if is_probe {
-        return probe(&path("--tools"), &path("--package"), &path("--out"))
+        return (check.probe)(&path("--tools"), &path("--package"), &path("--out"))
             .unwrap_or_else(|e| machine::stopped(err, &e));
     }
     let needed = ["--archive", "--deb", "--root", "--work", "--linux-tools"];
@@ -1475,5 +1550,5 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         machines: a.list("--machine"),
         linux_tools: path("--linux-tools"),
     };
-    main(&options, out, err)
+    main(check, &options, out, err)
 }

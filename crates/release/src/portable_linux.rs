@@ -616,7 +616,8 @@ BREAKPAD_DUMP_LOCATION="$here/User Data/Crash Reports"
 export BREAKPAD_DUMP_LOCATION
 # a copy locked with a passphrase (ROADMAP P4.9): asked for here and handed to the browser on its input, never on its
 # command line. The browser stops with 81 for a passphrase that does not open the copy (asked again), 82 when the
-# copy cannot be unlocked (said on stderr) and 83 when it was started without what was asked here.
+# copy cannot be unlocked (said on stderr), 83 when it was started without what was asked here and 84 when the
+# passphrase is right but opens none of the saved values (asked whether to start without them).
 desktop() { [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v "$1" > /dev/null 2>&1; }
 say() {
   echo "Thoron: $1" >&2
@@ -625,15 +626,51 @@ say() {
   fi
 }
 data="$here/User Data"
-# a second start while this copy is open goes to the open browser, which needs no passphrase
+# A locked copy's crash reports may hold its key: they stay off the drive, in this user's own runtime folder (in
+# memory, gone at sign-out), or in a private temporary folder.
+if [ -f "$data/Thoron Portable Key" ] || [ -f "$data/Thoron Portable Key.new" ] ||
+   [ -f "$data/Thoron Portable Key.old" ]; then
+  if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && [ -O "$XDG_RUNTIME_DIR" ]; then
+    BREAKPAD_DUMP_LOCATION="$XDG_RUNTIME_DIR/thoron-crash-reports"
+  else
+    BREAKPAD_DUMP_LOCATION=$(mktemp -d "${TMPDIR:-/tmp}/thoron-crash-reports.XXXXXX") || BREAKPAD_DUMP_LOCATION=/dev/null
+  fi
+fi
+# A second start while this copy is open goes to the open browser, which needs no passphrase. When that browser was
+# just closing, this one starts itself and stops with 82 to 84, as below: then the copy is opened from the start.
 lock=$(readlink -- "$data/SingletonLock" 2>/dev/null)
 if [ -n "$lock" ] && [ "${lock%-*}" = "$(uname -n)" ] && kill -0 "${lock##*-}" 2>/dev/null; then
-  exec "$program" --user-data-dir="$data" "$@"
+  "$program" --user-data-dir="$data" "$@"
+  rc=$?
+  # 21: the closing browser still held the profile. It gets 20 seconds to let go.
+  if [ "$rc" = 21 ]; then
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      [ "$(readlink -- "$data/SingletonLock" 2>/dev/null)" = "$lock" ] || { rc=83; break; }
+      sleep 1
+    done
+  fi
+  case "$rc" in
+    82 | 83 | 84) ;;
+    *)
+      # the folder mktemp made above, still empty
+      case "$BREAKPAD_DUMP_LOCATION" in */thoron-crash-reports.*) rmdir -- "$BREAKPAD_DUMP_LOCATION" 2>/dev/null ;; esac
+      exit "$rc"
+      ;;
+  esac
 fi
+# the browser ended with $1: why the copy cannot be unlocked is said, when that is it
+ended() {
+  if [ "$1" = 82 ]; then
+    why=$(head -c 2000 -- "$data/Thoron Unlock Problem" 2>/dev/null)
+    rm -f -- "$data/Thoron Unlock Problem"
+    say "${why:-this copy cannot be unlocked.}"
+  fi
+  exit "$1"
+}
 # a locked copy without its key file: the person chooses (the key file put back from a backup, or a start without what
 # it kept locked, which the browser then sets aside, not deleted)
-without_key() {
-  text="$1"; shift
+start_without() {
+  text="$1"
   if desktop zenity; then
     zenity --question --title=Thoron --text="$text" --ok-label="Start without them" --cancel-label=Quit 2> /dev/null || exit 0
   elif desktop kdialog; then
@@ -642,9 +679,15 @@ without_key() {
     say "$text Start it with --thoron-portable-start-without-key to do without them."
     exit 82
   fi
-  exec "$program" --user-data-dir="$data" --thoron-portable-start-without-key "$@"
 }
-if [ ! -f "$data/Thoron Portable Key" ]; then
+without_key() {
+  start_without "$1"; shift
+  "$program" --user-data-dir="$data" --thoron-portable-start-without-key "$@"
+  ended "$?"
+}
+# ".new" and ".old": a change of the passphrase that was cut short, which the browser finishes or takes back
+if [ ! -f "$data/Thoron Portable Key" ] && [ ! -f "$data/Thoron Portable Key.new" ] &&
+   [ ! -f "$data/Thoron Portable Key.old" ]; then
   if grep -q '"thoron_portable":{[^}]*"locked":true' "$data/Local State" 2>/dev/null; then
     without_key "This copy was locked with a passphrase, and its key file \"Thoron Portable Key\" is missing. Put it back from a backup of this copy, or start Thoron without its saved passwords and sign-ins." "$@"
   fi
@@ -659,14 +702,6 @@ if [ ! -f "$data/Thoron Portable Key" ]; then
   fi
   exit "$rc"
 fi
-# A locked copy's crash reports may hold its key: they stay off the drive, in this user's own runtime folder (in
-# memory, gone at sign-out), or in a private temporary folder.
-if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && [ -O "$XDG_RUNTIME_DIR" ]; then
-  BREAKPAD_DUMP_LOCATION="$XDG_RUNTIME_DIR/thoron-crash-reports"
-else
-  BREAKPAD_DUMP_LOCATION=$(mktemp -d "${TMPDIR:-/tmp}/thoron-crash-reports.XXXXXX") || BREAKPAD_DUMP_LOCATION=/dev/null
-fi
-export BREAKPAD_DUMP_LOCATION
 ask() {
   prompt="This copy of Thoron is locked. Type its passphrase, or its recovery key:"
   if desktop zenity; then
@@ -684,27 +719,35 @@ ask() {
 }
 # first without a question: a PC remembered in this user's keyring opens the copy, and 83 means the passphrase is
 # needed
-"$program" --user-data-dir="$data" "$@" < /dev/null
-rc=$?
-tries=0
-while [ "$rc" = 83 ] || [ "$rc" = 81 ]; do
-  if [ "$rc" = 81 ]; then
-    tries=$((tries + 1))
-    echo "Thoron: that passphrase does not open this copy." >&2
-    [ "$tries" -lt 5 ] || { say "that passphrase does not open this copy."; exit 81; }
-  fi
-  secret=$(ask) || exit 0
-  # printf is built into the shell, so what was typed is in no process's command line
-  printf 'passphrase\n%s' "$secret" | "$program" --user-data-dir="$data" --thoron-portable-secret-fd=0 "$@"
+unlock() {
+  "$program" --user-data-dir="$data" "$@" < /dev/null
   rc=$?
-  secret=
-done
-if [ "$rc" = 82 ]; then
+  tries=0
+  while [ "$rc" = 83 ] || [ "$rc" = 81 ]; do
+    if [ "$rc" = 81 ]; then
+      tries=$((tries + 1))
+      echo "Thoron: that passphrase does not open this copy." >&2
+      [ "$tries" -lt 5 ] || { say "that passphrase does not open this copy."; exit 81; }
+    fi
+    # What was typed is only in the left side's own process, which ends once it wrote it; printf is built into the
+    # shell, so it is in no process's command line. The browser starts at the line "start", which comes only when the
+    # question was answered (read takes no byte after it); 99: it was not.
+    ( typed=$(ask) && printf 'start\npassphrase\n%s' "$typed" ) | (
+      IFS= read -r go || exit 99
+      exec "$program" --user-data-dir="$data" --thoron-portable-secret-fd=0 "$@"
+    )
+    rc=$?
+    [ "$rc" != 99 ] || exit 0
+  done
+}
+unlock "$@"
+if [ "$rc" = 84 ]; then
   why=$(head -c 2000 -- "$data/Thoron Unlock Problem" 2>/dev/null)
   rm -f -- "$data/Thoron Unlock Problem"
-  say "${why:-this copy cannot be unlocked.}"
+  start_without "${why:-The passphrase is right, but this copy's saved passwords and sign-ins are under another key.}"
+  unlock --thoron-portable-start-without-key "$@"
 fi
-exit "$rc"
+ended "$rc"
 "#;
 
 /// install-for-this-user (P3.10): the folder's Thoron installed for the current user only.

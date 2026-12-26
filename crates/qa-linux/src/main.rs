@@ -10,13 +10,14 @@ use std::process::ExitCode;
 
 use thoron_qa_linux::{
     about_updater, apparmor, apt_repo, arm64, browser_update, cli, crash_no_upload, dark_mode, http_server, keyring,
-    linux_about_updater, netlog, per_user, portable, portable_lock, portable_update, settings_import, sse4, widevine,
+    linux_about_updater, netlog, per_user, portable, portable_lock, portable_lock_edges, portable_update,
+    settings_import, sse4, widevine,
 };
 
 type Run = fn(&[String], &mut dyn Write, &mut dyn Write) -> u8;
 
 /// Each command: its name, what it does, and its program.
-const COMMANDS: [(&str, &str, Run); 18] = [
+const COMMANDS: [(&str, &str, Run); 19] = [
     (
         "linux-about-updater-check",
         "the About page and the updater of a Linux copy (P3.23)",
@@ -66,6 +67,11 @@ const COMMANDS: [(&str, &str, Run); 18] = [
         "linux-portable-lock-check",
         "a portable copy locked with a passphrase (P4.9)",
         portable_lock::cli,
+    ),
+    (
+        "linux-portable-lock-edges-check",
+        "a locked copy cut short, on links, with values its key does not open (P4.9)",
+        portable_lock_edges::cli,
     ),
     (
         "linux-portable-update",

@@ -19,8 +19,8 @@
 //! - [`keyring`], [`settings_import`]: saved passwords with GNOME's keyring or KWallet (P3.16, P5.8), the import
 //!   from Thorium (P3.14);
 //! - [`per_user`]: installed for one user, with its update timer (P3.10);
-//! - [`portable`], [`portable_update`], [`portable_lock`]: the portable package (P2.9, P3.12), its update, and a
-//!   copy locked with a passphrase (P4.9);
+//! - [`portable`], [`portable_update`], [`portable_lock`], [`portable_lock_edges`]: the portable package (P2.9,
+//!   P3.12), its update, and a copy locked with a passphrase (P4.9), also when something goes wrong with it;
 //! - [`netlog`], [`widevine`], [`crash_no_upload`]: the hosts a fresh profile contacts (S.10, S.15), Widevine (P2.6),
 //!   and the crash no-upload check (Q.5), which also run on Windows.
 //!
@@ -43,6 +43,7 @@ pub mod netlog;
 pub mod per_user;
 pub mod portable;
 pub mod portable_lock;
+pub mod portable_lock_edges;
 pub mod portable_update;
 pub mod settings_import;
 pub mod sse4;

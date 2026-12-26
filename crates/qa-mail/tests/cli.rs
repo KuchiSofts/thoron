@@ -9,7 +9,7 @@ use std::process::{Command, Output};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_thoron-qa-mail");
 
-const COMMANDS: [&str; 13] = [
+const COMMANDS: [&str; 14] = [
     "mail-check",
     "mail-imap-check",
     "mail-bridge-check",
@@ -19,6 +19,7 @@ const COMMANDS: [&str; 13] = [
     "mail-settings-check",
     "mail-signin-check",
     "mail-xn-check",
+    "mail-portable-bind-check",
     "about-updater-check",
     "about-updater-states-check",
     "thoron-setup-check",
@@ -83,7 +84,7 @@ fn each_command_has_the_python_checks_help() {
 
 #[test]
 fn the_mail_checks_need_a_browser_and_a_work_folder() {
-    for command in &COMMANDS[..9] {
+    for command in &COMMANDS[..10] {
         let out = run(&[command]);
         assert_eq!(out.status.code(), Some(2), "{command}");
         assert!(text(&out.stderr).ends_with(&format!(

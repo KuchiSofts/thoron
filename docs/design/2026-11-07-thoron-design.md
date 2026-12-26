@@ -788,6 +788,24 @@ The installer, and later Settings, shows **"Import from…"** with:
   `PRAGMA foreign_keys = ON`, as LoginDatabase does, so a login's notes and insecure-credential rows go with
   it; a failed delete wipes the copy it made.
 
+  **Changed 2026-12-25 (an internal review of the lock; Thoron 0.1.13; threat model E13, E14, E16):** what
+  holds for someone who can write to the drive without the passphrase, on Windows and on Linux (7.8.2).
+  Links are never followed in a locked copy's profile: the engine changes, wipes and moves nothing through a
+  link. A profile folder, its `Network` folder or a database that is a symbolic link (on Windows a junction
+  too, asked of the entry itself; what cannot be asked is not trusted) is refused and counts as failed; a
+  link under the name of a database's side file is removed as a link; of a link only the link is deleted.
+  Putting a database back gives a result, and a copy is wiped only once its database is whole (it opens, has
+  tables and passes SQLite's `quick_check`). Every start first puts a damaged or missing database back from
+  its whole copy and sets the damaged one aside. A copy that can be neither put back, moved nor copied aside
+  is marked (`<database>.thoron-keep`) and nothing is wiped while the mark is there; when the mark cannot be
+  written either, the browser quits before a profile opens and says why. Whether a key opens a copy's values
+  is decided from every value of a column, not from the first one as the second review above has it. Local
+  State's key says that a lock was removed only when this Windows account opens it (DPAPI): a copy with a
+  lock's values, no key file and a key the account cannot open is asked, and after Yes that key is cleared
+  so that Chromium makes a new one. The files set aside are named on `chrome://thoron-portable`. When the
+  lock is removed the key file goes last, after the files beside it (`.damaged`, `.old`, `.new`). What the
+  page sends is wiped from its message once the handler has read it (E15).
+
   Where Chromium (M160) keeps values with os_crypt in a portable copy, and what a lock does with them:
 
   | Values | Where | At the first start after a lock |
@@ -878,6 +896,34 @@ The installer, and later Settings, shows **"Import from…"** with:
   - a locked copy's crash reports go to the user's runtime folder, not the drive (on Windows a locked copy
     writes none: its browser starts no crash handler while the key file is there); "Forget this PC" deletes the
     keyring's item; a damaged key file beside a good one a write left does not cost the good one.
+- **Changed 2026-12-25 (an internal review of the lock, then a review of these fixes; Thoron 0.1.13; threat
+  model E15 to E17).** The engine's changes of 7.8.1 hold here too. Beside them:
+  - the launcher's question runs in a process of its own, which writes what was typed to the browser's input
+    and ends; the launcher's shell, which lives as long as the browser, never holds it. The browser starts
+    only once the question was answered;
+  - a removal no longer deletes the key file first. The removing start writes Local State itself (the
+    copy's key for reading, no longer marked as locked), flushes the folder and reads the file back, and
+    only then the key file goes; the request and its proof stay in Local State until it is gone, so the next
+    start finishes a removal that was cut short. When Local State cannot be written or the key file cannot
+    go, Local State is put back without the key and marked as locked, and the start says so. A key left
+    readable beside a lock is cleared at the next start that removes nothing;
+  - the key a removed lock leaves in Local State says that the lock was removed only when it opens every
+    value the copy holds under `t10`; text in its place does not skip the launcher's question about a
+    missing key file;
+  - exit 84: the passphrase is right, but its key opens none of the saved values (a lost pre-lock file).
+    The launcher asks: quit, with every file as it was, or start without them
+    (`--thoron-portable-start-without-key`, the passphrase asked once more, a whole copy of each database
+    kept aside). When the key opens some values and not others, those are taken out without a question, a
+    whole copy of the database set aside first, and stderr says so;
+  - a start that fails for a link, or because a database cannot be set aside, ends with 82 and its reason
+    reaches the launcher's window;
+  - a locked copy started while its browser is still closing: the launcher runs the program, and when the
+    closing browser still holds the profile (exit 21) it waits up to 20 seconds for it to let go, and asks
+    for the passphrase once it has. A browser that has not let go by then still ends the start with 21 and
+    no question;
+  - the launcher keeps crash reports off the drive also while only a `.new` or `.old` key file is there (a
+    change of the passphrase cut short), and leaves such a copy to the browser, which finishes or undoes the
+    change.
 
 ## 8. Release process and full changelog **[owner]**
 

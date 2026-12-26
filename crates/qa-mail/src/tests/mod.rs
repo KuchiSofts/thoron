@@ -17,6 +17,7 @@ mod mail_bridge;
 mod mail_manage;
 #[cfg(windows)]
 mod mail_place;
+mod mail_portable_bind;
 mod mail_settings;
 mod mail_signin;
 mod mail_xn;

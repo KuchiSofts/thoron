@@ -67,7 +67,7 @@ profiles, ROADMAP P3.27). The upstream audit, the binary policy and the automate
   the profile before an update and put it back on a rollback. Since Thoron 0.1.11 the browser takes one by
   itself at the first start of a new major version, before it opens the profiles (ROADMAP P3.27, P3.39).
   From Thoron 0.1.12 a copy installed for one user can go back to the release it ran before from its About
-  page, once it has updated from a release it recorded; a portable copy goes back with its updater.
+  page, once it has updated from a release it recorded, and from 0.1.13 so can a portable copy.
 - What the updater, the import and portable encryption defend against, and what they do not, is in
   [`docs/security/THREAT_MODEL.md`](docs/security/THREAT_MODEL.md).
 - Every Windows program of a release is checked for ASLR, DEP, Control Flow Guard and hardware shadow stacks

@@ -620,7 +620,8 @@ impl ReleaseFixture {
                     .ok_or_else(|| mf::Error::Value(format!("no key {name}")))
             }),
             log: Box::new(|_: &Path, _: &str| Ok(log())),
-            patches: Box::new(|_: &Path, _: &str| {
+            patches: Box::new(|_: &Path, since: &str| {
+                assert_eq!(since, "v0.1.1");
                 Ok([
                     ("added".into(), vec!["ks-new.patch".into()]),
                     ("removed".into(), Vec::new()),
@@ -1412,6 +1413,17 @@ mod notes_tests {
             "{first}"
         );
         assert!(first.contains(&format!("/{COMMIT}/branding/")), "{first}");
+    }
+
+    #[test]
+    fn test_without_the_comparison_of_the_patches_no_notes_are_written() {
+        let f = ReleaseFixture::new();
+        let (code, _, err) = f.prepare_with(&f.with_manifest(&[]), Prep::default(), |h| {
+            h.patches = Box::new(|_: &Path, _: &str| Err("git show ended with 128".into()));
+        });
+        assert_ne!(code, 0);
+        assert!(err.contains("git show ended with 128"), "{err}");
+        assert!(!f.dist.join("NOTES.md").exists());
     }
 
     #[test]

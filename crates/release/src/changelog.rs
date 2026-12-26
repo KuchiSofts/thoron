@@ -494,37 +494,54 @@ pub fn log(repo: &Path, since: &str) -> Result<Vec<Commit>, String> {
     Ok(entries)
 }
 
-/// The patches of `source/overlay/other` added, removed and changed since the tag `since` (git diff).
+/// `git -C <repo> <args>`: what it printed.
+fn git(repo: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = vec!["git".to_string(), "-C".into(), py::path_str(repo)];
+    command.extend(args.iter().map(|a| a.to_string()));
+    run::checked(&command)
+}
+
+/// The patches the build applies that were added and removed between the tag `since` and HEAD (the series of
+/// both), and those of both whose file changed (git diff). A patch taken out of the series counts as removed though
+/// its file stays; what is not committed does not count.
 pub fn overlay_changes(repo: &Path, since: &str) -> Result<[(String, Vec<String>); 3], String> {
-    let command: Vec<String> = [
-        "git",
-        "-C",
-        &py::path_str(repo),
-        "diff",
-        "--name-status",
-        "--no-renames",
-        since,
-        "--",
-        "source/overlay/other",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
-    let out = run::checked(&command)?;
-    let names = |status: &str| {
-        let mut found: Vec<String> = out
-            .lines()
-            .filter_map(|line| line.split_once('\t'))
-            .filter(|(s, path)| *s == status && path.ends_with(".patch"))
-            .map(|(_, path)| name_of(path))
-            .collect();
-        found.sort();
-        found
+    let series = |rev: &str| -> Result<BTreeSet<String>, String> {
+        let text = git(
+            repo,
+            &["show", &format!("{rev}:source/overlay/patch_scripts/series/series")],
+        )?;
+        Ok(series_of(&text).into_iter().collect())
     };
+    let (old, new) = (series(since)?, series("HEAD")?);
+    let changed = git(
+        repo,
+        &[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            since,
+            "HEAD",
+            "--",
+            "source/overlay",
+        ],
+    )?;
+    let changed: BTreeSet<&str> = changed
+        .split('\0')
+        .filter_map(|path| path.strip_prefix("source/overlay/"))
+        .collect();
+    let names = |patches: Vec<&String>| patches.into_iter().map(|p| name_of(p)).collect::<Vec<_>>();
     Ok([
-        ("added".into(), names("A")),
-        ("removed".into(), names("D")),
-        ("refreshed".into(), names("M")),
+        ("added".into(), names(new.difference(&old).collect())),
+        ("removed".into(), names(old.difference(&new).collect())),
+        (
+            "refreshed".into(),
+            names(
+                new.intersection(&old)
+                    .filter(|p| changed.contains(p.as_str()))
+                    .collect(),
+            ),
+        ),
     ])
 }
 
@@ -579,8 +596,13 @@ pub fn audit_lines(repo: &Path) -> Result<(Option<String>, Vec<String>), String>
 pub fn series_patches(tree: &Path) -> Result<Vec<String>, String> {
     let path = tree.join("patch_scripts").join("series").join("series");
     let text = py::read_text(&path, false).map_err(|e| e.to_string())?;
+    Ok(series_of(&text))
+}
+
+/// The patch paths of a series' text.
+fn series_of(text: &str) -> Vec<String> {
     let mut out = Vec::new();
-    for raw in py::splitlines(&text) {
+    for raw in py::splitlines(text) {
         let mut line = py::strip(raw).to_string();
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -595,7 +617,7 @@ pub fn series_patches(tree: &Path) -> Result<Vec<String>, String> {
         };
         out.push(patch);
     }
-    Ok(out)
+    out
 }
 
 /// The text of every patch of a tree's series that is there (path: text).

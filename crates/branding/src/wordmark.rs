@@ -4,7 +4,9 @@
 //! Thoron wordmark (logo + "thoron") for the places Chromium shows a product wordmark, such as the header of
 //! chrome://version (ROADMAP B.3), as the Python tool made it. Built from the logo SVG, so it never
 //! drifts from it, and rendered with the same headless browser as the icons. `thoron_wordmark.png` (dark text) and
-//! `thoron_wordmark_white.png` (white text), 342 x 64 like Chromium's product_logo.png.
+//! `thoron_wordmark_white.png` (white text), 342 x 64 like Chromium's product_logo.png; the same two at 97 x 22 and
+//! 194 x 44 for the footer of the payment dialog, like product_logo_name_22.png (ROADMAP P2.45), the first with the
+//! logo's small drawing.
 
 use std::path::Path;
 
@@ -15,10 +17,16 @@ use crate::browser::{png_file_size, scratch, screenshot};
 
 pub const WIDTH: i64 = 342;
 pub const HEIGHT: i64 = 64;
-/// The two wordmarks: file name and text colour.
-pub const VARIANTS: [(&str, &str); 2] = [
-    ("thoron_wordmark.png", "#202124"),
-    ("thoron_wordmark_white.png", "#ffffff"),
+/// Up to this height the logo is its small drawing, whose white band stays wide enough (branding/thoron/README.md).
+pub const SMALL_HEIGHT: i64 = 32;
+/// The wordmarks: file name, text colour, and width and height.
+pub const VARIANTS: [(&str, &str, (i64, i64)); 6] = [
+    ("thoron_wordmark.png", "#202124", (WIDTH, HEIGHT)),
+    ("thoron_wordmark_white.png", "#ffffff", (WIDTH, HEIGHT)),
+    ("thoron_wordmark_22.png", "#202124", (97, 22)),
+    ("thoron_wordmark_22_white.png", "#ffffff", (97, 22)),
+    ("thoron_wordmark_44.png", "#202124", (194, 44)),
+    ("thoron_wordmark_44_white.png", "#ffffff", (194, 44)),
 ];
 
 /// What stands inside the logo's outer `<svg ...>` element, as `<svg\b[^>]*>(.*)</svg>\s*$` finds it: from the
@@ -53,14 +61,16 @@ fn is_colour(colour: &str) -> bool {
     bare.len() == 7 && bare.starts_with('#') && bare[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// The wordmark: the logo at 60 x 60 and "thoron" beside it in `colour`.
-pub fn wordmark_svg(logo_svg: &str, colour: &str) -> Result<String, String> {
+/// The wordmark at `width` x `height`: the logo and "thoron" beside it in `colour`, drawn 64 units high from the
+/// left edge, so another shape only has more or less free room on the right.
+pub fn wordmark_svg(logo_svg: &str, colour: &str, (width, height): (i64, i64)) -> Result<String, String> {
     if !is_colour(colour) {
         return Err(format!("ValueError: colour must be #rrggbb, got {}", repr(colour)));
     }
     let inner = logo_inner(logo_svg)?;
+    let units = (width * HEIGHT) as f64 / height as f64;
     Ok(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{WIDTH}\" height=\"{HEIGHT}\" viewBox=\"0 0 {WIDTH} \
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {units} \
          {HEIGHT}\">\n  <svg x=\"2\" y=\"2\" width=\"60\" height=\"60\" viewBox=\"0 0 512 512\">{inner}</svg>\n  <text \
          x=\"76\" y=\"47\" font-family=\"Segoe UI, Roboto, Arial, sans-serif\" font-size=\"44\" \
          fill=\"{colour}\">thoron</text>\n</svg>\n"

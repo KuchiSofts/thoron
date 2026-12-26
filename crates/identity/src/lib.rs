@@ -181,6 +181,22 @@ pub static ICON_MAP: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
             format!("components/resources/default_{s}_percent/chromium/product_logo_white.png"),
         ));
     }
+    // the footer of the payment dialog (P2.45)
+    for (s, high) in [(100, 22), (200, 44)] {
+        for white in ["", "_white"] {
+            map.push((
+                format!("branding/thoron/png/thoron_wordmark_{high}{white}.png"),
+                format!("{THEME}/default_{s}_percent/chromium/product_logo_name_22{white}.png"),
+            ));
+        }
+    }
+    // the tab of a new tab page; the tab strip draws it light on a dark tab (P2.45)
+    for s in [100, 200] {
+        map.push((
+            format!("branding/thoron/tab-icon/png/thoron_{}.png", 16 * s / 100),
+            format!("{THEME}/default_{s}_percent/common/favicon_ntp.png"),
+        ));
+    }
     // chrome://version, dark
     map.push((
         png(252),

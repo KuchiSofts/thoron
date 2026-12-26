@@ -620,6 +620,14 @@ impl ReleaseFixture {
                     .ok_or_else(|| mf::Error::Value(format!("no key {name}")))
             }),
             log: Box::new(|_: &Path, _: &str| Ok(log())),
+            patches: Box::new(|_: &Path, since: &str| {
+                assert_eq!(since, "v0.1.1");
+                Ok([
+                    ("added".into(), vec!["ks-new.patch".into()]),
+                    ("removed".into(), Vec::new()),
+                    ("refreshed".into(), Vec::new()),
+                ])
+            }),
             release_tags: Box::new(|repo: &Path| {
                 self.tag_asks.borrow_mut().push(repo.to_path_buf());
                 Ok(self.tags.borrow().clone())
@@ -1408,11 +1416,23 @@ mod notes_tests {
     }
 
     #[test]
+    fn test_without_the_comparison_of_the_patches_no_notes_are_written() {
+        let f = ReleaseFixture::new();
+        let (code, _, err) = f.prepare_with(&f.with_manifest(&[]), Prep::default(), |h| {
+            h.patches = Box::new(|_: &Path, _: &str| Err("git show ended with 128".into()));
+        });
+        assert_ne!(code, 0);
+        assert!(err.contains("git show ended with 128"), "{err}");
+        assert!(!f.dist.join("NOTES.md").exists());
+    }
+
+    #[test]
     fn test_prepare_names_the_security_fixes_and_opens_with_the_highlights() {
         let f = ReleaseFixture::new();
         let (code, _, err) = f.prepare(&argv!["--security", f.security, "--highlights", f.highlights]);
         assert_eq!(code, 0, "{err}");
         let notes = notes(&f);
+        assert!(notes.contains("- Added: `ks-new.patch`"), "{notes}");
         assert!(notes.contains(&format!("## Highlights\n\n{HIGHLIGHTS}\n")));
         assert!(notes.contains(
             "### Security fixes\n\n- CVE-2026-0001 (High): Use after free in V8\n- CVE-2026-0002 (Medium): Out of \

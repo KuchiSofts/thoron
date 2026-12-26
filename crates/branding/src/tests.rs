@@ -354,7 +354,7 @@ const LOGO: &str =
 
 #[test]
 fn test_size_logo_and_name() {
-    let svg = wordmark::wordmark_svg(LOGO, "#202124").unwrap();
+    let svg = wordmark::wordmark_svg(LOGO, "#202124", BIG).unwrap();
     // the root element and its size (Python parsed the document with ElementTree)
     let root = &svg[..svg.find('>').unwrap()];
     assert!(root.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\""));
@@ -366,27 +366,44 @@ fn test_size_logo_and_name() {
     assert_eq!(svg.matches("<text").count(), 1);
 }
 
+/// The size of the big wordmark.
+const BIG: (i64, i64) = (wordmark::WIDTH, wordmark::HEIGHT);
+
+#[test]
+fn test_the_small_wordmark_is_the_same_drawing_in_its_own_size() {
+    let (big, small) = (
+        wordmark::wordmark_svg(LOGO, "#202124", BIG).unwrap(),
+        wordmark::wordmark_svg(LOGO, "#202124", (194, 44)).unwrap(),
+    );
+    assert!(big.contains(" viewBox=\"0 0 342 64\""));
+    assert!(small.contains(" width=\"194\" height=\"44\" viewBox=\"0 0 282.18"));
+    let drawing = |svg: &str| svg[svg.find('>').unwrap()..].to_string();
+    assert_eq!(drawing(&big), drawing(&small));
+}
+
 #[test]
 fn test_white_variant() {
-    assert!(wordmark::wordmark_svg(LOGO, "#ffffff")
+    assert!(wordmark::wordmark_svg(LOGO, "#ffffff", BIG)
         .unwrap()
         .contains("fill=\"#ffffff\""));
 }
 
 #[test]
 fn test_keeps_the_logo_credit() {
-    assert!(wordmark::wordmark_svg(LOGO, "#202124").unwrap().contains("CC BY 4.0"));
+    assert!(wordmark::wordmark_svg(LOGO, "#202124", BIG)
+        .unwrap()
+        .contains("CC BY 4.0"));
 }
 
 #[test]
 fn test_refuses_a_logo_without_a_512_viewbox_wordmark() {
-    assert!(wordmark::wordmark_svg(&LOGO.replace("0 0 512 512", "0 0 100 100"), "#202124").is_err());
+    assert!(wordmark::wordmark_svg(&LOGO.replace("0 0 512 512", "0 0 100 100"), "#202124", BIG).is_err());
 }
 
 #[test]
 fn test_refuses_bad_colours() {
     assert_eq!(
-        wordmark::wordmark_svg(LOGO, "red;onload=x").unwrap_err(),
+        wordmark::wordmark_svg(LOGO, "red;onload=x", BIG).unwrap_err(),
         "ValueError: colour must be #rrggbb, got 'red;onload=x'"
     );
 }
@@ -425,8 +442,8 @@ fn the_logo_s_drawing_is_found_as_python_s_pattern_finds_it() {
     assert_eq!(wordmark::svg_inner("<svg>a</svg> x"), None);
     assert_eq!(wordmark::svg_inner("<svg></svg>"), Some(""));
     assert_eq!(wordmark::svg_inner("<svg"), None);
-    assert!(wordmark::wordmark_svg(LOGO, "#ABCDEF\n").is_ok()); // Python's `$` lets a last "\n" through
-    assert!(wordmark::wordmark_svg(LOGO, "#ABCDEF\n\n").is_err());
+    assert!(wordmark::wordmark_svg(LOGO, "#ABCDEF\n", BIG).is_ok()); // Python's `$` lets a last "\n" through
+    assert!(wordmark::wordmark_svg(LOGO, "#ABCDEF\n\n", BIG).is_err());
 }
 
 #[test]

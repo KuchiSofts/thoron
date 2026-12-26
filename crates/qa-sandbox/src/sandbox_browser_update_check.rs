@@ -2171,7 +2171,8 @@ fn list_of<'a>(found: &'a mut Map, key: &str) -> &'a mut Vec<Value> {
 /// How a look that found no update line is noted.
 const NOT_SHOWN: &str = "line not shown: ";
 
-/// The page's line was read: the looks before it came while the page was still being drawn, and are no problem.
+/// The page's line was read for the first time: the looks before it came while the page was still being drawn, and
+/// are taken out of the notes. A line that goes away later stays noted.
 pub(crate) fn drop_not_shown(errors: &mut Vec<Value>) {
     errors.retain(|e| !e.as_str().is_some_and(|text| text.starts_with(NOT_SHOWN)));
 }
@@ -2223,6 +2224,8 @@ impl Drive {
         let seconds = if key == "relaunch" { 900.0 } else { 120.0 };
         let last = self.wait(seconds, &|t| cases::words_of(key, t))?;
         self.found.insert("last".into(), json!(last));
+        // the page draws the switch by itself, maybe after the line
+        py::sleep(3.0);
         self.read_below()
     }
 
@@ -2428,7 +2431,7 @@ impl Drive {
                     String::new()
                 }
             };
-            if !text.is_empty() {
+            if !text.is_empty() && list_of(&mut self.found, "texts").is_empty() {
                 drop_not_shown(list_of(&mut self.found, "errors"));
             }
             let texts = list_of(&mut self.found, "texts");

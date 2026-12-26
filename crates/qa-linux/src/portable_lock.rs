@@ -479,8 +479,9 @@ pub(crate) mod probe {
         let tab = page(port, PAGE_URL)?;
         let shown = "document.readyState === 'complete' && (!document.getElementById('unlocked').hidden || \
                      !document.getElementById('locked').hidden)";
+        // only `true`: on a page not drawn yet the script throws, and what it threw is a value too
         wait_until("the page of the lock", 60.0, &mut || {
-            evaluate(&tab, shown).is_ok_and(|v| py::truthy(&v))
+            matches!(evaluate(&tab, shown), Ok(Value::Bool(true)))
         })?;
         Ok(tab)
     }
@@ -488,7 +489,7 @@ pub(crate) mod probe {
     /// The page asks for the lock to be confirmed; it shows a recovery key at the same moment.
     pub(crate) fn confirm_step(run: &dyn Fn(&str) -> Result<Value>) -> Result<()> {
         wait_until("the page's confirm step", 60.0, &mut || {
-            run("!document.getElementById('confirm').hidden").is_ok_and(|v| py::truthy(&v))
+            matches!(run("!document.getElementById('confirm').hidden"), Ok(Value::Bool(true)))
         })
     }
 

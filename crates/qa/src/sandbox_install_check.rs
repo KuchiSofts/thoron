@@ -318,8 +318,45 @@ pub fn task_problems(r: &Results) -> Vec<String> {
             }
         }
     }
+    if r.contains_key("update_first_task") {
+        out.extend(own_task_problems(r));
+    }
     if py::truthy_of(get(r, "task_after")) {
         out.push("the uninstall left the update task".into());
+    }
+    out
+}
+
+/// What the update without administrator rights got wrong (ROADMAP P3.54): Windows refused it the first task, and it
+/// made one of its own, switched off as the first was, which runs once it is on, and wrote so into update.log.
+fn own_task_problems(r: &Results) -> Vec<String> {
+    let mut out = Vec::new();
+    let command = |step: &str| field_text(get(r, step).filter(|t| py::truthy(t)), "Command", "");
+    let from = py::str_of(get(r, "update_from"));
+    if !command("update_first_task").contains(&format!("\\{from}\\")) {
+        out.push(format!(
+            "Windows did not refuse the update the first task (it runs {}), so this run shows nothing about a refusal",
+            py::str_of(field(get(r, "update_first_task"), "Command"))
+        ));
+    }
+    if !field(get(r, "update_task"), "Enabled").is_some_and(|v| v == "false") {
+        out.push("the update made its own task switched on, where the first was switched off".into());
+    }
+    let run = get(r, "update_task_run").filter(|t| py::truthy(t));
+    if !py::eq_of(get(r, "update_task_on"), &json!(0)) || !field(run, "status").is_some_and(|s| s == "Queued") {
+        out.push(format!(
+            "the update's own task does not run once it is on (switched on: {}, {}, last result {})",
+            py::str_of(get(r, "update_task_on")),
+            py::repr_of(field(run, "status")),
+            py::repr_of(field(run, "last_result"))
+        ));
+    }
+    let lines = folders(get(r, "update_log_task"));
+    if lines.len() != 1 || !py::str(&lines[0]).ends_with(" daily_task state=second_name code=80070005") {
+        out.push(format!(
+            "update.log does not say that Windows refused the first task: {}",
+            py::str_of(get(r, "update_log_task"))
+        ));
     }
     out
 }
@@ -494,6 +531,7 @@ pub fn prepare(
     system_level: bool,
     delta: Option<&Delta>,
     tools: &Path,
+    update_without_admin: bool,
 ) -> Result<PathBuf> {
     if work.exists() {
         fs::remove_dir_all(work)?;
@@ -516,6 +554,9 @@ pub fn prepare(
     if system_level {
         files::write_text(&work.join("in").join("system-level"), "")?;
     }
+    if update_without_admin {
+        files::write_text(&work.join("in").join("update-without-admin"), "")?;
+    }
     let place = work.join("in").join("tools");
     fs::create_dir_all(&place)?;
     let program = format!("{INSIDE_PROGRAM}.exe");
@@ -536,8 +577,17 @@ pub fn run(
     system_level: bool,
     delta: Option<&Delta>,
     tools: &Path,
+    update_without_admin: bool,
 ) -> Result<Results> {
-    let config = prepare(installer, work, update, system_level, delta, tools)?;
+    let config = prepare(
+        installer,
+        work,
+        update,
+        system_level,
+        delta,
+        tools,
+        update_without_admin,
+    )?;
     Command::new(SANDBOX).arg(&config).spawn()?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;
@@ -621,6 +671,8 @@ pub struct Options {
     pub delta_updater: Option<PathBuf>,
     pub delta_to: Option<String>,
     pub system_level: bool,
+    /// `--update-without-admin`: the update is installed without administrator rights (ROADMAP P3.54).
+    pub update_without_admin: bool,
     pub timeout: f64,
     /// `--tools`: None for the folder of this program.
     pub tools: Option<PathBuf>,
@@ -660,6 +712,13 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "SANDBOX INSTALL CHECK: FAILED (Windows Sandbox is not on)");
         return 1;
     }
+    if a.update_without_admin && (a.update.is_none() || a.system_level) {
+        let _ = writeln!(
+            err,
+            "--update-without-admin needs --update, and an install for one user (no --system-level)"
+        );
+        return 2;
+    }
     let resolve = |p: &Path| thoron_common::paths::resolve(p);
     let tools = match &a.tools {
         Some(folder) => resolve(folder),
@@ -689,6 +748,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         a.system_level,
         delta.as_ref(),
         &tools,
+        a.update_without_admin,
     ) {
         Ok(found) => report(&found, out),
         Err(e) => {

@@ -391,6 +391,56 @@ fn test_after_an_update_the_task_runs_the_newer_version() {
     assert!(task_problems(&stale)[0].contains("after the update"));
 }
 
+/// ROADMAP P3.54: an update without administrator rights, which Windows refused the first task.
+#[test]
+fn test_what_the_update_s_own_task_can_get_wrong() {
+    let runs = |version: &str, enabled: &str| {
+        let mut task = task()["task"].clone();
+        task["Command"] = json!(format!(r"C:\Thoron\Application\{version}\ThoronSetup.exe"));
+        task["Enabled"] = json!(enabled);
+        task
+    };
+    let right = merge(&[
+        &good(),
+        &task(),
+        &updated(),
+        &object(
+            json!({"version_folders": [OLD], "task": runs(OLD, "true"), "update_first_task": runs(OLD, "false"),
+            "update_task": runs(NEW, "false"), "update_task_on": 0,
+            "update_task_run": {"run_exit": 0, "status": "Queued", "last_result": "267011"},
+            "update_log_task": ["20261226T000001Z daily_task state=second_name code=80070005"]}),
+        ),
+    ]);
+    assert_eq!(task_problems(&right), Vec::<String>::new());
+    for (key, value, says) in [
+        ("update_first_task", runs(NEW, "false"), "shows nothing about a refusal"),
+        (
+            "update_first_task",
+            json!({"found": false}),
+            "shows nothing about a refusal",
+        ),
+        ("update_task", runs(NEW, "true"), "switched on"),
+        ("update_task", runs(OLD, "false"), "after the update"),
+        ("update_task_on", json!(1), "does not run once it is on"),
+        (
+            "update_task_run",
+            json!({"status": "Ready", "last_result": "1"}),
+            "does not run once it is on",
+        ),
+        ("update_log_task", json!([]), "update.log does not say"),
+        (
+            "update_log_task",
+            json!(["20261226T000001Z daily_task state=none code=80070005"]),
+            "update.log does not say",
+        ),
+    ] {
+        let wrong = merge(&[&right, &object(json!({key: value}))]);
+        let found = task_problems(&wrong);
+        assert_eq!(found.len(), 1, "{key}: {found:?}");
+        assert!(found[0].contains(says), "{key}: {found:?}");
+    }
+}
+
 #[test]
 fn test_partial_and_half_written_results() {
     let tmp = Temp::new("sandbox-results");
@@ -520,11 +570,13 @@ fn test_the_work_folder_gets_the_installers_and_the_program_inside_and_no_script
         true,
         Some(&delta),
         &given.join("release"),
+        true,
     )
     .unwrap();
     let read = |parts: &[&str]| fs::read_to_string(parts.iter().fold(work.clone(), |p, part| p.join(part))).unwrap();
     assert_eq!(read(&["in", "install", "mini.exe"]), "older");
     assert_eq!(read(&["in", "update", "newer.exe"]), "newer");
+    assert_eq!(read(&["in", "update-without-admin"]), "");
     assert_eq!(read(&["in", "delta", "x.delta"]), "delta");
     assert_eq!(read(&["in", "delta", "thoron_update.exe"]), "upd");
     assert_eq!(read(&["in", "delta", "to.txt"]), NEW);

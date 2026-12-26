@@ -104,6 +104,9 @@ program inside it (thoron-qa-sandbox-inside, which the check copies in from --to
                is closed and Thoron started again it runs from the newer version folder, new_thoron.exe is
                gone and the profile is kept. For every user of the PC the installer ends the running browser
                and updates in place instead (status 2; the inherited installer patch)
+    own task   (with --update-without-admin, P3.54) the newer build is installed without administrator rights, as
+               a person's Thoron does it: Windows refuses it the task the first install made with them, so it
+               makes one of its own, still switched off; on, that one runs. update.log says so
     uninstall  runs Thoron's own uninstaller (`--uninstall --force-uninstall`, no question asked): the program,
                its entry and the file types' ProgIDs are gone, and the profile, with a file put into it, is kept, as it is by default
 
@@ -112,8 +115,8 @@ With --system-level every step is the one for all users of the PC: the installer
 user's own. Then the program shuts the Sandbox down. Windows Sandbox must be on (Windows 11 Pro; it opens a
 window for a few minutes).
     thoron-qa sandbox-install-check --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch>
-        [--update <newer build>\thoron_AVX2_mini_installer.exe] [--system-level] [--timeout 900]
-        [--tools <target>\release]
+        [--update <newer build>\thoron_AVX2_mini_installer.exe [--update-without-admin]] [--system-level]
+        [--timeout 900] [--tools <target>\release]
 "#;
 
 /// thoron-qa wsl-test-vm's docstring: the help of `thoron-qa wsl-test-vm`

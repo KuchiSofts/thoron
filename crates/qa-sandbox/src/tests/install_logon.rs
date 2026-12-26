@@ -467,6 +467,68 @@ fn test_an_update_over_the_running_browser_is_followed_and_passes() {
     assert!(starts(&s).contains(&reg));
 }
 
+/// ROADMAP P3.54: Windows refuses the update the task the first install made with administrator rights, so the
+/// update makes one of its own, which is off as the first was, and runs once it is switched on.
+#[test]
+fn test_an_update_without_administrator_rights_makes_a_task_of_its_own() {
+    let mut s = installed();
+    s.put(NEWER, b"MZ newer");
+    s.put(r"C:\ThoronTest\in\update-without-admin", b"");
+    let app = app(&s);
+    s.modules = std::cell::RefCell::new(vec![format!(r"{app}\{OLD}\thoron_elf.dll")]);
+    let status = b"\r\n    InstallerError    REG_DWORD    0x1e\r\n".to_vec();
+    s.printed.push(("/reg:64", status));
+    // starts after Thoron's first one (7): 8 Thoron, 9 the newer installer, 10 reg.exe, 11 Thoron again, 12 and 13
+    // schtasks /Query of the two tasks, 14 /Change, 15 /Run, 16 the state, 17 the uninstaller, 18 and 19 /Query
+    s.printed_by_start.push((13, task_xml(&app, NEW, false), Vec::new()));
+    s.exit_by_start = vec![(4, 4), (17, 19), (18, 1), (19, 1)];
+    let local_state = format!(r"{}\Local State", data(&s));
+    let log = format!(r"{}\Thoron\Update\update.log", s.env("LOCALAPPDATA"));
+    let (newer, restarted) = (app.clone(), app.clone());
+    s.on_start = vec![
+        (0, Box::new(|s: &FakeSystem| install(s, OLD))),
+        (7, Box::new(move |s: &FakeSystem| s.put(&local_state, b"{}"))),
+        (
+            9,
+            Box::new(move |s: &FakeSystem| {
+                s.put(&format!(r"{newer}\{NEW}\Installer\setup.exe"), b"MZ");
+                s.put(&format!(r"{newer}\new_thoron.exe"), b"MZ");
+                s.put(
+                    &log,
+                    b"20261226T000000Z look_started asked=yes\n\
+                      20261226T000001Z daily_task state=second_name code=80070005\n",
+                );
+            }),
+        ),
+        (
+            11,
+            Box::new(move |s: &FakeSystem| {
+                s.files.borrow_mut().remove(&format!(r"{restarted}\new_thoron.exe"));
+                *s.modules.borrow_mut() = vec![format!(r"{restarted}\{NEW}\thoron_elf.dll")];
+            }),
+        ),
+        (17, Box::new(uninstall)),
+    ];
+    assert_eq!(run(&s), 0);
+    let found = results(&s);
+    assert_eq!(count(&problems(&found)), 0, "{found:?}");
+    let starts = starts(&s);
+    let own = format!("{}-own", task_name());
+    assert_eq!(
+        starts[9],
+        format!(
+            r"start C:\ThoronTest\in\tools\thoron-qa-sandbox-inside.exe without-admin {}\update-thoron_AVX2_mini_installer.exe --silent --do-not-launch-chrome --verbose-logging",
+            temp(&s)
+        )
+    );
+    // the first install, and the one after the task was switched off, keep the Sandbox's rights
+    assert!(!starts[0].contains("without-admin") && !starts[5].contains("without-admin"));
+    assert!(starts[14].starts_with(&format!("start schtasks.exe /Change /TN {own} /ENABLE")));
+    assert!(starts[15].starts_with(&format!("start schtasks.exe /Run /TN {own} ")));
+    assert!(starts[19].starts_with(&format!("start schtasks.exe /Query /TN {own} /XML")));
+    assert_eq!(found["task_after"], false);
+}
+
 #[test]
 fn test_an_installed_delta_is_applied_with_the_updater() {
     let mut s = installed();

@@ -46,6 +46,7 @@ pub mod sandbox_thoron_setup_check;
 pub mod sandbox_vivaldi_opera_check;
 pub mod shared;
 pub mod update_checks;
+pub mod without_admin;
 pub mod xml;
 
 /// A check's command line: the arguments after its command, stdout and stderr; the exit status.
@@ -83,6 +84,7 @@ pub const CHECKS: &[(&str, &str, Main)] = &[
 pub fn inside_commands() -> Vec<shared::Inside> {
     [
         pages::INSIDE,
+        without_admin::INSIDE,
         guide_logon::INSIDE,
         guide_run::INSIDE,
         guide_click::INSIDE,

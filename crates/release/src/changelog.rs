@@ -494,6 +494,40 @@ pub fn log(repo: &Path, since: &str) -> Result<Vec<Commit>, String> {
     Ok(entries)
 }
 
+/// The patches of `source/overlay/other` added, removed and changed since the tag `since` (git diff).
+pub fn overlay_changes(repo: &Path, since: &str) -> Result<[(String, Vec<String>); 3], String> {
+    let command: Vec<String> = [
+        "git",
+        "-C",
+        &py::path_str(repo),
+        "diff",
+        "--name-status",
+        "--no-renames",
+        since,
+        "--",
+        "source/overlay/other",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let out = run::checked(&command)?;
+    let names = |status: &str| {
+        let mut found: Vec<String> = out
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .filter(|(s, path)| *s == status && path.ends_with(".patch"))
+            .map(|(_, path)| name_of(path))
+            .collect();
+        found.sort();
+        found
+    };
+    Ok([
+        ("added".into(), names("A")),
+        ("removed".into(), names("D")),
+        ("refreshed".into(), names("M")),
+    ])
+}
+
 /// The newest upstream audit (ROADMAP P2.2) and its lines for the release notes: the list items of its section
 /// "For the release notes", each joined onto one line. (None, []) when there is none.
 pub fn audit_lines(repo: &Path) -> Result<(Option<String>, Vec<String>), String> {
@@ -921,19 +955,22 @@ pub fn render_with(r: &Release, log: Log) -> Result<String, RenderError> {
         ]);
         out.extend(lines.iter().map(|l| format!("- {}", clean(l))));
     }
-    out.extend([String::new(), "## Patches".into(), String::new()]);
-    for (key, title) in [("added", "Added"), ("removed", "Removed"), ("refreshed", "Refreshed")] {
-        let names: Vec<String> = r
-            .series
-            .as_ref()
-            .and_then(|s| s.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()))
-            .unwrap_or_default();
-        let shown_names = if names.is_empty() {
-            "none".to_string()
-        } else {
-            names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
-        };
-        out.push(format!("- {title}: {shown_names}"));
+    // two releases that were not compared get no section: "none" would say that no patch changed
+    if let Some(series) = &r.series {
+        out.extend([String::new(), "## Patches".into(), String::new()]);
+        for (key, title) in [("added", "Added"), ("removed", "Removed"), ("refreshed", "Refreshed")] {
+            let names: Vec<String> = series
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default();
+            let shown_names = if names.is_empty() {
+                "none".to_string()
+            } else {
+                names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")
+            };
+            out.push(format!("- {title}: {shown_names}"));
+        }
     }
     let messages: Vec<String> = entries.iter().map(|e| format!("{}\n{}", e.subject, e.body)).collect();
     let fixed = issues(&messages);

@@ -484,6 +484,44 @@ fn test_sections_in_design_order() {
 }
 
 #[test]
+fn test_patches_that_were_not_compared_are_not_said_to_be_the_same() {
+    let r = Repos::new();
+    assert!(!r.notes(|n| n.series = None).contains("## Patches"));
+}
+
+#[test]
+fn test_the_patches_changed_since_a_release_come_from_git() {
+    let tmp = Temp::new("patches");
+    let repo = tmp.join("repo");
+    let folder = repo.join("source/overlay/other");
+    fs::create_dir_all(&folder).unwrap();
+    let git = |args: &[&str]| git_as(&repo, "t", args);
+    git(&["init", "-q"]);
+    for name in ["same.patch", "changed.patch", "gone.patch", "note.txt"] {
+        fs::write(folder.join(name), "one\n").unwrap();
+    }
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "first"]);
+    git(&["tag", "v0.1.1"]);
+    fs::write(folder.join("changed.patch"), "two\n").unwrap();
+    fs::write(folder.join("note.txt"), "two\n").unwrap();
+    fs::write(folder.join("new.patch"), "one\n").unwrap();
+    fs::write(repo.join("elsewhere.patch"), "one\n").unwrap();
+    fs::remove_file(folder.join("gone.patch")).unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "second"]);
+    assert_eq!(
+        cl::overlay_changes(&repo, "v0.1.1").unwrap(),
+        [
+            ("added".into(), strings(&["new.patch"])),
+            ("removed".into(), strings(&["gone.patch"])),
+            ("refreshed".into(), strings(&["changed.patch"])),
+        ]
+    );
+    assert!(cl::overlay_changes(&repo, "v0.0.9").is_err());
+}
+
+#[test]
 fn test_content() {
     let r = Repos::new();
     let text = r.notes(|_| {});

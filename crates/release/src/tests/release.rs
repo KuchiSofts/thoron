@@ -620,6 +620,13 @@ impl ReleaseFixture {
                     .ok_or_else(|| mf::Error::Value(format!("no key {name}")))
             }),
             log: Box::new(|_: &Path, _: &str| Ok(log())),
+            patches: Box::new(|_: &Path, _: &str| {
+                Ok([
+                    ("added".into(), vec!["ks-new.patch".into()]),
+                    ("removed".into(), Vec::new()),
+                    ("refreshed".into(), Vec::new()),
+                ])
+            }),
             release_tags: Box::new(|repo: &Path| {
                 self.tag_asks.borrow_mut().push(repo.to_path_buf());
                 Ok(self.tags.borrow().clone())
@@ -1413,6 +1420,7 @@ mod notes_tests {
         let (code, _, err) = f.prepare(&argv!["--security", f.security, "--highlights", f.highlights]);
         assert_eq!(code, 0, "{err}");
         let notes = notes(&f);
+        assert!(notes.contains("- Added: `ks-new.patch`"), "{notes}");
         assert!(notes.contains(&format!("## Highlights\n\n{HIGHLIGHTS}\n")));
         assert!(notes.contains(
             "### Security fixes\n\n- CVE-2026-0001 (High): Use after free in V8\n- CVE-2026-0002 (Medium): Out of \

@@ -557,6 +557,8 @@ pub struct Hooks<'a> {
     pub read_private_key: KeyRead<'a>,
     /// The commits of a repository since a tag (git log), for the notes.
     pub log: GitLog<'a>,
+    /// Thoron's patches added, removed and changed since a tag (git diff), for the notes.
+    pub patches: PatchDiff<'a>,
     /// The repository's tags (git tag).
     pub release_tags: Tags<'a>,
     /// Upstream's contributors as GitHub lists them (gh, read only); the error is the Python exception's class.
@@ -589,6 +591,7 @@ pub type SigningCommand<'a> = Box<dyn Fn(&[String]) -> Result<run::Done, String>
 pub type SignaturesCheck<'a> = Box<dyn Fn(&[PathBuf]) -> Result<Vec<(PathBuf, String)>, String> + 'a>;
 pub type KeyRead<'a> = Box<dyn Fn(&Path) -> Result<[u8; 32], mf::Error> + 'a>;
 pub type GitLog<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<changelog::Commit>, String> + 'a>;
+pub type PatchDiff<'a> = Box<dyn Fn(&Path, &str) -> Result<[(String, Vec<String>); 3], String> + 'a>;
 pub type Tags<'a> = Box<dyn Fn(&Path) -> Result<Vec<String>, String> + 'a>;
 pub type Contributors<'a> = Box<dyn Fn(&str) -> Result<Vec<Value>, String> + 'a>;
 pub type ArchiveList<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<String>, String> + 'a>;
@@ -643,6 +646,7 @@ impl Default for Hooks<'_> {
             now: Box::new(clock),
             read_private_key: Box::new(mf::read_private_key),
             log: Box::new(changelog::log),
+            patches: Box::new(changelog::overlay_changes),
             release_tags: Box::new(version::release_tags),
             fetch_contributors: Box::new(fetch_contributors),
             private_strings_file: Box::new(thoron_docs::check::private_strings_file),
@@ -1652,6 +1656,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             thoron_version: thoron.clone(),
             source: Some(source),
             audit: Some((audit_doc.unwrap_or_default(), audit_lines)),
+            series: Some((hooks.patches)(&a.repo, &a.since).map_err(Error::Release)?),
             perf_report,
             ..changelog::Release::default()
         };

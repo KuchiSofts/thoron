@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "thoron_version": "0.1.13",
+  "build": "160.0.8195.8001",
+  "binaries": {
+    "win-x64-avx2": "02f6b981399930223b580fe150b588c638d1b80bd81f6358298934218313eed0",
+    "win-x64-sse4": "623f0dcaf5018ecc45bb1a4efc875f805654c7bb261ff2a049faec88fd2d93ee"
+  },
+  "items": [
+    {
+      "item": "soak",
+      "variant": "win-x64-avx2",
+      "state": "owed"
+    },
+    {
+      "item": "bench",
+      "variant": "win-x64-avx2",
+      "state": "owed"
+    },
+    {
+      "item": "soak",
+      "variant": "win-x64-sse4",
+      "state": "owed"
+    },
+    {
+      "item": "bench",
+      "variant": "win-x64-sse4",
+      "state": "owed"
+    },
+    {
+      "item": "perf-report",
+      "state": "owed"
+    },
+    {
+      "item": "page-load",
+      "state": "owed"
+    }
+  ]
+}

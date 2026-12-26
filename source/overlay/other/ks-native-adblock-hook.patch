@@ -10357,10 +10357,10 @@ index 0000000000000000000000000000000000000000..998683d14c78d589e10ace4ed7268379
 +}
 diff --git a/chrome/browser/ui/webui/help/version_updater_thoron_win.cc b/chrome/browser/ui/webui/help/version_updater_thoron_win.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..de383dfc396ba5bbe02e2c8d2a880a68ddeec40a
+index 0000000000000000000000000000000000000000..de495b904ee83e8d7ff19109e9e501a26d353a28
 --- /dev/null
 +++ b/chrome/browser/ui/webui/help/version_updater_thoron_win.cc
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,137 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -10437,8 +10437,13 @@ index 0000000000000000000000000000000000000000..de383dfc396ba5bbe02e2c8d2a880a68
 +  }
 +
 +  void OnStatus(const thoron_update::UpdateClient::Status& status) {
-+    SetThoronUpdateNote(
-+        base::UTF8ToUTF16(thoron_update::UpdateClient::LastVerifiedNote(status)));
++    std::string note = thoron_update::UpdateClient::LastVerifiedNote(status);
++    // P3.54: beside the line only, so a look that runs shows neither.
++    if (const std::string task = thoron_update::UpdateClient::DailyTaskNote(status, mode_);
++        !note.empty() && !task.empty()) {
++      note += " " + task;
++    }
++    SetThoronUpdateNote(base::UTF8ToUTF16(note));
 +    Show(thoron_update::UpdateClient::ForAboutPage(status, mode_), status.version);
 +  }
 +
@@ -17955,7 +17960,7 @@ index adb6a07f9c927e2ca655b7e2bf5868f4b982b4c9..b53e6d2018da83e318183170f04ff614
  content_shell.pak: %(VersionDir)s\
  d3dcompiler_47.dll: %(VersionDir)s\
 diff --git a/chrome/installer/setup/BUILD.gn b/chrome/installer/setup/BUILD.gn
-index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..4d9f378936625e095a303e34fbd066c6deed17db 100644
+index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..b328c3ec4c2067d0676f12b6f089e00ce4d066e6 100644
 --- a/chrome/installer/setup/BUILD.gn
 +++ b/chrome/installer/setup/BUILD.gn
 @@ -5,6 +5,7 @@
@@ -17966,7 +17971,15 @@ index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..4d9f378936625e095a303e34fbd066c6
  import("//chrome/process_version_rc_template.gni")
  import("//services/webnn/features.gni")
  import("//testing/test.gni")
-@@ -52,6 +53,17 @@ if (is_win) {
+@@ -29,6 +30,7 @@ if (is_win) {
+     deps = [
+       ":lib",
+       ":setup_exe_version",
++      ":thoron_update_task",
+       "//base",
+       "//build:branding_buildflags",
+       "//build/win:default_exe_manifest",
+@@ -52,6 +54,18 @@ if (is_win) {
      libs = [ "netapi32.lib" ]
    }
  
@@ -17977,6 +17990,7 @@ index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..4d9f378936625e095a303e34fbd066c6
 +      "thoron_update_task.h",
 +    ]
 +    defines = [ "THORON_UPDATE_VARIANT=\"$thoron_update_variant\"" ]
++    public_deps = [ "//components/thoron_update" ]
 +    deps = [ "//base" ]
 +    libs = [ "taskschd.lib" ]
 +  }
@@ -17984,7 +17998,7 @@ index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..4d9f378936625e095a303e34fbd066c6
    static_library("lib") {
      sources = [
        "${branding_path_product}_behaviors.cc",
-@@ -119,6 +131,7 @@ if (is_win) {
+@@ -119,6 +133,7 @@ if (is_win) {
      ]
  
      deps = [
@@ -17992,7 +18006,7 @@ index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..4d9f378936625e095a303e34fbd066c6
        "//base",
        "//build:branding_buildflags",
        "//chrome/common:constants",
-@@ -184,6 +197,7 @@ if (is_win) {
+@@ -184,6 +199,7 @@ if (is_win) {
        "setup_util_unittest.cc",
        "setup_util_unittest.h",
        "taskbar_util_unittest.cc",
@@ -18000,7 +18014,7 @@ index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..4d9f378936625e095a303e34fbd066c6
        "unpack_archive_unittest.cc",
        "update_active_setup_version_work_item_unittest.cc",
        "user_hive_visitor_unittest.cc",
-@@ -197,6 +211,7 @@ if (is_win) {
+@@ -197,6 +213,7 @@ if (is_win) {
        "//base/allocator:buildflags",
        "//base/test:test_support",
        "//build:branding_buildflags",
@@ -18008,7 +18022,7 @@ index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..4d9f378936625e095a303e34fbd066c6
        "//chrome/common:constants",
        "//chrome/common:version_header",
        "//chrome/common/child_module",
-@@ -204,11 +219,13 @@ if (is_win) {
+@@ -204,11 +221,13 @@ if (is_win) {
        "//chrome/install_static:install_static_util",
        "//chrome/install_static/test:test_support",
        "//chrome/installer/mini_installer:unit_tests",
@@ -18023,10 +18037,19 @@ index 4d0ea119dcdef6ddd0236499f63aee8edb2c12a7..4d9f378936625e095a303e34fbd066c6
        "//crypto:test_support",
        "//testing/gmock",
 diff --git a/chrome/installer/setup/DEPS b/chrome/installer/setup/DEPS
-index 7aade0c44adaa31dfb8817d6b70e8c0b2ad111f1..53ffc0967909300edea295690e64c95c167b0875 100644
+index 7aade0c44adaa31dfb8817d6b70e8c0b2ad111f1..e5cb22bda197548f5bf8edca25cd432cc8692250 100644
 --- a/chrome/installer/setup/DEPS
 +++ b/chrome/installer/setup/DEPS
-@@ -28,4 +28,8 @@ specific_include_rules = {
+@@ -12,6 +12,8 @@ include_rules = [
+   "+components/base32",
+   "+components/crx_file",
+   "+components/metrics",
++  "+components/thoron_update/setup_plan.h",
++  "+components/thoron_update/update_log.h",
+   "+components/version_info/channel.h",
+   "+crypto",
+   "+services/webnn/buildflags.h",
+@@ -28,4 +30,8 @@ specific_include_rules = {
      "+chrome/browser/enterprise/connectors/device_trust/key_management/core/persistence/mock_key_persistence_delegate.h",
      "+chrome/chrome_elf/nt_registry/nt_registry.h",
    ],
@@ -18036,7 +18059,7 @@ index 7aade0c44adaa31dfb8817d6b70e8c0b2ad111f1..53ffc0967909300edea295690e64c95c
 +  ],
  }
 diff --git a/chrome/installer/setup/install.cc b/chrome/installer/setup/install.cc
-index a1e330eba12530018a2b312adb083f8aa8ecce3b..6eb90bfdb4efed3d46fdd3bf996adb55e3a36401 100644
+index a1e330eba12530018a2b312adb083f8aa8ecce3b..d617e0f3227fce507647002ea3de0700ee11a418 100644
 --- a/chrome/installer/setup/install.cc
 +++ b/chrome/installer/setup/install.cc
 @@ -28,6 +28,7 @@
@@ -18047,15 +18070,30 @@ index a1e330eba12530018a2b312adb083f8aa8ecce3b..6eb90bfdb4efed3d46fdd3bf996adb55
  #include "chrome/installer/setup/installer_crash_reporting.h"
  #include "chrome/installer/setup/installer_state.h"
  #include "chrome/installer/setup/setup_constants.h"
-@@ -505,6 +506,11 @@ InstallStatus InstallOrUpdateProduct(const InstallParams& install_params,
+@@ -45,6 +46,8 @@
+ #include "chrome/installer/util/util_constants.h"
+ #include "chrome/installer/util/work_item.h"
+ #include "chrome/installer/util/work_item_list.h"
++#include "components/thoron_update/setup_plan.h"
++#include "components/thoron_update/update_log.h"
+ 
+ namespace installer {
+ 
+@@ -505,6 +508,17 @@ InstallStatus InstallOrUpdateProduct(const InstallParams& install_params,
      if (!installer_state.system_install()) {
        UpdateDefaultBrowserBeaconForPath(
            installer_state.target_path().Append(kChromeExe));
 +      // Thoron (ROADMAP P3.10): the daily look for a newer release, with this
 +      // version's ThoronSetup.
-+      RegisterThoronUpdateTask(installer_state.target_path()
-+                                   .AppendASCII(new_version.GetString())
-+                                   .Append(L"ThoronSetup.exe"));
++      // P3.54: a task Windows refused is said in update.log and on the About
++      // page, not only in this log.
++      const ThoronUpdateTaskResult task =
++          RegisterThoronUpdateTask(installer_state.target_path()
++                                       .AppendASCII(new_version.GetString())
++                                       .Append(L"ThoronSetup.exe"));
++      thoron_update::NoteDailyTask(
++          thoron_update::SetupUpdateFolder(installer_state.target_path()), task.task,
++          static_cast<uint32_t>(task.refused), base::Time::Now());
      }
  
      // Delete files that belong to old versions of Chrome. If that fails during
@@ -18658,10 +18696,10 @@ index 0000000000000000000000000000000000000000..5dc9557d2c8ad46382d3d3db60dd82cc
 +}
 diff --git a/chrome/installer/setup/thoron_update_task.cc b/chrome/installer/setup/thoron_update_task.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..80f3daf7dbc4dc2d7cc0c2cdc98d356325349bbe
+index 0000000000000000000000000000000000000000..6526bb2341aca60fb5706de28270f48c583aa841
 --- /dev/null
 +++ b/chrome/installer/setup/thoron_update_task.cc
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,204 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -18736,22 +18774,46 @@ index 0000000000000000000000000000000000000000..80f3daf7dbc4dc2d7cc0c2cdc98d3563
 +}
 +
 +// Whether the person switched the task off (in Task Scheduler): an update
-+// keeps it off.
++// keeps it off. The task under the second name counts when there is one: it is
++// the one in use, and the person may have changed it since.
 +bool SwitchedOff(ITaskFolder* folder) {
++  for (bool second : {true, false}) {
++    Microsoft::WRL::ComPtr<IRegisteredTask> task;
++    if (SUCCEEDED(folder->GetTask(base::win::ScopedBstr(ThoronUpdateTaskName(second)).Get(),
++                                  &task))) {
++      VARIANT_BOOL enabled = VARIANT_TRUE;
++      return SUCCEEDED(task->get_Enabled(&enabled)) && enabled == VARIANT_FALSE;
++    }
++  }
++  return false;
++}
++
++HRESULT Register(ITaskFolder* folder, bool second, const std::wstring& xml) {
 +  Microsoft::WRL::ComPtr<IRegisteredTask> task;
-+  VARIANT_BOOL enabled = VARIANT_TRUE;
-+  return SUCCEEDED(folder->GetTask(base::win::ScopedBstr(ThoronUpdateTaskName()).Get(), &task)) &&
-+         SUCCEEDED(task->get_Enabled(&enabled)) && enabled == VARIANT_FALSE;
++  return folder->RegisterTask(
++      base::win::ScopedBstr(ThoronUpdateTaskName(second)).Get(), base::win::ScopedBstr(xml).Get(),
++      TASK_CREATE_OR_UPDATE, base::win::ScopedVariant::kEmptyVariant,
++      base::win::ScopedVariant::kEmptyVariant, TASK_LOGON_INTERACTIVE_TOKEN,
++      base::win::ScopedVariant::kEmptyVariant, &task);
++}
++
++void Delete(ITaskFolder* folder, bool second) {
++  const HRESULT result =
++      folder->DeleteTask(base::win::ScopedBstr(ThoronUpdateTaskName(second)).Get(), 0);
++  // There may be none (an install from before the task, or one removed by
++  // hand); that is fine.
++  LOG_IF(ERROR, FAILED(result) && result != HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND))
++      << "Task Scheduler did not remove Thoron's update task: " << std::hex << result;
 +}
 +
 +}  // namespace
 +
-+std::wstring ThoronUpdateTaskName() {
++std::wstring ThoronUpdateTaskName(bool second) {
 +  std::wstring sid;
 +  if (!base::win::GetUserSidString(&sid)) {
 +    sid.clear();
 +  }
-+  return L"ThoronUpdateTaskUser" + sid;
++  return L"ThoronUpdateTaskUser" + sid + (second ? L"-own" : L"");
 +}
 +
 +std::wstring ThoronUpdateTaskXml(const base::FilePath& thoron_setup, bool enabled) {
@@ -18801,53 +18863,64 @@ index 0000000000000000000000000000000000000000..80f3daf7dbc4dc2d7cc0c2cdc98d3563
 +         L"</Task>\r\n";
 +}
 +
-+bool RegisterThoronUpdateTask(const base::FilePath& thoron_setup) {
++ThoronUpdateTaskResult RegisterThoronUpdateTask(const base::FilePath& thoron_setup) {
++  ThoronUpdateTaskResult result;
 +  if (!base::PathExists(thoron_setup)) {
 +    LOG(ERROR) << "No update task: " << thoron_setup << " is not there.";
-+    return false;
++    result.refused = HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
++    return result;
 +  }
 +  base::win::ScopedCOMInitializer com;
 +  Microsoft::WRL::ComPtr<ITaskFolder> folder = RootFolder();
 +  if (!com.Succeeded() || !folder) {
 +    LOG(ERROR) << "No update task: Task Scheduler cannot be reached.";
-+    return false;
++    result.refused = E_FAIL;
++    return result;
 +  }
-+  const bool enabled = !SwitchedOff(folder.Get());
-+  Microsoft::WRL::ComPtr<IRegisteredTask> task;
-+  const HRESULT result = folder->RegisterTask(
-+      base::win::ScopedBstr(ThoronUpdateTaskName()).Get(),
-+      base::win::ScopedBstr(ThoronUpdateTaskXml(thoron_setup, enabled)).Get(), TASK_CREATE_OR_UPDATE,
-+      base::win::ScopedVariant::kEmptyVariant, base::win::ScopedVariant::kEmptyVariant,
-+      TASK_LOGON_INTERACTIVE_TOKEN, base::win::ScopedVariant::kEmptyVariant, &task);
-+  LOG_IF(ERROR, FAILED(result)) << "Task Scheduler did not take Thoron's update task: " << std::hex
-+                                << result;
-+  return SUCCEEDED(result);
++  const std::wstring xml = ThoronUpdateTaskXml(thoron_setup, !SwitchedOff(folder.Get()));
++  for (bool second : {false, true}) {
++    const HRESULT taken = Register(folder.Get(), second, xml);
++    if (SUCCEEDED(taken)) {
++      result.task = second ? thoron_update::DailyTask::kSecondName
++                           : thoron_update::DailyTask::kFirstName;
++      if (!second) {
++        Delete(folder.Get(), /*second=*/true);
++      }
++      return result;
++    }
++    LOG(ERROR) << "Task Scheduler did not take Thoron's update task: " << std::hex << taken;
++    result.refused = taken;
++  }
++  return result;
 +}
 +
 +void RemoveThoronUpdateTask() {
 +  base::win::ScopedCOMInitializer com;
 +  Microsoft::WRL::ComPtr<ITaskFolder> folder = RootFolder();
 +  if (com.Succeeded() && folder) {
-+    // There may be none (an install from before the task, or one removed by
-+    // hand); that is fine.
-+    folder->DeleteTask(base::win::ScopedBstr(ThoronUpdateTaskName()).Get(), 0);
++    Delete(folder.Get(), /*second=*/false);
++    Delete(folder.Get(), /*second=*/true);
 +  }
 +}
 +
 +}  // namespace installer
 diff --git a/chrome/installer/setup/thoron_update_task.h b/chrome/installer/setup/thoron_update_task.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..31302324f071b2ba170d45bd3d0c1b26f3de1ed7
+index 0000000000000000000000000000000000000000..bde707b9999612b34c55dd1ee85178330082769a
 --- /dev/null
 +++ b/chrome/installer/setup/thoron_update_task.h
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,60 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#ifndef CHROME_INSTALLER_SETUP_THORON_UPDATE_TASK_H_
 +#define CHROME_INSTALLER_SETUP_THORON_UPDATE_TASK_H_
 +
++#include <windows.h>
++
 +#include <string>
++
++#include "components/thoron_update/update_log.h"
 +
 +namespace base {
 +class FilePath;
@@ -18864,20 +18937,34 @@ index 0000000000000000000000000000000000000000..31302324f071b2ba170d45bd3d0c1b26
 +// silently. Every install and update registers the task again (with the new
 +// version's ThoronSetup); the uninstall removes it. A system install has none:
 +// its administrator updates it (P3.9).
++//
++// P3.54: Windows gives a task that a program with administrator rights made to
++// the administrators, and setup runs without those rights from then on. It
++// may not change or remove such a task, which keeps naming the version folder
++// of that time. The install then registers the person's own task under the
++// second name; the old one starts nothing once its version folder is gone.
 +
 +// The task's name: one per user, as each user of the PC may have a per-user
-+// Thoron.
-+std::wstring ThoronUpdateTaskName();
++// Thoron. `second` is the name used when Windows refuses a change of the task
++// under the first (P3.54).
++std::wstring ThoronUpdateTaskName(bool second);
 +
 +// The task's definition for Task Scheduler (its XML); `enabled` false keeps a
 +// task the person switched off that way.
 +std::wstring ThoronUpdateTaskXml(const base::FilePath& thoron_setup, bool enabled);
 +
-+// Registers (or replaces) the task, through Task Scheduler's own interface;
-+// a task the person switched off stays off. False when it was not taken.
-+bool RegisterThoronUpdateTask(const base::FilePath& thoron_setup);
++struct ThoronUpdateTaskResult {
++  thoron_update::DailyTask task = thoron_update::DailyTask::kNone;
++  // Why Task Scheduler refused the first name, or both.
++  HRESULT refused = S_OK;
++};
 +
-+// Removes the task, when there is one.
++// Registers (or replaces) the task, through Task Scheduler's own interface;
++// a task the person switched off stays off. One task is left: under the
++// second name only when the first was refused.
++ThoronUpdateTaskResult RegisterThoronUpdateTask(const base::FilePath& thoron_setup);
++
++// Removes the task under both names, as far as Windows lets this user.
 +void RemoveThoronUpdateTask();
 +
 +}  // namespace installer
@@ -57006,10 +57093,10 @@ index 0000000000000000000000000000000000000000..90c631d9916b19b794f9be66570e3ef2
 +#endif  // COMPONENTS_THORON_UPDATE_TEST_ZIP_H_
 diff --git a/components/thoron_update/update_client.cc b/components/thoron_update/update_client.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..8cd8eb6bb4c0f280fe54fdeb46a9c5cb2bc7294a
+index 0000000000000000000000000000000000000000..51bed8f002a9b3e636eb66574ce559d4f5b93777
 --- /dev/null
 +++ b/components/thoron_update/update_client.cc
-@@ -0,0 +1,1458 @@
+@@ -0,0 +1,1470 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -57391,6 +57478,15 @@ index 0000000000000000000000000000000000000000..8cd8eb6bb4c0f280fe54fdeb46a9c5cb
 +}
 +
 +// static
++std::string UpdateClient::DailyTaskNote(const Status& status, UpdateMode mode) {
++  if (!status.no_daily_task || mode != UpdateMode::kAuto) {
++    return std::string();
++  }
++  return "Windows did not accept Thoron's daily check for updates, so Thoron looks for updates "
++         "only while it is open.";
++}
++
++// static
 +std::string UpdateClient::LastVerifiedNote(const Status& status) {
 +  // kIdle has the note: no look ever reports it, and it is the status of a
 +  // page that did not look (the mode off) before any look of this run.
@@ -57554,6 +57650,7 @@ index 0000000000000000000000000000000000000000..8cd8eb6bb4c0f280fe54fdeb46a9c5cb
 +            start.take_up = ReadTakeUp(folder);
 +            start.copy_serial = CopySerialFloor(folder, now);
 +            start.passed_over = ReadPassedOver(folder, installed);
++            start.no_daily_task = DailyTaskMissing(folder);
 +            return start;
 +          },
 +          config_.download_dir, config_.installed, now,
@@ -57627,6 +57724,7 @@ index 0000000000000000000000000000000000000000..8cd8eb6bb4c0f280fe54fdeb46a9c5cb
 +  // same sequence before this read).
 +  take_up_ = std::move(start.take_up);
 +  passed_over_ = start.passed_over;
++  no_daily_task_ = start.no_daily_task;
 +  Fetch(config_.manifest_url, kMaxManifestBytes + 1,
 +        base::BindOnce(&UpdateClient::OnManifest, weak_factory_.GetWeakPtr()));
 +}
@@ -57739,6 +57837,7 @@ index 0000000000000000000000000000000000000000..8cd8eb6bb4c0f280fe54fdeb46a9c5cb
 +  status_ = std::move(status);
 +  status_.last_verified = last_verified_.verified;
 +  status_.update_overdue = UpdateIsOverdue(last_verified_.since, clock_->Now());
++  status_.no_daily_task = no_daily_task_;
 +  // A callback may call Check() again; it then sees the state it was given.
 +  const std::vector<StatusCallback> callbacks = callbacks_;
 +  for (const StatusCallback& callback : callbacks) {
@@ -58470,10 +58569,10 @@ index 0000000000000000000000000000000000000000..8cd8eb6bb4c0f280fe54fdeb46a9c5cb
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_client.h b/components/thoron_update/update_client.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c2f931939e7713e98e9633ee527fe5d9101e4b3
+index 0000000000000000000000000000000000000000..391983131ae1bb87f92dc625c39a44e9f16bc070
 --- /dev/null
 +++ b/components/thoron_update/update_client.h
-@@ -0,0 +1,463 @@
+@@ -0,0 +1,472 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -58588,6 +58687,9 @@ index 0000000000000000000000000000000000000000..2c2f931939e7713e98e9633ee527fe5d
 +    // counted from the last one that did or else from this copy's first
 +    // look: the browser gives a notice.
 +    bool update_overdue = false;
++    // P3.54: this copy has no working daily task (update_log.h,
++    // DailyTaskMissing), as the look read it.
++    bool no_daily_task = false;
 +    // P3.33: the newer release is a security release that should not wait
 +    // (the manifest's `critical`); set with a newer release only.
 +    bool critical = false;
@@ -58751,6 +58853,10 @@ index 0000000000000000000000000000000000000000..2c2f931939e7713e98e9633ee527fe5d
 +  // runs, for a build that does not update itself, and for a copy that has
 +  // not verified one yet and is not overdue.
 +  static std::string LastVerifiedNote(const Status& status);
++
++  // P3.54: the sentence after that line when updates are automatic and this
++  // copy has no working daily task; else empty.
++  static std::string DailyTaskNote(const Status& status, UpdateMode mode);
 +  // A date for people, as "December 19, 2026", in this computer's time.
 +  static std::string PageDate(base::Time when);
 +
@@ -58816,6 +58922,7 @@ index 0000000000000000000000000000000000000000..2c2f931939e7713e98e9633ee527fe5d
 +    TakeUpRecord take_up;
 +    int64_t copy_serial = 0;
 +    std::optional<BuildVersion> passed_over;
++    bool no_daily_task = false;
 +  };
 +  void OnLookBegun(LookStart start);
 +  // P3.44: a copy without an update folder keeps the record of the last
@@ -58886,6 +58993,7 @@ index 0000000000000000000000000000000000000000..2c2f931939e7713e98e9633ee527fe5d
 +  // What last-verified holds, as read at the start of the first look and kept
 +  // up to date since; null until then.
 +  LastVerified last_verified_;
++  bool no_daily_task_ = false;
 +  // P3.29: the take-up record as read at the start of the look that runs.
 +  TakeUpRecord take_up_;
 +  // P3.30: the version the copy went back from (start_guard.h), read at each look, as
@@ -59229,10 +59337,10 @@ index 0000000000000000000000000000000000000000..6916462b08c6c710513038a5bc51287a
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_CLIENT_TEST_DATA_H_
 diff --git a/components/thoron_update/update_client_unittest.cc b/components/thoron_update/update_client_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..111b28863b5b49fe4c3538eb84b7c2c367028f3d
+index 0000000000000000000000000000000000000000..d575c85e9dc2c866b33a1bdb755b03d0143091ea
 --- /dev/null
 +++ b/components/thoron_update/update_client_unittest.cc
-@@ -0,0 +1,2288 @@
+@@ -0,0 +1,2300 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -60778,6 +60886,18 @@ index 0000000000000000000000000000000000000000..111b28863b5b49fe4c3538eb84b7c2c3
 +            "Update information last verified on " + UpdateClient::PageDate(lately) + ".");
 +}
 +
++// P3.54: only an automatic copy without a daily task has the sentence.
++TEST(ThoronUpdateClientStateTest, TheNoteSaysWhenThereIsNoDailyTask) {
++  UpdateClient::Status status;
++  EXPECT_EQ(UpdateClient::DailyTaskNote(status, UpdateMode::kAuto), "");
++  status.no_daily_task = true;
++  EXPECT_EQ(UpdateClient::DailyTaskNote(status, UpdateMode::kAuto),
++            "Windows did not accept Thoron's daily check for updates, so Thoron looks for updates "
++            "only while it is open.");
++  EXPECT_EQ(UpdateClient::DailyTaskNote(status, UpdateMode::kNotify), "");
++  EXPECT_EQ(UpdateClient::DailyTaskNote(status, UpdateMode::kOff), "");
++}
++
 +// P3.29: each copy that installs by itself waits its own share of a limit
 +// fixed in the code; out of range, the whole limit; never longer.
 +TEST(ThoronUpdateClientStateTest, TheTakeUpWaitIsTheCopysShareOfTheLimit) {
@@ -61523,10 +61643,10 @@ index 0000000000000000000000000000000000000000..111b28863b5b49fe4c3538eb84b7c2c3
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.cc b/components/thoron_update/update_log.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..56f8f3cb282d1490cd3d8d272433c15edac24e23
+index 0000000000000000000000000000000000000000..b99337775264af9e4fde5a7fdb25dbf3a40925cc
 --- /dev/null
 +++ b/components/thoron_update/update_log.cc
-@@ -0,0 +1,349 @@
+@@ -0,0 +1,374 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -61833,6 +61953,31 @@ index 0000000000000000000000000000000000000000..56f8f3cb282d1490cd3d8d272433c15e
 +  return base::ImportantFileWriter::WriteFileAtomically(folder.AppendASCII(kTakeUpFile), text);
 +}
 +
++void NoteDailyTask(const base::FilePath& folder, DailyTask task, uint32_t code, base::Time now) {
++  if (folder.empty()) {
++    return;
++  }
++  const base::FilePath file = folder.AppendASCII(kNoDailyTaskFile);
++  if (task != DailyTask::kNone) {
++    base::DeleteFile(file);
++  }
++  if (task == DailyTask::kFirstName) {
++    return;
++  }
++  AppendUpdateLog(
++      folder, UpdateLogLine(now, "daily_task",
++                            {{"state", task == DailyTask::kNone ? "none" : "second_name",
++                              UpdateLogKind::kCode},
++                             {"code", base::StringPrintf("%08x", code), UpdateLogKind::kCode}}));
++  if (task == DailyTask::kNone) {
++    base::WriteFile(file, std::string_view());
++  }
++}
++
++bool DailyTaskMissing(const base::FilePath& folder) {
++  return !folder.empty() && base::PathExists(folder.AppendASCII(kNoDailyTaskFile));
++}
++
 +bool NoteTakeUp(TakeUpRecord& record,
 +                std::string_view version,
 +                base::Time now,
@@ -61878,10 +62023,10 @@ index 0000000000000000000000000000000000000000..56f8f3cb282d1490cd3d8d272433c15e
 +}  // namespace thoron_update
 diff --git a/components/thoron_update/update_log.h b/components/thoron_update/update_log.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..01a9f59d9d7c4914154a9b36d5ef185d3414e8b9
+index 0000000000000000000000000000000000000000..2f2b65a0103eee334e7131beaf995e66847b1660
 --- /dev/null
 +++ b/components/thoron_update/update_log.h
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,224 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -62018,6 +62163,29 @@ index 0000000000000000000000000000000000000000..01a9f59d9d7c4914154a9b36d5ef185d
 +// it would end every update of the copy for good.
 +int64_t CopySerialFloor(const base::FilePath& folder, base::Time now);
 +
++// P3.54: the daily task of a copy installed for one user on Windows, as its
++// installer left it (chrome/installer/setup/thoron_update_task.h).
++enum class DailyTask {
++  // Registered under its first name, the usual case.
++  kFirstName,
++  // Windows refused the first name (a task made with administrator rights), and
++  // took the second.
++  kSecondName,
++  // Windows took neither: only the browser looks for updates.
++  kNone,
++};
++
++// The file in the update folder that says there is no working daily task.
++inline constexpr char kNoDailyTaskFile[] = "no-daily-task";
++
++// Keeps what the install at `now` made of the daily task: kNoDailyTaskFile is
++// there for kNone only, and update.log gets a line when Windows refused a name,
++// with its error `code`. The usual case writes nothing and makes no folder.
++void NoteDailyTask(const base::FilePath& folder, DailyTask task, uint32_t code, base::Time now);
++
++// Whether `folder` says that there is no working daily task.
++bool DailyTaskMissing(const base::FilePath& folder);
++
 +// P3.29: the staged take-up of a new release, for the browser's looks
 +// (update_client.h) and the daily task of ThoronSetup. A copy that installs by
 +// itself waits its share (0 to 1, drawn on the PC for each release and never
@@ -62085,10 +62253,10 @@ index 0000000000000000000000000000000000000000..01a9f59d9d7c4914154a9b36d5ef185d
 +#endif  // COMPONENTS_THORON_UPDATE_UPDATE_LOG_H_
 diff --git a/components/thoron_update/update_log_unittest.cc b/components/thoron_update/update_log_unittest.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..9a311d5acf42bd9c05484e0e1dd0106ae98a9f33
+index 0000000000000000000000000000000000000000..3696d6c26b43d44e5faeca0d5a9c9f3c408b1b4d
 --- /dev/null
 +++ b/components/thoron_update/update_log_unittest.cc
-@@ -0,0 +1,472 @@
+@@ -0,0 +1,496 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -62557,6 +62725,30 @@ index 0000000000000000000000000000000000000000..9a311d5acf42bd9c05484e0e1dd0106a
 +                       }),
 +            kept.seen + base::Hours(12));
 +  EXPECT_EQ(drawn, 0u);
++}
++
++// P3.54: the usual install of the daily task leaves nothing behind; a refused
++// one is in the log, and a copy without a task says so until it has one.
++TEST_F(ThoronUpdateLogTest, AnInstallNotesARefusedDailyTask) {
++  const base::FilePath folder = Folder();
++  const base::Time now = base::Time::UnixEpoch() + base::Seconds(1798243200);
++  NoteDailyTask(folder, DailyTask::kFirstName, 0, now);
++  EXPECT_FALSE(base::PathExists(folder));
++  EXPECT_FALSE(DailyTaskMissing(folder));
++
++  NoteDailyTask(folder, DailyTask::kNone, 0x80070005, now);
++  EXPECT_TRUE(DailyTaskMissing(folder));
++  NoteDailyTask(folder, DailyTask::kSecondName, 0x80070005, now);
++  EXPECT_FALSE(DailyTaskMissing(folder));
++  EXPECT_EQ(Log(),
++            "20261226T000000Z daily_task state=none code=80070005\n"
++            "20261226T000000Z daily_task state=second_name code=80070005\n");
++
++  NoteDailyTask(folder, DailyTask::kNone, 0x80070005, now);
++  NoteDailyTask(folder, DailyTask::kFirstName, 0, now);
++  EXPECT_FALSE(DailyTaskMissing(folder));
++  NoteDailyTask(base::FilePath(), DailyTask::kNone, 0x80070005, now);
++  EXPECT_FALSE(DailyTaskMissing(base::FilePath()));
 +}
 +
 +}  // namespace

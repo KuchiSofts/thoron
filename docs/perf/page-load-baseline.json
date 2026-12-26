@@ -4,84 +4,84 @@
  "runs": 10,
  "pages": 25,
  "browsers": {
-  "Thoron 0.1.11": {
-   "version": "160.0.8195.4500",
+  "Thoron 0.1.12": {
+   "version": "160.0.8195.8000",
    "summary": {
     "cold": {
-     "fcp": 164.0,
-     "lcp": 204.0,
-     "load": 330.3
+     "fcp": 172.0,
+     "lcp": 198.0,
+     "load": 318.3
     },
     "warm": {
-     "fcp": 146.0,
-     "lcp": 212.0,
-     "load": 307.9
+     "fcp": 144.0,
+     "lcp": 202.0,
+     "load": 326.9
     }
    },
-   "missing_responses": 721,
+   "missing_responses": 706,
    "sites": {
     "https://en.wikipedia.org/wiki/Web_browser": {
      "cold": {
-      "fcp": 160.0,
-      "lcp": 160.0,
-      "load": 248.3
+      "fcp": 158.0,
+      "lcp": 158.0,
+      "load": 244.3
      },
      "warm": {
-      "fcp": 162.0,
-      "lcp": 162.0,
-      "load": 178.8
+      "fcp": 160.0,
+      "lcp": 160.0,
+      "load": 181.8
      },
      "failed": 0
     },
     "https://www.youtube.com/": {
      "cold": {
-      "fcp": 274.0,
-      "lcp": 792.0,
-      "load": 691.7
+      "fcp": 296.0,
+      "lcp": 836.0,
+      "load": 732.2
      },
      "warm": {
-      "fcp": 98.0,
-      "lcp": 576.0,
-      "load": 505.0
+      "fcp": 106.0,
+      "lcp": 590.0,
+      "load": 519.8
      },
      "failed": 0
     },
     "https://github.com/rust-lang/rust": {
      "cold": {
-      "fcp": 270.0,
-      "lcp": 270.0,
-      "load": 330.3
+      "fcp": 282.0,
+      "lcp": 282.0,
+      "load": 318.3
      },
      "warm": {
-      "fcp": 252.0,
-      "lcp": 252.0,
-      "load": 307.9
+      "fcp": 274.0,
+      "lcp": 274.0,
+      "load": 326.9
      },
      "failed": 0
     },
     "https://www.bbc.com/news": {
      "cold": {
-      "fcp": 112.0,
-      "lcp": 118.0,
-      "load": 515.5
+      "fcp": 108.0,
+      "lcp": 114.0,
+      "load": 504.2
      },
      "warm": {
-      "fcp": 112.0,
-      "lcp": 120.0,
-      "load": 529.0
+      "fcp": 108.0,
+      "lcp": 118.0,
+      "load": 535.0
      },
      "failed": 0
     },
     "https://lobste.rs/": {
      "cold": {
-      "fcp": 182.0,
-      "lcp": 182.0,
-      "load": 167.7
+      "fcp": 180.0,
+      "lcp": 180.0,
+      "load": 166.2
      },
      "warm": {
-      "fcp": 190.0,
-      "lcp": 190.0,
-      "load": 175.2
+      "fcp": 184.0,
+      "lcp": 184.0,
+      "load": 170.5
      },
      "failed": 0
     },
@@ -89,246 +89,246 @@
      "cold": {
       "fcp": 48.0,
       "lcp": 48.0,
-      "load": 352.6
+      "load": 350.4
      },
      "warm": {
-      "fcp": 62.0,
-      "lcp": 62.0,
-      "load": 372.1
+      "fcp": 48.0,
+      "lcp": 48.0,
+      "load": 349.3
      },
      "failed": 0
     },
     "https://www.walmart.com/": {
      "cold": {
-      "fcp": 90.0,
-      "lcp": 90.0,
-      "load": 763.4
+      "fcp": 88.0,
+      "lcp": 88.0,
+      "load": 756.2
      },
      "warm": {
-      "fcp": 64.0,
-      "lcp": 282.0,
-      "load": 614.5
+      "fcp": 54.0,
+      "lcp": 250.0,
+      "load": 571.7
      },
      "failed": 0
     },
     "https://www.cnn.com/": {
      "cold": {
-      "fcp": 274.0,
-      "lcp": 348.0,
-      "load": 810.5
+      "fcp": 276.0,
+      "lcp": 346.0,
+      "load": 833.2
      },
      "warm": {
-      "fcp": 274.0,
-      "lcp": 336.0,
-      "load": 798.3
+      "fcp": 268.0,
+      "lcp": 342.0,
+      "load": 810.1
      },
      "failed": 0
     },
     "https://www.themoviedb.org/movie/278-the-shawshank-redemption": {
      "cold": {
-      "fcp": 194.0,
-      "lcp": 222.0,
-      "load": 321.0
+      "fcp": 198.0,
+      "lcp": 218.0,
+      "load": 312.7
      },
      "warm": {
       "fcp": 200.0,
-      "lcp": 228.0,
-      "load": 332.9
+      "lcp": 226.0,
+      "load": 327.4
      },
      "failed": 0
     },
     "https://www.microsoft.com/en-us/": {
      "cold": {
-      "fcp": 1038.0,
-      "lcp": 1312.0,
-      "load": 1336.6
+      "fcp": 1040.0,
+      "lcp": 1306.0,
+      "load": 1313.8
      },
      "warm": {
-      "fcp": 1002.0,
-      "lcp": 1258.0,
-      "load": 1263.2
+      "fcp": 1034.0,
+      "lcp": 1330.0,
+      "load": 1337.9
      },
      "failed": 0
     },
     "https://www.apple.com/": {
      "cold": {
-      "fcp": 122.0,
-      "lcp": 204.0,
-      "load": 292.8
+      "fcp": 118.0,
+      "lcp": 198.0,
+      "load": 283.1
      },
      "warm": {
-      "fcp": 128.0,
-      "lcp": 212.0,
-      "load": 289.4
+      "fcp": 124.0,
+      "lcp": 202.0,
+      "load": 292.2
      },
      "failed": 0
     },
     "https://developer.mozilla.org/en-US/docs/Web/JavaScript": {
      "cold": {
-      "fcp": 202.0,
-      "lcp": 202.0,
-      "load": 154.7
+      "fcp": 216.0,
+      "lcp": 216.0,
+      "load": 159.4
      },
      "warm": {
-      "fcp": 210.0,
-      "lcp": 210.0,
-      "load": 164.7
+      "fcp": 208.0,
+      "lcp": 208.0,
+      "load": 158.8
      },
      "failed": 0
     },
     "https://www.nasa.gov/": {
      "cold": {
-      "fcp": 164.0,
-      "lcp": 164.0,
-      "load": 1224.0
+      "fcp": 172.0,
+      "lcp": 174.0,
+      "load": 1239.7
      },
      "warm": {
-      "fcp": 174.0,
-      "lcp": 184.0,
-      "load": 1227.5
+      "fcp": 172.0,
+      "lcp": 172.0,
+      "load": 1238.5
      },
      "failed": 0
     },
     "https://www.theverge.com/": {
      "cold": {
-      "fcp": 210.0,
-      "lcp": 210.0,
-      "load": 802.5
+      "fcp": 226.0,
+      "lcp": 388.0,
+      "load": 731.2
      },
      "warm": {
       "fcp": 68.0,
       "lcp": 266.0,
-      "load": 481.4
+      "load": 481.3
      },
      "failed": 0
     },
     "https://www.espn.com/": {
      "cold": {
-      "fcp": 332.0,
-      "lcp": 332.0,
-      "load": 599.8
+      "fcp": 322.0,
+      "lcp": 322.0,
+      "load": 585.3
      },
      "warm": {
-      "fcp": 328.0,
-      "lcp": 328.0,
-      "load": 536.9
+      "fcp": 334.0,
+      "lcp": 334.0,
+      "load": 524.5
      },
      "failed": 0
     },
     "https://www.ikea.com/us/en/": {
      "cold": {
-      "fcp": 140.0,
-      "lcp": 384.0,
-      "load": 894.6
+      "fcp": 144.0,
+      "lcp": 380.0,
+      "load": 902.6
      },
      "warm": {
-      "fcp": 150.0,
-      "lcp": 398.0,
-      "load": 894.3
+      "fcp": 144.0,
+      "lcp": 404.0,
+      "load": 861.0
      },
      "failed": 0
     },
     "https://www.w3.org/": {
      "cold": {
-      "fcp": 132.0,
-      "lcp": 132.0,
-      "load": 125.9
+      "fcp": 134.0,
+      "lcp": 134.0,
+      "load": 126.8
      },
      "warm": {
-      "fcp": 136.0,
-      "lcp": 136.0,
-      "load": 130.4
+      "fcp": 132.0,
+      "lcp": 132.0,
+      "load": 126.0
      },
      "failed": 0
     },
     "https://docs.python.org/3/tutorial/index.html": {
      "cold": {
-      "fcp": 204.0,
-      "lcp": 204.0,
-      "load": 206.1
+      "fcp": 196.0,
+      "lcp": 196.0,
+      "load": 197.9
      },
      "warm": {
-      "fcp": 204.0,
-      "lcp": 204.0,
-      "load": 202.6
+      "fcp": 192.0,
+      "lcp": 192.0,
+      "load": 196.5
      },
      "failed": 0
     },
     "https://www.rust-lang.org/": {
      "cold": {
-      "fcp": 136.0,
-      "lcp": 136.0,
-      "load": 149.6
+      "fcp": 142.0,
+      "lcp": 142.0,
+      "load": 155.2
      },
      "warm": {
-      "fcp": 140.0,
-      "lcp": 140.0,
-      "load": 147.2
+      "fcp": 138.0,
+      "lcp": 138.0,
+      "load": 153.3
      },
      "failed": 0
     },
     "https://www.theguardian.com/international": {
      "cold": {
       "fcp": 152.0,
-      "lcp": 224.0,
-      "load": 295.2
+      "lcp": 188.0,
+      "load": 315.2
      },
      "warm": {
-      "fcp": 146.0,
-      "lcp": 226.0,
-      "load": 289.8
+      "fcp": 150.0,
+      "lcp": 182.0,
+      "load": 308.6
      },
      "failed": 0
     },
     "https://www.weather.gov/": {
      "cold": {
       "fcp": 132.0,
-      "lcp": 162.0,
-      "load": 195.2
+      "lcp": 166.0,
+      "load": 208.1
      },
      "warm": {
       "fcp": 132.0,
-      "lcp": 160.0,
-      "load": 197.9
+      "lcp": 166.0,
+      "load": 204.3
      },
      "failed": 0
     },
     "https://www.openstreetmap.org/": {
      "cold": {
-      "fcp": 224.0,
-      "lcp": 280.0,
-      "load": 216.3
+      "fcp": 218.0,
+      "lcp": 272.0,
+      "load": 211.3
      },
      "warm": {
-      "fcp": 226.0,
-      "lcp": 278.0,
-      "load": 220.3
+      "fcp": 216.0,
+      "lcp": 270.0,
+      "load": 211.8
      },
      "failed": 0
     },
     "https://www.twitch.tv/": {
      "cold": {
-      "fcp": 38.0,
-      "lcp": 718.0,
-      "load": 727.5
+      "fcp": 40.0,
+      "lcp": 734.0,
+      "load": 885.6
      },
      "warm": {
-      "fcp": 40.0,
-      "lcp": 714.0,
-      "load": 890.9
+      "fcp": 36.0,
+      "lcp": 766.0,
+      "load": 853.8
      },
      "failed": 0
     },
     "https://www.yahoo.com/": {
      "cold": {
-      "fcp": 200.0,
-      "lcp": 214.0,
-      "load": 339.7
+      "fcp": 242.0,
+      "lcp": 264.0,
+      "load": 401.9
      },
      "warm": {
-      "fcp": 134.0,
-      "lcp": 140.0,
-      "load": 158.9
+      "fcp": 144.0,
+      "lcp": 172.0,
+      "load": 176.6
      },
      "failed": 0
     },
@@ -336,12 +336,12 @@
      "cold": {
       "fcp": 48.0,
       "lcp": 48.0,
-      "load": 40.2
+      "load": 39.9
      },
      "warm": {
-      "fcp": 46.0,
-      "lcp": 46.0,
-      "load": 39.3
+      "fcp": 48.0,
+      "lcp": 48.0,
+      "load": 40.1
      },
      "failed": 0
     }

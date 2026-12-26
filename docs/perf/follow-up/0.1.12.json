@@ -17,7 +17,9 @@
     {
       "item": "bench",
       "variant": "win-x64-avx2",
-      "state": "owed"
+      "state": "passed",
+      "summary": "no regression against docs/perf/baseline.json that docs/perf/EXPLAINED.md does not explain",
+      "sha256": "ad3052329a910e55496dc32b1073a968751338a11c34c40bdb452a976abb9c04"
     },
     {
       "item": "soak",
@@ -29,15 +31,21 @@
     {
       "item": "bench",
       "variant": "win-x64-sse4",
-      "state": "owed"
+      "state": "passed",
+      "summary": "no regression against docs/perf/baseline.json that docs/perf/EXPLAINED.md does not explain",
+      "sha256": "4ac89afad7359180fc15ccaacda559ee5e42e3a912eeb3a058119fa7e4585397"
     },
     {
       "item": "perf-report",
-      "state": "owed"
+      "state": "passed",
+      "summary": "docs/perf/2026-12-25-0.1.11-to-0.1.12.md",
+      "sha256": "d8c55fc8a8c7ae73ef760de597b921be14c24c9d048f1182b4fbf27d2b086b2a"
     },
     {
       "item": "page-load",
-      "state": "owed"
+      "state": "passed",
+      "summary": "median cold largest contentful paint 198 ms over 25 page(s), 204 ms for build 160.0.8195.4500 (docs/perf/page-load-baseline.json)",
+      "sha256": "76fb04bf9e5917801e5a67ed0cc9672244c974ddc14dd2d36d77f87b375cf422"
     }
   ]
 }

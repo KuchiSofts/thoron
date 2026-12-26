@@ -1309,6 +1309,18 @@ fn test_a_drive_with_its_words_saves_what_threw_for_each_kind() {
 }
 
 #[test]
+fn test_a_look_before_the_page_was_drawn_is_no_problem_once_its_line_was_read() {
+    // as the drive noted it on the first look at a page that was still being drawn
+    let early = r#"line not shown: {"found":false,"based":""}"#;
+    let mut errors = vec![json!(early), json!("Runtime.evaluate: no page")];
+    let mut r = every_user_found();
+    set(&mut r, &["look", "look", "errors"], json!([early]));
+    assert_eq!(problems(&r, Case::EveryUser, OLDER, NEWER).len(), 1);
+    crate::sandbox_browser_update_check::drop_not_shown(&mut errors);
+    assert_eq!(errors, [json!("Runtime.evaluate: no page")]);
+}
+
+#[test]
 fn test_a_case_takes_one_case_an_installer_and_none_of_the_other_options() {
     let run = |args: &[&str]| {
         let argv: Vec<String> = args.iter().map(|a| a.to_string()).collect();

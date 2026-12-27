@@ -34,6 +34,12 @@ Again no clearance: no register could be searched by name, because their search 
   registration 7709684, The Tor Project) covers software for browsing ([USPTO](https://tsdr.uspto.gov/statusview/sn98067131)):
   a different word, so Thoron's pictures and texts keep clear of anything that suggests a link to it.
 
+## The registers themselves, 2026-12-28
+
+The USPTO's trademark search, EUIPO's eSearch plus and WIPO's Global Brand Database (90 sources, among them the
+national registers of many countries) were searched by name; their pages do work without an account. TMview's did
+not load. The results are with the owner for a trademark lawyer's advice, and are recorded here with the decision.
+
 ## The logo
 
 Compared by its own design rules (`branding/thoron/README.md`): Chrome's and Chromium's ring is cut by
@@ -45,8 +51,6 @@ person outside the project yet.
 
 ## For the owner
 
-1. Search the registers themselves, for "Thoron" in classes 9 and 42: the USPTO's trademark search, EUIPO's
-   eSearch plus, TMview, and WIPO's Global Brand Database (it holds many national registers), and any market where
-   Thoron will be offered.
+1. Ask a trademark lawyer about the results of the register search of 2026-12-28.
 2. Decide about the public-safety company of the same name: different field, same word.
 3. Record the decision here; then L.5 can be closed, or the name or logo changed.

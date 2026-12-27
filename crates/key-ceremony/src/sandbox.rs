@@ -16,6 +16,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use thoron_common::pyargs::{Namespace, Opt, Parser};
 use thoron_common::pyjson::{self, Value};
+use thoron_common::windows_sandbox::lists_a_sandbox;
 use thoron_common::{python, random};
 
 pub const SANDBOX: &str = r"C:\Windows\System32\WindowsSandbox.exe";
@@ -164,10 +165,10 @@ pub fn wsb(read_only: &[(&str, PathBuf)], out: &Path) -> String {
 
 pub fn sandbox_running() -> bool {
     Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq WindowsSandboxClient.exe"])
+        .args(["/FO", "CSV", "/NH"])
         .stdin(Stdio::null())
         .output()
-        .is_ok_and(|done| String::from_utf8_lossy(&done.stdout).contains("WindowsSandboxClient.exe"))
+        .is_ok_and(|done| lists_a_sandbox(&String::from_utf8_lossy(&done.stdout)))
 }
 
 /// What the ceremony in the Sandbox has written about itself; empty while there is nothing.

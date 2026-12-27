@@ -14,6 +14,7 @@ mod pyargs_cases;
 mod pyint;
 mod python;
 mod urllib;
+mod windows_sandbox;
 use crate::json::{self, Json};
 use crate::python::list as python_list;
 use crate::sha256::{self, Sha256};

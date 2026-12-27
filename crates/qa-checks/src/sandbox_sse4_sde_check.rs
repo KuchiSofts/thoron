@@ -42,6 +42,7 @@ use std::time::{Duration, Instant};
 use thoron_common::powershell::{self, Ps};
 use thoron_common::pyargs::{Opt, Parser};
 use thoron_common::pyjson::{self, Value};
+use thoron_common::windows_sandbox::lists_a_sandbox;
 
 pub const PROG: &str = "thoron-sandbox-sse4-sde-check";
 pub const DOC: &str = r"The Windows SSE4 build on an emulated processor without AVX (ROADMAP P2.7). Windows only.
@@ -186,8 +187,8 @@ pub fn problems(found: &Value, out: &Path) -> Result<Vec<(&'static str, Vec<Stri
 }
 
 fn sandbox_open() -> Result<bool, Crash> {
-    let args: [&OsStr; 2] = ["/FI".as_ref(), "IMAGENAME eq WindowsSandboxClient.exe".as_ref()];
-    Ok(crate::process::output("tasklist".as_ref(), &args)?.contains("WindowsSandboxClient.exe"))
+    let args: [&OsStr; 3] = ["/FO".as_ref(), "CSV".as_ref(), "/NH".as_ref()];
+    Ok(lists_a_sandbox(&crate::process::output("tasklist".as_ref(), &args)?))
 }
 
 fn io_crash(err: std::io::Error, path: &Path) -> Crash {

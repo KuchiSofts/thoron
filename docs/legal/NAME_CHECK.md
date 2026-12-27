@@ -38,7 +38,10 @@ Again no clearance: no register could be searched by name, because their search 
 
 The USPTO's trademark search, EUIPO's eSearch plus and WIPO's Global Brand Database (90 sources, among them the
 national registers of many countries) were searched by name; their pages do work without an account. TMview's did
-not load. The results are with the owner for a trademark lawyer's advice, and are recorded here with the decision.
+not load. The owner has the results.
+
+**Decision (the owner, 2026-12-28):** the name and the logo stay. This is a decision, not a legal clearance: no
+lawyer has looked at the results.
 
 ## The logo
 
@@ -51,6 +54,5 @@ person outside the project yet.
 
 ## For the owner
 
-1. Ask a trademark lawyer about the results of the register search of 2026-12-28.
-2. Decide about the public-safety company of the same name: different field, same word.
-3. Record the decision here; then L.5 can be closed, or the name or logo changed.
+L.5 is closed with the decision above. Look at the registers again before Thoron is sold, or its name is registered
+as a trademark, anywhere.

@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-89%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-90%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 89% complete
+### 90% complete
 
-`██████████████████░░` **275 of 308** tasks done · 25 in progress · updated 2026-12-27
+`██████████████████░░` **277 of 308** tasks done · 26 in progress · updated 2026-12-28
 
 #### Phases
 
@@ -246,7 +246,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **S** [Security](ROADMAP.md#security-s) | `████████████████░░░░` 79% | 22 / 28 |
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `█████████████░░░░░░░` 67% | 12 / 18 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
-| 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
+| 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `██████████████████░░` 88% | 7 / 8 |
 | ✅ | **B** [Branding](ROADMAP.md#branding-b) | `████████████████████` 100% | 8 / 8 |
 | ✅ | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `████████████████████` 100% | 7 / 7 |
 
@@ -605,15 +605,15 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>L · Legal & licensing</b> · 5 / 8</summary>
+<summary>🔄 <b>L · Legal & licensing</b> · 7 / 8</summary>
 
 - ✅ **L.1** Licence inventory of every patch (origin, author, licence); resolve pending sources (Debian, chromium-ubuntu-build, Vanadium, Supermium); rewrite or drop anything incompatible
 - ✅ **L.2** GPL compliance per release: source tag and Chromium tag in `BUILDINFO`, GPL text in the licence bundle, notes in the release
 - ✅ **L.3** Regenerate contributors and update `NOTICE` and `CREDITS` every release
-- ⬜ **L.4** Courtesy note to Alex313031 and gz83 introducing Thoron and its credits
-- ⬜ **L.5** Name and logo check: "Thoron" in trademark registries and existing software in target markets; logo similarity to other browser marks (for example Chrome's three-segment logo)
+- ✅ **L.4** Courtesy note to Alex313031 and gz83 introducing Thoron and its credits
+- 🔄 **L.5** Name and logo check: "Thoron" in trademark registries and existing software in target markets; logo similarity to other browser marks (for example Chrome's three-segment logo)
 - ✅ **L.6** No prebuilt or proprietary binaries in the repository: removed the Widevine CDM (Google proprietary, no redistribution right), Flash Player (Adobe, end-of-life), `shc`-compiled launchers whose embedded script cannot be verified, and prebuilt tools and packages; `thoron-audit binary-policy` enforces it
-- ⬜ **L.7** Remove those binaries from the repository's git history as well, and include them in the GitHub Support cache request (D.6)
+- ✅ **L.7** ~~Remove those binaries from the repository's git history as well~~: the history stays as it is (the owner's decision)
 - ✅ **L.8** Google API keys and OAuth credentials compiled in by upstream's `thorium-default-api-keys.patch` belong to Google and other projects; decide before the first release whether Thoron ships without them (Google sync, sign-in, translation and Safe Browsing then off, see S.14) or with keys of its own
 
 </details>

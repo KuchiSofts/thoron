@@ -44,6 +44,9 @@ closes, networking off. The steps:
     cookie    after the passphrase, the cookie is sent to a page in the Sandbox: the profile key opened on the
               new PC
     settings  the home page and the startup pages are still the ones set here, and no settings were reset
+    removed   the same copy after its lock was removed here: its values have no key the Sandbox's account opens, so
+              the first start there asks whether to start without them; Yes starts it and the next start asks nothing
+    never     the same copy from before its lock: no start in the Sandbox asks anything
 
     thoron-qa-sandbox sandbox-portable-passphrase-check --chrome-bin <release>\Chrome-bin
         --launcher <out>\thoron_launcher.exe --updater <out>\thoron_update.exe --work <scratch>
@@ -75,6 +78,11 @@ pub const PROGRAMS: [(&str, &str); 1] = [(INSIDE_PROGRAM, "thoron-qa-sandbox")];
 /// The unlock window's passphrase field, and its OK button.
 pub const PASSPHRASE_FIELD: i32 = 102;
 pub const IDOK: i32 = 1;
+/// The Yes button of the question a start asks about a missing key file.
+pub const IDYES: i32 = 6;
+/// The User Data folders that go into the Sandbox beside the locked copy: that copy once its lock was removed here,
+/// and as it was before the lock; with whether its first start there has to ask about the missing key file.
+pub const MOVED: [(&str, bool); 2] = [("removed", true), ("never", false)];
 
 /// `portable-passphrase-logon`, what the Sandbox runs at logon (run.ps1 was): the portable copy put into
 /// Documents and started; its unlock window (when it asks) given the passphrase; once it runs, a page of the
@@ -172,38 +180,14 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
     }
     system.sleep(3000);
     trace(system, r, "start");
-    let args = [
-        "--headless=new",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--remote-debugging-address=127.0.0.1",
-        "--remote-debugging-port=0",
-        "about:blank",
-    ]
-    .map(String::from);
-    system
-        .start(&logon::join(&copy, "Thoron.exe"), &args, &Start::default())
-        .map_err(|e| logon::start_failed(&e))?;
-    let mut window = None;
-    let end = system.now_ms() + 90_000;
-    while window.is_none() && system.now_ms() < end && !system.exists(&port_file) {
-        let pids = system.pids("thoron");
-        if !pids.is_empty() {
-            window = system.find_dialog_with(&pids, PASSPHRASE_FIELD);
-        }
-        system.sleep(300);
-    }
+    let window = start_copy(system, &copy, &port_file, PASSPHRASE_FIELD)?;
     r.set("asked", Ps::Bool(window.is_some()));
     if let Some(window) = window {
         trace(system, r, "unlock");
         system.set_item_text(window, PASSPHRASE_FIELD, &passphrase);
         system.press(window, IDOK);
     }
-    let end = system.now_ms() + 90_000;
-    while !system.exists(&port_file) && system.now_ms() < end {
-        system.sleep(500);
-    }
-    let started = system.exists(&port_file);
+    let started = wait_started(system, &port_file);
     r.set("started", Ps::Bool(started));
     if started {
         trace(system, r, "cookie");
@@ -245,7 +229,76 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
     }
     system.kill_named("thoron");
     system.stop_pages();
+    for (name, _) in MOVED {
+        let source = logon::join(&input, name);
+        if !system.exists(&source) {
+            continue;
+        }
+        trace(system, r, name);
+        system.sleep(3000);
+        system.remove_tree(&data);
+        system
+            .copy_tree(&source, &data)
+            .map_err(|e| logon::system_message(&e))?;
+        for start in ["first", "second"] {
+            system.remove_file(&port_file);
+            let question = start_copy(system, &copy, &port_file, IDYES)?;
+            if let Some(question) = question {
+                system.press(question, IDYES);
+            }
+            r.set(&format!("{name}_{start}_asked"), Ps::Bool(question.is_some()));
+            r.set(
+                &format!("{name}_{start}_started"),
+                Ps::Bool(wait_started(system, &port_file)),
+            );
+            // Local State is written a few seconds after a change (the new key is one)
+            system.sleep(20_000);
+            system.kill_named("thoron");
+            system.sleep(3000);
+        }
+    }
     Ok(())
+}
+
+/// The copy started through its launcher, and its window that has control `item` once it shows one; None when the
+/// browser runs without one, or neither came in 90 s. Err: what threw.
+fn start_copy(
+    system: &dyn System,
+    copy: &str,
+    port_file: &str,
+    item: i32,
+) -> std::result::Result<Option<isize>, String> {
+    let args = [
+        "--headless=new",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--remote-debugging-address=127.0.0.1",
+        "--remote-debugging-port=0",
+        "about:blank",
+    ]
+    .map(String::from);
+    system
+        .start(&logon::join(copy, "Thoron.exe"), &args, &Start::default())
+        .map_err(|e| logon::start_failed(&e))?;
+    let mut window = None;
+    let end = system.now_ms() + 90_000;
+    while window.is_none() && system.now_ms() < end && !system.exists(port_file) {
+        let pids = system.pids("thoron");
+        if !pids.is_empty() {
+            window = system.find_dialog_with(&pids, item);
+        }
+        system.sleep(300);
+    }
+    Ok(window)
+}
+
+/// Whether the browser runs (its port file is there), waited for up to 90 s.
+fn wait_started(system: &dyn System, port_file: &str) -> bool {
+    let end = system.now_ms() + 90_000;
+    while !system.exists(port_file) && system.now_ms() < end {
+        system.sleep(500);
+    }
+    system.exists(port_file)
 }
 
 const SET_PREF: &str = r#"new Promise((ok) => chrome.settingsPrivate.setPref({name}, {value}, '', () => ok(1)))"#;
@@ -260,15 +313,12 @@ fn last(text: &str, n: usize) -> String {
     crate::sandbox_portable_traces::tail(text, n)
 }
 
-/// Starts the unpacked package through its launcher, sets the cookie and the settings, locks the copy with
-/// "Remember this PC", and closes it. Returns its problems and the cookie's value.
-pub fn lock_here(package: &Path, cookies: &CookieServer) -> Result<(Vec<String>, String)> {
+/// The unpacked package started through its launcher.
+fn start_here(package: &Path) -> Result<Session> {
     let user_data = package.join("User Data");
-    let launcher = package.join("Thoron.exe");
-    let mut problems = Vec::new();
     let _ = fs::remove_file(user_data.join("DevToolsActivePort"));
     let proc = Process::spawn(
-        Command::new(&launcher)
+        Command::new(package.join("Thoron.exe"))
             .args([
                 "--headless=new",
                 "--no-first-run",
@@ -282,7 +332,42 @@ pub fn lock_here(package: &Path, cookies: &CookieServer) -> Result<(Vec<String>,
             .stdout(Stdio::null())
             .stderr(Stdio::null()),
     )?;
-    let mut session = Session::new(proc, &user_data)?;
+    Session::new(proc, &user_data)
+}
+
+/// The lock of the copy, which this PC opens by itself, removed on its page after a start that moved its values to
+/// the lock's key; closed. Its problems.
+pub fn remove_here(package: &Path) -> Result<Vec<String>> {
+    let mut session = start_here(package)?;
+    let mut steps = || -> Result<Value> {
+        session.go(PAGE_URL, 3.0)?;
+        session.page(&format!(
+            "document.getElementById('check-pass').value = {};
+                         document.getElementById('remove').click();",
+            dumps(json!(PASSPHRASE))
+        ))?;
+        session.wait_text("message", "removed", 90.0)
+    };
+    let done = steps();
+    session.close()?;
+    let said = done?;
+    let mut problems = Vec::new();
+    if !py::in_of("removed", &said)? {
+        problems.push(format!("removed: the page said {}", py::repr(&said)));
+    }
+    if package.join("User Data").join(KEY_FILE).exists() {
+        problems.push("removed: the key file is still there".into());
+    }
+    Ok(problems)
+}
+
+/// Starts the unpacked package through its launcher, sets the cookie and the settings, keeps its User Data as it is
+/// before the lock in `never_locked`, locks the copy with "Remember this PC", and closes it. Returns its problems
+/// and the cookie's value.
+pub fn lock_here(package: &Path, cookies: &CookieServer, never_locked: &Path) -> Result<(Vec<String>, String)> {
+    let user_data = package.join("User Data");
+    let mut problems = Vec::new();
+    let mut session = start_here(package)?;
     let mut steps = || -> Result<()> {
         session.body(&cookies.url("/set"))?;
         session.go("chrome://settings/", 4.0)?;
@@ -300,6 +385,14 @@ pub fn lock_here(package: &Path, cookies: &CookieServer) -> Result<(Vec<String>,
                     .replace("{value}", &dumps(value)),
             )?;
         }
+        Ok(())
+    };
+    let done = steps();
+    session.close()?;
+    done?;
+    copytree_ignoring(&user_data, never_locked, &["DevToolsActivePort"])?;
+    let mut session = start_here(package)?;
+    let mut steps = || -> Result<()> {
         session.go(PAGE_URL, 3.0)?;
         let passphrase = dumps(json!(PASSPHRASE));
         session.page(&format!(
@@ -344,6 +437,26 @@ fn field<'a>(object: Option<&'a Value>, key: &str) -> Result<Option<&'a Value>> 
         Some(o) if py::truthy(o) => py::get_of(o, key),
         _ => Ok(None),
     }
+}
+
+/// What is wrong with the two starts of the copy `name` in the Sandbox: the first has to ask about the missing key
+/// file when `asks`, the second never, and both have to start the browser.
+pub fn moved_problems(found: &Map, name: &str, asks: bool) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (start, expected) in [("first", asks), ("second", false)] {
+        let asked = found.get(&format!("{name}_{start}_asked"));
+        if asked != Some(&json!(expected)) {
+            let word = if expected { "did not ask" } else { "asked" };
+            problems.push(format!(
+                "{name}: the {start} start {word} about the key file ({})",
+                py::repr_of(asked)
+            ));
+        }
+        if found.get(&format!("{name}_{start}_started")) != Some(&json!(true)) {
+            problems.push(format!("{name}: the {start} start did not get to the browser"));
+        }
+    }
+    problems
 }
 
 /// The home page and startup pages set here are still there in the Sandbox, and nothing was reset.
@@ -459,7 +572,7 @@ pub fn run(
     }
     let package = work.join("dist").join("ThoronPortable");
     let mut cookies = CookieServer::start()?;
-    let locked = lock_here(&package, &cookies);
+    let locked = lock_here(&package, &cookies, &work.join("in").join("never"));
     cookies.close();
     let (mut problems, value) = locked?;
     let _ = writeln!(
@@ -473,6 +586,15 @@ pub fn run(
     copytree_ignoring(
         &package,
         &work.join("in").join("ThoronPortable"),
+        &["DevToolsActivePort"],
+    )?;
+    problems.extend(remove_here(&package)?);
+    if !problems.is_empty() {
+        return Ok(problems);
+    }
+    copytree_ignoring(
+        &package.join("User Data"),
+        &work.join("in").join("removed"),
         &["DevToolsActivePort"],
     )?;
     fs::write(
@@ -531,7 +653,8 @@ pub fn run(
         ),
         ("settings", settings_problems(&work.join("out"))?),
     ];
-    for (name, found_problems) in steps {
+    let moved = MOVED.map(|(name, asks)| (name, moved_problems(&found, name, asks)));
+    for (name, found_problems) in steps.into_iter().chain(moved) {
         let _ = writeln!(
             out,
             "{}  {name}",

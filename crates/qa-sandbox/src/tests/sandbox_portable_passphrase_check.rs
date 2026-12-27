@@ -73,6 +73,36 @@ fn test_nothing_saved_is_a_problem() {
     assert_eq!(settings_problems(tmp.path()).unwrap().len(), 1);
 }
 
+#[test]
+fn test_a_moved_copy_asks_once_when_its_lock_was_removed_and_never_otherwise() {
+    let found = |values: [bool; 4]| {
+        let names = [
+            "never_first_asked",
+            "never_first_started",
+            "never_second_asked",
+            "never_second_started",
+        ];
+        let mut map = thoron_common::pyjson::Map::new();
+        for (name, value) in names.iter().zip(values) {
+            map.insert((*name).into(), json!(value));
+        }
+        map
+    };
+    let asked_once = found([true, true, false, true]);
+    assert_eq!(moved_problems(&asked_once, "never", true), Vec::<String>::new());
+    assert_eq!(moved_problems(&asked_once, "never", false).len(), 1);
+    let quiet = found([false, true, false, true]);
+    assert_eq!(moved_problems(&quiet, "never", false), Vec::<String>::new());
+    assert_eq!(moved_problems(&quiet, "never", true).len(), 1);
+    // asked again, and a browser that never came
+    assert_eq!(
+        moved_problems(&found([true, true, true, false]), "never", true).len(),
+        2
+    );
+    // a Sandbox that did not get that far
+    assert_eq!(moved_problems(&asked_once, "removed", true).len(), 4);
+}
+
 // --- inside the Sandbox --------------------------------------------------------------------------------------------
 
 const SANDBOX_HOME: &str = r"C:\Users\WDAGUtilityAccount"; // privacy-check: allow (the Sandbox's account)
@@ -191,6 +221,36 @@ fn test_the_logon_unlocks_the_copy_and_records_what_the_new_pc_sent() {
     assert_eq!(steps.last().unwrap(), "shutdown.exe /s /t 0");
     // what the check reads next is there
     assert!(system.text(r"C:\ThoronTest\out\Preferences.json").is_some());
+}
+
+#[test]
+fn test_the_moved_copies_are_started_twice_each_with_their_own_user_data() {
+    let (system, _, _) = logged_on(&FakeSystem::sandbox, |s| {
+        for (name, _) in MOVED {
+            s.put(&format!(r"C:\ThoronTest\in\{name}\Local State"), name.as_bytes());
+        }
+    });
+    let found = results(&system);
+    // the fake shows its window at every start
+    for (name, _) in MOVED {
+        for start in ["first", "second"] {
+            assert_eq!(found.get(&format!("{name}_{start}_asked")), Some(&Ps::Bool(true)));
+            assert_eq!(found.get(&format!("{name}_{start}_started")), Some(&Ps::Bool(true)));
+        }
+    }
+    let data = format!(r"{}\User Data", copy());
+    assert_eq!(system.text(&format!(r"{data}\Local State")).as_deref(), Some("never"));
+    let steps = system.done.borrow();
+    for step in ["find dialog 6 of [4000, 4001]", "press 77 6"] {
+        assert_eq!(steps.iter().filter(|s| *s == step).count(), 4, "{step}");
+    }
+    let gone = format!("Remove-Item {data} -Recurse");
+    let end = steps
+        .iter()
+        .position(|s| *s == gone)
+        .expect("the locked copy's data goes");
+    assert!(steps[..end].iter().any(|s| s == "kill thoron"));
+    assert_eq!(steps.last().unwrap(), "shutdown.exe /s /t 0");
 }
 
 #[test]

@@ -61,8 +61,9 @@ pub const SHARE_NOTE: &str = "the check set this copy's share of the staged take
 
 /// What the way back's part does not show either.
 pub const RECORD_NOTE: &str = "the check wrote the older release's record (installed-release), as ThoronSetup does \
-                               when it installs a release. A copy installed by hand from the full installer has no \
-                               such record of its first release, and its way back after its second update";
+                               when it installs a release. Without it the About page would offer no way back here: a \
+                               copy installed by hand from the full installer gets its first one with its second \
+                               update";
 
 /// The Sandbox's configuration: thoron-qa's with the network on, and the steps of `--published` at logon.
 pub fn wsb(work: &Path) -> String {
@@ -199,13 +200,9 @@ fn way_back(system: &dyn System, copy: &Copy, flags: &[String], r: &mut Ps) -> S
     let record = |name: &str| {
         logon::read_text(system, &logon::join(&copy.update, name)).map_or(Ps::Null, |text| Ps::Str(text.trim().into()))
     };
-    let lines = || {
-        let log = logon::read_text(system, &logon::join(&copy.update, "update.log")).unwrap_or_default();
-        logon::lines_of(&log)
-            .into_iter()
-            .filter(|line| line.contains(" way_back"))
-            .collect::<Vec<_>>()
-    };
+    let log =
+        || logon::lines_of(&logon::read_text(system, &logon::join(&copy.update, "update.log")).unwrap_or_default());
+    let way_back_line = |line: &String| line.contains(" way_back");
     let before = record(PREVIOUS_RELEASE);
     let started = bu::start_thoron(system, &copy.exe, flags)?;
     drive_page(system, WAY_BACK, way_back_page::INSTALLED)?;
@@ -218,27 +215,35 @@ fn way_back(system: &dyn System, copy: &Copy, flags: &[String], r: &mut Ps) -> S
             .iter()
             .any(|word| line.contains(word))
     };
-    while !lines().iter().any(ended) && system.now_ms() < end {
+    while !log().iter().any(ended) && system.now_ms() < end {
         system.sleep(2000);
     }
     // Setup starts Thoron again itself, so without this run's DevTools port
-    let end = system.now_ms() + if confirmed { 90_000 } else { 0 };
-    while !system.running("thoron") && system.now_ms() < end {
-        system.sleep(1000);
-    }
+    let window = uc::wait_window(system, if confirmed { 90 } else { 0 });
     system.sleep(20_000);
     let running = running_versions(system);
     let closed = uc::close_browser(system);
+    let lines = log();
+    // the older version's own line, not the one of its start before the update
+    let start = lines
+        .iter()
+        .skip_while(|line| !(way_back_line(line) && line.contains(" step=installed ")))
+        .find(|line| line.contains(" start_good "))
+        .map_or(Ps::Null, |line| Ps::Str(line.clone()));
     r.set(
         "way_back",
         Ps::ordered([
             ("previous", before),
             ("started", Ps::Bool(started)),
             ("page", page),
-            ("log", texts(lines())),
+            ("log", texts(lines.into_iter().filter(way_back_line).collect())),
+            ("window", Ps::Bool(window)),
+            ("start", start),
             ("running", texts(running)),
             ("closed", Ps::Bool(closed)),
             ("version", bu::version_of(system, &copy.exe)),
+            ("new_exe", Ps::Bool(system.exists(&copy.new_exe))),
+            ("folders", bu::folders_in(system, &copy.app)),
             ("passed_over", record("passed-over")),
             ("installed_release", record(INSTALLED_RELEASE)),
             ("previous_release", record(PREVIOUS_RELEASE)),
@@ -379,7 +384,14 @@ fn way_back_problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
     let log = texts_at(r, &["way_back", "log"]);
     let steps: Vec<&str> = log.iter().map(|line| log_value(line, "step")).collect();
     let both = |line: &String| log_value(line, "from") == newer && log_value(line, "to") == older;
-    let wanted = ["started", "downloaded", "closed", "passed_over", "installed"];
+    let wanted = [
+        "started",
+        "downloaded",
+        "closed",
+        "passed_over",
+        "installed",
+        "downgrade_version_deleted",
+    ];
     if !wanted.iter().all(|step| steps.contains(step)) || steps.last() != Some(&"back") || !log.iter().all(both) {
         out.push(format!(
             "way back: update.log does not say that {older} was downloaded and installed over {newer}: {}",
@@ -392,6 +404,23 @@ fn way_back_problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
             "way back: Thoron runs from {} and thoron.exe is {}, not {older}",
             thoron_common::python::list(&running),
             shown(&at("version"))
+        ));
+    }
+    let folders = texts_at(r, &["way_back", "folders"]);
+    if !folders.iter().any(|f| f == older) || folders.iter().any(|f| f == newer) || yes_at(r, &["way_back", "new_exe"])
+    {
+        out.push(format!(
+            "way back: the folders are {} after it (new_thoron.exe: {}), not {older} without {newer}",
+            thoron_common::python::list(&folders),
+            yes_at(r, &["way_back", "new_exe"])
+        ));
+    }
+    // the older version's first start since it left, so its start guard watches it to its first idle moment
+    let start = at("start");
+    if !yes_at(r, &["way_back", "window"]) || log_value(&start, "running") != older {
+        out.push(format!(
+            "way back: Thoron {older} did not come up with a window (its good start in update.log: {})",
+            shown(&start)
         ));
     }
     if !yes_at(r, &["way_back", "closed"]) {
@@ -409,7 +438,16 @@ fn way_back_problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
     }
     let (run, ended) = (text_at(r, &["task_after", "run"]), text_at(r, &["task_after", "ended"]));
     let version = text_at(r, &["version_after"]);
-    if run != "0" || log_value(&ended, "reason") != "passed_over" || version != older {
+    let left_alone = [
+        ("scheduled", "yes"),
+        ("exit", "8"),
+        ("reason", "passed_over"),
+        ("version", newer),
+        ("installed", older),
+    ]
+    .iter()
+    .all(|(name, value)| log_value(&ended, name) == *value);
+    if run != "0" || !left_alone || version != older {
         out.push(format!(
             "way back: the daily task after it did not pass {newer} over (schtasks {run}, update.log {}, thoron.exe {})",
             shown(&ended),
@@ -473,8 +511,23 @@ pub fn release_record(installer: &Path, sha256: &str) -> Result<String> {
     ))
 }
 
+/// Why the check cannot judge this pair of releases, or None: its way back is told for two releases of one Chromium
+/// major version, from Thoron 0.1.12 on, the first that offers it.
+pub fn pair_refusal(record: &str, older: &str, newer: &str) -> Option<String> {
+    let numbers = |text: &str| -> Vec<u32> { text.split('.').map_while(|part| part.parse().ok()).collect() };
+    if numbers(older).first() != numbers(newer).first() {
+        return Some(format!(
+            "{older} and {newer} are not of one Chromium major version: the way back then also puts the profile back, \
+             which this check does not know"
+        ));
+    }
+    let thoron = record.split(' ').nth(1).unwrap_or_default();
+    (numbers(thoron) < vec![0, 1, 12])
+        .then(|| format!("Thoron {thoron} has no way back: --installer is 0.1.12 or later"))
+}
+
 /// The run in Windows Sandbox: its findings, and the two builds (older, newer). ValueError, before --work is touched
-/// or anything started: a Sandbox is open already, or a file is not a published one.
+/// or anything started: a Sandbox is open already, a file is not a published one, or [`pair_refusal`].
 pub fn run(
     hooks: &Hooks,
     installer: &Path,
@@ -489,6 +542,9 @@ pub fn run(
     let record = release_record(installer, &published_sha256(installer)?)?;
     published_sha256(newer_installer)?;
     let (older, newer) = bu::versions(installer, newer_installer)?;
+    if let Some(why) = pair_refusal(&record, &older, &newer) {
+        return Err(Error::Value(why));
+    }
     prepare(installer, &record, work, tools)?;
     let found = uc::run(hooks, work, "thoron-test.wsb", &wsb(work), timeout);
     Ok((found, older, newer))
@@ -516,7 +572,9 @@ pub fn report(r: &Results, older: &str, newer: &str, out: &mut dyn Write) -> u8 
         let _ = writeln!(out, "FAIL  {problem}");
     }
     let _ = writeln!(out, "NOTE  {SHARE_NOTE}");
-    let _ = writeln!(out, "NOTE  {RECORD_NOTE}");
+    if r.contains_key("record") {
+        let _ = writeln!(out, "NOTE  {RECORD_NOTE}");
+    }
     let (verdict, code) = uc::verdict(&found);
     let _ = writeln!(
         out,

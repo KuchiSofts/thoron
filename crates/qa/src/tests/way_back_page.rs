@@ -34,6 +34,8 @@ struct Browser {
     /// An installed copy: its words, and its browser closes for ThoronSetup.
     installed: bool,
     closed: bool,
+    /// How often the page still says that it looks for an update.
+    looks: usize,
     // where it is
     starts: usize,
     old: bool,
@@ -109,6 +111,15 @@ impl Browser {
 
     /// A script of the page, by what is in it.
     fn run(&mut self, script: &str) -> Value {
+        if script.contains("updateStatusMessage") {
+            let line = if self.looks > 0 {
+                "Checking for updates"
+            } else {
+                "Thoron is up to date"
+            };
+            self.looks = self.looks.saturating_sub(1);
+            return json!(py::dumps(&json!({"found": true, "shown": true, "text": line})));
+        }
         if script.contains("JSON.stringify") {
             return json!(py::dumps(&self.offer()));
         }
@@ -372,10 +383,20 @@ fn an_installed_copy_s_way_back_ends_with_its_browser_gone() {
     let (seen, browser) = run(Act::GoBack, copy(false));
     assert_eq!(installed_problems(&seen, NEW, OLD), Vec::<String>::new(), "{seen:?}");
     assert_eq!(browser.pressed, ["button", "cancel", "button", "confirm"]);
-    // the browser stays: Setup would wait for it
+    assert_eq!(seen.get("page_stayed"), None);
+    // the look for an update that the page starts is waited for before the way back is confirmed
+    let looking = Browser {
+        looks: 2,
+        ..copy(false)
+    };
+    let (seen, browser) = run(Act::GoBack, looking);
+    assert_eq!((browser.looks, browser.closed), (0, true));
+    assert_eq!(seen.get("update_line"), Some(&json!("Thoron is up to date")));
+    // the browser stays: Setup would wait for it, and the page says why
     let (seen, _) = run(Act::GoBack, copy(true));
     let said = installed_problems(&seen, NEW, OLD);
     assert_eq!(said, ["the browser did not close after the way back was confirmed"]);
+    assert!(seen.get("page_stayed").is_some());
     // the words of a copy that keeps its version before are not an installed copy's
     let (kept, _) = run(Act::GoBack, Browser::default());
     assert!(installed_problems(&kept, NEW, OLD).len() >= 4);

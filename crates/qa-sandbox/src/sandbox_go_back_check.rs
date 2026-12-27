@@ -99,9 +99,10 @@ fn logon_main(_args: &[String]) -> u8 {
     logon(&logon::Real::default(), &mut io::stdout())
 }
 
-/// `go-back-drive <act> <port> <file>`: the page pressed, in a process of its own.
+/// `go-back-drive <act> <port> <file>`: the page pressed, in a process of its own. Only in Windows Sandbox: it takes
+/// the copy behind the port back to its older version.
 fn drive_main(args: &[String]) -> u8 {
-    way_back_page::main(args)
+    logon::outside_sandbox(&logon::Real::default(), &mut io::stdout()).unwrap_or_else(|| way_back_page::main(args))
 }
 
 /// Whether `new` has a higher Chromium major version than `old` (false: the same one); None for any other pair.

@@ -21,14 +21,14 @@ use crate::update_checks::Hooks;
 
 const OLDER: &str = "160.0.8195.4500";
 const NEWER: &str = "160.0.8195.8000";
-const TOLD: &str = "Thoron 0.1.12 is available. Updates are set to tell you only, so it isn't installed: choose \
+const TOLD: &str = "Thoron 0.1.13 is available. Updates are set to tell you only, so it isn't installed: choose \
                     Automatic under Updates below to install it.";
-const WAITS: &str = "Thoron 0.1.12 is available: it installs by itself within 48 hours, as copies take a new version \
+const WAITS: &str = "Thoron 0.1.13 is available: it installs by itself within 48 hours, as copies take a new version \
                      in turns; press Check again to install it now.";
 const RESULTS: &str = r"C:\ThoronTest\out\results.json";
 /// The older release's record: its line without the line end.
 const RECORD: &str =
-    "160.0.8195.4500 0.1.11 5 0123 normal https://github.com/KuchiSofts/thoron/releases/download/a.exe";
+    "160.0.8195.4500 0.1.12 5 0123 normal https://github.com/KuchiSofts/thoron/releases/download/a.exe";
 
 fn results(s: &FakeSystem) -> Results {
     let text = s.text(RESULTS).unwrap();
@@ -58,7 +58,7 @@ fn sandbox() -> FakeSystem {
     s.web_texts = vec![(
         MANIFEST,
         Ok(format!(
-            "{{\"critical\": false, \"thoron_version\": \"0.1.12\", \"version\": \"{NEWER}\"}}"
+            "{{\"critical\": false, \"thoron_version\": \"0.1.13\", \"version\": \"{NEWER}\"}}"
         )),
     )];
     s.put(r"C:\ThoronTest\in\installed-release", format!("{RECORD}\n").as_bytes());
@@ -85,7 +85,7 @@ fn sandbox() -> FakeSystem {
         ("after", json!({"last": "Thoron is up to date", "switch": "auto"})),
         (
             "way-back",
-            thoron_qa::way_back_page::installed_as_wanted("0.1.12", "0.1.11"),
+            thoron_qa::way_back_page::installed_as_wanted("0.1.13", "0.1.12"),
         ),
     ] {
         s.put(
@@ -106,6 +106,7 @@ fn sandbox() -> FakeSystem {
         s.put(&file("passed-over"), NEWER.as_bytes());
         s.modules.borrow_mut().clear();
         s.modules.borrow_mut().push(format!(r"{app_b}\{OLDER}\chrome.dll"));
+        s.files.borrow_mut().remove(&format!(r"{app_b}\{NEWER}\chrome.dll"));
         s.versions.borrow_mut().retain(|(file, _)| *file != exe_b);
         s.versions.borrow_mut().push((exe_b.clone(), OLDER.into()));
         let mut log = s.text(&file("update.log")).unwrap();
@@ -120,6 +121,7 @@ fn sandbox() -> FakeSystem {
             log += &format!("20261225T000100Z way_back step={step} from={NEWER} to={OLDER}\n");
         }
         log += &format!("20261225T000200Z way_back_done step=back from={NEWER} to={OLDER} exit=0\n");
+        log += &format!("20261225T000210Z start_good running={OLDER} crashed=0\n");
         s.put(&file("update.log"), log.as_bytes());
     };
     s.on_args = vec![
@@ -335,6 +337,31 @@ fn test_what_went_wrong_on_the_way_back_is_named() {
             log(&["started", "download_failed"]),
             "update.log does not say",
         ),
+        // the newer version's folder was left
+        (
+            &["way_back", "log"],
+            log(&[
+                "started",
+                "downloaded",
+                "closed",
+                "passed_over",
+                "installed",
+                "downgrade_version_left",
+                "back",
+            ]),
+            "update.log does not say",
+        ),
+        (&["way_back", "folders"], json!([OLDER, NEWER]), "the folders are"),
+        (&["way_back", "folders"], json!([]), "the folders are"),
+        (&["way_back", "new_exe"], json!(true), "the folders are"),
+        // an error box is a window that closes too, but no good start
+        (&["way_back", "start"], json!(null), "did not come up with a window"),
+        (
+            &["way_back", "start"],
+            json!(format!("x start_good running={NEWER} crashed=0")),
+            "did not come up with a window",
+        ),
+        (&["way_back", "window"], json!(false), "did not come up with a window"),
         (
             &["way_back", "log"],
             log(&[
@@ -361,6 +388,13 @@ fn test_what_went_wrong_on_the_way_back_is_named() {
             )),
             "did not pass",
         ),
+        (
+            &["task_after", "ended"],
+            json!(format!(
+                "x setup_ended scheduled=no exit=8 reason=passed_over version={NEWER} installed={OLDER}"
+            )),
+            "did not pass",
+        ),
         (&["version_after"], json!(NEWER), "did not pass"),
     ] {
         let mut r = good.clone();
@@ -373,10 +407,26 @@ fn test_what_went_wrong_on_the_way_back_is_named() {
         assert_eq!(found.len(), 1, "{path:?}: {found:?}");
         assert!(found[0].contains(words), "{path:?}: {found:?}");
     }
-    // a run that never came to it does not pass
+    // a run that never came to it does not pass, and one that never wrote the record says nothing of it
     let mut r = good;
     r.remove(back[0]);
     assert!(problems(&r, OLDER, NEWER).len() > 5);
+    r.remove("record");
+    let mut out = Vec::new();
+    assert_eq!(report(&r, OLDER, NEWER, &mut out), 1);
+    assert!(!String::from_utf8(out).unwrap().contains(RECORD_NOTE));
+}
+
+/// The two releases are of one major version, and the older one has a way back at all.
+#[test]
+fn test_a_pair_the_way_back_cannot_be_judged_for_is_refused() {
+    assert_eq!(pair_refusal(RECORD, OLDER, NEWER), None);
+    let said = pair_refusal(RECORD, OLDER, "161.0.8300.8000").unwrap();
+    assert!(said.contains("not of one Chromium major version"), "{said}");
+    for (thoron, refused) in [("0.1.9", true), ("0.1.11", true), ("0.1.13", false), ("0.2.0", false)] {
+        let record = RECORD.replace("0.1.12", thoron);
+        assert_eq!(pair_refusal(&record, OLDER, NEWER).is_some(), refused, "{thoron}");
+    }
 }
 
 /// A page whose way back was not confirmed starts no Setup, so nothing is waited for.

@@ -12,7 +12,8 @@ use std::path::Path;
 use thoron_common::base64;
 use thoron_common::pyjson::{json, Map, Value};
 
-use crate::about_updater_states_check::FIND_ALL;
+use crate::about_updater_check::READ_STATUS;
+use crate::about_updater_states_check::{checking, FIND_ALL};
 use crate::cdp::{Pump, WebSocket};
 use crate::error::{Error, Result};
 use crate::{files, http, py};
@@ -207,9 +208,20 @@ impl Seen<'_> {
         Ok((about, address, warning))
     }
 
-    /// An installed copy's way back confirmed: whether its browser closed.
+    /// An installed copy's way back confirmed: whether its browser closed, and the page as it was left if it did not.
     fn installed(&mut self, port: u16, waits: &Waits) -> Result<()> {
         let (mut about, _, _) = self.cancelled(port, waits)?;
+        // the page looks for an update when it opens, and the browser goes back only once that look has ended
+        let end = py::monotonic() + waits.row;
+        let line = loop {
+            let seen = py::loads(about.evaluate(READ_STATUS)?.as_str().unwrap_or("{}"))?;
+            let line = text_of(&seen, "text").to_string();
+            if (!line.is_empty() && !checking().is_match(&line)) || py::monotonic() > end {
+                break line;
+            }
+            py::sleep(0.5);
+        };
+        self.keep("update_line", json!(line))?;
         press(&mut about, BUTTON)?;
         wait(&mut about, 10.0, &warned)?;
         press(&mut about, CONFIRM)?;
@@ -217,7 +229,12 @@ impl Seen<'_> {
         while browser(port).is_ok() && py::monotonic() < end {
             py::sleep(0.5);
         }
-        self.keep("closed", json!(browser(port).is_err()))
+        let closed = browser(port).is_err();
+        self.keep("closed", json!(closed))?;
+        if !closed {
+            self.keep("page_stayed", wait(&mut about, 0.0, &|_| true)?)?;
+        }
+        Ok(())
     }
 
     fn act(&mut self, port: u16, act: Act, waits: &Waits) -> Result<()> {

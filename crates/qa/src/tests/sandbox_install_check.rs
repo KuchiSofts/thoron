@@ -407,12 +407,60 @@ fn test_what_the_update_s_own_task_can_get_wrong() {
         &object(
             json!({"version_folders": [OLD], "task": runs(OLD, "true"), "update_first_task": runs(OLD, "false"),
             "update_task": runs(NEW, "false"), "update_task_on": 0,
-            "update_task_run": {"run_exit": 0, "status": "Queued", "last_result": "267011"},
-            "update_log_task": ["20261226T000001Z daily_task state=second_name code=80070005"]}),
+            "update_task_run": {"run_exit": 0, "status": "Queued", "last_result": "267011"}, "update_task_direct": 4,
+            "update_again": 0, "update_task_again": runs(NEW, "false"),
+            "update_admin": 0, "update_admin_task": runs(NEW, "false"), "update_admin_own": {"found": false},
+            "update_last": 0, "update_last_task": runs(NEW, "false"), "update_last_own": {"found": false},
+            "update_log_task": ["20261226T000001Z daily_task state=second_name code=80070005",
+                "20261226T000101Z daily_task state=second_name code=80070005"]}),
         ),
     ]);
     assert_eq!(task_problems(&right), Vec::<String>::new());
+    let with = |field: &str, value: &str| {
+        let mut task = runs(NEW, "false");
+        task[field] = json!(value);
+        task
+    };
+    let one_line = json!(["20261226T000001Z daily_task state=second_name code=80070005"]);
     for (key, value, says) in [
+        (
+            "update_task",
+            with("RunLevel", "HighestAvailable"),
+            "own task does not run with the user's own rights",
+        ),
+        (
+            "update_task",
+            with("LogonType", "Password"),
+            "own task does not run with the user's own rights",
+        ),
+        ("update_task", with("Arguments", "--other"), "own task's arguments"),
+        (
+            "update_task",
+            with("StartWhenAvailable", "false"),
+            "skipped by the update's own task",
+        ),
+        ("update_task_direct", json!(0), "ended with 0 (4 expected"),
+        ("update_again", json!(1), "the next update without them (exit 1)"),
+        ("update_task_again", runs(NEW, "true"), "the next update without them"),
+        (
+            "update_task_again",
+            json!({"found": false}),
+            "the next update without them",
+        ),
+        (
+            "update_admin_task",
+            runs(OLD, "false"),
+            "with administrator rights (exit 0)",
+        ),
+        (
+            "update_admin_task",
+            runs(NEW, "true"),
+            "with administrator rights (exit 0)",
+        ),
+        ("update_admin_own", runs(NEW, "false"), "own task beside the first"),
+        ("update_last_task", runs(OLD, "false"), "without them after it (exit 0)"),
+        ("update_last_own", runs(NEW, "false"), "own task beside the first"),
+        ("update_log_task", one_line, "update.log does not say twice"),
         ("update_first_task", runs(NEW, "false"), "shows nothing about a refusal"),
         (
             "update_first_task",

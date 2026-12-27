@@ -479,9 +479,14 @@ fn test_an_update_without_administrator_rights_makes_a_task_of_its_own() {
     let status = b"\r\n    InstallerError    REG_DWORD    0x1e\r\n".to_vec();
     s.printed.push(("/reg:64", status));
     // starts after Thoron's first one (7): 8 Thoron, 9 the newer installer, 10 reg.exe, 11 Thoron again, 12 and 13
-    // schtasks /Query of the two tasks, 14 /Change, 15 /Run, 16 the state, 17 the uninstaller, 18 and 19 /Query
-    s.printed_by_start.push((13, task_xml(&app, NEW, false), Vec::new()));
-    s.exit_by_start = vec![(4, 4), (17, 19), (18, 1), (19, 1)];
+    // schtasks /Query of the two tasks, 14 /Change (on), 15 /Run, 16 the state, 17 the own task's program, 18 /Change
+    // (off), 19 the installer and 20 /Query of the own task, 21 the installer with administrator rights and 22 and
+    // 23 /Query of both, 24 the installer without them and 25 and 26 /Query of both, 27 the uninstaller, 28 and 29
+    // /Query of both
+    for start in [13, 20, 22, 25] {
+        s.printed_by_start.push((start, task_xml(&app, NEW, false), Vec::new()));
+    }
+    s.exit_by_start = vec![(4, 4), (17, 4), (23, 1), (26, 1), (27, 19), (28, 1), (29, 1)];
     let local_state = format!(r"{}\Local State", data(&s));
     let log = format!(r"{}\Thoron\Update\update.log", s.env("LOCALAPPDATA"));
     let (newer, restarted) = (app.clone(), app.clone());
@@ -496,7 +501,8 @@ fn test_an_update_without_administrator_rights_makes_a_task_of_its_own() {
                 s.put(
                     &log,
                     b"20261226T000000Z look_started asked=yes\n\
-                      20261226T000001Z daily_task state=second_name code=80070005\n",
+                      20261226T000001Z daily_task state=second_name code=80070005\n\
+                      20261226T000101Z daily_task state=second_name code=80070005\n",
                 );
             }),
         ),
@@ -507,7 +513,7 @@ fn test_an_update_without_administrator_rights_makes_a_task_of_its_own() {
                 *s.modules.borrow_mut() = vec![format!(r"{restarted}\{NEW}\thoron_elf.dll")];
             }),
         ),
-        (17, Box::new(uninstall)),
+        (27, Box::new(uninstall)),
     ];
     assert_eq!(run(&s), 0);
     let found = results(&s);
@@ -521,11 +527,23 @@ fn test_an_update_without_administrator_rights_makes_a_task_of_its_own() {
             temp(&s)
         )
     );
-    // the first install, and the one after the task was switched off, keep the Sandbox's rights
-    assert!(!starts[0].contains("without-admin") && !starts[5].contains("without-admin"));
+    // the updates of a person and their uninstall go without the Sandbox's rights, every other install with them
+    let without: Vec<usize> = (0..starts.len())
+        .filter(|&i| starts[i].contains(" without-admin "))
+        .collect();
+    assert_eq!(without, [9, 19, 24, 27]);
+    assert!(starts[27].contains(r"\setup.exe --uninstall"));
+    assert!(starts[21].contains(r"\update-thoron_AVX2_mini_installer.exe --silent"));
     assert!(starts[14].starts_with(&format!("start schtasks.exe /Change /TN {own} /ENABLE")));
     assert!(starts[15].starts_with(&format!("start schtasks.exe /Run /TN {own} ")));
-    assert!(starts[19].starts_with(&format!("start schtasks.exe /Query /TN {own} /XML")));
+    assert!(starts[17].contains(&format!(r"\{NEW}\ThoronSetup.exe --scheduled")));
+    assert!(starts[18].starts_with(&format!("start schtasks.exe /Change /TN {own} /DISABLE")));
+    for query in [13, 20, 23, 26, 29] {
+        assert!(
+            starts[query].starts_with(&format!("start schtasks.exe /Query /TN {own} /XML")),
+            "{query}"
+        );
+    }
     assert_eq!(found["task_after"], false);
 }
 

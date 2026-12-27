@@ -65,7 +65,7 @@ fn each_command_has_the_python_tools_help() {
 const HELP: [(&str, usize, u64); 5] = [
     ("cdp", 960, 0x324b351eb0a46f27),
     ("bench", 6760, 0x0cef24f74c64143f),
-    ("sandbox-install-check", 5003, 0xf38b0d20f8a74cba),
+    ("sandbox-install-check", 5317, 0x850b2c58fea35582),
     ("wsl-test-vm", 1281, 0xc0b8f0ab7a764c93),
     ("linux-package-check", 3953, 0xa0962dcd211081b8),
 ];

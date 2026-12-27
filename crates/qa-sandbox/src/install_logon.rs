@@ -346,6 +346,10 @@ impl<'a> Script<'a> {
     /// The script's `Install`: the installer in `in\<folder>` copied to the Sandbox's own disk (it unpacks next to
     /// itself, and the shared folder is read-only: there it ends with 109, UNABLE_TO_GET_WORK_DIRECTORY) and run.
     fn install(&self, folder: &str) -> Step<Ps> {
+        self.install_as(folder, !self.without_admin || folder != "update")
+    }
+
+    fn install_as(&self, folder: &str, admin: bool) -> Step<Ps> {
         let system = self.system;
         let shared = logon::first_named(system, &logon::inside_path(&["in", folder]), ".exe");
         let name = shared.as_deref().map(leaf).unwrap_or_default();
@@ -357,12 +361,18 @@ impl<'a> Script<'a> {
         }
         let mut args: Vec<String> = INSTALL_ARGS.iter().map(|a| a.to_string()).collect();
         args.extend(self.level.iter().cloned());
-        if self.without_admin && folder == "update" {
-            args.splice(0..0, [without_admin::COMMAND.to_string(), copy]);
-            let inside = logon::inside_path(&["in", "tools", &format!("{INSIDE_PROGRAM}.exe")]);
-            return self.timed(&inside, &args, 300);
+        self.timed_as(&copy, &args, admin)
+    }
+
+    /// An installer or uninstaller run with the Sandbox's administrator rights, or without them (`without-admin`).
+    fn timed_as(&self, file: &str, args: &[String], admin: bool) -> Step<Ps> {
+        if admin {
+            return self.timed(file, args, 300);
         }
-        self.timed(&copy, &args, 300)
+        let mut all = vec![without_admin::COMMAND.to_string(), file.to_string()];
+        all.extend(args.iter().cloned());
+        let inside = logon::inside_path(&["in", "tools", &format!("{INSIDE_PROGRAM}.exe")]);
+        self.timed(&inside, &all, 300)
     }
 
     /// The script's `Entry`: Thoron's entry among the installed programs (DisplayName and DisplayVersion).
@@ -689,7 +699,7 @@ impl<'a> Script<'a> {
         if let Some(setup) = setup {
             let mut args: Vec<String> = UNINSTALL_ARGS.iter().map(|a| a.to_string()).collect();
             args.extend(self.level.iter().cloned());
-            r.set("uninstall_exit", self.timed(&setup, &args, 300)?);
+            r.set("uninstall_exit", self.timed_as(&setup, &args, !self.without_admin)?);
         }
         system.sleep(5000);
         r.set("program_after", Ps::Bool(system.exists(&self.exe)));
@@ -820,6 +830,30 @@ impl<'a> Script<'a> {
             self.schtasks(&["/Change", "/TN", &own, "/ENABLE"], "own-on")?.0,
         );
         r.set("update_task_run", self.run_task(&own)?);
+        let command = match r.get("update_task").and_then(|task| task.get("Command")) {
+            Some(Ps::Str(command)) => command.clone(),
+            _ => String::new(),
+        };
+        let args: Vec<String> = SCHEDULED_ARGS.iter().map(|a| a.to_string()).collect();
+        r.set("update_task_direct", self.timed(&command, &args, 120)?);
+
+        // switched off by the person, it stays off at the next update, which is refused the first task again
+        self.mark(r, "update: own task switched off, installed again");
+        r.set(
+            "update_task_off",
+            self.schtasks(&["/Change", "/TN", &own, "/DISABLE"], "own-off")?.0,
+        );
+        r.set("update_again", self.install("update")?);
+        r.set("update_task_again", self.task_named(&own, "again-own")?);
+        // with administrator rights the first task is taken, still off, the own one goes, and the person may change
+        // the first from then on: the install after it needs no task of its own
+        self.mark(r, "update: installed again with administrator rights, then without");
+        r.set("update_admin", self.install_as("update", true)?);
+        r.set("update_admin_task", self.task("admin")?);
+        r.set("update_admin_own", self.task_named(&own, "admin-own")?);
+        r.set("update_last", self.install("update")?);
+        r.set("update_last_task", self.task("last")?);
+        r.set("update_last_own", self.task_named(&own, "last-own")?);
         let folder = self.app.rsplit_once('\\').map_or("", |(folder, _)| folder);
         let log = logon::read_text_default(system, &logon::join(folder, r"Update\update.log")).unwrap_or_default();
         r.set(

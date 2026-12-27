@@ -39,6 +39,7 @@ pub mod sqlite;
 pub mod tar;
 pub mod tls;
 pub mod urllib;
+pub mod windows_sandbox;
 pub mod xz;
 pub mod zip;
 

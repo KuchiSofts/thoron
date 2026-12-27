@@ -18696,10 +18696,10 @@ index 0000000000000000000000000000000000000000..5dc9557d2c8ad46382d3d3db60dd82cc
 +}
 diff --git a/chrome/installer/setup/thoron_update_task.cc b/chrome/installer/setup/thoron_update_task.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..6526bb2341aca60fb5706de28270f48c583aa841
+index 0000000000000000000000000000000000000000..93fa5e249c90f87fb18e76165b0155323d2d8a32
 --- /dev/null
 +++ b/chrome/installer/setup/thoron_update_task.cc
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,256 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -18707,18 +18707,23 @@ index 0000000000000000000000000000000000000000..6526bb2341aca60fb5706de28270f48c
 +
 +#include <windows.h>
 +
++#include <shlobj.h>
 +#include <taskschd.h>
 +#include <wrl/client.h>
 +
 +#include <iterator>
++#include <optional>
 +#include <string>
 +
 +#include "base/files/file_path.h"
 +#include "base/files/file_util.h"
 +#include "base/logging.h"
++#include "base/win/access_token.h"
 +#include "base/win/scoped_bstr.h"
 +#include "base/win/scoped_com_initializer.h"
 +#include "base/win/scoped_variant.h"
++#include "base/win/security_descriptor.h"
++#include "base/win/sid.h"
 +#include "base/win/win_util.h"
 +
 +namespace installer {
@@ -18773,6 +18778,48 @@ index 0000000000000000000000000000000000000000..6526bb2341aca60fb5706de28270f48c
 +  return folder;
 +}
 +
++// The task's owner, or who may change it, as `information` says.
++std::optional<base::win::SecurityDescriptor> SecurityOf(IRegisteredTask* task, LONG information) {
++  base::win::ScopedBstr sddl;
++  if (FAILED(task->GetSecurityDescriptor(information, sddl.Receive())) || !sddl.Get()) {
++    return std::nullopt;
++  }
++  return base::win::SecurityDescriptor::FromSddl(std::wstring(sddl.Get()));
++}
++
++// Whether this user or the PC's administrators made the task: every user of
++// the PC may make one, under any name that is free.
++bool IsOurs(IRegisteredTask* task) {
++  const std::optional<base::win::AccessToken> user = base::win::AccessToken::FromCurrentProcess();
++  const std::optional<base::win::SecurityDescriptor> security =
++      SecurityOf(task, OWNER_SECURITY_INFORMATION);
++  return user && security && security->owner() &&
++         (*security->owner() == user->User() ||
++          *security->owner() ==
++              base::win::Sid::FromKnownSid(base::win::WellKnownSid::kBuiltinAdministrators));
++}
++
++// Setup with administrator rights made this task, so it is the administrators'.
++// It runs with this user's own rights, and this lets the user's own setup
++// change and remove it too (as Chromium's updater does for its per-user task,
++// chrome/updater/win/task_scheduler.cc). Without it, the next update makes a
++// task under the second name.
++void LetUserChange(IRegisteredTask* task) {
++  const std::optional<base::win::AccessToken> user = base::win::AccessToken::FromCurrentProcess();
++  std::optional<base::win::SecurityDescriptor> security =
++      SecurityOf(task, DACL_SECURITY_INFORMATION);
++  std::optional<std::wstring> sddl;
++  if (user && security && security->dacl() &&
++      security->SetDaclEntry(user->User(), base::win::SecurityAccessMode::kGrant, FILE_ALL_ACCESS,
++                             /*inheritance=*/0)) {
++    sddl = security->ToSddl(DACL_SECURITY_INFORMATION);
++  }
++  const HRESULT result =
++      sddl ? task->SetSecurityDescriptor(base::win::ScopedBstr(*sddl).Get(), 0) : E_FAIL;
++  LOG_IF(ERROR, FAILED(result)) << "Thoron's update task stays the administrators': " << std::hex
++                                << result;
++}
++
 +// Whether the person switched the task off (in Task Scheduler): an update
 +// keeps it off. The task under the second name counts when there is one: it is
 +// the one in use, and the person may have changed it since.
@@ -18780,7 +18827,8 @@ index 0000000000000000000000000000000000000000..6526bb2341aca60fb5706de28270f48c
 +  for (bool second : {true, false}) {
 +    Microsoft::WRL::ComPtr<IRegisteredTask> task;
 +    if (SUCCEEDED(folder->GetTask(base::win::ScopedBstr(ThoronUpdateTaskName(second)).Get(),
-+                                  &task))) {
++                                  &task)) &&
++        IsOurs(task.Get())) {
 +      VARIANT_BOOL enabled = VARIANT_TRUE;
 +      return SUCCEEDED(task->get_Enabled(&enabled)) && enabled == VARIANT_FALSE;
 +    }
@@ -18790,11 +18838,15 @@ index 0000000000000000000000000000000000000000..6526bb2341aca60fb5706de28270f48c
 +
 +HRESULT Register(ITaskFolder* folder, bool second, const std::wstring& xml) {
 +  Microsoft::WRL::ComPtr<IRegisteredTask> task;
-+  return folder->RegisterTask(
++  const HRESULT result = folder->RegisterTask(
 +      base::win::ScopedBstr(ThoronUpdateTaskName(second)).Get(), base::win::ScopedBstr(xml).Get(),
 +      TASK_CREATE_OR_UPDATE, base::win::ScopedVariant::kEmptyVariant,
 +      base::win::ScopedVariant::kEmptyVariant, TASK_LOGON_INTERACTIVE_TOKEN,
 +      base::win::ScopedVariant::kEmptyVariant, &task);
++  if (SUCCEEDED(result) && ::IsUserAnAdmin()) {
++    LetUserChange(task.Get());
++  }
++  return result;
 +}
 +
 +void Delete(ITaskFolder* folder, bool second) {
@@ -18906,10 +18958,10 @@ index 0000000000000000000000000000000000000000..6526bb2341aca60fb5706de28270f48c
 +}  // namespace installer
 diff --git a/chrome/installer/setup/thoron_update_task.h b/chrome/installer/setup/thoron_update_task.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..bde707b9999612b34c55dd1ee85178330082769a
+index 0000000000000000000000000000000000000000..a9c0c62353c3c5fefbac329b25b14688888ba24f
 --- /dev/null
 +++ b/chrome/installer/setup/thoron_update_task.h
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,62 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -18941,8 +18993,10 @@ index 0000000000000000000000000000000000000000..bde707b9999612b34c55dd1ee8517833
 +// P3.54: Windows gives a task that a program with administrator rights made to
 +// the administrators, and setup runs without those rights from then on. It
 +// may not change or remove such a task, which keeps naming the version folder
-+// of that time. The install then registers the person's own task under the
-+// second name; the old one starts nothing once its version folder is gone.
++// of that time. So setup with those rights lets the person change the task it
++// makes. For one made before it did so (up to Thoron 0.1.13), the install
++// registers the person's own task under the second name; the old one starts
++// nothing once its version folder is gone.
 +
 +// The task's name: one per user, as each user of the PC may have a per-user
 +// Thoron. `second` is the name used when Windows refuses a change of the task

@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-89%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-90%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 89% complete
+### 90% complete
 
-`██████████████████░░` **273 of 308** tasks done · 27 in progress · updated 2026-12-26
+`██████████████████░░` **277 of 308** tasks done · 26 in progress · updated 2026-12-28
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 93% | 42 / 45 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `█████████████████░░░` 87% | 47 / 54 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `██████████████████░░` 91% | 49 / 54 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `███████████████████░` 95% | 86 / 91 |
 
@@ -246,7 +246,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **S** [Security](ROADMAP.md#security-s) | `████████████████░░░░` 79% | 22 / 28 |
 | 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `█████████████░░░░░░░` 67% | 12 / 18 |
 | 🔄 | **D** [Docs](ROADMAP.md#docs-d) | `██████████████████░░` 92% | 11 / 12 |
-| 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████░░░░░░░░` 62% | 5 / 8 |
+| 🔄 | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `██████████████████░░` 88% | 7 / 8 |
 | ✅ | **B** [Branding](ROADMAP.md#branding-b) | `████████████████████` 100% | 8 / 8 |
 | ✅ | **R** [Rust tools](ROADMAP.md#rust-tools-r) | `████████████████████` 100% | 7 / 7 |
 
@@ -361,7 +361,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 47 / 54</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 49 / 54</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -389,9 +389,9 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P3.24** `ThoronSetup.exe` tries the network again before it gives up: started within seconds of a Windows logon it failed once with exit 4 (2026-12-15, P3.19), because it looks only once
 - ✅ **P3.25** An update keeps every Google sign-in: after the update to 0.1.5 the owner had to sign in to Google again in several profiles (2026-12-15). One cause is known and does not come back: 0.1.4 and 0.1.5 dropped Google's API keys (L.8), so a browser sign-in made with them stops working once. Suspected for later updates: Google's device-bound session cookies (DBSC, on by default in Chromium 159), whose key must still open after an update
 - ✅ **P3.26** The update mode in Settings: a switch for automatic, tell me, and off on Thoron's own page, for an installed and a portable copy; it writes the `update-mode` file that the browser and the daily task already read. Today the mode is changed with the portable package's `thoron_update.exe --mode`, or by writing the file by hand (`docs/user/UPDATES.md`)
-- 🔄 **P3.27** In the browser itself, a profile snapshot before a major update, and a way back: before it installs a release with a higher major version the browser takes the snapshot of P3.7 by itself (verified, the last 2 kept, next to `User Data`), and offers the way back of P3.8 with its warning and confirmation. Today a portable copy's command line has both; the browser takes no snapshot (the updates from 0.1.5 to 0.1.9, Chromium 159 to 160, ran without one), and an installed Thoron has no way back: Chromium's installer keeps no version before, so that part needs a design first
+- ✅ **P3.27** In the browser itself, a profile snapshot before a major update, and a way back: before it installs a release with a higher major version the browser takes the snapshot of P3.7 by itself (verified, the last 2 kept, next to `User Data`), and offers the way back of P3.8 with its warning and confirmation. Today a portable copy's command line has both; the browser takes no snapshot (the updates from 0.1.5 to 0.1.9, Chromium 159 to 160, ran without one), and an installed Thoron has no way back: Chromium's installer keeps no version before, so that part needs a design first
 - ✅ **P3.28** The installer reads Thoron's own registry keys: the mini installer still looks for an installed copy under upstream's key names (`docs/build/IDENTITY_LEFT.md`, section 1), finds none, and so takes every run that shows its window for a first install (a silent update is not affected)
-- 🔄 **P3.29** A bad release can be stopped: releases now go out before their long measurements, so there is a way to halt one. The halt needs nothing new in the copies people have: `update.json` (schema 1, which refuses a key it does not know) is signed again with a higher serial and names the last good release, so a copy still on that release finds itself current and installs nothing, and a copy that already took the bad one is never sent back (threat model U11): it says in plain words that its version was halted and that the fix comes with the next release, and such a look counts as a good one for P3.32. The signer refuses a lower version today, so the release tools get a `halt` command of their own, with its procedure. A new release is also taken up in steps: each copy waits its own share of a short window before it installs by itself, counted from the moment that copy first saw the version (kept beside the serial; the manifest's `published` moves at every renewal, so it cannot be the start), never longer than a limit fixed in the code, and with the share worked out on the PC and never sent. No wait for a `critical` release or for a person who asks on the About page. The limit is short for one more reason: a copy that skipped a critical release cannot know it, and it waits no longer than that. Today the browser looks 10 minutes after it starts and every 5 hours, an automatic per-user or portable copy off a metered connection installs at once, and nothing stops a release short of publishing a newer one
+- ✅ **P3.29** A bad release can be stopped: releases now go out before their long measurements, so there is a way to halt one. The halt needs nothing new in the copies people have: `update.json` (schema 1, which refuses a key it does not know) is signed again with a higher serial and names the last good release, so a copy still on that release finds itself current and installs nothing, and a copy that already took the bad one is never sent back (threat model U11): it says in plain words that its version was halted and that the fix comes with the next release, and such a look counts as a good one for P3.32. The signer refuses a lower version today, so the release tools get a `halt` command of their own, with its procedure. A new release is also taken up in steps: each copy waits its own share of a short window before it installs by itself, counted from the moment that copy first saw the version (kept beside the serial; the manifest's `published` moves at every renewal, so it cannot be the start), never longer than a limit fixed in the code, and with the share worked out on the PC and never sent. No wait for a `critical` release or for a person who asks on the About page. The limit is short for one more reason: a copy that skipped a critical release cannot know it, and it waits no longer than that. Today the browser looks 10 minutes after it starts and every 5 hours, an automatic per-user or portable copy off a metered connection installs at once, and nothing stops a release short of publishing a newer one
 - ✅ **P3.30** A new version that crashes at start is not kept: after an update, the starts that end in a crash before the first window is shown are counted (a start a person closes or one ended from outside does not count, and one good start clears the count), and after three in a row the previous version is started again and the person is told. The copy alone decides this, on its own PC; no manifest field can cause it (threat model U11). The failed version is passed over until the next release, which is taken as usual. A portable copy has the previous version as its way back (P3.12). An installed copy has none today, because the installer removes the old version's folder, so keeping it until the new version has started well is part of this task
 - ✅ **P3.31** No fetch without a time limit: the three small files of a look get a fixed limit and the package a watchdog for no progress, so a server that accepts the connection and never answers cannot hold the updater. Today the update client sets no limit, and a look that hangs keeps every later look waiting behind it
 - ✅ **P3.32** A look that fails is not silent: the browser keeps the time of the last look that verified a manifest, shows it on the About page, gives a notice after 14 days without one, and writes what each look and each install did into an `update.log` beside the update files (the Setup program too), with no address, path or personal data in it. Today the scheduled look drops its result, the update code writes no log line, and Chromium's own outdated-build check is off
@@ -605,15 +605,15 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>L · Legal & licensing</b> · 5 / 8</summary>
+<summary>🔄 <b>L · Legal & licensing</b> · 7 / 8</summary>
 
 - ✅ **L.1** Licence inventory of every patch (origin, author, licence); resolve pending sources (Debian, chromium-ubuntu-build, Vanadium, Supermium); rewrite or drop anything incompatible
 - ✅ **L.2** GPL compliance per release: source tag and Chromium tag in `BUILDINFO`, GPL text in the licence bundle, notes in the release
 - ✅ **L.3** Regenerate contributors and update `NOTICE` and `CREDITS` every release
-- ⬜ **L.4** Courtesy note to Alex313031 and gz83 introducing Thoron and its credits
-- ⬜ **L.5** Name and logo check: "Thoron" in trademark registries and existing software in target markets; logo similarity to other browser marks (for example Chrome's three-segment logo)
+- ✅ **L.4** Courtesy note to Alex313031 and gz83 introducing Thoron and its credits
+- 🔄 **L.5** Name and logo check: "Thoron" in trademark registries and existing software in target markets; logo similarity to other browser marks (for example Chrome's three-segment logo)
 - ✅ **L.6** No prebuilt or proprietary binaries in the repository: removed the Widevine CDM (Google proprietary, no redistribution right), Flash Player (Adobe, end-of-life), `shc`-compiled launchers whose embedded script cannot be verified, and prebuilt tools and packages; `thoron-audit binary-policy` enforces it
-- ⬜ **L.7** Remove those binaries from the repository's git history as well, and include them in the GitHub Support cache request (D.6)
+- ✅ **L.7** ~~Remove those binaries from the repository's git history as well~~: the history stays as it is (the owner's decision)
 - ✅ **L.8** Google API keys and OAuth credentials compiled in by upstream's `thorium-default-api-keys.patch` belong to Google and other projects; decide before the first release whether Thoron ships without them (Google sync, sign-in, translation and Safe Browsing then off, see S.14) or with keys of its own
 
 </details>

@@ -1,8 +1,8 @@
 // Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
 // LICENSE file.
 
-//! The tests of `sandbox-browser-update-check --published` (ROADMAP P3.26): its steps on a fake Sandbox, what it
-//! finds wrong, and what it refuses before a Sandbox is started. None is ever started here.
+//! The tests of `sandbox-browser-update-check --published` (ROADMAP P3.26, P3.27): its steps on a fake Sandbox, what
+//! it finds wrong, and what it refuses before a Sandbox is started. None is ever started here.
 
 use std::cell::Cell;
 use std::fs;
@@ -26,6 +26,9 @@ const TOLD: &str = "Thoron 0.1.12 is available. Updates are set to tell you only
 const WAITS: &str = "Thoron 0.1.12 is available: it installs by itself within 48 hours, as copies take a new version \
                      in turns; press Check again to install it now.";
 const RESULTS: &str = r"C:\ThoronTest\out\results.json";
+/// The older release's record: its line without the line end.
+const RECORD: &str =
+    "160.0.8195.4500 0.1.11 5 0123 normal https://github.com/KuchiSofts/thoron/releases/download/a.exe";
 
 fn results(s: &FakeSystem) -> Results {
     let text = s.text(RESULTS).unwrap();
@@ -54,8 +57,11 @@ fn sandbox() -> FakeSystem {
     s.put(r"C:\ThoronTest\in\install\thoron-installer.exe", b"MZ");
     s.web_texts = vec![(
         MANIFEST,
-        Ok(format!("{{\"critical\": false, \"version\": \"{NEWER}\"}}")),
+        Ok(format!(
+            "{{\"critical\": false, \"thoron_version\": \"0.1.12\", \"version\": \"{NEWER}\"}}"
+        )),
     )];
+    s.put(r"C:\ThoronTest\in\installed-release", format!("{RECORD}\n").as_bytes());
     s.run_codes.push(("schtasks.exe", 0));
     s.window_programs = vec![r"Application\thoron.exe"];
     s.running_starts = vec![1];
@@ -77,6 +83,10 @@ fn sandbox() -> FakeSystem {
         ),
         ("waits", json!({"last": WAITS, "switch": "auto"})),
         ("after", json!({"last": "Thoron is up to date", "switch": "auto"})),
+        (
+            "way-back",
+            thoron_qa::way_back_page::installed_as_wanted("0.1.12", "0.1.11"),
+        ),
     ] {
         s.put(
             &format!(r"C:\ThoronTest\out\drive-{name}.json"),
@@ -86,6 +96,32 @@ fn sandbox() -> FakeSystem {
     let (app_a, exe_a) = (app.clone(), exe.clone());
     let mode = format!(r"{app}\update-mode");
     let mode_a = mode.clone();
+    let (app_b, exe_b, update_b) = (app.clone(), exe.clone(), update.clone());
+    // the way back confirmed: the browser closes, Setup installs the older release and starts it
+    let go_back = move |s: &FakeSystem| {
+        let file = |name: &str| format!(r"{update_b}\{name}");
+        let record = s.text(&file("previous-release")).unwrap();
+        s.put(&file("installed-release"), record.as_bytes());
+        s.files.borrow_mut().remove(&file("previous-release"));
+        s.put(&file("passed-over"), NEWER.as_bytes());
+        s.modules.borrow_mut().clear();
+        s.modules.borrow_mut().push(format!(r"{app_b}\{OLDER}\chrome.dll"));
+        s.versions.borrow_mut().retain(|(file, _)| *file != exe_b);
+        s.versions.borrow_mut().push((exe_b.clone(), OLDER.into()));
+        let mut log = s.text(&file("update.log")).unwrap();
+        for step in [
+            "started",
+            "downloaded",
+            "closed",
+            "passed_over",
+            "installed",
+            "downgrade_version_deleted",
+        ] {
+            log += &format!("20261225T000100Z way_back step={step} from={NEWER} to={OLDER}\n");
+        }
+        log += &format!("20261225T000200Z way_back_done step=back from={NEWER} to={OLDER} exit=0\n");
+        s.put(&file("update.log"), log.as_bytes());
+    };
     s.on_args = vec![
         (
             "installer.exe --silent",
@@ -110,7 +146,10 @@ fn sandbox() -> FakeSystem {
             "schtasks.exe /Run /I",
             Box::new(move |s: &FakeSystem| {
                 assert!(!s.running("thoron"), "the browser runs beside the daily task");
-                let ended = if s.text(&mode).as_deref() != Some("auto\n") {
+                let file = |name: &str| format!(r"{update}\{name}");
+                let ended = if s.text(&file("passed-over")).as_deref() == Some(NEWER) {
+                    format!("exit=8 reason=passed_over version={NEWER} installed={OLDER}")
+                } else if s.text(&mode).as_deref() != Some("auto\n") {
                     format!("exit=9 reason=mode_notify installed={OLDER}")
                 } else if s.text(&format!(r"{update}\take-up")).as_deref() != Some("share 0\n") {
                     format!("exit=11 reason=take_up version={NEWER} installed={OLDER}")
@@ -120,14 +159,21 @@ fn sandbox() -> FakeSystem {
                     s.modules.borrow_mut().push(dll);
                     s.versions.borrow_mut().retain(|(file, _)| *file != exe);
                     s.versions.borrow_mut().push((exe.clone(), NEWER.into()));
+                    let record = s
+                        .text(&file("installed-release"))
+                        .expect("no record of the older release");
+                    s.put(&file("previous-release"), record.as_bytes());
+                    s.put(&file("installed-release"), b"the newer release's\n");
                     format!("exit=0 reason=installed version={NEWER} installed={OLDER}")
                 };
+                let log = s.text(&file("update.log")).unwrap_or_default();
                 s.put(
-                    &format!(r"{update}\update.log"),
-                    format!("20261225T000000Z setup_ended scheduled=yes {ended}\n").as_bytes(),
+                    &file("update.log"),
+                    format!("{log}20261225T000000Z setup_ended scheduled=yes {ended}\n").as_bytes(),
                 );
             }),
         ),
+        ("go-back-drive installed", Box::new(go_back)),
     ];
     s
 }
@@ -141,7 +187,7 @@ fn test_automatic_is_chosen_thoron_closed_and_the_daily_task_installs() {
     let update = format!(r"{}\Thoron\Update", s.env("LOCALAPPDATA"));
     // the task run once, after Thoron closed, with a share of 0 by then
     let task = format!("schtasks.exe /Run /I /TN ThoronUpdateTaskUser{SID}");
-    assert_eq!(done(&s).iter().filter(|l| **l == task).count(), 1);
+    assert_eq!(done(&s).iter().filter(|l| **l == task).count(), 2);
     assert!(position(&s, "drive-waits") < position(&s, "drive close"));
     assert!(position(&s, "drive close") < position(&s, &task));
     assert_eq!(s.text(&format!(r"{update}\take-up")).unwrap(), "share 0\n");
@@ -150,7 +196,7 @@ fn test_automatic_is_chosen_thoron_closed_and_the_daily_task_installs() {
         .into_iter()
         .filter(|l| l.starts_with("start ") && l.contains(r"Application\thoron.exe"))
         .collect();
-    assert_eq!(starts.len(), 2);
+    assert_eq!(starts.len(), 3);
     for start in starts {
         assert!(
             !start.contains("host-resolver-rules") && !start.contains("certificate"),
@@ -158,7 +204,11 @@ fn test_automatic_is_chosen_thoron_closed_and_the_daily_task_installs() {
         );
     }
     assert!(!done(&s).iter().any(|l| l.contains("serve-github")));
-    assert_eq!(found["reached"], json!("next start"));
+    // the way back is pressed after that, and the task run once more after it
+    let last_task = done(&s).iter().rposition(|l| *l == task).unwrap();
+    assert!(position(&s, "drive-after") < position(&s, "go-back-drive installed"));
+    assert!(position(&s, "go-back-drive installed") < last_task);
+    assert_eq!(found["reached"], json!("task after the way back"));
 }
 
 #[test]
@@ -249,11 +299,100 @@ fn test_what_went_wrong_is_named() {
     let mut out = Vec::new();
     assert_eq!(report(&good, OLDER, NEWER, &mut out), 0);
     let said = String::from_utf8(out).unwrap();
-    assert!(said.contains(SHARE_NOTE), "{said}");
+    assert!(said.contains(SHARE_NOTE) && said.contains(RECORD_NOTE), "{said}");
     assert!(
         said.ends_with(&format!("(--published, {OLDER} to {NEWER}): PASSED\n")),
         "{said}"
     );
+}
+
+/// The way back's own findings: each thing that can go wrong is named, and only it.
+#[test]
+fn test_what_went_wrong_on_the_way_back_is_named() {
+    let s = sandbox();
+    logon(&s, Some(MODE), &mut Vec::new());
+    let good = results(&s);
+    let line = |step: &str, to: &str| format!("x way_back step={step} from={NEWER} to={to}");
+    let log = |steps: &[&str]| json!(steps.iter().map(|step| line(step, OLDER)).collect::<Vec<_>>());
+    let back = &["way_back"][..];
+    for (path, value, words) in [
+        (
+            &["way_back", "previous"][..],
+            json!(null),
+            "the copy's release before is",
+        ),
+        (&["way_back", "started"], json!(false), "did not start for it"),
+        (&["way_back", "page", "closed"], json!(false), "did not close after"),
+        (&["way_back", "page", "page", "label"], json!(""), "page: label is"),
+        (
+            &["way_back", "page", "warning", "body"],
+            json!("Go"),
+            "warning: body is",
+        ),
+        (&["way_back", "log"], json!([]), "update.log does not say"),
+        (
+            &["way_back", "log"],
+            log(&["started", "download_failed"]),
+            "update.log does not say",
+        ),
+        (
+            &["way_back", "log"],
+            log(&[
+                "started",
+                "downloaded",
+                "closed",
+                "passed_over",
+                "installed",
+                "install_failed",
+            ]),
+            "update.log does not say",
+        ),
+        (&["way_back", "running"], json!([NEWER]), "Thoron runs from"),
+        (&["way_back", "running"], json!([OLDER, NEWER]), "Thoron runs from"),
+        (&["way_back", "version"], json!(NEWER), "thoron.exe is"),
+        (&["way_back", "closed"], json!(false), "did not close when asked"),
+        (&["way_back", "passed_over"], json!(null), "records are passed-over ''"),
+        (&["way_back", "installed_release"], json!("x"), "installed-release 'x'"),
+        (&["way_back", "previous_release"], json!(RECORD), "and none"),
+        (
+            &["task_after", "ended"],
+            json!(format!(
+                "x setup_ended scheduled=yes exit=0 reason=installed version={NEWER}"
+            )),
+            "did not pass",
+        ),
+        (&["version_after"], json!(NEWER), "did not pass"),
+    ] {
+        let mut r = good.clone();
+        let mut at: &mut Value = r.get_mut(path[0]).unwrap();
+        for key in &path[1..] {
+            at = &mut at[*key];
+        }
+        *at = value;
+        let found = problems(&r, OLDER, NEWER);
+        assert_eq!(found.len(), 1, "{path:?}: {found:?}");
+        assert!(found[0].contains(words), "{path:?}: {found:?}");
+    }
+    // a run that never came to it does not pass
+    let mut r = good;
+    r.remove(back[0]);
+    assert!(problems(&r, OLDER, NEWER).len() > 5);
+}
+
+/// A page whose way back was not confirmed starts no Setup, so nothing is waited for.
+#[test]
+fn test_a_way_back_that_was_not_confirmed_is_not_waited_for() {
+    let mut s = sandbox();
+    s.on_args.retain(|(part, _)| *part != "go-back-drive installed");
+    s.put(
+        r"C:\ThoronTest\out\drive-way-back.json",
+        b"{\"error\": \"RuntimeError: nothing to press\"}",
+    );
+    let from = s.now_ms();
+    assert_eq!(logon(&s, Some(MODE), &mut Vec::new()), 0);
+    assert!(s.now_ms() - from < WAY_BACK_LIMIT, "{} ms", s.now_ms() - from);
+    let found = problems(&results(&s), OLDER, NEWER);
+    assert!(found.iter().any(|p| p.contains("the page's run stopped")), "{found:?}");
 }
 
 /// A release folder with one installer and its SHA256SUMS.
@@ -268,6 +407,10 @@ fn release(temp: &Temp, name: &str) -> PathBuf {
         format!("{sum}  thoron-win-x64-avx2-installer.exe\n"),
     )
     .unwrap();
+    let full = json!({"sha256": sum, "size": name.len(), "url": "https://github.com/KuchiSofts/thoron/a.exe"});
+    let manifest = json!({"version": OLDER, "thoron_version": "0.1.11", "critical": false,
+        "packages": {"win-x64-sse4": {"portable": {}}, "win-x64-avx2": {"installed": {"full": full}}}});
+    fs::write(folder.join("update.json"), thoron_qa::py::compact(&manifest)).unwrap();
     file
 }
 
@@ -282,6 +425,23 @@ fn test_only_a_file_its_release_names_is_taken() {
     fs::remove_file(file.with_file_name("SHA256SUMS")).unwrap();
     let said = published_sha256(&file).unwrap_err().to_string();
     assert!(said.contains("no SHA256SUMS"), "{said}");
+}
+
+/// The record is the one line ThoronSetup reads: `ReleaseRecordText` of release_record.cc.
+#[test]
+fn test_the_older_release_s_record_is_made_from_its_manifest() {
+    let temp = Temp::new("published-record");
+    let file = release(&temp, "older");
+    let sum = published_sha256(&file).unwrap();
+    assert_eq!(
+        release_record(&file, &sum).unwrap(),
+        format!("{OLDER} 0.1.11 5 {sum} normal https://github.com/KuchiSofts/thoron/a.exe\n")
+    );
+    let said = release_record(&file, "00").unwrap_err().to_string();
+    assert!(said.contains("does not name its SHA-256 00"), "{said}");
+    fs::remove_file(file.with_file_name("update.json")).unwrap();
+    let said = release_record(&file, &sum).unwrap_err().to_string();
+    assert!(said.contains("no update.json"), "{said}");
 }
 
 #[test]
@@ -318,7 +478,8 @@ fn test_the_sandbox_gets_the_older_installer_the_program_and_the_network() {
     let temp = Temp::new("published-work");
     fs::write(temp.path().join("thoron-qa-sandbox-inside.exe"), b"MZ").unwrap();
     let work = temp.path().join("work");
-    prepare(&release(&temp, "older"), &work, temp.path()).unwrap();
+    prepare(&release(&temp, "older"), "a record\n", &work, temp.path()).unwrap();
+    assert_eq!(fs::read(work.join("in/installed-release")).unwrap(), b"a record\n");
     assert!(work.join("in/install/thoron-win-x64-avx2-installer.exe").is_file());
     assert!(work.join("in/read_status.js").is_file());
     assert!(work.join("in/tools/thoron-qa-sandbox-inside.exe").is_file());

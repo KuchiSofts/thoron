@@ -119,8 +119,8 @@ fn act_of(case: &str) -> &'static str {
     }
 }
 
-/// The page driven for `case`, ten minutes at most.
-fn drive_page(system: &dyn System, case: &str) -> Step<()> {
+/// The page driven with `act`, ten minutes at most; what it saw goes to `drive-<case>.json`.
+pub(crate) fn drive_page(system: &dyn System, case: &str, act: &str) -> Step<()> {
     let file = uc::out_path(&format!("drive-{case}.json"));
     let how = Start {
         no_new_window: true,
@@ -129,7 +129,7 @@ fn drive_page(system: &dyn System, case: &str) -> Step<()> {
     };
     let args = [
         DRIVE.to_string(),
-        act_of(case).to_string(),
+        act.to_string(),
         DEVTOOLS.to_string(),
         format!("\"{file}\""),
     ];
@@ -181,7 +181,7 @@ fn one_case(system: &dyn System, base: &str, case: &str, new: &str, old: &str, m
     flags.push(format!("--remote-debugging-port={DEVTOOLS}"));
     let devtools = start_thoron_at(system, &launcher, &flags, DEVTOOLS)?;
 
-    drive_page(system, case)?;
+    drive_page(system, case, act_of(case))?;
     let mut fields = vec![
         ("first_window", Ps::Bool(first_window)),
         ("second_window", Ps::Bool(second_window)),

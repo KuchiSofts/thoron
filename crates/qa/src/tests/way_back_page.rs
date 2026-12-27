@@ -13,7 +13,10 @@ use thoron_common::pyjson::{json, Value};
 
 use super::Temp;
 use crate::py;
-use crate::way_back_page::{as_wanted, copy_problems, drive, js_way_back, problems, Act, Expected, Left, Waits};
+use crate::way_back_page::{
+    as_wanted, copy_problems, drive, drive_installed, installed_as_wanted, installed_problems, js_way_back, problems,
+    Act, Expected, Left, Waits,
+};
 
 const NEW: &str = "161.0.8300.4501";
 const OLD: &str = "160.0.8195.4505";
@@ -28,6 +31,9 @@ struct Browser {
     /// The browser never starts again; it starts as the version it was.
     ends: bool,
     stays_new: bool,
+    /// An installed copy: its words, and its browser closes for ThoronSetup.
+    installed: bool,
+    closed: bool,
     // where it is
     starts: usize,
     old: bool,
@@ -55,6 +61,17 @@ impl Browser {
             );
         }
         body += &format!("Thoron {OLD} lacks the fixes of Thoron {NEW}.");
+        let mut help = format!(
+            "The version this copy ran before Thoron {NEW}. It is still in this copy's folder, so nothing is downloaded."
+        );
+        if self.installed {
+            help = format!("The version this computer ran before Thoron {NEW}, downloaded again from its release");
+            body = format!(
+                "Thoron closes, downloads Thoron {OLD} again, installs it in place of Thoron {NEW} and starts again. \
+                 The version left is skipped until a newer release comes out. Thoron {OLD} lacks the fixes of Thoron \
+                 {NEW}."
+            );
+        }
         let (title, body, confirm) = match self.dialog {
             "confirm" => (format!("Go back to Thoron {OLD}?"), body, "Go back"),
             "no-snapshot" => (
@@ -80,7 +97,7 @@ impl Browser {
         json!({
             "about": "Version 1.2.3",
             "label": format!("Go back to Thoron {OLD}"),
-            "help": format!("The version this copy ran before Thoron {NEW}. It is still in this copy's folder, so nothing is downloaded."),
+            "help": help,
             "no_copy": no_copy, "failed": "", "title": title, "body": body, "confirm": confirm
         })
     }
@@ -122,7 +139,9 @@ impl Browser {
             _ => "",
         };
         if button == "confirm" && !second {
-            if self.asks {
+            if self.installed {
+                self.closed = !self.ends;
+            } else if self.asks {
                 self.asked = true;
             } else if !self.ends {
                 self.restart(true);
@@ -194,6 +213,9 @@ fn serve(mut stream: TcpStream, port: u16, browser: &Mutex<Browser>) -> Option<(
     let path = request.split(' ').nth(1)?.to_string();
     if !path.starts_with("/devtools/") {
         let mut b = browser.lock().unwrap();
+        if b.closed {
+            return None;
+        }
         let answer = if path == "/json/version" {
             let version = if b.old { OLD } else { NEW };
             json!({"Browser": format!("Chrome/{version}"),
@@ -247,8 +269,10 @@ fn serve(mut stream: TcpStream, port: u16, browser: &Mutex<Browser>) -> Option<(
     Some(())
 }
 
-/// [`drive`] with the stand-in: what it wrote, and the stand-in as it was at the end.
+/// [`drive`] with the stand-in ([`drive_installed`] for an installed copy): what it wrote, and the stand-in as it
+/// was at the end.
 fn run(act: Act, browser: Browser) -> (Value, Browser) {
+    let installed = browser.installed;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let browser = Arc::new(Mutex::new(browser));
@@ -262,7 +286,11 @@ fn run(act: Act, browser: Browser) -> (Value, Browser) {
     let work = Temp::new("way-back");
     let file = work.path().join("seen.json");
     let waits = Waits { row: 1.0, settle: 0.1 };
-    drive(port, act, &waits, &file).unwrap();
+    if installed {
+        drive_installed(port, &waits, &file).unwrap();
+    } else {
+        drive(port, act, &waits, &file).unwrap();
+    }
     let seen = py::loads(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let picture = |name: &str| std::fs::read(work.path().join(format!("seen-{name}.png"))).ok();
     let pictures = ["page", "warning", "second-warning"].map(|name| picture(name).as_deref() == Some(b"a picture"));
@@ -332,6 +360,29 @@ fn a_way_back_called_off_leaves_the_offer_and_the_next_restart_goes_nowhere() {
     );
     assert_eq!(browser.starts, 1);
     assert!(!browser.old);
+}
+
+#[test]
+fn an_installed_copy_s_way_back_ends_with_its_browser_gone() {
+    let copy = |ends: bool| Browser {
+        installed: true,
+        ends,
+        ..Browser::default()
+    };
+    let (seen, browser) = run(Act::GoBack, copy(false));
+    assert_eq!(installed_problems(&seen, NEW, OLD), Vec::<String>::new(), "{seen:?}");
+    assert_eq!(browser.pressed, ["button", "cancel", "button", "confirm"]);
+    // the browser stays: Setup would wait for it
+    let (seen, _) = run(Act::GoBack, copy(true));
+    let said = installed_problems(&seen, NEW, OLD);
+    assert_eq!(said, ["the browser did not close after the way back was confirmed"]);
+    // the words of a copy that keeps its version before are not an installed copy's
+    let (kept, _) = run(Act::GoBack, Browser::default());
+    assert!(installed_problems(&kept, NEW, OLD).len() >= 4);
+    assert_eq!(
+        installed_problems(&installed_as_wanted(NEW, OLD), NEW, OLD),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

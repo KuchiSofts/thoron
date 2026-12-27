@@ -9,6 +9,11 @@
 //! The daily task, not the browser, has to be what installs: choosing Automatic is a look of the browser too. So the
 //! copy's share of the staged take-up (P3.29) is 1 while the browser runs, which leaves the release to the copy's
 //! turn, and 0 once Thoron is closed, so that the task does not wait.
+//!
+//! Then the way back (ROADMAP P3.27), pressed on the About page: the copy's own ThoronSetup downloads the older
+//! release from GitHub again, installs it and starts it, and the daily task after it leaves the newer one alone. A
+//! copy goes back only to a release it has a record of, and one installed by hand from the full installer has none of
+//! its first release. So the check puts the record there that ThoronSetup writes, made from that release's manifest.
 
 use std::fs;
 use std::io::Write;
@@ -21,7 +26,7 @@ use thoron_qa::about_updater_check::READ_STATUS;
 use thoron_qa::about_updater_states_check::{self as st, says, waits_its_turn};
 use thoron_qa::error::{Error, Result};
 use thoron_qa::sandbox_install_check::Results;
-use thoron_qa::{files, py};
+use thoron_qa::{files, py, way_back_page};
 
 use crate::browser_update_cases::{
     daily_task, log_value, mode_file, seed_share, seen, shown, text_at, texts, texts_at, yes_at, Copy,
@@ -29,6 +34,7 @@ use crate::browser_update_cases::{
 use crate::install_logon::module_version;
 use crate::logon::{self, System};
 use crate::sandbox_browser_update_check::{self as bu, Step, PROGRAMS};
+use crate::sandbox_go_back_check::drive_page;
 use crate::update_checks::{self as uc, Hooks};
 
 /// The logon's mode, and the option without its dashes.
@@ -39,12 +45,24 @@ pub const MANIFEST: &str = "https://github.com/KuchiSofts/thoron/releases/latest
 pub const NETWORK_LIMIT: i64 = 300_000;
 /// How long the daily task may take to download the installer (over 200 MB) and install it, in milliseconds.
 pub const TASK_LIMIT: i64 = 1_800_000;
+/// How long the way back's Setup may take to download the older installer and install it, in milliseconds.
+pub const WAY_BACK_LIMIT: i64 = 1_800_000;
 /// The whole run's time, in seconds: every step at its own limit fits in it.
-pub const TIMEOUT: f64 = 4500.0;
+pub const TIMEOUT: f64 = 7800.0;
+/// The copy's records of the release it runs and of the one before it (`release_record.h`).
+pub const INSTALLED_RELEASE: &str = "installed-release";
+const PREVIOUS_RELEASE: &str = "previous-release";
+/// The way back's name in the results and in its drive's file.
+const WAY_BACK: &str = "way-back";
 /// What a pass does not show, said with every report.
 pub const SHARE_NOTE: &str = "the check set this copy's share of the staged take-up (ROADMAP P3.29): 1 while its \
                               browser ran, so the browser left the release to the daily task, and 0 before the task \
                               ran. A copy nobody touches waits its own share of up to 48 hours first";
+
+/// What the way back's part does not show either.
+pub const RECORD_NOTE: &str = "the check wrote the older release's record (installed-release), as ThoronSetup does \
+                               when it installs a release. A copy installed by hand from the full installer has no \
+                               such record of its first release, and its way back after its second update";
 
 /// The Sandbox's configuration: thoron-qa's with the network on, and the steps of `--published` at logon.
 pub fn wsb(work: &Path) -> String {
@@ -53,10 +71,10 @@ pub fn wsb(work: &Path) -> String {
 
 // --- inside the Sandbox ---------------------------------------------------------------------------------------------
 
-/// The build GitHub's newest release names, once the network is up. Its signature is not checked here: the copy does
+/// The build and the Thoron version GitHub's newest release names, once the network is up. Its signature is not checked here: the copy does
 /// that, and this only says what the copy is offered. Err: no answer, or a critical release, for which no copy waits
 /// its turn, so the browser would install it before the daily task.
-fn offered(system: &dyn System) -> Step<String> {
+fn offered(system: &dyn System) -> Step<(String, String)> {
     let end = system.now_ms() + NETWORK_LIMIT;
     let text = loop {
         match system.web_text(MANIFEST, 20.0) {
@@ -73,7 +91,10 @@ fn offered(system: &dyn System) -> Step<String> {
                 .into(),
         );
     }
-    Ok(py::str_of(manifest.get("version")))
+    Ok((
+        py::str_of(manifest.get("version")),
+        py::str_of(manifest.get("thoron_version")),
+    ))
 }
 
 /// The version folders the running browser loaded its files from.
@@ -94,7 +115,9 @@ pub fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
     let copy = Copy::per_user(system);
     let flags = bu::plain_flags();
     bu::mark(system, r, "network");
-    r.set("offered", Ps::Str(offered(system)?));
+    let (build, thoron) = offered(system)?;
+    r.set("offered", Ps::Str(build));
+    r.set("offered_thoron", Ps::Str(thoron));
     bu::install(system, r, &[], &copy.exe)?;
 
     bu::mark(system, r, "page");
@@ -130,6 +153,14 @@ pub fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
 
     bu::mark(system, r, "task");
     seed_share(system, &copy.update, 0.0);
+    let record = system
+        .read(&logon::inside_path(&["in", INSTALLED_RELEASE]))
+        .and_then(|record| {
+            system.write_bytes(&logon::join(&copy.update, INSTALLED_RELEASE), &record)?;
+            Ok(record)
+        })
+        .map_err(|e| format!("the older release's record: {}", logon::system_message(&e)))?;
+    r.set("record", Ps::Str(String::from_utf8_lossy(&record).trim().into()));
     let task = daily_task(system, &copy.update, TASK_LIMIT)?;
     r.set("task", task);
     r.set("after_task", {
@@ -156,6 +187,68 @@ pub fn steps(system: &dyn System, r: &mut Ps) -> Step<()> {
             ("closed", Ps::Bool(closed)),
         ]),
     );
+    if !closed {
+        return Err("Thoron did not close, so its way back would not be the only browser of the copy".into());
+    }
+    way_back(system, &copy, &flags, r)
+}
+
+/// The way back pressed on the About page, what ThoronSetup made of it, and the daily task after it.
+fn way_back(system: &dyn System, copy: &Copy, flags: &[String], r: &mut Ps) -> Step<()> {
+    bu::mark(system, r, "way back");
+    let record = |name: &str| {
+        logon::read_text(system, &logon::join(&copy.update, name)).map_or(Ps::Null, |text| Ps::Str(text.trim().into()))
+    };
+    let lines = || {
+        let log = logon::read_text(system, &logon::join(&copy.update, "update.log")).unwrap_or_default();
+        logon::lines_of(&log)
+            .into_iter()
+            .filter(|line| line.contains(" way_back"))
+            .collect::<Vec<_>>()
+    };
+    let before = record(PREVIOUS_RELEASE);
+    let started = bu::start_thoron(system, &copy.exe, flags)?;
+    drive_page(system, WAY_BACK, way_back_page::INSTALLED)?;
+    let page = bu::drive_found(system, WAY_BACK).unwrap_or(Ps::Null);
+    // a page that was not confirmed starts no Setup
+    let confirmed = matches!(page.get("closed"), Some(Ps::Bool(true)));
+    let end = system.now_ms() + if confirmed { WAY_BACK_LIMIT } else { 0 };
+    let ended = |line: &String| {
+        [" way_back_done ", " way_back_failed "]
+            .iter()
+            .any(|word| line.contains(word))
+    };
+    while !lines().iter().any(ended) && system.now_ms() < end {
+        system.sleep(2000);
+    }
+    // Setup starts Thoron again itself, so without this run's DevTools port
+    let end = system.now_ms() + if confirmed { 90_000 } else { 0 };
+    while !system.running("thoron") && system.now_ms() < end {
+        system.sleep(1000);
+    }
+    system.sleep(20_000);
+    let running = running_versions(system);
+    let closed = uc::close_browser(system);
+    r.set(
+        "way_back",
+        Ps::ordered([
+            ("previous", before),
+            ("started", Ps::Bool(started)),
+            ("page", page),
+            ("log", texts(lines())),
+            ("running", texts(running)),
+            ("closed", Ps::Bool(closed)),
+            ("version", bu::version_of(system, &copy.exe)),
+            ("passed_over", record("passed-over")),
+            ("installed_release", record(INSTALLED_RELEASE)),
+            ("previous_release", record(PREVIOUS_RELEASE)),
+        ]),
+    );
+
+    bu::mark(system, r, "task after the way back");
+    let task = daily_task(system, &copy.update, 300_000)?;
+    r.set("task_after", task);
+    r.set("version_after", bu::version_of(system, &copy.exe));
     Ok(())
 }
 
@@ -252,6 +345,77 @@ pub fn problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
             shown(&line)
         ));
     }
+    out.extend(way_back_problems(r, older, newer));
+    out
+}
+
+/// What went wrong on the way back and in the daily task after it.
+fn way_back_problems(r: &Results, older: &str, newer: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let at = |key: &str| text_at(r, &["way_back", key]);
+    let record = text_at(r, &["record"]);
+    if record.split(' ').next() != Some(older) || at("previous") != record {
+        out.push(format!(
+            "way back: after the update the copy's release before is {}, not the one it was given ({})",
+            shown(&at("previous")),
+            shown(&record)
+        ));
+    }
+    if !yes_at(r, &["way_back", "started"]) {
+        out.push("way back: Thoron did not start for it".into());
+    }
+    let nothing = Value::Null;
+    let page = r.get("way_back").and_then(|o| o.get("page")).unwrap_or(&nothing);
+    let (new, old) = (
+        text_at(r, &["offered_thoron"]),
+        record.split(' ').nth(1).unwrap_or_default(),
+    );
+    out.extend(
+        way_back_page::installed_problems(page, &new, old)
+            .into_iter()
+            .map(|p| format!("way back: {p}")),
+    );
+    // each line: its time, the event, step=, from=, to=, exit=
+    let log = texts_at(r, &["way_back", "log"]);
+    let steps: Vec<&str> = log.iter().map(|line| log_value(line, "step")).collect();
+    let both = |line: &String| log_value(line, "from") == newer && log_value(line, "to") == older;
+    let wanted = ["started", "downloaded", "closed", "passed_over", "installed"];
+    if !wanted.iter().all(|step| steps.contains(step)) || steps.last() != Some(&"back") || !log.iter().all(both) {
+        out.push(format!(
+            "way back: update.log does not say that {older} was downloaded and installed over {newer}: {}",
+            thoron_common::python::list(&log)
+        ));
+    }
+    let running = texts_at(r, &["way_back", "running"]);
+    if running != [older] || at("version") != older {
+        out.push(format!(
+            "way back: Thoron runs from {} and thoron.exe is {}, not {older}",
+            thoron_common::python::list(&running),
+            shown(&at("version"))
+        ));
+    }
+    if !yes_at(r, &["way_back", "closed"]) {
+        out.push("way back: the Thoron that Setup started did not close when asked".into());
+    }
+    let (over, now, before) = (at("passed_over"), at("installed_release"), at("previous_release"));
+    if over != newer || now != record || !before.is_empty() {
+        out.push(format!(
+            "way back: the copy's records are passed-over {}, installed-release {} and previous-release {}, not \
+             {newer}, the older release and none",
+            shown(&over),
+            shown(&now),
+            shown(&before)
+        ));
+    }
+    let (run, ended) = (text_at(r, &["task_after", "run"]), text_at(r, &["task_after", "ended"]));
+    let version = text_at(r, &["version_after"]);
+    if run != "0" || log_value(&ended, "reason") != "passed_over" || version != older {
+        out.push(format!(
+            "way back: the daily task after it did not pass {newer} over (schtasks {run}, update.log {}, thoron.exe {})",
+            shown(&ended),
+            shown(&version)
+        ));
+    }
     out
 }
 
@@ -278,6 +442,37 @@ pub fn published_sha256(file: &Path) -> Result<String> {
     }
 }
 
+/// The line ThoronSetup keeps of the release whose installer this is (`ReleaseRecordText`), from the release's
+/// update.json beside it. ValueError: there is none, or it names another installer.
+pub fn release_record(installer: &Path, sha256: &str) -> Result<String> {
+    let name = installer.file_name().unwrap_or_default().to_string_lossy();
+    let file = installer.with_file_name("update.json");
+    let text = fs::read_to_string(&file)
+        .map_err(|e| Error::Value(format!("no update.json of the release can be read beside {name} ({e})")))?;
+    let manifest = py::loads(&text)?;
+    let package = manifest
+        .get("packages")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|packages| packages.values())
+        .filter_map(|package| package.get("installed")?.get("full"))
+        .find(|full| full.get("sha256").and_then(Value::as_str) == Some(sha256))
+        .ok_or_else(|| {
+            Error::Value(format!(
+                "the update.json beside {name} does not name its SHA-256 {sha256}"
+            ))
+        })?;
+    let critical = manifest.get("critical") == Some(&Value::Bool(true));
+    Ok(format!(
+        "{} {} {} {sha256} {} {}\n",
+        py::str_of(manifest.get("version")),
+        py::str_of(manifest.get("thoron_version")),
+        py::str_of(package.get("size")),
+        if critical { "critical" } else { "normal" },
+        py::str_of(package.get("url"))
+    ))
+}
+
 /// The run in Windows Sandbox: its findings, and the two builds (older, newer). ValueError, before --work is touched
 /// or anything started: a Sandbox is open already, or a file is not a published one.
 pub fn run(
@@ -291,25 +486,29 @@ pub fn run(
     if let Some(why) = uc::sandbox_refusal(hooks) {
         return Err(Error::Value(why));
     }
-    published_sha256(installer)?;
+    let record = release_record(installer, &published_sha256(installer)?)?;
     published_sha256(newer_installer)?;
     let (older, newer) = bu::versions(installer, newer_installer)?;
-    prepare(installer, work, tools)?;
+    prepare(installer, &record, work, tools)?;
     let found = uc::run(hooks, work, "thoron-test.wsb", &wsb(work), timeout);
     Ok((found, older, newer))
 }
 
-/// The Sandbox's folders: the older installer, the script that reads the About page, and the program inside.
-pub fn prepare(installer: &Path, work: &Path, tools: &Path) -> Result<()> {
+/// The Sandbox's folders: the older installer and its release's record, the script that reads the About page, and
+/// the program inside.
+pub fn prepare(installer: &Path, record: &str, work: &Path, tools: &Path) -> Result<()> {
     uc::prepare_work(work, tools, &PROGRAMS[..1])?;
     let folder = work.join("in/install");
     fs::create_dir_all(&folder)?;
     files::copy2(installer, &folder.join(installer.file_name().unwrap_or_default()))?;
+    // byte for byte: a record with another line end is no record
+    fs::write(work.join("in").join(INSTALLED_RELEASE), record)?;
     files::write_text(&work.join("in/read_status.js"), READ_STATUS)?;
     Ok(())
 }
 
-/// The check's lines for a run: its findings, each problem, the share the check set, and the verdict; the exit status.
+/// The check's lines for a run: its findings, each problem, what the check itself set, and the verdict; the exit
+/// status.
 pub fn report(r: &Results, older: &str, newer: &str, out: &mut dyn Write) -> u8 {
     let found = problems(r, older, newer);
     let _ = writeln!(out, "{}", py::dumps_indent(&Value::Map(r.clone()), 1));
@@ -317,6 +516,7 @@ pub fn report(r: &Results, older: &str, newer: &str, out: &mut dyn Write) -> u8 
         let _ = writeln!(out, "FAIL  {problem}");
     }
     let _ = writeln!(out, "NOTE  {SHARE_NOTE}");
+    let _ = writeln!(out, "NOTE  {RECORD_NOTE}");
     let (verdict, code) = uc::verdict(&found);
     let _ = writeln!(
         out,

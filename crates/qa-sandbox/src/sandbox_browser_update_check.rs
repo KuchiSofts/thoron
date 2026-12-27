@@ -161,10 +161,11 @@ the newer build as Thoron 0.1.2):
                  installed copy reaches only the real GitHub, and the Sandbox has no network;
                  thoron-setup-check and the unit tests cover it
 
-With --published (ROADMAP P3.26), the daily task's update from the real releases, with the Sandbox's network on, no
-stand-in for github.com and no key: --installer is the last release's own installer and --newer the newest
-release's (read for its build number only; the copy downloads its own), each beside the SHA256SUMS of its release,
-which must name it. --installer is Thoron 0.1.11 or later (the update mode on the page, the staged take-up).
+With --published (ROADMAP P3.26, P3.27), the daily task's update from the real releases and the way back from it,
+with the Sandbox's network on, no stand-in for github.com and no key: --installer is the last release's own
+installer and --newer the newest release's (read for its build number only; the copy downloads its own), each beside
+the SHA256SUMS of its release, which must name it, and --installer beside its release's update.json too. --installer
+is Thoron 0.1.12 or later (the way back), of the same Chromium major version as --newer.
 
     network      github.com is reached, and its newest release is noted; a critical one stops the check, as no copy
                  waits its turn for it and the browser would install it first
@@ -175,6 +176,12 @@ which must name it. --installer is Thoron 0.1.11 or later (the update mode on th
     task         the share is set to 0, and the registered task is run once (schtasks /Run /I): update.log says
                  `setup_ended scheduled=yes exit=0 reason=installed` with both builds, and thoron.exe is the newer
     next start   Thoron runs from the newer version's folder, and its About page says it is up to date
+    way back     (P3.27) the About page offers the older release; its warning is cancelled once, then confirmed.
+                 Thoron closes, its own ThoronSetup downloads the older release's installer from GitHub, installs it
+                 and starts Thoron: update.log has each step, the older version runs, `passed-over` names the newer
+                 one, and the daily task run after it leaves that one alone. The check puts the older release's
+                 record (`installed-release`) there before the update, as ThoronSetup does when it installs a
+                 release: a copy installed by hand from the full installer has none of its first release
 
 The build must trust the key the manifest is signed with: a release build holds Thoron's key, so give its private
 half with `--manifest-key` (the file the key ceremony unlocked; never printed); a build that trusts the published
@@ -1322,7 +1329,8 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         ),
         Opt::new("--published", Kind::Flag).help(
             "in place of the update: the last published release, installed with the network on and set to Automatic on \
-             its About page, is updated to the newest one on GitHub by its daily task (ROADMAP P3.26)",
+             its About page, is updated to the newest one on GitHub by its daily task (ROADMAP P3.26), and goes \
+             back from its About page (P3.27)",
         ),
         Opt::new("--timeout", Kind::Float),
         shared::tools_option(),

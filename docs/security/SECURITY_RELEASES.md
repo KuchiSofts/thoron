@@ -616,7 +616,8 @@ and the cause becomes a roadmap task.
 [ ] The owner has read and published the draft
 [ ] Windows, once it is published (not a critical release, for which no copy waits its turn):
     thoron-qa-sandbox sandbox-browser-update-check --published --installer <the last release's installer>
-    --newer <this release's installer> --work <scratch dir>, each beside its SHA256SUMS: PASSED (ROADMAP P3.26)
+    --newer <this release's installer> --work <scratch dir>, each beside its SHA256SUMS and update.json: PASSED
+    (the daily task's update, then the way back from the About page; ROADMAP P3.26, P3.27)
 [ ] Wiki published; advisory published (class E, F); issue closed
 [ ] Deferred checks listed, with a date; section 8 filled in
 [ ] The long measurements run and recorded (thoron-release follow-up record): the 8 h soak and the benchmark

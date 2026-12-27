@@ -368,9 +368,12 @@ on a test copy made around the build with a profile of its own:
 
 - `thoron-qa-portable portable-passphrase-check`: the lock from end to end on Windows: locking, the unlock
   window, the recovery key, "Remember this PC", a change of the passphrase, a changed key file, the removal, a
-  missing key file, and the saved values encrypted again with the lock's own key.
+  missing key file, the saved values encrypted again with the lock's own key, and a database that is there only as
+  its kept copy, in a folder that takes no new file: the start says so and quits, and the next one puts it back.
+  14 steps of 14 on the published Thoron 0.1.13, 2026-12-28.
 - `thoron-qa-sandbox sandbox-portable-passphrase-check`: a copy locked on this PC opens on another one, Windows
-  Sandbox.
+  Sandbox. Also made there: a copy whose lock was removed on another PC, which must ask once whether to start without
+  its old sign-ins, and one that never had a lock, which must ask nothing.
 - `thoron-qa-portable passphrase-memory-check`: whether a passphrase or a recovery key is left in the browser
   process's memory, after the unlock window and, from 0.1.13, after each step of `chrome://thoron-portable` (the
   lock, a change of the passphrase, a new recovery key, the removal). After the unlock window it finds nothing.

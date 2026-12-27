@@ -292,7 +292,7 @@ Residual risks:
     (`ThePreLockFlagIsSignedWithTheRest`), `components/thoron_portable_key/pre_lock_file_fuzzer.cc`
     (`docs/security/fuzzing/LATEST.md`: 3.3M inputs, 0 findings), and
     `thoron-qa-portable portable-passphrase-check` (`crates/qa-portable/src/tests/portable_passphrase_check.rs`,
-    steps `remove`, `relock-remove`, `legacy-lock`, `new-key`).
+    steps `remove`, `relock-remove`, `at-risk`, `legacy-lock`, `new-key`).
 11. A saved value can still be moved inside a database. Chromium's format (AES-256-GCM with no associated
     data) says nothing about what a value is for, so someone who can write to the drive can copy the
     encrypted password of one site into another site's row of `logins`, and Chromium fills it there once

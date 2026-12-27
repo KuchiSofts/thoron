@@ -15,6 +15,7 @@ Explanations live in the design docs under `docs/design/`.
 - **UI (Thoron 0.1.14):** the tab of a new tab page has Thoron's own mark as its icon, where it still had Chrome's logo in grey, and the footer of the payment dialog shows Thoron's name and logo, where it said "chromium" (ROADMAP P2.45).
 
 ### Fixed
+- **Checks:** `thoron-key-ceremony` and `thoron-sandbox-sse4-sde-check` also see a Windows Sandbox opened by the app of Windows 11 24H2, as `thoron-qa` and `thoron-qa-sandbox` have since 0.1.13. They looked for the older window's process only, so they would have started beside an open one, and only one can run at a time. The list of processes is now in one place (`crates/common/src/windows_sandbox.rs`).
 - **Release tools:** the release notes name Thoron's own patches added, removed and changed since the last release. `thoron-release release prepare` never compared them, so the notes of every release until 0.1.12 said "none" for each (0.1.13's were corrected by hand). Notes made without a comparison leave the section out.
 
 ## [0.1.13] - 2026-12-26

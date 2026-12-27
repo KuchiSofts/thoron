@@ -6,7 +6,7 @@ Status: **approved by owner 2026-11-07** · Date: 2026-11-07 · Owner: KuchiSoft
 **Name [owner]: Thoron.** Thoron is the radioactive gas (radon-220) that thorium naturally decays
 into: "born from Thorium". Every surface (README, installer, About page) credits Thorium by
 Alex313031 as the origin, and states that Thoron is independent and not endorsed by the Thorium
-project. The source repository is `KuchiSofts/thoron` (renamed on 2026-11-07 and being detached from the Thorium fork network to stand alone; credit to Thorium stays in the docs and in the full git history).
+project. The source repository is `KuchiSofts/thoron` (renamed on 2026-11-07; it stays in the Thorium fork network, ROADMAP D.6; credit to Thorium stays in the docs and in the full git history).
 
 This document describes what we are building in the `KuchiSofts/thoron` fork and why,
 so that a builder can plan the work without further back-and-forth. Items marked

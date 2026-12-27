@@ -246,9 +246,9 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
             if let Some(question) = question {
                 system.press(question, IDYES);
             }
-            r.set(&format!("{name}_{start}_asked"), Ps::Bool(question.is_some()));
+            r.set(format!("{name}_{start}_asked"), Ps::Bool(question.is_some()));
             r.set(
-                &format!("{name}_{start}_started"),
+                format!("{name}_{start}_started"),
                 Ps::Bool(wait_started(system, &port_file)),
             );
             // Local State is written a few seconds after a change (the new key is one)

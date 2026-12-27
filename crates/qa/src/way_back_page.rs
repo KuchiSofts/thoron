@@ -4,13 +4,16 @@
 //! The About page's way back of a copy that keeps the version before (ROADMAP P3.27), pressed through DevTools as
 //! a person presses it. The checks of such a copy run [`main`] beside its browser, in Windows Sandbox and on a
 //! Linux test machine, and judge what it saw with [`problems`] and what became of the copy with [`copy_problems`].
+//! An installed copy keeps no version before: its browser closes and ThoronSetup does the rest, so its run
+//! ([`drive_installed`]) ends with the browser gone and is judged with [`installed_problems`].
 
 use std::path::Path;
 
 use thoron_common::base64;
 use thoron_common::pyjson::{json, Map, Value};
 
-use crate::about_updater_states_check::FIND_ALL;
+use crate::about_updater_check::READ_STATUS;
+use crate::about_updater_states_check::{checking, FIND_ALL};
 use crate::cdp::{Pump, WebSocket};
 use crate::error::{Error, Result};
 use crate::{files, http, py};
@@ -151,6 +154,14 @@ pub struct Waits {
     pub settle: f64,
 }
 
+fn offered(seen: &Value) -> bool {
+    !text_of(seen, "label").is_empty()
+}
+
+fn warned(seen: &Value) -> bool {
+    !text_of(seen, "title").is_empty()
+}
+
 /// What was seen so far, in `file`.
 struct Seen<'a> {
     file: &'a Path,
@@ -180,13 +191,12 @@ impl Seen<'_> {
         }
     }
 
-    fn act(&mut self, port: u16, act: Act, waits: &Waits) -> Result<()> {
+    /// The page's way back looked at, pressed and called off once: the page, the browser's address and the warning.
+    fn cancelled(&mut self, port: u16, waits: &Waits) -> Result<(WebSocket, String, Value)> {
         let (version, address) = browser(port)?;
         self.keep("version", json!(version))?;
         open(port, OPEN_PAGE)?.close();
         let mut about = open(port, ABOUT)?;
-        let offered = |seen: &Value| !text_of(seen, "label").is_empty();
-        let warned = |seen: &Value| !text_of(seen, "title").is_empty();
         self.keep("page", wait(&mut about, waits.row, &offered)?)?;
         self.picture(&mut about, "page");
         press(&mut about, BUTTON)?;
@@ -195,7 +205,40 @@ impl Seen<'_> {
         self.picture(&mut about, "warning");
         press(&mut about, CANCEL)?;
         self.keep("cancelled", wait(&mut about, 10.0, &|seen| !warned(seen))?)?;
+        Ok((about, address, warning))
+    }
 
+    /// An installed copy's way back confirmed: whether its browser closed, and the page as it was left if it did not.
+    fn installed(&mut self, port: u16, waits: &Waits) -> Result<()> {
+        let (mut about, _, _) = self.cancelled(port, waits)?;
+        // the page looks for an update when it opens, and the browser goes back only once that look has ended
+        let end = py::monotonic() + waits.row;
+        let line = loop {
+            let seen = py::loads(about.evaluate(READ_STATUS)?.as_str().unwrap_or("{}"))?;
+            let line = text_of(&seen, "text").to_string();
+            if (!line.is_empty() && !checking().is_match(&line)) || py::monotonic() > end {
+                break line;
+            }
+            py::sleep(0.5);
+        };
+        self.keep("update_line", json!(line))?;
+        press(&mut about, BUTTON)?;
+        wait(&mut about, 10.0, &warned)?;
+        press(&mut about, CONFIRM)?;
+        let end = py::monotonic() + waits.row;
+        while browser(port).is_ok() && py::monotonic() < end {
+            py::sleep(0.5);
+        }
+        let closed = browser(port).is_err();
+        self.keep("closed", json!(closed))?;
+        if !closed {
+            self.keep("page_stayed", wait(&mut about, 0.0, &|_| true)?)?;
+        }
+        Ok(())
+    }
+
+    fn act(&mut self, port: u16, act: Act, waits: &Waits) -> Result<()> {
+        let (mut about, address, warning) = self.cancelled(port, waits)?;
         let mut asking = (act == Act::CalledOff).then(|| asking_page(port)).transpose()?;
         press(&mut about, BUTTON)?;
         wait(&mut about, 10.0, &warned)?;
@@ -238,24 +281,38 @@ impl Seen<'_> {
 /// The browser on `port` through one [`Act`]. What is seen goes to the JSON file `file` as it is seen, with what
 /// stopped the run as `error`, and pictures of the page beside it. Err: `file` could not be written.
 pub fn drive(port: u16, act: Act, waits: &Waits, file: &Path) -> Result<()> {
+    drive_as(file, |seen| seen.act(port, act, waits))
+}
+
+/// [`drive`] for an installed copy: the warning cancelled once, then confirmed, until its browser is gone.
+pub fn drive_installed(port: u16, waits: &Waits, file: &Path) -> Result<()> {
+    drive_as(file, |seen| seen.installed(port, waits))
+}
+
+fn drive_as(file: &Path, run: impl FnOnce(&mut Seen) -> Result<()>) -> Result<()> {
     let mut seen = Seen {
         file,
         found: Map::new(),
     };
-    if let Err(e) = seen.act(port, act, waits) {
+    if let Err(e) = run(&mut seen) {
         let error = json!(format!("{}: {e}", e.kind()));
         seen.found.insert("error".into(), error);
     }
     seen.write()
 }
 
-/// `<act> <port> <file>`: [`drive`]. The exit status: 0 once the file is written, 2 for other arguments.
+/// The name on the command line of [`drive_installed`].
+pub const INSTALLED: &str = "installed";
+
+/// `<act> <port> <file>`: [`drive`] or [`drive_installed`]. The exit status: 0 once the file is written, 2 for
+/// other arguments.
 pub fn main(args: &[String]) -> u8 {
     let [act, port, file] = args else {
-        eprintln!("usage: <go-back | go-back-anyway | called-off> <port> <file>");
+        eprintln!("usage: <go-back | go-back-anyway | called-off | {INSTALLED}> <port> <file>");
         return 2;
     };
-    let (Some(act), Ok(port)) = (Act::named(act), port.parse::<u16>()) else {
+    let kept = Act::named(act);
+    let (true, Ok(port)) = (kept.is_some() || act == INSTALLED, port.parse::<u16>()) else {
         eprintln!("not an act and a port: {act} {port}");
         return 2;
     };
@@ -263,7 +320,12 @@ pub fn main(args: &[String]) -> u8 {
         row: 60.0,
         settle: 10.0,
     };
-    match drive(port, act, &waits, Path::new(file)) {
+    let file = Path::new(file);
+    let done = match kept {
+        Some(act) => drive(port, act, &waits, file),
+        None => drive_installed(port, &waits, file),
+    };
+    match done {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("{e}");
@@ -432,6 +494,64 @@ pub fn problems(seen: &Value, want: &Expected) -> Vec<String> {
                 ));
             }
         }
+    }
+    out
+}
+
+/// What the page of an installed copy shows (step, key, text) on its way back from Thoron `new` to Thoron `old`,
+/// two releases of one Chromium major version.
+fn installed_shown(new: &str, old: &str) -> Vec<(&'static str, &'static str, String)> {
+    let mut out = Vec::new();
+    for step in ["page", "cancelled"] {
+        out.push((step, "label", format!("Go back to Thoron {old}")));
+        out.push((
+            step,
+            "help",
+            format!("The version this computer ran before Thoron {new}, downloaded again from its release"),
+        ));
+        out.push((step, "no_copy", String::new()));
+        out.push((step, "failed", String::new()));
+        out.push((step, "title", String::new()));
+    }
+    out.push(("warning", "title", format!("Go back to Thoron {old}?")));
+    out.push(("warning", "confirm", "Go back".into()));
+    out.push((
+        "warning",
+        "body",
+        format!(
+            "Thoron closes, downloads Thoron {old} again, installs it in place of Thoron {new} and starts again. The \
+             version left is skipped until a newer release comes out. Thoron {old} lacks the fixes of Thoron {new}."
+        ),
+    ));
+    out
+}
+
+/// What [`drive_installed`] writes when all goes as it should: the tests of the check start from it.
+pub fn installed_as_wanted(new: &str, old: &str) -> Value {
+    let mut seen = json!({"closed": true});
+    for (step, key, text) in installed_shown(new, old) {
+        let mut part = seen.get(step).cloned().unwrap_or_else(|| json!({}));
+        part.set(key, json!(text));
+        seen.set(step, part);
+    }
+    seen
+}
+
+/// What is wrong with what [`drive_installed`] saw, one sentence each.
+pub fn installed_problems(seen: &Value, new: &str, old: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(error) = seen.get("error") {
+        out.push(format!("the page's run stopped: {}", py::str(error)));
+    }
+    let empty = json!({});
+    for (step, key, expected) in installed_shown(new, old) {
+        let got = text_of(seen.get(step).unwrap_or(&empty), key);
+        if got != expected {
+            out.push(format!("{step}: {key} is {got:?}, not {expected:?}"));
+        }
+    }
+    if seen.get("closed") != Some(&json!(true)) {
+        out.push("the browser did not close after the way back was confirmed".into());
     }
     out
 }

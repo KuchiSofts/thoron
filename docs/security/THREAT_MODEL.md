@@ -344,6 +344,13 @@ Residual risks:
     on its page keeps the handler it started with until it is closed, with the new key in the browser's
     memory: a crash in that time can leave a report on the drive that holds the key. The page says to
     close Thoron and start it again, and from that start on there is no handler. Not changed in 0.1.13.
+21. The signatures of the protected settings (home page, startup pages, extensions) catch a change by a
+    program that does not know about them, not one by somebody who can write the profile and does. The older
+    of the two signatures has no secret in a build without Google's key, and a portable copy's names no PC;
+    without the newer one, made with the copy's key, it decides alone. That is Chromium's own rule, for an
+    installed Thoron too. Since 0.1.14 it also holds for the newer signatures a copy made before its lock was
+    made or removed (`ValidateEncryptedHash`, `services/preferences/tracked/pref_hash_calculator.cc`): they
+    still have to fit the value, so this accepts nothing that deleting them would not.
 
 ## 7. Out of scope here
 

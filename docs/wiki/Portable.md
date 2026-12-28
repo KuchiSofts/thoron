@@ -130,7 +130,8 @@ them: use 0.1.13 or later with a locked copy.
 copy is locked resets settings Thoron protects against other programs, such as the home page, the pages opened at
 start and the pinned tabs, and perhaps the default search engine. It can also remove extensions. Saved sign-ins
 stayed in our tests. Removing the lock may do the same. Before you lock a copy, write down those settings and your
-extensions, and set them again after its next start. A fix is planned for the next release.
+extensions, and set them again after its next start. From Thoron 0.1.14 they stay; settings a lock has already
+reset do not come back by themselves.
 
 ### Lock a copy
 

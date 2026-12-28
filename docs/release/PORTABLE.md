@@ -391,7 +391,9 @@ on a test copy made around the build with a profile of its own:
   without its old sign-ins, and one that never had a lock, which must ask nothing. Run on 2026-12-28 on the 0.1.13
   build: the question, the sign-in and both moved copies pass; `settings` fails, because the first start after a
   lock resets the protected settings, on the same PC too. Earlier runs passed, probably because they set the settings
-  and made the lock in one start.
+  and made the lock in one start. On a build of 0.1.14 with the fix, the same day, every step passes, and the
+  settings of both moved copies stay too: the locked copy's are signed with the lock's key (`t10`), those of the
+  copy whose lock was removed with the new key (`v10`).
 - `thoron-qa-portable passphrase-memory-check`: whether a passphrase or a recovery key is left in the browser
   process's memory, after the unlock window and, from 0.1.13, after each step of `chrome://thoron-portable` (the
   lock, a change of the passphrase, a new recovery key, the removal). After the unlock window it finds nothing.

@@ -69943,7 +69943,7 @@ index d00feb7f4126425ea86c805669db7000fa205bf6..e1852acffd2a6876b4bc73b6f87ea44d
    DWORD computer_name_size = std::size(computer_name);
  
 diff --git a/services/preferences/tracked/pref_hash_calculator.cc b/services/preferences/tracked/pref_hash_calculator.cc
-index fde838c4001b9d451ea4ac9940abadbb5cc50d15..e4fc7d13e26905c4b350ab1482ba761591160ca9 100644
+index fde838c4001b9d451ea4ac9940abadbb5cc50d15..a9a1de163627656c062691578ce2819377b73588 100644
 --- a/services/preferences/tracked/pref_hash_calculator.cc
 +++ b/services/preferences/tracked/pref_hash_calculator.cc
 @@ -27,6 +27,7 @@
@@ -69964,7 +69964,7 @@ index fde838c4001b9d451ea4ac9940abadbb5cc50d15..e4fc7d13e26905c4b350ab1482ba7615
  #if BUILDFLAG(IS_WIN)
    if (base::FeatureList::IsEnabled(tracked::kRejectWeakCiphertext) &&
        flags.should_reencrypt) {
-@@ -244,15 +248,19 @@ PrefHashCalculator::ValidationResult PrefHashCalculator::ValidateEncryptedHash(
+@@ -244,15 +248,21 @@ PrefHashCalculator::ValidationResult PrefHashCalculator::ValidateEncryptedHash(
      // is available, it's considered invalid. This should never happen as v20
      // has always been available since before this encryption was added.
      if (encrypted_hash->at(1) == '1') {
@@ -69972,7 +69972,9 @@ index fde838c4001b9d451ea4ac9940abadbb5cc50d15..e4fc7d13e26905c4b350ab1482ba7615
 +      // made or removed, and what the key before it signed is no weaker
 +      // cipher. A hash that fits its value is judged as one whose key is gone:
 +      // the legacy HMAC has to fit too, and the value is signed again with the
-+      // copy's key. One that does not fit stays rejected.
++      // copy's key. One that does not fit stays rejected. This needs
++      // kTreatUndecryptableEncryptedHashAsMissing on and
++      // kDisallowLegacyPrefMacFallback off, as they are by default.
 +      if (matches && IsThoronPortableCopy()) {
 +        return UNDECRYPTABLE_ENCRYPTED;
 +      }
@@ -70022,6 +70024,150 @@ index 26b59f0167bf1233776713ea1fbe67dfef041379..f2f177bca2738124760683f810312f30
    }
  }
  
+diff --git a/services/preferences/tracked/pref_hash_store_impl_unittest.cc b/services/preferences/tracked/pref_hash_store_impl_unittest.cc
+index 7e283242514e0cf7dd15ace0c126bb65738c252f..8d1032c4483cda2f2ba970b1d50a4088b9ef2d4b 100644
+--- a/services/preferences/tracked/pref_hash_store_impl_unittest.cc
++++ b/services/preferences/tracked/pref_hash_store_impl_unittest.cc
+@@ -4,7 +4,11 @@
+ 
+ #include "services/preferences/tracked/pref_hash_store_impl.h"
+ 
++#include <algorithm>
++#include <memory>
+ #include <string>
++#include <utility>
++#include <vector>
+ 
+ #include "base/base64.h"
+ #include "base/test/metrics/histogram_tester.h"
+@@ -23,6 +27,11 @@
+ #if BUILDFLAG(IS_WIN)
+ #include "base/enterprise_util.h"
+ #include "base/memory/scoped_refptr.h"
++#include "base/test/task_environment.h"
++#include "base/test/test_future.h"
++#include "components/os_crypt/async/browser/os_crypt_async.h"
++#include "components/os_crypt/async/browser/test_key_provider.h"
++#include "services/preferences/tracked/thoron_portable_copy.h"
+ #endif
+ 
+ namespace {
+@@ -1180,6 +1189,115 @@ INSTANTIATE_TEST_SUITE_P(All,
+                          PrefHashStoreImplSuperEncryptedHashTest,
+                          testing::Bool());
+ 
++#if BUILDFLAG(IS_WIN)
++// Thoron (ROADMAP P4.9): a portable copy whose lock was made ("v10" to "t10")
++// or removed ("t10" to "v10"). The features keep their defaults here, so a
++// change of one that would reset the settings of such a copy fails these.
++class PrefHashStoreImplPortableLockTest
++    : public PrefHashStoreImplEncryptedTest,
++      public testing::WithParamInterface<bool> {
++ protected:
++  // An encryptor of the copy with its key `current`, which also reads what
++  // its key `former` encrypted when there is one.
++  scoped_refptr<const os_crypt_async::Encryptor> KeyOf(
++      const std::string& current,
++      const std::string& former = std::string()) {
++    std::vector<std::pair<size_t, std::unique_ptr<os_crypt_async::KeyProvider>>>
++        providers;
++    if (!former.empty()) {
++      providers.emplace_back(
++          /*precedence=*/5u, std::make_unique<os_crypt_async::TestKeyProvider>(
++                                 former, /*use_for_encryption=*/false));
++    }
++    providers.emplace_back(
++        /*precedence=*/10u, std::make_unique<os_crypt_async::TestKeyProvider>(
++                                current, /*use_for_encryption=*/true));
++    os_crypt_async::OSCryptAsync os_crypt(std::move(providers));
++    base::test::TestFuture<scoped_refptr<os_crypt_async::Encryptor>> future;
++    os_crypt.GetInstance(future.GetCallback());
++    return future.Take();
++  }
++
++  std::unique_ptr<PrefHashStoreTransaction> BeforeTheChange() {
++    return hash_store_.BeginTransaction(&dictionary_contents_, KeyOf(former_));
++  }
++
++  std::unique_ptr<PrefHashStoreTransaction> AfterTheChange() {
++    return hash_store_.BeginTransaction(&dictionary_contents_,
++                                        KeyOf(current_, former_));
++  }
++
++ private:
++  base::test::TaskEnvironment task_environment_;
++  const ScopedThoronPortableCopyForTesting portable_{true};
++  const std::string former_ = GetParam() ? "v10" : "t10";
++  const std::string current_ = GetParam() ? "t10" : "v10";
++};
++
++TEST_P(PrefHashStoreImplPortableLockTest, AtomicPref) {
++  const std::string kPath = "atomic.pref";
++  const base::Value value("value");
++  const base::Value changed("changed value");
++  {
++    auto transaction = BeforeTheChange();
++    transaction->StoreHmac(kPath, &value);
++    transaction->StoreEncryptedHash(kPath, &value);
++  }
++  {
++    auto transaction = AfterTheChange();
++    EXPECT_EQ(ValueState::UNCHANGED_VIA_HMAC_FALLBACK,
++              transaction->CheckValue(kPath, &value));
++    EXPECT_NE(ValueState::UNCHANGED_VIA_HMAC_FALLBACK,
++              transaction->CheckValue(kPath, &changed));
++  }
++  {
++    // A legacy HMAC made for the changed value does not help it.
++    auto transaction = AfterTheChange();
++    transaction->StoreHmac(kPath, &changed);
++    EXPECT_EQ(ValueState::CHANGED_ENCRYPTED,
++              transaction->CheckValue(kPath, &changed));
++    // Nor does the encrypted hash alone help a value whose HMAC is another's.
++    EXPECT_EQ(ValueState::CHANGED_VIA_HMAC_FALLBACK,
++              transaction->CheckValue(kPath, &value));
++  }
++  {
++    // Signed again with the copy's key, it needs no fallback any more.
++    auto transaction = AfterTheChange();
++    transaction->StoreHmac(kPath, &value);
++    transaction->StoreEncryptedHash(kPath, &value);
++    EXPECT_EQ(ValueState::UNCHANGED_ENCRYPTED,
++              transaction->CheckValue(kPath, &value));
++  }
++}
++
++TEST_P(PrefHashStoreImplPortableLockTest, SplitPref) {
++  const std::string kPath = "split.pref";
++  base::DictValue split_value;
++  split_value.Set("a", "value a");
++  split_value.Set("b", "value b");
++  {
++    auto transaction = BeforeTheChange();
++    transaction->StoreSplitHmac(kPath, &split_value);
++    transaction->StoreSplitEncryptedHash(kPath, &split_value);
++  }
++
++  auto transaction = AfterTheChange();
++  std::vector<std::string> invalid_keys;
++  EXPECT_EQ(ValueState::UNCHANGED_VIA_HMAC_FALLBACK,
++            transaction->CheckSplitValue(kPath, &split_value, &invalid_keys));
++  EXPECT_TRUE(invalid_keys.empty());
++
++  split_value.Set("b", "changed value b");
++  EXPECT_NE(ValueState::UNCHANGED_VIA_HMAC_FALLBACK,
++            transaction->CheckSplitValue(kPath, &split_value, &invalid_keys));
++  EXPECT_TRUE(std::ranges::contains(invalid_keys, "b"));
++}
++
++INSTANTIATE_TEST_SUITE_P(MadeOrRemoved,
++                         PrefHashStoreImplPortableLockTest,
++                         testing::Bool());
++#endif  // BUILDFLAG(IS_WIN)
++
+ TEST_F(PrefHashStoreImplEncryptedTest, SuperEncryptedHashResultMissing) {
+   constexpr int kMissing = 2;
+   base::HistogramTester histogram_tester;
 diff --git a/services/preferences/tracked/thoron_portable_copy.cc b/services/preferences/tracked/thoron_portable_copy.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..655253c03bb94313552dfc5d9bd0a91ca4b12cea

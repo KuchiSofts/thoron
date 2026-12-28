@@ -231,8 +231,22 @@ What ThoronSetup checks, whether the task runs it or you do (from Thoron 0.1.11)
   again as a repair and counts as installed. A running Thoron keeps running, and the new version
 starts with its next start. On a metered connection it downloads nothing and tries again the next day.
 Each update registers the task again for the new version; if you switched the task off in Task
-Scheduler, it stays off. Uninstalling Thoron removes the task. A Thoron installed for every user of the PC
+Scheduler, it stays off. Uninstalling Thoron removes the task (one exception is below). A Thoron installed for every user of the PC
 has no task: someone with administrator rights updates it.
+
+If you once ran the installer of Thoron 0.1.13 or older as administrator, Windows gave the task to the
+administrators, and an update, which has no such rights, may not change it. The task went on naming the
+version folder of that day and did nothing once that folder was gone; Thoron still looked for updates while it
+was open. From Thoron 0.1.14 the update then makes a second task, with `-own` at the end of its name, which
+works as the first did and stays off if you had switched the first off. `update.log` says so
+(`daily_task state=second_name`). Uninstalling Thoron without administrator rights leaves the first task in
+Task Scheduler, where an administrator can delete it; it starts nothing. The installer of 0.1.14 or later, run
+as administrator, makes a task that your updates and the uninstall can change. If you go back from 0.1.14 to
+0.1.13, that version does not know the second task: it does nothing until you update again.
+
+When Windows takes neither task, `update.log` says `daily_task state=none`, the file `no-daily-task` in the
+update folder marks it, and in the mode `auto` the About page adds, after the day of the last verified look:
+"Windows did not accept Thoron's daily check for updates, so Thoron looks for updates only while it is open."
 
 **Setting the mode (from Thoron 0.1.11).** Open `chrome://settings/help` and choose **Automatic**, **Tell
 me** or **Off** under **Updates**. The choice is kept in the file `update-mode` in the `Application`

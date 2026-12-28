@@ -71,13 +71,14 @@ can block the tools the build makes; the guide shows how to exclude only the bui
 The Windows guide, in short:
 
 1. Install Visual Studio and the Windows SDK.
-2. Build Thoron's own build tools (`cargo build --release --locked -p thoron-build`) and prepare the PowerShell
+2. Build Thoron's own build tools (Rust programs of this repository) and prepare the PowerShell
    window with `thoron-build win-env | Invoke-Expression`. It changes nothing machine-wide: it sets the
    build folder, moves `TEMP` into it, puts depot_tools first on `PATH` and pins depot_tools.
 3. Get depot_tools, and run the preflight check (`thoron-build pipeline preflight`): free space, cloud-synced
    paths and spaces in the path.
 4. Fetch the Chromium source with `gclient`, pinned to the release tag, without git history.
-5. Apply the upstream overlay and the patch series (`thoron-build pipeline apply`). It stops on any rejected
+5. Write the build tree from `source/` and apply it to Chromium (`thoron-build source-tree materialize`, then
+   `thoron-build pipeline apply`). It stops on any rejected
    hunk and keeps the full log.
 6. Make the tree Thoron (`thoron-identity`): the name, icons, program and installer file names,
    install and profile folder, registry, app ID and COM IDs. It stops without changing anything if an expected
@@ -93,9 +94,6 @@ The Windows guide, in short:
 The outputs are `thoron.exe`, `chrome.dll` and the installer `thoron_AVX2_mini_installer.exe`. On the reference
 machine a Windows build took about 2 hours 35 minutes, with a 12 GB output folder. Measured times are in
 [BUILD_BUDGET.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/BUILD_BUDGET.md).
-
-The guide walks through the reference build step by step. The current series in `source/` is applied the same
-way to its pinned Chromium version.
 
 On Linux the steps are the same, with `autoninja` making `chrome` and then the `.deb`
 (`chrome/installer/linux:stable_deb`). A Linux build took about 2 hours 37 minutes on the reference machine.

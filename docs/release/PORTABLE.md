@@ -388,7 +388,10 @@ on a test copy made around the build with a profile of its own:
   the kept copy deleted on purpose before that start, the step fails, as it must.
 - `thoron-qa-sandbox sandbox-portable-passphrase-check`: a copy locked on this PC opens on another one, Windows
   Sandbox. It also starts there a copy whose lock was removed on this PC, which must ask once whether to start
-  without its old sign-ins, and one that never had a lock, which must ask nothing; this part has not been run yet.
+  without its old sign-ins, and one that never had a lock, which must ask nothing. Run on 2026-12-28 on the 0.1.13
+  build: the question, the sign-in and both moved copies pass; `settings` fails, because the first start after a
+  lock resets the protected settings, on the same PC too. Earlier runs passed since they set the settings and
+  made the lock in one start.
 - `thoron-qa-portable passphrase-memory-check`: whether a passphrase or a recovery key is left in the browser
   process's memory, after the unlock window and, from 0.1.13, after each step of `chrome://thoron-portable` (the
   lock, a change of the passphrase, a new recovery key, the removal). After the unlock window it finds nothing.

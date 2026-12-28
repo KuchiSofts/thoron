@@ -90,6 +90,22 @@ fn full_entry(raw: &[u8]) -> Value {
 }
 
 #[test]
+fn test_the_oldest_updater_is_the_released_one_and_never_newer_than_the_release() {
+    assert_eq!(
+        crate::sandbox_thoron_setup_check::oldest_updater("160.0.8195.8001"),
+        "159.0.8154.3401"
+    );
+    assert_eq!(
+        crate::sandbox_thoron_setup_check::oldest_updater("159.0.8154.3400"),
+        "159.0.8154.3400"
+    );
+    assert_eq!(
+        crate::sandbox_thoron_setup_check::oldest_updater("158.0.8127.3000"),
+        "158.0.8127.3000"
+    );
+}
+
+#[test]
 fn test_a_release_names_its_installer_and_holds_its_signature() {
     let temp = Temp::new("setup-first");
     let www = temp.path();

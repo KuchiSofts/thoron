@@ -1324,6 +1324,18 @@ fn mkdir(path: &Path) -> Result<()> {
     Ok(fs::create_dir_all(path)?)
 }
 
+/// The oldest updater the releases of the run accept: the one Thoron 0.1.13's signed manifest names, or `first` where
+/// that is of an older major version (a manifest names none newer than its release). `first` itself would be wrong
+/// for a Setup built from the development tree, whose build numbers stay below the released ones.
+pub fn oldest_updater(first: &str) -> &str {
+    const RELEASED: &str = "159.0.8154.3401";
+    if major(first) > major(RELEASED) {
+        RELEASED
+    } else {
+        first
+    }
+}
+
 /// A step's release, as `step_folder` takes it.
 pub struct Release<'a> {
     pub step: &'a str,
@@ -1382,7 +1394,7 @@ fn prepare_after(work: &Path, installer: &Path, versions: &Versions, key: &[u8; 
         thoron: "0.1.3",
         installer: &fs::read(installer)?,
         name: &name_of(installer),
-        min_updater: &versions.first,
+        min_updater: oldest_updater(&versions.first),
         named: None,
         forge: false,
     };
@@ -1488,7 +1500,7 @@ pub fn prepare(work: &Path, setup: &Path, first: &Path, nxt: &Path, tools: &Path
         thoron,
         installer,
         name,
-        min_updater: &a,
+        min_updater: oldest_updater(&a),
         named: None,
         forge: false,
     };

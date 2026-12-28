@@ -72,8 +72,8 @@ tests trusts; it reads a release from a folder (`--from-folder`) and says its ou
     forged    a manifest changed after it was signed: Setup cannot verify it (exit 2, bad_signature); the version
               folders stay as they were after "next"
 
-With --older <runs|shutdown|starts> (ROADMAP P3.40; A must be Thoron 0.1.12 or later, and --setup built from A's
-tree, since the daily task runs A's own Setup), A is used while B, a release of a higher major version, is put in
+With --older <runs|shutdown|starts> (ROADMAP P3.40; A must be Thoron 0.1.12 or later, and --setup built with A's
+code, since the daily task runs A's own Setup), A is used while B, a release of a higher major version, is put in
 place, and "start" must still find the marker and take its snapshot:
 
     runs      A is started before "next" and runs through it: when Setup ends, thoron.exe is still A and B's waits

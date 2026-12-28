@@ -347,6 +347,20 @@ fn test_the_folder() {
     );
     let more = [browser.clone(), strings(&["debug.log"])].concat();
     assert!(pc::folder_problems(&top, &beside, &[], &browser, &more)[0].contains("debug.log"));
+    // the updater's own two files may come, and hide nothing else that came or went
+    let with = |names: &[&str]| -> Vec<String> { browser.iter().cloned().chain(strings(names)).collect() };
+    let updater = with(&pc::UPDATER_FILES);
+    assert!(pc::folder_problems(&top, &beside, &[], &browser, &updater).is_empty());
+    let other = with(&["Update/start-guard", "Update/other", "Update/update.log"]);
+    let said = pc::folder_problems(&top, &beside, &[], &browser, &other);
+    assert_eq!(said.len(), 1);
+    assert!(
+        said[0].contains("Update/other") && !said[0].contains("start-guard"),
+        "{said:?}"
+    );
+    assert!(pc::folder_problems(&top, &beside, &[], &browser, &strings(&pc::UPDATER_FILES)).len() == 1);
+    // one that was there and went is a change
+    assert!(pc::folder_problems(&top, &beside, &[], &updater, &browser)[0].contains("start-guard"));
 }
 
 fn names(items: &[(&str, Option<&[&str]>)]) -> pc::Names {

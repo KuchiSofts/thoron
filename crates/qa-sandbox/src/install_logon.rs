@@ -13,7 +13,8 @@ use thoron_common::powershell::{self, Ps};
 
 use crate::logon::{self, Start, System};
 use crate::sandbox_guides_check::NO_FILE_PATH;
-use crate::shared::Inside;
+use crate::shared::{Inside, INSIDE_PROGRAM};
+use crate::without_admin;
 
 /// What the Sandbox starts at logon (the .wsb's LogonCommand), a command of `thoron-qa-sandbox-inside`; the
 /// installer check (thoron-qa) writes it into the configuration.
@@ -49,6 +50,11 @@ pub const TASK_FIELDS: [&str; 6] = [
     "StartWhenAvailable",
     "Enabled",
 ];
+
+/// Whether a task's findings say it is there.
+fn found_in(task: &Ps) -> bool {
+    matches!(task.get("found"), Some(Ps::Bool(true)))
+}
 
 /// A step's outcome: Err is the message of what threw.
 type Step<T> = std::result::Result<T, String>;
@@ -237,6 +243,8 @@ struct Script<'a> {
     /// keeps it.
     snapshot: String,
     task_name: String,
+    /// The update is installed without administrator rights (`in\update-without-admin`, ROADMAP P3.54).
+    without_admin: bool,
 }
 
 impl<'a> Script<'a> {
@@ -266,7 +274,13 @@ impl<'a> Script<'a> {
             uninstall_key: if system_level { "HKLM:" } else { "HKCU:" },
             data,
             task_name: format!("{TASK}{}", system.user_sid()),
+            without_admin: system.exists(&logon::inside_path(&["in", "update-without-admin"])),
         }
+    }
+
+    /// The task the install makes when Windows refuses a change of the first one (ROADMAP P3.54).
+    fn own_task(&self) -> String {
+        format!("{}-own", self.task_name)
     }
 
     /// The script's `Save`: the findings so far, ConvertTo-Json -Depth 5.
@@ -332,6 +346,10 @@ impl<'a> Script<'a> {
     /// The script's `Install`: the installer in `in\<folder>` copied to the Sandbox's own disk (it unpacks next to
     /// itself, and the shared folder is read-only: there it ends with 109, UNABLE_TO_GET_WORK_DIRECTORY) and run.
     fn install(&self, folder: &str) -> Step<Ps> {
+        self.install_as(folder, !self.without_admin || folder != "update")
+    }
+
+    fn install_as(&self, folder: &str, admin: bool) -> Step<Ps> {
         let system = self.system;
         let shared = logon::first_named(system, &logon::inside_path(&["in", folder]), ".exe");
         let name = shared.as_deref().map(leaf).unwrap_or_default();
@@ -343,7 +361,18 @@ impl<'a> Script<'a> {
         }
         let mut args: Vec<String> = INSTALL_ARGS.iter().map(|a| a.to_string()).collect();
         args.extend(self.level.iter().cloned());
-        self.timed(&copy, &args, 300)
+        self.timed_as(&copy, &args, admin)
+    }
+
+    /// An installer or uninstaller run with the Sandbox's administrator rights, or without them (`without-admin`).
+    fn timed_as(&self, file: &str, args: &[String], admin: bool) -> Step<Ps> {
+        if admin {
+            return self.timed(file, args, 300);
+        }
+        let mut all = vec![without_admin::COMMAND.to_string(), file.to_string()];
+        all.extend(args.iter().cloned());
+        let inside = logon::inside_path(&["in", "tools", &format!("{INSIDE_PROGRAM}.exe")]);
+        self.timed(&inside, &all, 300)
     }
 
     /// The script's `Entry`: Thoron's entry among the installed programs (DisplayName and DisplayVersion).
@@ -445,8 +474,12 @@ impl<'a> Script<'a> {
 
     /// The script's `Task`: the update task as Task Scheduler keeps it (whether it is there, and its fields).
     fn task(&self, label: &str) -> Step<Ps> {
+        self.task_named(&self.task_name, label)
+    }
+
+    fn task_named(&self, name: &str, label: &str) -> Step<Ps> {
         self.trace(&format!("task: query ({label})"));
-        let (exit, text) = self.schtasks(&["/Query", "/TN", &self.task_name, "/XML"], label)?;
+        let (exit, text) = self.schtasks(&["/Query", "/TN", name, "/XML"], label)?;
         let mut t = Ps::Ordered(Vec::new());
         t.set("found", Ps::Bool(matches!(exit, Ps::Int(0))));
         for field in TASK_FIELDS {
@@ -459,9 +492,8 @@ impl<'a> Script<'a> {
 
     /// The script's `RunTask`: the task started as Task Scheduler starts it, its state read every 5 s while it
     /// runs (up to 120 s), and how its program ended as Task Scheduler's own PowerShell commands see it.
-    fn run_task(&self) -> Step<Ps> {
+    fn run_task(&self, name: &str) -> Step<Ps> {
         let system = self.system;
-        let name = self.task_name.as_str();
         self.trace("task: run");
         let (run_exit, _) = self.schtasks(&["/Run", "/TN", name], "run")?;
         let until = system.now_ms() + 120_000;
@@ -606,14 +638,14 @@ impl<'a> Script<'a> {
 
         self.mark(r, "task");
         let task = self.task("install")?;
-        let found = matches!(task.get("found"), Some(Ps::Bool(true)));
+        let found = found_in(&task);
         let command = match task.get("Command") {
             Some(Ps::Str(command)) => command.clone(),
             _ => String::new(),
         };
         r.set("task", task);
         if found {
-            r.set("task_run", self.run_task()?);
+            r.set("task_run", self.run_task(&self.task_name)?);
             // ThoronSetup's daily look run directly, for its exit code
             let args: Vec<String> = SCHEDULED_ARGS.iter().map(|a| a.to_string()).collect();
             r.set("task_direct", self.timed(&command, &args, 120)?);
@@ -667,7 +699,7 @@ impl<'a> Script<'a> {
         if let Some(setup) = setup {
             let mut args: Vec<String> = UNINSTALL_ARGS.iter().map(|a| a.to_string()).collect();
             args.extend(self.level.iter().cloned());
-            r.set("uninstall_exit", self.timed(&setup, &args, 300)?);
+            r.set("uninstall_exit", self.timed_as(&setup, &args, !self.without_admin)?);
         }
         system.sleep(5000);
         r.set("program_after", Ps::Bool(system.exists(&self.exe)));
@@ -679,11 +711,11 @@ impl<'a> Script<'a> {
             Ps::Bool(system.exists(&logon::join(&self.data, "Local State"))),
         );
         r.set("snapshots_after", Ps::Bool(system.exists(&self.snapshot)));
-        let after = self.task("uninstall")?;
-        r.set(
-            "task_after",
-            Ps::Bool(matches!(after.get("found"), Some(Ps::Bool(true)))),
-        );
+        let mut left = found_in(&self.task("uninstall")?);
+        if self.without_admin {
+            left |= found_in(&self.task_named(&self.own_task(), "uninstall-own")?);
+        }
+        r.set("task_after", Ps::Bool(left));
         Ok(())
     }
 
@@ -784,7 +816,55 @@ impl<'a> Script<'a> {
             "update_local_state",
             Ps::Bool(system.exists(&logon::join(&self.data, "Local State"))),
         );
-        r.set("update_task", self.task("update")?);
+        if !self.without_admin {
+            r.set("update_task", self.task("update")?);
+            return Ok(());
+        }
+        // P3.54: the first task is the administrators', so the update made one of its own. The first was switched
+        // off above, so this one is off as well; on, it runs
+        r.set("update_first_task", self.task("update")?);
+        let own = self.own_task();
+        r.set("update_task", self.task_named(&own, "update-own")?);
+        r.set(
+            "update_task_on",
+            self.schtasks(&["/Change", "/TN", &own, "/ENABLE"], "own-on")?.0,
+        );
+        r.set("update_task_run", self.run_task(&own)?);
+        let command = match r.get("update_task").and_then(|task| task.get("Command")) {
+            Some(Ps::Str(command)) => command.clone(),
+            _ => String::new(),
+        };
+        let args: Vec<String> = SCHEDULED_ARGS.iter().map(|a| a.to_string()).collect();
+        r.set("update_task_direct", self.timed(&command, &args, 120)?);
+
+        // switched off by the person, it stays off at the next update, which is refused the first task again
+        self.mark(r, "update: own task switched off, installed again");
+        r.set(
+            "update_task_off",
+            self.schtasks(&["/Change", "/TN", &own, "/DISABLE"], "own-off")?.0,
+        );
+        r.set("update_again", self.install("update")?);
+        r.set("update_task_again", self.task_named(&own, "again-own")?);
+        // with administrator rights the first task is taken, still off, the own one goes, and the person may change
+        // the first from then on: the install after it needs no task of its own
+        self.mark(r, "update: installed again with administrator rights, then without");
+        r.set("update_admin", self.install_as("update", true)?);
+        r.set("update_admin_task", self.task("admin")?);
+        r.set("update_admin_own", self.task_named(&own, "admin-own")?);
+        r.set("update_last", self.install("update")?);
+        r.set("update_last_task", self.task("last")?);
+        r.set("update_last_own", self.task_named(&own, "last-own")?);
+        let folder = self.app.rsplit_once('\\').map_or("", |(folder, _)| folder);
+        let log = logon::read_text_default(system, &logon::join(folder, r"Update\update.log")).unwrap_or_default();
+        r.set(
+            "update_log_task",
+            Self::list_of(
+                log.lines()
+                    .filter(|l| l.contains(" daily_task "))
+                    .map(String::from)
+                    .collect(),
+            ),
+        );
         Ok(())
     }
 

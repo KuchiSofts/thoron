@@ -30,6 +30,14 @@ package has its own page, [PORTABLE.md](PORTABLE.md).
   the least privilege), once a day at 12:00 plus up to an hour at random, as soon as the PC is on again
   when it was off then, only with a network, for at most an hour. A task the person switched off stays
   off when it is registered again. The uninstall removes it. An install for every user registers none.
+  A task that an installer with administrator rights registers belongs to the administrators. From Thoron
+  0.1.14 that installer also lets the person change and remove it (ROADMAP P3.54); one of Thoron 0.1.13 or
+  older did not, so an update without those rights may not change its task. The update then registers the
+  person's own task, `ThoronUpdateTaskUser<the user's SID>-own`, with the same rights, switched off when
+  the task in use before it was, and `update.log` says so. The first task starts nothing once the version
+  folder it names is gone. The uninstall removes both, as far as Windows lets it: one without
+  administrator rights leaves a first task of 0.1.13 or older. An install with administrator rights takes
+  the first task again and removes the other.
   `ThoronSetup.exe` is in each version folder for this (`chrome.release`).
 - Installed over a running Thoron, it does one of two things. For one user (the default) it leaves Thoron
   running: the new program waits as `new_thoron.exe` beside `thoron.exe` and replaces it when Thoron is
@@ -59,13 +67,20 @@ same arguments and output:
 
 ```
 .\thoron-qa.exe sandbox-install-check --installer <out>\thoron_AVX2_mini_installer.exe --work <scratch folder>
-    [--update <newer build>\thoron_AVX2_mini_installer.exe] [--system-level]
+    [--update <newer build>\thoron_AVX2_mini_installer.exe [--update-without-admin]] [--system-level]
 ```
 
 `--update` adds a step before the uninstall: Thoron is started again, and while it runs the newer build is
 installed over it (Chromium's in-use update, exit 30, `new_thoron.exe` left beside `thoron.exe`); after the
 window is closed and Thoron started again, it must run from the newer version folder, with
 `new_thoron.exe` gone and the profile kept. `--system-level` runs every step for all users of the PC.
+
+What the Sandbox starts has administrator rights. `--update-without-admin` (ROADMAP P3.54, with `--installer`
+of Thoron 0.1.13 or older) installs the newer build without them, as a person's Thoron does, and looks at both
+tasks: the first is refused, the update's own names the newer version, is still switched off, has the same
+rights and runs once it is on; switched off, it stays off at the next update; an install with administrator
+rights takes the first task again and removes the other; the install after it and the uninstall, both without
+those rights, change and remove the first.
 
 Windows Sandbox must be turned on (Windows 11 Pro or Enterprise, "Windows Sandbox" in Windows features). It
 opens a window for a few minutes; nothing in it needs a click.
@@ -191,6 +206,16 @@ exit 15 ("Another update of this Thoron is running") and write `setup_ended sche
 into `update.log`; once `next` returns, the same hand run runs once more and must end with exit 4
 (`download_failed`) and no `busy` line, proving the lock let go (ROADMAP P3.46; passed on the installer of the
 0.1.12 build).
+
+**A new major version while the older one is in use** (the same check with `--older`, P3.40; 2026-12-28): from the
+published 0.1.13 installer (160.0.8195.8001) to a build made for this test only, the 160 code calling itself
+161.0.8195.4505. Three runs, each passed. With 0.1.13 running through the daily task's install, `thoron.exe` stayed
+0.1.13's and the new one waited as `new_thoron.exe`; closing the browser put it in place. With the browser ended as
+Windows ends it at a shutdown, both files stayed as they were, and the next start put the new one in place. With
+0.1.13 started and closed after the marker was written, the marker still named 0.1.13. Each time the first start of
+the new version found the marker, took the snapshot (`before-161.0.8195.4505`, one profile, 18 files) and opened its
+window. A build of Chromium 161 itself runs through the same check before its release
+([release checks](../security/SECURITY_RELEASES.md)).
 
 The shipped `ThoronSetup.exe` holds Thoron's key, not the test key, and has none of the switches only the build for tests takes, so it
 only ever asks github.com. In the Sandbox it could not be pointed at a stand-in: Windows resolved no name

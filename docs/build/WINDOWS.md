@@ -1,11 +1,10 @@
 # Building Thoron on Windows 11
 
-This guide reproduces the Windows x64 AVX2 build from a clean Windows 11 machine. Every step was
-verified on the reference machine while making the first build (ROADMAP **P1.1**, **P1.3**,
-**P1.4**). Following it on a second, fresh machine is ROADMAP **P1.9**.
+This guide makes the Windows x64 AVX2 build of Thoron from a clean Windows 11 machine, from the source in this
+repository. It started as the record of the first build, upstream's M156 (ROADMAP **P1.1**, **P1.3**, **P1.4**;
+[section 10](#10-the-first-build-upstreams-m156)). Following it on a second, fresh machine is ROADMAP **P1.9**.
 
-Run every command from a PowerShell window in the root of a Thoron checkout unless a step says
-otherwise.
+Work through the sections in order, in one PowerShell window from section 3 on.
 
 ## What you need
 
@@ -28,15 +27,28 @@ otherwise.
 - Windows SDK 10.0.28000 or newer, including **Debugging Tools for Windows** 10.0.26100.3323 or
   newer. The standalone SDK installer includes them.
 
-Download installers only from Microsoft, and check every installer's signature before you run it:
+The installers, each from its own maker:
+
+| Installer | From |
+|---|---|
+| Git for Windows (64-bit) | <https://gitforwindows.org> |
+| `rustup-init.exe` | <https://rustup.rs> |
+| `winsdksetup.exe`, the "Installer" link of SDK 10.0.28000 | <https://learn.microsoft.com/windows/apps/windows-sdk/downloads> |
+| `vs_community.exe` | <https://aka.ms/vs/18/stable/vs_community.exe> |
+
+Check the signature of the Git and Microsoft installers before you run them:
 
 ```powershell
 Get-AuthenticodeSignature .\vs_community.exe | Format-List Status, SignerCertificate
 ```
 
-`Status` must be `Valid`, and the signer must be Microsoft Corporation.
+`Status` must be `Valid`, and the signer of the two Microsoft installers must be Microsoft Corporation.
+`rustup-init.exe` is not signed; its page is served over HTTPS and lists its SHA-256.
 
-## 1. Install Visual Studio and the Windows SDK
+## 1. Install the tools
+
+Install Git for Windows with its defaults, then the Windows SDK and Visual Studio, and Rust last, because
+`rustup-init.exe` looks for Visual Studio's linker (its default answer, the stable toolchain, is right).
 
 Each installer shows one administrator prompt. For the ARM64 build, add
 `--add Microsoft.VisualStudio.Component.VC.Tools.ARM64 --add Microsoft.VisualStudio.Component.VC.ATL.ARM64`
@@ -97,11 +109,19 @@ switch the rule to audit mode or turn it off.
 
 ## 3. depot_tools and the build environment
 
+Open a new PowerShell window, so that it finds Git and Rust, and get Thoron's source. Not into the build folder,
+and not into a cloud-synced one:
+
+```powershell
+git clone https://github.com/KuchiSofts/thoron C:\thoron
+cd C:\thoron
+```
+
 Thoron's own build tools are Rust programs in this repository (`crates/`). Build them once with Rust's own
 toolchain (rustup, stable) and put them on the window's `PATH`; the steps below run them by name:
 
 ```powershell
-cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-audit -p thoron-browser-checks
+cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-audit -p thoron-browser-checks -p thoron-release
 $env:PATH = "$PWD\target\release;$env:PATH"
 ```
 
@@ -139,13 +159,14 @@ path.
 
 ## 5. Chromium source
 
-Create `<build root>\chromium\.gclient` pinned to the Chromium release:
+[`source/UPSTREAM.json`](../../source/UPSTREAM.json) names the Chromium version Thoron is built on, today
+`160.0.8195.80`. Create `<build root>\chromium160\.gclient` pinned to that version:
 
 ```python
 solutions = [
   {
     "name": "src",
-    "url": "https://chromium.googlesource.com/chromium/src.git@refs/tags/156.0.8078.28",
+    "url": "https://chromium.googlesource.com/chromium/src.git@refs/tags/160.0.8195.80",
     "managed": False,
     "custom_deps": {},
     "custom_vars": {"checkout_pgo_profiles": True},
@@ -157,7 +178,7 @@ target_os = ["win"]
 Then, in the same `win-env` window:
 
 ```powershell
-cd $env:THORON_BUILD_ROOT\chromium
+cd $env:THORON_BUILD_ROOT\chromium160
 gclient sync --nohooks --no-history -D
 gclient runhooks
 Get-Content src\chrome\VERSION
@@ -165,7 +186,7 @@ Get-Content src\chrome\VERSION
 
 `--no-history` fetches only the pinned revision of each repository, without git history, which
 makes the download much smaller. `checkout_pgo_profiles` downloads Chromium's profile-guided
-optimisation data, which the release build uses. `chrome\VERSION` must read `156.0.8078.28`.
+optimisation data, which the release build uses. `chrome\VERSION` must read `160.0.8195.80`.
 On the reference machine the sync took 8 minutes, the hooks 2 minutes, and the tree is 27 GB.
 
 Check that the toolchain works on unmodified Chromium:
@@ -174,60 +195,53 @@ Check that the toolchain works on unmodified Chromium:
 cd src
 gn gen out\stock-check --args="is_debug=false is_component_build=false"
 Remove-Item -Recurse -Force out\stock-check
+cd C:\thoron
 ```
 
 Expected: `Done. Made ... targets`.
 
-## 6. Upstream overlay and patches
+## 6. Thoron's source on top
 
-Phase P1 first reproduces upstream M156: tag `M156.0.8078.28` of
-[gz83/thorium](https://github.com/gz83/thorium), commit `de9a1bc6`. Check it out into its own folder
-as a local worktree of your Thoron clone; nothing from it is ever pushed. Run these in the `win-env`
-window, so the patches keep their LF line endings:
+`source/` holds what Thoron adds to one commit of [gz83/thorium](https://github.com/gz83/thorium). Get that
+repository, check the two against the tree hash on record, write the build tree and put it on Chromium:
 
 ```powershell
-git fetch --no-tags https://github.com/gz83/thorium.git refs/tags/M156.0.8078.28
-git worktree add --detach $env:THORON_BUILD_ROOT\upstream-M156 FETCH_HEAD
-git -C $env:THORON_BUILD_ROOT\upstream-M156 rev-parse HEAD
-thoron-build pipeline apply --tree $env:THORON_BUILD_ROOT\upstream-M156 `
-    --src $env:THORON_BUILD_ROOT\chromium\src --profile avx2 --log $env:THORON_BUILD_ROOT\logs\apply-M156-win.log
+git clone https://github.com/gz83/thorium.git $env:THORON_BUILD_ROOT\upstream-thorium
+thoron-build source-tree verify --upstream $env:THORON_BUILD_ROOT\upstream-thorium --source source
+thoron-build source-tree materialize --upstream $env:THORON_BUILD_ROOT\upstream-thorium `
+    --source source --out $env:THORON_BUILD_ROOT\thoron-tree
+thoron-build pipeline apply --tree $env:THORON_BUILD_ROOT\thoron-tree `
+    --src $env:THORON_BUILD_ROOT\chromium160\src --profile avx2 `
+    --log $env:THORON_BUILD_ROOT\logs\apply-win.log
 ```
 
-The commit must start with `de9a1bc6`. Expected: `upstream overlay and patch series applied: 0 rejects`,
-in about a minute. With the `avx2` profile, 149 of the 152 patches apply; the other 3 are only for
-the `sse2` and `raspi` profiles. The wrapper stops on any rejected hunk and keeps the full log.
+Expected: `upstream overlay and patch series applied: 0 rejects`, in about a minute. The wrapper stops on any
+rejected hunk and keeps the full log.
 
 The upstream overlay includes Google's proprietary Widevine binaries, which upstream's setup copies
 into the local checkout. Thoron never bundles or redistributes them (ROADMAP **P2.6**).
 
 ## 7. Thoron identity
 
-Turn the upstream tree into Thoron. The tool changes only what makes the browser its own
-product (name, icons, program and installer file names, install and profile folder, registry, app
-ID, ProgIDs, COM class IDs) and stops without changing anything if an expected spot is missing.
-Running it again changes nothing.
+`thoron-identity` makes the browser its own product: name, icons, program and installer file names, install and
+profile folder, registry, app ID, ProgIDs, and COM class and interface IDs (ROADMAP **P2.19**). It stops without
+changing anything if an expected spot is missing, and running it again changes nothing. Then the Rust crates of
+Thoron adblock are fetched into the tree, and the build gets its version:
 
 ```powershell
-thoron-identity --src $env:THORON_BUILD_ROOT\chromium\src --dry-run
-thoron-identity --src $env:THORON_BUILD_ROOT\chromium\src
+thoron-identity --src $env:THORON_BUILD_ROOT\chromium160\src --dry-run
+thoron-identity --src $env:THORON_BUILD_ROOT\chromium160\src
+thoron-build rust-crates --src $env:THORON_BUILD_ROOT\chromium160\src
+thoron-release version set --src $env:THORON_BUILD_ROOT\chromium160\src --rebuild 0
 ```
 
-Expected on M156: about 610 files (575 string and translation files, 24 icons, the install modes,
-`BRANDING` and the 12 build and installer files that name the program file). `thoron-identity` also
-assigns Thoron its own COM class and interface IDs (`IElevator2Chromium` and
-`ISystemTraceSessionChromium`, ROADMAP **P2.19**), so even a system-level Thoron shares no COM
-registration with Thorium; per-user installs remain the default.
+A release also gets Thoron's own version number, with `thoron-release version thoron`
+([`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), step 8). A build for yourself does not need it.
 
-On a Chromium 158 tree that already carries the earlier identity, the step as of 2026-11-16 changes
-about 295 more files (ROADMAP **B.3**): 280 translation files, where the name is inflected or joined
-with a hyphen, 14 files a person reads the result of (installer dialog, flags, version, URLs and credits
-pages, the first start, the address bar) and the dark-mode mark of the settings pages. What still
-carries Thorium's name on purpose, and how to check a finished build for the rest, is in
-[`IDENTITY_LEFT.md`](IDENTITY_LEFT.md).
-
-For a tree without the inherited Linux installer patch, add `--without-linux-installer`: the step leaves
-`chrome/installer/linux` as Chromium has it and still requires every other change. Such a tree builds
-the Windows browser and installer, and no Linux package ([`M159_REBASE.md`](M159_REBASE.md)).
+What still carries Thorium's name on purpose, and how to check a finished build for the rest, is in
+[`IDENTITY_LEFT.md`](IDENTITY_LEFT.md). For a tree without the inherited Linux installer patch, add
+`--without-linux-installer`: the step leaves `chrome/installer/linux` as Chromium has it and still requires every
+other change ([`M159_REBASE.md`](M159_REBASE.md)).
 
 ## 8. Build
 
@@ -240,17 +254,22 @@ A release signed with Thoron's certificate adds `thoron_authenticode_command_fil
 installer's archive step signs what it packs ([`docs/release/SIGNING.md`](../release/SIGNING.md)).
 
 ```powershell
-cd $env:THORON_BUILD_ROOT\chromium\src
-$outDir = 'out\thoron-m156-avx2'
+cd $env:THORON_BUILD_ROOT\chromium160\src
+$outDir = 'out\thoron-m160-avx2'
 New-Item -ItemType Directory -Force $outDir | Out-Null
 thoron-build release-args compose --platform win `
-    --upstream $env:THORON_BUILD_ROOT\upstream-M156\other\AVX2\win_AVX2_args.gn `
-    --source "gz83 <commit> other/AVX2/win_AVX2_args.gn" --out "$outDir\args.gn"
+    --upstream $env:THORON_BUILD_ROOT\thoron-tree\other\AVX2\win_AVX2_args.gn `
+    --source "gz83 efc0fffc other/AVX2/win_AVX2_args.gn" --out "$outDir\args.gn"
 thoron-build release-args check --platform win --args "$outDir\args.gn"
 gn gen $outDir
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
+$started = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 autoninja -j 12 -C $outDir chrome mini_installer thoron_launcher thoron_update_cli
+$finished = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 ```
+
+- The other variants, each in an out folder of its own: `other\SSE4.2\win64_SSE4.2_args.gn` for SSE4
+  (`args_SSE4.2.gn` beside it is the Linux file) and `arm\win_ARM_args.gn` for ARM64.
 
 - Priority: the build inherits the window's below-normal priority, so the PC stays usable.
 - Parallel jobs: `-j 12` suits a 64 GB machine that also runs other heavy workloads such as WSL.
@@ -383,10 +402,13 @@ Write the build record before changing the tree or updating its compilers. Give 
 Chromium tree that built this variant and `--args` the `args.gn` in that build's out folder.
 
 ```powershell
-thoron-build pipeline buildinfo --root $env:THORON_BUILD_ROOT --src $env:THORON_BUILD_ROOT\chromium\src `
-    --repo . --upstream-ref "gz83 M156.0.8078.28 de9a1bc6" --variant win-x64-avx2 `
-    --args <out dir>\args.gn --started <epoch> --finished <epoch> `
-    --out <out dir>\BUILDINFO.json
+cd C:\thoron
+$src = "$env:THORON_BUILD_ROOT\chromium160\src"
+$out = "$src\out\thoron-m160-avx2"
+thoron-build pipeline buildinfo --root $env:THORON_BUILD_ROOT --src $src `
+    --repo . --upstream-ref "gz83 efc0fffc" --variant win-x64-avx2 `
+    --args $out\args.gn --started $started --finished $finished `
+    --out $out\BUILDINFO.json
 ```
 
 The command reads Visual Studio, MSVC and the Windows SDK from the include and library paths in
@@ -405,8 +427,8 @@ Then run the smoke test. It starts the browser with a fresh, throwaway profile, 
 sandbox on, and checks JavaScript, WebGL, H.264, HEVC, AV1 and JPEG XL, and that nothing crashed:
 
 ```powershell
-thoron-browser-checks smoke --browser <out dir>\thoron.exe --work $env:THORON_BUILD_ROOT\smoke\win `
-    --jxl-sample $env:THORON_BUILD_ROOT\chromium\src\third_party\blink\web_tests\external\wpt\jpegxl\resources\3x3_srgb_lossless.jxl
+thoron-browser-checks smoke --browser $out\thoron.exe --work $env:THORON_BUILD_ROOT\smoke\win `
+    --jxl-sample $src\third_party\blink\web_tests\external\wpt\jpegxl\resources\3x3_srgb_lossless.jxl
 ```
 
 Expected: `SMOKE: PASSED`. On a machine without a GPU for WebGL, see the note in [LINUX.md](LINUX.md) section 5.
@@ -448,36 +470,23 @@ fault is the emulator's. On Linux, QEMU's Westmere draws the page ([LINUX.md](LI
 Every build also writes `BUILDINFO.json` next to its output with the exact versions it used
 (ROADMAP **P1.6**).
 
-## 10. Building current Thoron (Chromium 160 from `source/`)
+## 10. The first build: upstream's M156
 
-Sections 5 through 9 above walk through the Phase P1 reproduction of upstream M156. To build the
-current Thoron release from this repository's `source/` overlay instead, read the pinned Chromium version
-and upstream commit from [`source/UPSTREAM.json`](../../source/UPSTREAM.json) (today Chromium
-`160.0.8195.80` on `gz83/thorium` commit `efc0fffc`) and materialize the build tree:
+Phase P1 reproduced upstream's own M156 before anything was changed (2026-11-07). It is kept here as the record;
+the steps are those above with these differences:
 
-1. Build `thoron-release` alongside the build tools from section 3 (`cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-audit -p thoron-browser-checks -p thoron-release`) and keep `target\release` on `PATH`.
-2. Sync Chromium at the tag named in `source/UPSTREAM.json` (`160.0.8195.80`) into a fresh folder such as `C:\thoron-build\chromium160`, following section 5.
-3. Clone `gz83/thorium` (or fetch the pinned commit from `source/UPSTREAM.json`), verify the overlay against the recorded git tree hash, and materialize the build tree into a new empty folder:
+- Chromium `156.0.8078.28` in `.gclient`, in the folder `chromium`.
+- No `source/`: tag `M156.0.8078.28` of [gz83/thorium](https://github.com/gz83/thorium), commit `de9a1bc6`, as a
+  local worktree of the Thoron clone, made in the `win-env` window so that the patches keep their LF line endings.
+  Nothing from it is ever pushed.
 
-   ```powershell
-   git clone https://github.com/gz83/thorium.git $env:THORON_BUILD_ROOT\upstream-thorium
-   thoron-build source-tree verify --upstream $env:THORON_BUILD_ROOT\upstream-thorium --source source
-   thoron-build source-tree materialize --upstream $env:THORON_BUILD_ROOT\upstream-thorium `
-       --source source --out $env:THORON_BUILD_ROOT\thoron-tree
-   ```
+  ```powershell
+  git fetch --no-tags https://github.com/gz83/thorium.git refs/tags/M156.0.8078.28
+  git worktree add --detach $env:THORON_BUILD_ROOT\upstream-M156 FETCH_HEAD
+  ```
 
-4. Apply the materialized tree, apply Thoron's identity, vendor Thoron's Rust crates for the built-in ad blocker (`adblock-rust`), and set the version numbers:
-
-   ```powershell
-   thoron-build pipeline apply --tree $env:THORON_BUILD_ROOT\thoron-tree `
-       --src $env:THORON_BUILD_ROOT\chromium160\src --profile avx2 `
-       --log $env:THORON_BUILD_ROOT\logs\apply-M160-win.log
-   thoron-identity --src $env:THORON_BUILD_ROOT\chromium160\src
-   thoron-build rust-crates --src $env:THORON_BUILD_ROOT\chromium160\src
-   thoron-release version set --src $env:THORON_BUILD_ROOT\chromium160\src --rebuild 0
-   ```
-
-   Use `thoron-release version thoron --src <chromium src> --to <0.MINOR.PATCH> --rebuild 0 --repo .` to give the tree its Thoron version (`docs/security/SECURITY_RELEASES.md`, step 8); it reads the release tags of `--repo`, takes only the version right after the newest release, and raises a tree once for each release.
-
-5. Compose and check `args.gn` from the materialized tree (`other\AVX2\win_AVX2_args.gn` for AVX2, `other\SSE4.2\win64_SSE4.2_args.gn` for SSE4 (`args_SSE4.2.gn` beside it is the Linux file), or `arm\win_ARM_args.gn` for ARM64), run `gn gen`, and build `chrome mini_installer` as in section 8.
-6. Write the build record and run the smoke test as in section 9. Use the current tree, upstream revision, variant and out folder. Release packaging, signing and evidence checks are documented in [`docs/security/SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md) and [`docs/release/TOOLS.md`](../release/TOOLS.md).
+- With the `avx2` profile 149 of the 152 patches applied; the other 3 are only for the `sse2` and `raspi` profiles.
+- `thoron-identity` changed about 610 files: 575 string and translation files, 24 icons, the install modes,
+  `BRANDING` and the 12 build and installer files that name the program file. On a Chromium 158 tree that already
+  carried the earlier identity, the step as of 2026-11-16 changed about 295 more (ROADMAP **B.3**).
+- No `rust-crates` and no version step: both came later.

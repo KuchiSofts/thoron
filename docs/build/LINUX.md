@@ -1,8 +1,9 @@
 # Building Thoron on Linux (Ubuntu 24.04, in WSL2 or native)
 
-This guide reproduces the Linux x64 AVX2 build. Every step was verified on the reference machine in a
-dedicated Ubuntu 24.04 WSL2 distro (ROADMAP **P1.2**, **P1.5**). On a native Ubuntu 24.04 machine,
-skip the WSL parts.
+This guide makes the Linux x64 AVX2 build of Thoron from the source in this repository. It was followed on the
+reference machine in a dedicated Ubuntu 24.04 WSL2 distro, first for upstream's M156 (ROADMAP **P1.2**, **P1.5**)
+and again for each Chromium since; sections 3 and 4 hold the steps of the build on 160.0.8195.80. On a native Ubuntu 24.04
+machine, skip the WSL parts.
 
 ## What you need
 
@@ -54,7 +55,7 @@ As `thoron`, in `~/thoron-build`:
 export DEPOT_TOOLS_UPDATE=0 PATH="$HOME/thoron-build/depot_tools:$PATH"
 git clone https://chromium.googlesource.com/chromium/tools/depot_tools.git ~/thoron-build/depot_tools
 ~/thoron-build/depot_tools/ensure_bootstrap
-mkdir -p ~/thoron-build/chromium && cd ~/thoron-build/chromium
+mkdir -p ~/thoron-build/chromium160 && cd ~/thoron-build/chromium160
 ```
 
 Create `.gclient` exactly as for Windows ([`WINDOWS.md`](WINDOWS.md#5-chromium-source)), but with
@@ -81,33 +82,53 @@ gn gen out/stock-check-x64 --args='is_debug=false is_component_build=false targe
 gn gen out/stock-check-arm64 --args='is_debug=false is_component_build=false target_cpu="arm64"'
 ```
 
-## 3. Upstream overlay and patches
+## 3. Thoron's source on top
 
-Copy the upstream M156 tree and this repository into the Linux file system with `git archive`
-(no history). Build Thoron's own tools there, Rust programs of this repository (with rustup's stable Rust:
-`cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-browser-checks`, then
-`export PATH="$PWD/target/release:$PATH"`), and apply it with the same pipeline as on Windows:
+Get Thoron's source and upstream's into the Linux file system, and build Thoron's own tools there, Rust programs
+of this repository (rustup's stable Rust and `build-essential` for its linker):
 
 ```bash
-thoron-build pipeline apply --tree ~/thoron-build/upstream-M156 \
-    --src ~/thoron-build/chromium/src --profile avx2 --log ~/thoron-build/logs/apply-M156-linux.log
+git clone https://github.com/KuchiSofts/thoron ~/thoron
+git clone https://github.com/gz83/thorium.git ~/thoron-build/upstream-thorium
+cd ~/thoron
+cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-browser-checks -p thoron-release
+export PATH="$PWD/target/release:$PATH"
 ```
 
-Expected: 0 rejects, 149 of 152 patches. Some upstream files are stored with Windows line endings;
-that is how upstream ships them, so do not convert them.
+Then the same steps as on Windows ([`WINDOWS.md`](WINDOWS.md), sections 6 and 7, say what each one does): the
+build tree from `source/`, the patches, Thoron's identity, the Rust crates and the version:
+
+```bash
+SRC=~/thoron-build/chromium160/src
+thoron-build source-tree verify --upstream ~/thoron-build/upstream-thorium --source source
+thoron-build source-tree materialize --upstream ~/thoron-build/upstream-thorium --source source \
+    --out ~/thoron-build/thoron-tree
+thoron-build pipeline apply --tree ~/thoron-build/thoron-tree --src $SRC --profile avx2 \
+    --log ~/thoron-build/logs/apply-linux.log
+thoron-identity --src $SRC
+thoron-build rust-crates --src $SRC
+thoron-release version set --src $SRC --rebuild 0
+```
+
+Expected: `upstream overlay and patch series applied: 0 rejects`. Some upstream files are stored with Windows
+line endings; that is how upstream ships them, so do not convert them.
 
 ## 4. Build
 
 The release configuration is upstream's `other/AVX2/AVX2_args.gn` with Thoron's privacy choices
 applied by `thoron-build release-args` (see [`RELEASE_ARGS.md`](RELEASE_ARGS.md); Widevine is
-downloaded from Google at runtime instead of being bundled):
+downloaded from Google at runtime instead of being bundled). `chrome/installer/linux:stable_deb` is the package:
 
 ```bash
-thoron-build release-args compose --platform linux --upstream <upstream>/other/AVX2/AVX2_args.gn \
-    --source "gz83 <commit> other/AVX2/AVX2_args.gn" --out out/thoron-m156-avx2/args.gn
-thoron-build release-args check --platform linux --args out/thoron-m156-avx2/args.gn
-thoron-build pipeline preflight --root ~/thoron-build --need-gb 200 --require-wsl-memory-gb 40
-autoninja -j 16 -C out/thoron-m156-avx2 chrome
+cd $SRC
+OUT=out/thoron-m160-avx2
+mkdir -p $OUT
+thoron-build release-args compose --platform linux --upstream ~/thoron-build/thoron-tree/other/AVX2/AVX2_args.gn \
+    --source "gz83 efc0fffc other/AVX2/AVX2_args.gn" --out $OUT/args.gn
+thoron-build release-args check --platform linux --args $OUT/args.gn
+gn gen $OUT
+thoron-build pipeline preflight --root ~/thoron-build --need-gb 100 --require-wsl-memory-gb 40   # the last only in WSL
+autoninja -j 16 -C $OUT chrome chrome/installer/linux:stable_deb components/thoron_update:thoron_update_cli
 ```
 
 On the reference machine the build took about 2 hours 37 minutes (9.6 GB output). Raise WSL's
@@ -118,7 +139,7 @@ the step that downloads the bundled uBlock Origin package fails; it accepts a co
 
 ## 5. Check the build
 
-Write `BUILDINFO.json` with `thoron-build buildinfo` as in [the Windows guide](WINDOWS.md#9-check-the-build),
+Write `BUILDINFO.json` with `thoron-build pipeline buildinfo` as in [the Windows guide](WINDOWS.md#9-check-the-build),
 using this build's paths and Linux variant. On Linux the command runs `clang --version` and `rustc --version`
 from the trusted Chromium tree and reads `build/util/LASTCHANGE`. It skips the Windows tool versions.
 
@@ -126,7 +147,7 @@ Run the smoke test with a fresh profile. On Linux it proves the sandbox from `/p
 must run under a seccomp-BPF filter and in its own PID namespace.
 
 ```bash
-thoron-browser-checks smoke --browser out/thoron-m156-avx2/thorium --work ~/thoron-build/smoke/linux \
+thoron-browser-checks smoke --browser $OUT/thoron --work ~/thoron-build/smoke/linux \
     --jxl-sample third_party/blink/web_tests/external/wpt/jpegxl/resources/3x3_srgb_lossless.jxl
 ```
 
@@ -138,7 +159,7 @@ namespace. The build also starts in a normal window under WSLg.
 Never start a test build with `--no-sandbox`. (The exceptions are the emulated smoke tests below, ARM64 and SSE4, which run under QEMU's
 user-mode emulation, where the sandbox cannot work, headless, on a throwaway profile and a local page.)
 
-## 6. Thoron on Chromium 159: the package, the other processors, fuzzing
+## 6. The builds so far, the package, the other processors, fuzzing
 
 The 159 tree is `~/thoron-build/chromium159/src` (the 158 one, `~/thoron-build/chromium158/src`, is kept). It is
 Chromium 159.0.8154.13 synced without history, with the patch series of this repository's `source/` and the

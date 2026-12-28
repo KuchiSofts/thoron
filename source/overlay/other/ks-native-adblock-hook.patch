@@ -69942,16 +69942,98 @@ index d00feb7f4126425ea86c805669db7000fa205bf6..e1852acffd2a6876b4bc73b6f87ea44d
    wchar_t computer_name[MAX_COMPUTERNAME_LENGTH + 1] = {};
    DWORD computer_name_size = std::size(computer_name);
  
+diff --git a/services/preferences/tracked/pref_hash_calculator.cc b/services/preferences/tracked/pref_hash_calculator.cc
+index fde838c4001b9d451ea4ac9940abadbb5cc50d15..e4fc7d13e26905c4b350ab1482ba761591160ca9 100644
+--- a/services/preferences/tracked/pref_hash_calculator.cc
++++ b/services/preferences/tracked/pref_hash_calculator.cc
+@@ -27,6 +27,7 @@
+ #include "crypto/hmac.h"
+ #include "crypto/secure_util.h"
+ #include "services/preferences/tracked/features.h"
++#include "services/preferences/tracked/thoron_portable_copy.h"
+ 
+ namespace {
+ 
+@@ -234,6 +235,9 @@ PrefHashCalculator::ValidationResult PrefHashCalculator::ValidateEncryptedHash(
+   if (decrypted_hash->size() != crypto::hash::kSha256Size) {
+     return UNDECRYPTABLE_ENCRYPTED;
+   }
++  const std::string expected_hash = Hash(path, ValueAsString(value));
++  const bool matches = crypto::SecureMemEqual(
++      base::as_byte_span(*decrypted_hash), base::as_byte_span(expected_hash));
+ #if BUILDFLAG(IS_WIN)
+   if (base::FeatureList::IsEnabled(tracked::kRejectWeakCiphertext) &&
+       flags.should_reencrypt) {
+@@ -244,15 +248,19 @@ PrefHashCalculator::ValidationResult PrefHashCalculator::ValidateEncryptedHash(
+     // is available, it's considered invalid. This should never happen as v20
+     // has always been available since before this encryption was added.
+     if (encrypted_hash->at(1) == '1') {
++      // Thoron (ROADMAP P4.9): a portable copy gets a new key when its lock is
++      // made or removed, and what the key before it signed is no weaker
++      // cipher. A hash that fits its value is judged as one whose key is gone:
++      // the legacy HMAC has to fit too, and the value is signed again with the
++      // copy's key. One that does not fit stays rejected.
++      if (matches && IsThoronPortableCopy()) {
++        return UNDECRYPTABLE_ENCRYPTED;
++      }
+       return WEAK_HASH_ENCRYPTED;
+     }
+   }
+ #endif  // BUILDFLAG(IS_WIN)
+-  std::string expected_hash = Hash(path, ValueAsString(value));
+-  return crypto::SecureMemEqual(base::as_byte_span(*decrypted_hash),
+-                                base::as_byte_span(expected_hash))
+-             ? VALID_ENCRYPTED
+-             : INVALID_ENCRYPTED;
++  return matches ? VALID_ENCRYPTED : INVALID_ENCRYPTED;
+ }
+ 
+ std::string PrefHashCalculator::HmacSign(std::string_view path,
+diff --git a/services/preferences/tracked/pref_hash_calculator_unittest.cc b/services/preferences/tracked/pref_hash_calculator_unittest.cc
+index 26b59f0167bf1233776713ea1fbe67dfef041379..f2f177bca2738124760683f810312f30d7a50770 100644
+--- a/services/preferences/tracked/pref_hash_calculator_unittest.cc
++++ b/services/preferences/tracked/pref_hash_calculator_unittest.cc
+@@ -24,6 +24,7 @@
+ #include "components/os_crypt/async/browser/test_utils.h"
+ #include "components/os_crypt/async/common/encryptor.h"
+ #include "services/preferences/tracked/features.h"
++#include "services/preferences/tracked/thoron_portable_copy.h"
+ #include "testing/gtest/include/gtest/gtest.h"
+ 
+ #if BUILDFLAG(IS_WIN)
+@@ -555,6 +556,20 @@ TEST_P(PrefHashCalculatorEncryptedWeakHashFeatureTest, WeakHash) {
+     EXPECT_EQ(validation_result, GetParam()
+                                      ? PrefHashCalculator::WEAK_HASH_ENCRYPTED
+                                      : PrefHashCalculator::VALID_ENCRYPTED);
++
++    // Thoron (ROADMAP P4.9): in a portable copy the key before the lock's is
++    // a lost key, not a weak cipher, unless the value was changed.
++    const ScopedThoronPortableCopyForTesting portable(true);
++    EXPECT_EQ(calculator_.ValidateEncryptedHash("p.dict", &value_int,
++                                                *encrypted_hash,
++                                                encryptor.get()),
++              GetParam() ? PrefHashCalculator::UNDECRYPTABLE_ENCRYPTED
++                         : PrefHashCalculator::VALID_ENCRYPTED);
++    const base::Value changed(556);
++    EXPECT_EQ(calculator_.ValidateEncryptedHash(
++                  "p.dict", &changed, *encrypted_hash, encryptor.get()),
++              GetParam() ? PrefHashCalculator::WEAK_HASH_ENCRYPTED
++                         : PrefHashCalculator::INVALID_ENCRYPTED);
+   }
+ }
+ 
 diff --git a/services/preferences/tracked/thoron_portable_copy.cc b/services/preferences/tracked/thoron_portable_copy.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e46dacd1aef7ffc753ef01790781df9eea3cca0b
+index 0000000000000000000000000000000000000000..655253c03bb94313552dfc5d9bd0a91ca4b12cea
 --- /dev/null
 +++ b/services/preferences/tracked/thoron_portable_copy.cc
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,45 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "services/preferences/tracked/thoron_portable_copy.h"
++
++#include <optional>
 +
 +#include "base/base_paths.h"
 +#include "base/files/file_path.h"
@@ -69971,18 +70053,32 @@ index 0000000000000000000000000000000000000000..e46dacd1aef7ffc753ef01790781df9e
 +         base::PathExists(application.DirName().AppendASCII("Thoron.exe"));
 +}
 +
++std::optional<bool> g_portable_for_testing;
++
 +}  // namespace
 +
 +bool IsThoronPortableCopy() {
++  if (g_portable_for_testing) {
++    return *g_portable_for_testing;
++  }
 +  static const bool portable = LooksPortable();
 +  return portable;
 +}
++
++ScopedThoronPortableCopyForTesting::ScopedThoronPortableCopyForTesting(
++    bool portable) {
++  g_portable_for_testing = portable;
++}
++
++ScopedThoronPortableCopyForTesting::~ScopedThoronPortableCopyForTesting() {
++  g_portable_for_testing.reset();
++}
 diff --git a/services/preferences/tracked/thoron_portable_copy.h b/services/preferences/tracked/thoron_portable_copy.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..a44bf72f3d787f9d9f41ed81b1f77ecd725d21fc
+index 0000000000000000000000000000000000000000..54ed66c856d046268a2eb9e7697bd40f227660e6
 --- /dev/null
 +++ b/services/preferences/tracked/thoron_portable_copy.h
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,26 @@
 +// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
@@ -69996,6 +70092,17 @@ index 0000000000000000000000000000000000000000..a44bf72f3d787f9d9f41ed81b1f77ecd
 +// Thorium's --disable-machine-id), and it keeps no checksums of them in this
 +// PC's registry. Read once.
 +bool IsThoronPortableCopy();
++
++// The answer of IsThoronPortableCopy() while this object lives.
++class ScopedThoronPortableCopyForTesting {
++ public:
++  explicit ScopedThoronPortableCopyForTesting(bool portable);
++  ScopedThoronPortableCopyForTesting(
++      const ScopedThoronPortableCopyForTesting&) = delete;
++  ScopedThoronPortableCopyForTesting& operator=(
++      const ScopedThoronPortableCopyForTesting&) = delete;
++  ~ScopedThoronPortableCopyForTesting();
++};
 +
 +#endif  // SERVICES_PREFERENCES_TRACKED_THORON_PORTABLE_COPY_H_
 diff --git a/services/preferences/tracked/tracked_persistent_pref_store_factory.cc b/services/preferences/tracked/tracked_persistent_pref_store_factory.cc

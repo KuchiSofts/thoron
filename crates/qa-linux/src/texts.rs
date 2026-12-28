@@ -1418,6 +1418,9 @@ asked. Steps:
                again: the lock makes a new key, and the start after it with the passphrase encrypts the values again,
                that one too; both passwords and the cookie read, Local State keeps the former key no longer, and
                that key opens none of the new lock's values
+    at-risk    before a start, Login Data is gone and only its checked copy is there, in a folder that takes no new
+               file: the browser stops (82) with the copy as it was and the launcher shows why; once the folder takes
+               files, the next start puts Login Data back and both passwords read
     taken      the key file taken away and Local State edited to say "not locked": the browser finds the lock's values
                and stops (82), the launcher asks at once with the browser's reason, and "start without them" sets
                the locked databases aside (kept, not deleted) and starts the copy

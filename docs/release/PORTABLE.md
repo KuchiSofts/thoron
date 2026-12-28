@@ -383,7 +383,8 @@ on a test copy made around the build with a profile of its own:
   goes only to the server it was saved for. A mailbox kept in the old form is asked about and connects nowhere
   until then, an entry changed or put there signs in nowhere, and a passphrase of the automatic backup kept in
   the old form is asked for again. 22 steps of 22 on 2026-12-25; Thoron 0.1.12 fails it.
-- On Linux, `thoron-qa-linux linux-portable-lock-check` (the lock's usual life) and
+- On Linux, `thoron-qa-linux linux-portable-lock-check` (the lock's usual life, and a database that is there only as
+  its kept copy, as on Windows: 15 steps of 15 on the 0.1.13 release build, Ubuntu 24.04 and 26.04, 2026-12-28) and
   `linux-portable-lock-edges-check` (from 0.1.13: a start cut short, a drive that refuses a write, links, and
   values the key does not open), both in a [test machine](../qa/TEST_MACHINES.md).
 

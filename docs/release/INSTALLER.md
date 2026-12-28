@@ -207,6 +207,16 @@ into `update.log`; once `next` returns, the same hand run runs once more and mus
 (`download_failed`) and no `busy` line, proving the lock let go (ROADMAP P3.46; passed on the installer of the
 0.1.12 build).
 
+**A new major version while the older one is in use** (the same check with `--older`, P3.40; 2026-12-28): from the
+published 0.1.13 installer (160.0.8195.8001) to a build made for this test only, the 160 code calling itself
+161.0.8195.4505. Three runs, each passed. With 0.1.13 running through the daily task's install, `thoron.exe` stayed
+0.1.13's and the new one waited as `new_thoron.exe`; closing the browser put it in place. With the browser ended as
+Windows ends it at a shutdown, both files stayed as they were, and the next start put the new one in place. With
+0.1.13 started and closed after the marker was written, the marker still named 0.1.13. Each time the first start of
+the new version found the marker, took the snapshot (`before-161.0.8195.4505`, one profile, 18 files) and opened its
+window. A build of Chromium 161 itself runs through the same check before its release
+([release checks](../security/SECURITY_RELEASES.md)).
+
 The shipped `ThoronSetup.exe` holds Thoron's key, not the test key, and has none of the switches only the build for tests takes, so it
 only ever asks github.com. In the Sandbox it could not be pointed at a stand-in: Windows resolved no name
 at all without a network adapter, the hosts file was not used with one, and Windows' HTTP client read no

@@ -17,7 +17,7 @@ use thoron_update_manifest as mf;
 
 use super::fake_system::FakeSystem;
 use super::{object, Temp};
-use crate::logon;
+use crate::logon::{self, System};
 use crate::sandbox_profile_question_check as question;
 use crate::sandbox_thoron_setup_check::*;
 
@@ -87,6 +87,22 @@ fn release<'a>(step: &'a str, version: &'a str, thoron: &'a str, installer: &'a 
 fn full_entry(raw: &[u8]) -> Value {
     let data = thoron_qa::py::loads_bytes(raw).unwrap();
     data["packages"][VARIANT]["installed"]["full"].clone()
+}
+
+#[test]
+fn test_the_oldest_updater_is_the_released_one_and_never_newer_than_the_release() {
+    assert_eq!(
+        crate::sandbox_thoron_setup_check::oldest_updater("160.0.8195.8001"),
+        "159.0.8154.3401"
+    );
+    assert_eq!(
+        crate::sandbox_thoron_setup_check::oldest_updater("159.0.8154.3400"),
+        "159.0.8154.3400"
+    );
+    assert_eq!(
+        crate::sandbox_thoron_setup_check::oldest_updater("158.0.8127.3000"),
+        "158.0.8127.3000"
+    );
 }
 
 #[test]
@@ -2396,6 +2412,334 @@ fn test_answer_is_checked_before_a_run_and_needs_two_major_versions() {
         out.contains("refused (--crashed-starts needs two releases of one major version"),
         "{out}"
     );
+}
+
+// --- P3.40: the older version in use while the new major version is put in place --------------------------------
+
+const OLDER_A: &str = "159.0.8154.3400";
+const OLDER_B: &str = "160.0.8195.4500";
+
+/// The logon of `--older`: A's thoron.exe names its version; `on_start` is what each start does.
+fn older_logon(arg: &str, change: impl FnOnce(&mut FakeSystem)) -> FakeSystem {
+    let mut system = FakeSystem::sandbox();
+    system.put(r"C:\ThoronTest\in\thoron_setup_for_tests.exe", b"MZ");
+    let exe = format!(r"{}\Application\thoron.exe", thoron());
+    system.put(&exe, b"MZ");
+    system.versions.borrow_mut().push((exe, OLDER_A.into()));
+    system.put(&format!(r"{}\User Data\Local State", thoron()), b"{}");
+    system.window_programs = vec![r"Thoron\Application\thoron.exe"];
+    change(&mut system);
+    assert_eq!(logon_as(&system, arg, &mut Vec::new()), 0);
+    system
+}
+
+fn older_versions() -> Versions {
+    Versions {
+        first: OLDER_A.into(),
+        next: OLDER_B.into(),
+        newer: "160.0.8195.4501".into(),
+    }
+}
+
+/// What the check reads of a logon's results.
+fn older_read(system: &FakeSystem) -> thoron_qa::sandbox_install_check::Results {
+    let temp = Temp::new("setup-older-read");
+    let file = temp.path().join("results.json");
+    fs::write(&file, system.files.borrow()[RESULTS].clone()).unwrap();
+    read_results(&file)
+}
+
+/// The starts of a run where A runs through "next": Setup's first, A's start, A again and left running, Setup's
+/// next, B's first start. Setup's next leaves B as new_thoron.exe and the marker; closing A's window puts B in place.
+fn runs_through(s: &mut FakeSystem) {
+    let app = format!(r"{}\Application", thoron());
+    let (exe, waiting) = (format!(r"{app}\thoron.exe"), format!(r"{app}\new_thoron.exe"));
+    let marker = format!(r"{}\Update\pending-snapshot", thoron());
+    let new = waiting.clone();
+    s.on_start = vec![(
+        3,
+        Box::new(move |s: &FakeSystem| {
+            assert!(s.running("thoron"), "A runs when the daily task starts");
+            s.put(&new, b"MZ");
+            s.versions.borrow_mut().push((new.clone(), OLDER_B.into()));
+            s.put(&marker, OLDER_A.as_bytes());
+        }),
+    )];
+    s.on_close = vec![(
+        102,
+        Box::new(move |s: &FakeSystem| {
+            s.files.borrow_mut().remove(&waiting);
+            s.versions.borrow_mut().push((exe.clone(), OLDER_B.into()));
+        }),
+    )];
+    s.closes = true;
+}
+
+#[test]
+fn test_a_runs_through_the_daily_tasks_install_and_is_closed_before_b_starts() {
+    let system = older_logon(OLDER_RUNS, runs_through);
+    let read = older_read(&system);
+    assert_eq!(
+        read["older"],
+        json!({"ran_through": true, "program": OLDER_A, "waiting": OLDER_B, "closed": true,
+            "program_after": OLDER_B, "waiting_after": ""})
+    );
+    assert_eq!(
+        older_problems(&read, &older_versions(), OLDER_RUNS),
+        Vec::<String>::new()
+    );
+    // the marker is read once A is closed
+    assert_eq!(read["start"]["marker"], json!(OLDER_A));
+    let done = system.done.borrow();
+    let starts: Vec<usize> = (0..done.len()).filter(|i| done[*i].starts_with("start ")).collect();
+    let closed = done.iter().position(|d| d == "close 102").unwrap();
+    assert!(starts[3] < closed && closed < starts[4], "{done:?}");
+}
+
+#[test]
+fn test_a_ended_as_at_a_shutdown_leaves_b_waiting_for_the_next_start() {
+    let system = older_logon(OLDER_SHUTDOWN, runs_through);
+    let read = older_read(&system);
+    assert_eq!(
+        read["older"],
+        json!({"ran_through": true, "program": OLDER_A, "waiting": OLDER_B,
+            "program_after": OLDER_A, "waiting_after": OLDER_B})
+    );
+    assert_eq!(
+        older_problems(&read, &older_versions(), OLDER_SHUTDOWN),
+        Vec::<String>::new()
+    );
+    assert!(
+        !system.done.borrow().contains(&"close 102".to_string()),
+        "A is not asked to close"
+    );
+    // B put in place as A ended is the other way, which "runs" shows
+    let mut swapped = json!({"older": {"ran_through": true, "program": OLDER_A, "waiting": OLDER_B,
+        "program_after": OLDER_B, "waiting_after": ""}});
+    assert_eq!(
+        older_problems(&object(swapped.clone()), &older_versions(), OLDER_SHUTDOWN),
+        [
+            "older: with A ended by Windows, thoron.exe is '160.0.8195.4500', not '159.0.8154.3400'",
+            "older: with A ended by Windows, new_thoron.exe is '', not '160.0.8195.4500'",
+        ]
+    );
+    // and "runs" needs A to have ended when it was closed
+    swapped["older"]["closed"] = json!(false);
+    assert_eq!(
+        older_problems(&object(swapped.clone()), &older_versions(), OLDER_RUNS),
+        ["older: A did not end when its window was closed"]
+    );
+}
+
+#[test]
+fn test_the_folder_of_a_that_ran_through_may_go_with_b_s_first_start() {
+    let (mut r, versions) = major();
+    let both = format!("{OLDER_A},{OLDER_B}");
+    r["next"]["folders"] = json!(both.as_str());
+    r["older"] = json!({"ran_through": true, "program": OLDER_A, "waiting": OLDER_B});
+    assert_eq!(problems(&object(r.clone()), &versions), Vec::<String>::new());
+    // still there after B's start: Setup's two refused releases changed nothing either
+    for step in ["changed", "forged"] {
+        r[step]["folders"] = json!(both.as_str());
+    }
+    assert_eq!(problems(&object(r.clone()), &versions), Vec::<String>::new());
+    // B's folder may not go
+    r["forged"]["folders"] = json!(OLDER_A);
+    assert_eq!(
+        problems(&object(r.clone()), &versions),
+        [format!(
+            "forged: the version folders are ['{OLDER_A}'], not ['{OLDER_A}', '{OLDER_B}'] as after next"
+        )]
+    );
+    // a run where A did not run through "next" has no reason to lose a folder later
+    r["forged"]["folders"] = json!(OLDER_B);
+    r["older"]["ran_through"] = json!(false);
+    assert_eq!(problems(&object(r), &versions).len(), 1);
+}
+
+#[test]
+fn test_a_that_ended_or_was_replaced_during_the_install_is_named() {
+    // the installer ends A and puts B in the place of thoron.exe at once
+    let system = older_logon(OLDER_RUNS, |s| {
+        let exe = format!(r"{}\Application\thoron.exe", thoron());
+        s.on_start = vec![(
+            3,
+            Box::new(move |s: &FakeSystem| {
+                s.kill_named("thoron");
+                s.versions.borrow_mut().push((exe.clone(), OLDER_B.into()));
+            }),
+        )];
+    });
+    assert_eq!(
+        older_problems(&older_read(&system), &older_versions(), OLDER_RUNS),
+        [
+            "older: A did not run through next",
+            "older: with A running, thoron.exe is '160.0.8195.4500', not '159.0.8154.3400'",
+            "older: with A running, new_thoron.exe is '', not '160.0.8195.4500'",
+        ]
+    );
+}
+
+#[test]
+fn test_a_start_of_a_with_the_marker_left_is_followed_by_what_the_marker_holds() {
+    let marker = format!(r"{}\Update\pending-snapshot", thoron());
+    // the starts: Setup's first, A's start, A's start with the marker, Setup's next, B's first start
+    let kept = older_logon(OLDER_STARTS, |s| {
+        let marker = marker.clone();
+        s.on_start = vec![(
+            2,
+            Box::new(move |s: &FakeSystem| assert_eq!(s.text(&marker).as_deref(), Some(OLDER_A))),
+        )];
+    });
+    let read = older_read(&kept);
+    assert_eq!(
+        read["older"],
+        json!({"window": true, "closed": true, "marker": OLDER_A})
+    );
+    assert_eq!(
+        older_problems(&read, &older_versions(), OLDER_STARTS),
+        Vec::<String>::new()
+    );
+
+    let dropped = older_logon(OLDER_STARTS, |s| {
+        s.on_start = vec![(
+            2,
+            Box::new(move |s: &FakeSystem| {
+                s.files.borrow_mut().remove(&marker);
+            }),
+        )];
+    });
+    assert_eq!(
+        older_problems(&older_read(&dropped), &older_versions(), OLDER_STARTS),
+        ["older: after a start of A pending-snapshot holds '', not 159.0.8154.3400"]
+    );
+    // a run that never got there passes nothing of it
+    assert_eq!(
+        older_problems(&object(json!({"done": true})), &older_versions(), OLDER_STARTS),
+        [
+            "older: A opened no window or did not close",
+            "older: after a start of A pending-snapshot holds '', not 159.0.8154.3400",
+        ]
+    );
+}
+
+#[test]
+fn test_older_needs_a_higher_major_version_and_is_a_run_of_its_own() {
+    let temp = Temp::new("setup-older-options");
+    let sandbox = temp.path().join("WindowsSandbox.exe");
+    fs::write(&sandbox, b"").unwrap();
+    let work = temp.path().join("w");
+    fs::create_dir_all(work.join("out")).unwrap();
+    let config = std::cell::RefCell::new(String::new());
+    let run_with = |next: &str, more: &[&str]| {
+        let hooks = Hooks {
+            sandbox: sandbox.clone(),
+            sandbox_running: &|| false,
+            prepare: &|_: &Path, _: &Path, _: &Path, _: &Path, _: &Path| Ok(older_versions()),
+            start: &|file: &Path| {
+                *config.borrow_mut() = fs::read_to_string(file).unwrap();
+                Ok(())
+            },
+            close: &|| {},
+        };
+        let named = |version: &str| format!("thoron_{version}_AVX2_mini_installer.exe");
+        let mut argv: Vec<String> = ["--setup", "s", "--first", &named(OLDER_A), "--next", &named(next)]
+            .map(String::from)
+            .to_vec();
+        argv.extend(["--timeout".into(), "0".into()]);
+        argv.extend(["--work".into(), work.display().to_string()]);
+        argv.extend(more.iter().map(|m| m.to_string()));
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = main_with(&hooks, &argv, &mut out, &mut err);
+        (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+    };
+    for (more, words) in [
+        (
+            vec!["--older", "both"],
+            "error: --older must be runs, shutdown or starts, not both\n",
+        ),
+        (
+            vec!["--older", "runs", "--way-back"],
+            "error: --older and --way-back are two runs\n",
+        ),
+    ] {
+        let (code, _, err) = run_with(OLDER_B, &more);
+        assert_eq!((code, err.as_str()), (2, words));
+    }
+    let (code, out, _) = run_with("159.0.8154.3401", &["--older", "runs"]);
+    assert_eq!(code, 2);
+    assert!(
+        out.contains("refused (--older needs a --next of a higher major version, not 159.0.8154.3400"),
+        "{out}"
+    );
+    assert_eq!(*config.borrow(), "", "no Sandbox was started for a refused run");
+    for (value, step) in [
+        ("runs", OLDER_RUNS),
+        ("shutdown", OLDER_SHUTDOWN),
+        ("starts", OLDER_STARTS),
+    ] {
+        // the Sandbox says nothing here: not finished, but started with the step's name
+        let (code, out, _) = run_with(OLDER_B, &["--older", value]);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains("\"older\": null"), "{out}");
+        assert!(
+            config.borrow().contains(&format!("{LOGON} {step}")),
+            "{}",
+            config.borrow()
+        );
+    }
+}
+
+#[test]
+fn test_a_finished_run_with_older_is_judged_by_its_own_rules() {
+    let temp = Temp::new("setup-older-run");
+    let sandbox = temp.path().join("WindowsSandbox.exe");
+    fs::write(&sandbox, b"").unwrap();
+    let work = temp.path().join("w");
+    fs::create_dir_all(work.join("out")).unwrap();
+    let run_with = |value: &str, older: &Value| {
+        let (mut r, _) = major();
+        r["older"] = older.clone();
+        let results = thoron_qa::py::dumps(&r);
+        let hooks = Hooks {
+            sandbox: sandbox.clone(),
+            sandbox_running: &|| false,
+            prepare: &|_: &Path, _: &Path, _: &Path, _: &Path, _: &Path| Ok(older_versions()),
+            start: &|_: &Path| fs::write(work.join("out").join("results.json"), &results),
+            close: &|| {},
+        };
+        let named = |version: &str| format!("thoron_{version}_AVX2_mini_installer.exe");
+        let mut argv: Vec<String> = ["--setup", "s", "--first", &named(OLDER_A), "--next", &named(OLDER_B)]
+            .map(String::from)
+            .to_vec();
+        argv.extend([
+            "--older".into(),
+            value.into(),
+            "--work".into(),
+            work.display().to_string(),
+        ]);
+        let mut out = Vec::new();
+        let code = main_with(&hooks, &argv, &mut out, &mut Vec::new());
+        (code, String::from_utf8(out).unwrap())
+    };
+    let runs = json!({"ran_through": true, "program": OLDER_A, "waiting": OLDER_B, "closed": true,
+        "program_after": OLDER_B, "waiting_after": ""});
+    let shutdown = json!({"ran_through": true, "program": OLDER_A, "waiting": OLDER_B,
+        "program_after": OLDER_A, "waiting_after": OLDER_B});
+    let starts = json!({"window": true, "closed": true, "marker": OLDER_A});
+    for (value, good, key) in [
+        ("runs", &runs, "program_after"),
+        ("shutdown", &shutdown, "waiting_after"),
+        ("starts", &starts, "marker"),
+    ] {
+        let (code, out) = run_with(value, good);
+        assert_eq!(code, 0, "{value}: {out}");
+        let mut bad = good.clone();
+        bad[key] = json!("9.9.9.9");
+        let (code, out) = run_with(value, &bad);
+        assert_eq!(code, 1, "{value}: {out}");
+        assert!(out.contains("FAIL  older: "), "{value}: {out}");
+    }
 }
 
 // --- P3.46: hand run while another update holds the update lock -----------------------------------------------

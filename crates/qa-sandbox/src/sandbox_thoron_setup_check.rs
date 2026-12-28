@@ -72,6 +72,20 @@ tests trusts; it reads a release from a folder (`--from-folder`) and says its ou
     forged    a manifest changed after it was signed: Setup cannot verify it (exit 2, bad_signature); the version
               folders stay as they were after "next"
 
+With --older <runs|shutdown|starts> (ROADMAP P3.40; A must be Thoron 0.1.12 or later, and --setup built with A's
+code, since the daily task runs A's own Setup), A is used while B, a release of a higher major version, is put in
+place, and "start" must still find the marker and take its snapshot:
+
+    runs      A is started before "next" and runs through it: when Setup ends, thoron.exe is still A and B's waits
+              beside it as new_thoron.exe. A is then closed as a person closes it and puts B in its place as it
+              ends, so "start" is B's first. A's version folder, in use until then, may be gone after it
+    shutdown  the same, but A is ended without a word, as Windows ends it when the PC is switched off: B still waits
+              as new_thoron.exe, and "start" is a start of A, which puts B in its place and starts it
+    starts    before "next", the marker is written as Setup writes it before its installer runs (A's version), A is
+              started and closed, and the marker must still hold A's version: the part an A before 0.1.12 fails. A
+              start in the middle of an install does the same to the marker, at a moment a check cannot hit each
+              time
+
 With --way-back (ROADMAP P3.27; give the --setup built as A, since Setup records only a release not older than
 itself), "first" names the copy too (--program-folder), so A's release is recorded; after A's start a marker is
 put into its profile and the profile's snapshot taken (thoron-profile-check, from --tools); after the steps:
@@ -140,7 +154,7 @@ Sandbox neither a hosts file entry nor Windows' proxy setting reached its HTTP c
 
     thoron-qa-sandbox sandbox-thoron-setup-check --setup <out>\thoron_setup_for_tests.exe
         --first <installer of release A> --next <installer of release B> --work <scratch dir>
-        [--way-back [--hold-newer | --crashed-starts [--answer <put-back|keep>]
+        [--older <runs|shutdown|starts>] [--way-back [--hold-newer | --crashed-starts [--answer <put-back|keep>]
         [--after <installer of release C>]]] [--tools <target>\release]
 Exit status 0 only when every step passes.
 "#;
@@ -163,6 +177,17 @@ pub const START: &str = "start";
 /// The marker the first start of a new major version takes its profile snapshot for
 /// (components/thoron_update/snapshot.h).
 pub const PENDING_SNAPSHOT: &str = "pending-snapshot";
+/// `--older` (ROADMAP P3.40): the findings of A in use while the daily task puts B in place.
+pub const OLDER: &str = "older";
+/// `--older runs`: A runs through "next", so its thoron.exe is in use and B's waits as [`WAITING`]; then it is closed.
+pub const OLDER_RUNS: &str = "older-runs";
+/// `--older shutdown`: as [`OLDER_RUNS`], but A is ended as Windows ends it when the PC is switched off.
+pub const OLDER_SHUTDOWN: &str = "older-shutdown";
+/// `--older starts`: A is started and closed with the marker already there, before "next".
+pub const OLDER_STARTS: &str = "older-starts";
+/// The new version's program while the older one runs. The older one puts it in the place of thoron.exe when it is
+/// closed (browser_shutdown.cc), or at its next start when Windows ended it (upgrade_util_win.cc, DoUpgradeTasks).
+pub const WAITING: &str = "new_thoron.exe";
 /// How long the first start may take for its snapshot, in milliseconds.
 pub const SNAPSHOT_LIMIT: i64 = 60_000;
 /// What prepare() makes in --work, beside the Sandbox's .wsb file.
@@ -310,7 +335,7 @@ pub fn logon(system: &dyn System, out: &mut dyn Write) -> u8 {
 /// [`logon`], with `way_back` ([`WAY_BACK`], [`WAY_BACK_HELD`] or [`CRASHED_STARTS`]) the steps of `--way-back` too ([`go_back`]): A's
 /// release is recorded at its install (`--program-folder`), a marker is put into A's profile and its snapshot taken.
 pub fn logon_as(system: &dyn System, arg: &str, out: &mut dyn Write) -> u8 {
-    let way_back = arg == WAY_BACK || arg == WAY_BACK_HELD || crashed_starts(arg);
+    let way_back = way_back_arg(arg);
     if let Some(code) = logon::outside_sandbox(system, out) {
         return code;
     }
@@ -319,11 +344,14 @@ pub fn logon_as(system: &dyn System, arg: &str, out: &mut dyn Write) -> u8 {
     let mut r = Ps::Ordered(Vec::new());
     let mut outcome = Ok(());
     for step in STEPS {
-        outcome = run_setup(system, step, &thoron, &mut r, way_back);
+        outcome = run_setup(system, step, &thoron, &mut r, arg);
         if step == "first" {
             outcome = outcome.and_then(|()| use_profile(system, &thoron, &mut r));
             if way_back {
                 outcome = outcome.and_then(|()| mark_profile(system, &thoron, &mut r, answer_of(arg)));
+            }
+            if older_arg(arg) {
+                outcome = outcome.and_then(|()| use_older(system, &thoron, &mut r, arg));
             }
         }
         // a version that started well once is not watched any more (start_guard.cc, BeginStart)
@@ -638,17 +666,21 @@ fn version_folders(system: &dyn System, app: &str) -> String {
     names.join(",")
 }
 
+/// Whether the logon's argument is one of `--older`'s.
+fn older_arg(arg: &str) -> bool {
+    [OLDER_RUNS, OLDER_SHUTDOWN, OLDER_STARTS].contains(&arg)
+}
+
+/// Whether the logon's argument is one of `--way-back`'s.
+fn way_back_arg(arg: &str) -> bool {
+    arg == WAY_BACK || arg == WAY_BACK_HELD || crashed_starts(arg)
+}
+
 /// The script's `RunSetup`: Setup started on the step's release and watched for up to ten minutes, the
 /// installer's dialog answered, a Thoron the installer started closed again, and the step's findings saved.
 /// [`SCHEDULED`] is the daily task's run of the copy in `thoron` (%LOCALAPPDATA%\Thoron), its take-up share 0
-/// first. Err: what threw.
-fn run_setup(
-    system: &dyn System,
-    step: &str,
-    thoron: &str,
-    r: &mut Ps,
-    way_back: bool,
-) -> std::result::Result<(), String> {
+/// first. `arg` is the logon's: with [`OLDER_RUNS`] and [`OLDER_SHUTDOWN`] A runs through that run. Err: what threw.
+fn run_setup(system: &dyn System, step: &str, thoron: &str, r: &mut Ps, arg: &str) -> std::result::Result<(), String> {
     let input = logon::inside_path(&["in"]);
     let out = logon::inside_path(&["out"]);
     let trace = |text: &str| logon::trace(system, &out, text);
@@ -693,7 +725,7 @@ fn run_setup(
     if step == "first" {
         args.push("--fail-first-looks=2".into());
         // P3.27: A's release recorded at its install, for the way back (the copy is named as the daily task's is)
-        if way_back {
+        if way_back_arg(arg) {
             args.push(format!("--program-folder={app}"));
         }
     }
@@ -738,6 +770,9 @@ fn run_setup(
         system.kill(p);
         "timeout".to_string()
     };
+    if step == SCHEDULED && (arg == OLDER_RUNS || arg == OLDER_SHUTDOWN) {
+        end_older(system, &app, r, arg);
+    }
     // the way back ends by starting A itself (ROADMAP P3.27): its window shows that A runs, and it is closed as a
     // person closes it, so the profile compared later was not left by a hard stop
     let started = (step == WAY_BACK).then(|| (uc::wait_window(system, 90), uc::close_browser(system)));
@@ -824,6 +859,62 @@ fn use_profile(system: &dyn System, thoron: &str, r: &mut Ps) -> std::result::Re
     );
     logon::save(system, &logon::inside_path(&["out", "results.json"]), r, 5);
     Ok(())
+}
+
+/// `--older` (ROADMAP P3.40), after A's first start: [`OLDER_RUNS`] and [`OLDER_SHUTDOWN`] start A and leave it
+/// running (see [`end_older`]); [`OLDER_STARTS`] writes the marker as Setup does before its installer runs, starts A and closes it, and reads what the marker
+/// holds then, as [`OLDER`]. Err: what threw.
+fn use_older(system: &dyn System, thoron: &str, r: &mut Ps, arg: &str) -> std::result::Result<(), String> {
+    let exe = logon::join(thoron, r"Application\thoron.exe");
+    if arg != OLDER_STARTS {
+        uc::start(system, &exe, &uc::quiet_flags())?;
+        uc::wait_window(system, 90);
+        system.sleep(10_000);
+        return Ok(());
+    }
+    let update = logon::join(thoron, "Update");
+    let marker = logon::join(&update, PENDING_SNAPSHOT);
+    let version = system.file_version(&exe).unwrap_or_default();
+    system
+        .make_dirs(&update)
+        .and_then(|()| system.write_bytes(&marker, version.as_bytes()))
+        .map_err(|e| logon::system_message(&e))?;
+    uc::start(system, &exe, &uc::quiet_flags())?;
+    let window = uc::wait_window(system, 90);
+    system.sleep(10_000);
+    let closed = uc::close_browser(system);
+    let left = logon::read_text(system, &marker).unwrap_or_default().trim().to_string();
+    r.set(
+        OLDER,
+        Ps::ordered([
+            ("window", Ps::Bool(window)),
+            ("closed", Ps::Bool(closed)),
+            ("marker", Ps::Str(left)),
+        ]),
+    );
+    logon::save(system, &logon::inside_path(&["out", "results.json"]), r, 5);
+    Ok(())
+}
+
+/// `--older runs` and `shutdown`, once the daily task's run is over: whether A still runs and which versions its
+/// program and [`WAITING`] are; A closed as a person closes it, or ended as Windows does at a shutdown; and the two
+/// versions again, saved as [`OLDER`].
+fn end_older(system: &dyn System, app: &str, r: &mut Ps, arg: &str) {
+    let version = |name: &str| Ps::Str(system.file_version(&logon::join(app, name)).unwrap_or_default());
+    let mut found = Ps::ordered([
+        ("ran_through", Ps::Bool(!system.main_windows("thoron").is_empty())),
+        ("program", version("thoron.exe")),
+        ("waiting", version(WAITING)),
+    ]);
+    if arg == OLDER_RUNS {
+        found.set("closed", Ps::Bool(uc::close_browser(system)));
+    } else {
+        system.kill_named("thoron");
+        system.sleep(2000);
+    }
+    found.set("program_after", version("thoron.exe"));
+    found.set("waiting_after", version(WAITING));
+    r.set(OLDER, found);
 }
 
 /// After the daily task's run, the new version's first start (ROADMAP P3.39): the marker Setup left read, the
@@ -947,7 +1038,7 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, arg: &str) -> std::res
     let went = if crashed {
         crash(system, thoron, &newer, r, answer)
     } else {
-        run_setup(system, WAY_BACK, thoron, r, true)
+        run_setup(system, WAY_BACK, thoron, r, WAY_BACK)
     };
     system.let_go();
     went?;
@@ -985,7 +1076,7 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, arg: &str) -> std::res
         );
     }
     logon::save(system, &results, r, 5);
-    run_setup(system, PASSED, thoron, r, true)?;
+    run_setup(system, PASSED, thoron, r, WAY_BACK)?;
     uc::start(system, &exe, &uc::quiet_flags())?;
     let window = uc::wait_window(system, 90);
     system.sleep(10_000);
@@ -1026,7 +1117,7 @@ fn go_back(system: &dyn System, thoron: &str, r: &mut Ps, arg: &str) -> std::res
     logon::save(system, &results, r, 5);
     logon::trace(system, &out, &format!("way back: marker kept {marker_kept}"));
     if system.exists(&logon::inside_path(&["in", "www", AFTER])) {
-        run_setup(system, AFTER, thoron, r, true)?;
+        run_setup(system, AFTER, thoron, r, WAY_BACK)?;
         uc::start(system, &exe, &uc::quiet_flags())?;
         let window = uc::wait_window(system, 90);
         let running = system.file_version(&exe).map_or(Ps::Null, Ps::Str);
@@ -1233,6 +1324,18 @@ fn mkdir(path: &Path) -> Result<()> {
     Ok(fs::create_dir_all(path)?)
 }
 
+/// The oldest updater the releases of the run accept: the one Thoron 0.1.13's signed manifest names, or `first` where
+/// that is of an older major version (a manifest names none newer than its release). `first` itself would be wrong
+/// for a Setup built from the development tree, whose build numbers stay below the released ones.
+pub fn oldest_updater(first: &str) -> &str {
+    const RELEASED: &str = "159.0.8154.3401";
+    if major(first) > major(RELEASED) {
+        RELEASED
+    } else {
+        first
+    }
+}
+
 /// A step's release, as `step_folder` takes it.
 pub struct Release<'a> {
     pub step: &'a str,
@@ -1291,7 +1394,7 @@ fn prepare_after(work: &Path, installer: &Path, versions: &Versions, key: &[u8; 
         thoron: "0.1.3",
         installer: &fs::read(installer)?,
         name: &name_of(installer),
-        min_updater: &versions.first,
+        min_updater: oldest_updater(&versions.first),
         named: None,
         forge: false,
     };
@@ -1397,7 +1500,7 @@ pub fn prepare(work: &Path, setup: &Path, first: &Path, nxt: &Path, tools: &Path
         thoron,
         installer,
         name,
-        min_updater: &a,
+        min_updater: oldest_updater(&a),
         named: None,
         forge: false,
     };
@@ -1509,8 +1612,12 @@ pub fn problems(r: &Results, versions: &Versions) -> Vec<String> {
             list(&folders(r, "next"))
         ));
     }
+    // --older runs and shutdown: A's folder is in use while B is installed, and goes at some time after B has taken
+    // its place (setup_main.cc, RepeatDeleteOldVersions)
+    let mut without_a = folders(r, "next");
+    without_a.retain(|folder| !uc::yes(r, OLDER, "ran_through") || *folder != versions.first);
     for step in ["changed", "forged"] {
-        if folders(r, step) != folders(r, "next") {
+        if folders(r, step) != folders(r, "next") && folders(r, step) != without_a {
             out.push(format!(
                 "{step}: the version folders are {}, not {} as after next",
                 list(&folders(r, step)),
@@ -1976,6 +2083,67 @@ fn snapshot_problems(r: &Results, versions: &Versions) -> Vec<String> {
     out
 }
 
+/// `--older` (ROADMAP P3.40): A was in use while B was put in place, as `arg` says; what B's first start then took
+/// is judged by [`problems`].
+pub fn older_problems(r: &Results, versions: &Versions, arg: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let repr = thoron_common::python::repr;
+    if arg != OLDER_STARTS {
+        if !uc::yes(r, OLDER, "ran_through") {
+            out.push(format!("{OLDER}: A did not run through {SCHEDULED}"));
+        }
+        let (a, b) = (versions.first.as_str(), versions.next.as_str());
+        // closed by a person, A puts B in its place as it ends; ended by Windows, it does so at its next start
+        let (after, program, waiting) = if arg == OLDER_RUNS {
+            if !uc::yes(r, OLDER, "closed") {
+                out.push(format!("{OLDER}: A did not end when its window was closed"));
+            }
+            ("closed", b, "")
+        } else {
+            ("ended by Windows", a, b)
+        };
+        for (key, name, when, want) in [
+            ("program", "thoron.exe", "running", a),
+            ("waiting", WAITING, "running", b),
+            ("program_after", "thoron.exe", after, program),
+            ("waiting_after", WAITING, after, waiting),
+        ] {
+            let version = uc::text(r, OLDER, key);
+            if version != want {
+                out.push(format!(
+                    "{OLDER}: with A {when}, {name} is {}, not {}",
+                    repr(&version),
+                    repr(want)
+                ));
+            }
+        }
+        return out;
+    }
+    if !uc::yes(r, OLDER, "window") || !uc::yes(r, OLDER, "closed") {
+        out.push(format!("{OLDER}: A opened no window or did not close"));
+    }
+    let marker = uc::text(r, OLDER, "marker");
+    if marker != versions.first {
+        out.push(format!(
+            "{OLDER}: after a start of A {PENDING_SNAPSHOT} holds {}, not {}",
+            repr(&marker),
+            versions.first
+        ));
+    }
+    out
+}
+
+/// Why --older does not run: B is of no higher major version, so there is no marker, or a name says no version.
+fn not_higher_major(first: &Path, next: &Path) -> Option<String> {
+    match (installer_version(first), installer_version(next)) {
+        (Ok(a), Ok(b)) if major(&b) > major(&a) => None,
+        (Ok(a), Ok(b)) => Some(format!(
+            "--older needs a --next of a higher major version, not {a} and {b}"
+        )),
+        (Err(e), _) | (_, Err(e)) => Some(e.to_string()),
+    }
+}
+
 /// The preparation: (work, setup, first, next, tools) to the versions of the run.
 pub type Prepare<'a> = &'a dyn Fn(&Path, &Path, &Path, &Path, &Path) -> Result<Versions>;
 
@@ -2165,6 +2333,11 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
             .required()
             .help("the installer of release B, a newer build"),
         Opt::new("--work", Kind::Text).required(),
+        Opt::new("--older", Kind::Text).help(
+            "A (0.1.12 or later, --setup built from its tree) in use while B, of a higher major version, is put in \
+             place (ROADMAP P3.40): runs (A runs through the daily task's install, then is closed), shutdown (the \
+             same, ended as Windows ends it) or starts (A is started and closed with the marker already left)",
+        ),
         Opt::new("--way-back", Kind::Flag).help(
             "after the steps, Setup's way back to A (ROADMAP P3.27): A runs again, B is passed over, the daily task \
              does not take it again, and A opens the profile it held before B; give the --setup built as A",
@@ -2208,6 +2381,20 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         }
         other => other,
     };
+    let older = match a.get("--older") {
+        None => None,
+        Some(_) if way_back => {
+            let _ = writeln!(err, "error: --older and --way-back are two runs");
+            return 2;
+        }
+        Some("runs") => Some(OLDER_RUNS),
+        Some("shutdown") => Some(OLDER_SHUTDOWN),
+        Some("starts") => Some(OLDER_STARTS),
+        Some(value) => {
+            let _ = writeln!(err, "error: --older must be runs, shutdown or starts, not {value}");
+            return 2;
+        }
+    };
     let logon_arg = match (way_back, a.flag("--hold-newer"), crashed) {
         (true, true, false) => WAY_BACK_HELD,
         (true, false, true) => match answer {
@@ -2216,7 +2403,7 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
             _ => CRASHED_STARTS,
         },
         (true, false, false) => WAY_BACK,
-        (false, false, false) => "",
+        (false, false, false) => older.unwrap_or_default(),
         (true, true, true) => {
             let _ = writeln!(err, "error: --hold-newer and --crashed-starts are two runs");
             return 2;
@@ -2242,6 +2429,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     if refused.is_none() && crashed_starts(logon_arg) {
         refused = across_major(&resolve("--first"), &resolve("--next"), answer)
             .or_else(|| after.as_deref().and_then(|after| not_after(&resolve("--next"), after)));
+    }
+    if refused.is_none() && older.is_some() {
+        refused = not_higher_major(&resolve("--first"), &resolve("--next"));
     }
     let mut last = None;
     if refused.is_none() {
@@ -2286,6 +2476,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
     };
     let found = run(hooks, &work, timeout, logon_arg);
     let mut keys = vec!["first", PROFILE, SCHEDULED, LOCKED, START, "changed", "forged"];
+    if older.is_some() {
+        keys.push(OLDER);
+    }
     if way_back {
         keys.extend(["records_before", WAY_BACK, WENT_BACK, PASSED, BACK_START]);
     }
@@ -2306,6 +2499,9 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
         return 1;
     }
     let mut issues = problems(&found, &versions);
+    if let Some(older) = older {
+        issues.extend(older_problems(&found, &versions, older));
+    }
     if way_back {
         issues.extend(way_back_problems(&found, &versions, answer));
     }

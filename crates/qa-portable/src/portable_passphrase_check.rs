@@ -241,9 +241,15 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(proc: Process, user_data: &Path) -> Result<Session> {
-        let port = site::devtools_port(user_data)?;
-        Ok(Session { proc, port, ws: None })
+    pub fn new(mut proc: Process, user_data: &Path) -> Result<Session> {
+        match site::devtools_port(user_data) {
+            Ok(port) => Ok(Session { proc, port, ws: None }),
+            Err(e) => {
+                // nobody else holds this browser, and a message box may keep it open
+                proc.kill();
+                Err(e)
+            }
+        }
     }
 
     pub fn go(&mut self, url: &str, settle: f64) -> Result<()> {
@@ -1339,6 +1345,10 @@ fn at_risk(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> 
 /// A mark in Login Data, so that a new, empty database in its place is told apart from the one that was there.
 fn mark_logins(database: &Path) -> Result<()> {
     use thoron_common::sqlite::{error_text, Connection};
+    if !database.is_file() {
+        // opened, it would be made
+        return Err(Error::Runtime("at-risk: the profile has no Login Data".into()));
+    }
     let conn = Connection::open(database, false).map_err(|e| Error::Os(error_text(e)))?;
     conn.execute("CREATE TABLE thoron_check (mark TEXT); INSERT INTO thoron_check VALUES ('kept')")
         .map_err(|e| Error::Os(error_text(e)))
@@ -1369,8 +1379,9 @@ fn at_risk_starts(c: &mut Check, session: &mut Option<Session>, found: &mut Vec<
 
     allow_new_files(&profile, false)?;
     let quit = at_risk_start(c);
-    allow_new_files(&profile, true)?;
+    let allowed = allow_new_files(&profile, true);
     found.extend(quit?);
+    allowed?;
     if database.exists() || fs::read(&copy).ok().as_deref() != Some(&whole[..]) {
         found.push("at-risk: the start that quit changed Login Data or its copy".into());
     }

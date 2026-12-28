@@ -45,8 +45,10 @@ closes, networking off. The steps:
               new PC
     settings  the home page and the startup pages are still the ones set here, and no settings were reset
     removed   the same copy after its lock was removed here: its values have no key the Sandbox's account opens, so
-              the first start there asks whether to start without them; Yes starts it and the next start asks nothing
-    never     the same copy from before its lock: no start in the Sandbox asks anything
+              the first start there asks whether to start without them; Yes starts it and the next start asks nothing.
+              Its home page and startup pages are the ones set here
+    never     the same copy from before its lock: no start in the Sandbox asks anything, and its home page and startup
+              pages are the ones set here
 
     thoron-qa-sandbox sandbox-portable-passphrase-check --chrome-bin <release>\Chrome-bin
         --launcher <out>\thoron_launcher.exe --updater <out>\thoron_update.exe --work <scratch>
@@ -217,15 +219,7 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
         trace(system, r, "settings");
         // the profile writes its settings a few seconds after a change (a reset is one)
         system.sleep(20_000);
-        for name in ["Preferences", "Secure Preferences"] {
-            let file = logon::join(&data, &format!(r"Default\{name}"));
-            if system.exists(&file) {
-                let to = logon::join(&out, &format!("{}.json", name.replace(' ', "-")));
-                if let Err(e) = system.copy(&file, &to) {
-                    eprintln!("Copy-Item : {}", logon::system_message(&e));
-                }
-            }
-        }
+        save_settings(system, &data, &out);
     }
     system.kill_named("thoron");
     system.stop_pages();
@@ -256,6 +250,9 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
             system.sleep(20_000);
             system.kill_named("thoron");
             system.sleep(3000);
+            if start == "first" {
+                save_settings(system, &data, &logon::join(&out, name));
+            }
             if !started {
                 // the next start would only wait as long again, and the run has a time limit
                 break;
@@ -263,6 +260,19 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The profile's two settings files, copied to the folder `to`, which is there.
+fn save_settings(system: &dyn System, data: &str, to: &str) {
+    for name in ["Preferences", "Secure Preferences"] {
+        let file = logon::join(data, &format!(r"Default\{name}"));
+        if system.exists(&file) {
+            let to = logon::join(to, &format!("{}.json", name.replace(' ', "-")));
+            if let Err(e) = system.copy(&file, &to) {
+                eprintln!("Copy-Item : {}", logon::system_message(&e));
+            }
+        }
+    }
 }
 
 /// The copy started through its launcher, and its window that has control `item` once it shows one; None when the
@@ -393,8 +403,9 @@ pub fn remove_here(package: &Path) -> Result<Vec<String>> {
         session.wait_text("message", "removed", 90.0)
     };
     let done = steps();
-    close_here(&mut session, package)?;
+    let closed = close_here(&mut session, package);
     let said = done?;
+    closed?;
     let mut problems = Vec::new();
     if !py::in_of("removed", &said)? {
         problems.push(format!("removed: the page said {}", py::repr(&said)));
@@ -432,8 +443,9 @@ pub fn lock_here(package: &Path, cookies: &CookieServer, never_locked: &Path) ->
         Ok(())
     };
     let done = steps();
-    close_here(&mut session, package)?;
+    let closed = close_here(&mut session, package);
     done?;
+    closed?;
     copytree_ignoring(&user_data, never_locked, &["DevToolsActivePort"])?;
     let mut session = start_here(package)?;
     let mut steps = || -> Result<()> {
@@ -470,8 +482,9 @@ pub fn lock_here(package: &Path, cookies: &CookieServer, never_locked: &Path) ->
     };
     let done = steps();
     // finally: the browser closed; an error there is the one Python raises
-    close_here(&mut session, package)?;
+    let closed = close_here(&mut session, package);
     done?;
+    closed?;
     if !user_data.join(KEY_FILE).is_file() {
         problems.push("here: no key file".into());
     }
@@ -492,6 +505,10 @@ pub fn moved_problems(found: &Map, name: &str, asks: bool) -> Vec<String> {
     let mut problems = Vec::new();
     for (start, expected) in [("first", asks), ("second", false)] {
         let asked = found.get(&format!("{name}_{start}_asked"));
+        if asked.is_none() {
+            problems.push(format!("{name}: the {start} start was not made"));
+            continue;
+        }
         if asked != Some(&json!(expected)) {
             let word = if expected { "did not ask" } else { "asked" };
             problems.push(format!(
@@ -614,6 +631,9 @@ pub fn run(
     }
     fs::create_dir_all(work.join("in"))?;
     fs::create_dir(work.join("out"))?;
+    for (name, _) in MOVED {
+        fs::create_dir(work.join("out").join(name))?;
+    }
     if let Err(why) = make_package(chrome_bin, launcher, updater, &work.join("dist"), false) {
         return Ok(vec![why]);
     }
@@ -700,8 +720,17 @@ pub fn run(
         ),
         ("settings", settings_problems(&work.join("out"))?),
     ];
-    let moved = MOVED.map(|(name, asks)| (name, moved_problems(&found, name, asks)));
-    for (name, found_problems) in steps.into_iter().chain(moved) {
+    let mut steps = Vec::from(steps);
+    for (name, asks) in MOVED {
+        let mut of_copy = moved_problems(&found, name, asks);
+        of_copy.extend(
+            settings_problems(&work.join("out").join(name))?
+                .into_iter()
+                .map(|problem| format!("{name}: {problem}")),
+        );
+        steps.push((name, of_copy));
+    }
+    for (name, found_problems) in steps {
         let _ = writeln!(
             out,
             "{}  {name}",

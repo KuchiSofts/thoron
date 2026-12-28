@@ -13,10 +13,10 @@ could change files on the drive, without the passphrase, could have used. Thoron
 0.1.13 or later with a locked copy ([changelog](../../CHANGELOG.md), under Security).
 
 **Known problem on Windows, in Thoron 0.1.12 and 0.1.13 (earlier ones were not tried):** the first start after a
-copy is locked resets settings Thoron protects against other programs: the home page, the pages opened at start
-and the pinned tabs. It can also remove extensions. Saved passwords, sign-ins, bookmarks and history are not
-touched. Removing the lock may do the same. Before you lock a copy, write down those settings and your
-extensions, and set them again after its next start. A fix is being tested for the next release.
+copy is locked resets settings Thoron protects against other programs, such as the home page, the pages opened at
+start and the pinned tabs, and perhaps the default search engine. It can also remove extensions. Saved sign-ins
+stayed in our tests. Removing the lock may do the same. Before you lock a copy, write down those settings and your
+extensions, and set them again after its next start. A fix is planned for the next release.
 
 ## 1. Without a passphrase
 

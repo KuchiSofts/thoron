@@ -100,7 +100,7 @@ fn test_a_moved_copy_asks_once_when_its_lock_was_removed_and_never_otherwise() {
         2
     );
     // a Sandbox that did not get that far
-    assert_eq!(moved_problems(&asked_once, "removed", true).len(), 4);
+    assert_eq!(moved_problems(&asked_once, "removed", true).len(), 2);
 }
 
 // --- inside the Sandbox --------------------------------------------------------------------------------------------

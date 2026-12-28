@@ -237,6 +237,9 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
         trace(system, r, name);
         system.sleep(3000);
         system.remove_tree(&data);
+        if system.exists(&data) {
+            return Err(format!("{name}: the profile before it could not be removed"));
+        }
         system
             .copy_tree(&source, &data)
             .map_err(|e| logon::system_message(&e))?;
@@ -247,14 +250,16 @@ fn steps(system: &dyn System, r: &mut Ps) -> std::result::Result<(), String> {
                 system.press(question, IDYES);
             }
             r.set(format!("{name}_{start}_asked"), Ps::Bool(question.is_some()));
-            r.set(
-                format!("{name}_{start}_started"),
-                Ps::Bool(wait_started(system, &port_file)),
-            );
+            let started = wait_started(system, &port_file);
+            r.set(format!("{name}_{start}_started"), Ps::Bool(started));
             // Local State is written a few seconds after a change (the new key is one)
             system.sleep(20_000);
             system.kill_named("thoron");
             system.sleep(3000);
+            if !started {
+                // the next start would only wait as long again, and the run has a time limit
+                break;
+            }
         }
     }
     Ok(())

@@ -1316,26 +1316,54 @@ fn allow_new_files(folder: &Path, allow: bool) -> Result<()> {
     if done.success() {
         return Ok(());
     }
-    Err(Error::Runtime(format!("icacls on {}: {done}", folder.display())))
+    Err(Error::Runtime(format!(
+        "icacls on the {} folder: {done}",
+        folder.file_name().unwrap_or_default().to_string_lossy()
+    )))
 }
 
 /// The copy (not locked) is locked, and before the next start turns its values Login Data is gone and only its copy,
 /// "Login Data.thoron-before-lock", is there, as an end in the middle of that work leaves it. In a folder that takes
 /// no new file the start must say so and quit with the copy as it was; the start after that, in a folder that takes
-/// files again, puts Login Data back. The lock is removed at the end.
+/// files again, puts Login Data back, with what was in it. The lock is removed at the end.
 fn at_risk(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> {
+    let mut found = Vec::new();
+    let ran = at_risk_starts(c, session, &mut found);
+    if ran.is_err() {
+        // what was found before the error is part of the report
+        c.problems.append(&mut found);
+    }
+    ran.map(|()| found)
+}
+
+/// A mark in Login Data, so that a new, empty database in its place is told apart from the one that was there.
+fn mark_logins(database: &Path) -> Result<()> {
+    use thoron_common::sqlite::{error_text, Connection};
+    let conn = Connection::open(database, false).map_err(|e| Error::Os(error_text(e)))?;
+    conn.execute("CREATE TABLE thoron_check (mark TEXT); INSERT INTO thoron_check VALUES ('kept')")
+        .map_err(|e| Error::Os(error_text(e)))
+}
+
+/// Whether Login Data still holds the mark of [`mark_logins`].
+fn logins_marked(database: &Path) -> bool {
+    use thoron_common::sqlite::immutable_rows;
+    immutable_rows(database, "SELECT mark FROM thoron_check")
+        .is_some_and(|rows| rows.len() == 1 && rows[0].first().and_then(|v| v.as_text()) == Some("kept"))
+}
+
+fn at_risk_starts(c: &mut Check, session: &mut Option<Session>, found: &mut Vec<String>) -> Result<()> {
     let profile = c.user_data.join("Default");
     let (database, copy) = (
         profile.join("Login Data"),
         profile.join("Login Data.thoron-before-lock"),
     );
-    let mut found = Vec::new();
     *session = Some(Session::new(c.start()?, &c.user_data)?);
     let s = session.as_mut().expect("just made");
     s.body(&c.cookies.url("/set"))?;
     lock_on_page(s)?;
     s.close()?;
     *session = None;
+    mark_logins(&database)?;
     fs::rename(&database, &copy)?;
     let whole = fs::read(&copy)?;
 
@@ -1347,12 +1375,15 @@ fn at_risk(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> 
         found.push("at-risk: the start that quit changed Login Data or its copy".into());
     }
 
-    let proc = c.start()?;
-    c.unlock(&proc, PASSPHRASE, false, false, "")?;
+    let mut proc = c.start()?;
+    if let Err(e) = c.unlock(&proc, PASSPHRASE, false, false, "") {
+        proc.kill();
+        return Err(e);
+    }
     *session = Some(Session::new(proc, &c.user_data)?);
     let s = session.as_mut().expect("just made");
     if !c.cookie_seen(s)? {
-        found.push("at-risk: the cookie is not readable after the copy was put back".into());
+        found.push("at-risk: the cookie is not readable at the start after the one that quit".into());
     }
     let copies = leftover_copies(&c.user_data);
     if !database.exists() || !copies.is_empty() {
@@ -1366,14 +1397,20 @@ fn at_risk(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> 
     s.answered("removed")?;
     s.close()?;
     *session = None;
-    Ok(found)
+    if !logins_marked(&database) {
+        found.push("at-risk: Login Data does not hold what was in it before: it is not the one that was kept".into());
+    }
+    Ok(())
 }
 
 /// The start of [`at_risk`] that has to quit: unlocked, it must show a message about the good copy, and end once that
 /// is closed.
 fn at_risk_start(c: &Check) -> Result<Vec<String>> {
     let mut proc = c.start()?;
-    c.unlock(&proc, PASSPHRASE, false, false, "")?;
+    if let Err(e) = c.unlock(&proc, PASSPHRASE, false, false, "") {
+        proc.kill();
+        return Err(e);
+    }
     let (seen, said) = message_of_start(c, &proc);
     if !said.contains("its good copy") {
         proc.kill();

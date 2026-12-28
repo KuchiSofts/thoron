@@ -25,7 +25,7 @@ messages (no screen capture). Steps:
                lock's values in the cookie database give it away)
     at-risk    locked again; before the next start, Login Data is gone and only its copy is there, in a folder that
                takes no new file: the start says so and quits with the copy as it was. Once the folder takes files the
-               next start puts Login Data back
+               next start puts Login Data back, with what was in it
     new-key    a cookie, then Local State and the cookie database kept as an old backup would keep them; locked
                (the key from before the lock only in the pre-lock file, sealed, "pending"); the next start encrypts
                the values again with the lock's own key (t10, the pre-lock file "moved", nothing left of the key

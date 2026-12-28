@@ -7,7 +7,7 @@
 **A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-91%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-92%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
 [Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
 
@@ -223,9 +223,9 @@ ARM64 builds stay marked beta until they have been tested on real devices.
 Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 <!-- roadmap:start -->
-### 91% complete
+### 92% complete
 
-`██████████████████░░` **281 of 308** tasks done · 23 in progress · updated 2026-12-28
+`██████████████████░░` **282 of 308** tasks done · 22 in progress · updated 2026-12-28
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 96% | 43 / 45 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 94% | 51 / 54 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 96% | 52 / 54 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `███████████████████░` 95% | 86 / 91 |
 
@@ -256,8 +256,8 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
 - 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
 - 🔄 **P3.23** Updates from inside the browser, Linux
-- 🔄 **P3.40** The marker for the snapshot survives an older version started during the daily task's install
 - 🔄 **P3.52** After three crashed starts of a new Chromium major version the person decides about the profile before the copy goes back
+- 🔄 **P4.9** Portable passphrase encryption
 
 #### Up next
 
@@ -361,7 +361,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 51 / 54</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 52 / 54</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -402,7 +402,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P3.37** The browser's reader of the manifest and the release tool's signer cannot drift apart: `thoron-update-manifest vectors` writes the test vectors the browser's unit tests read, and CI fails when the committed vectors differ from the tool's. Today the script that made them needs the Python tools the Rust port replaced, so they cannot be made again
 - ✅ **P3.38** The update checks know the staged take-up (P3.29): from Thoron 0.1.11 a copy that installs by itself waits its share of up to 48 hours, and opening the About page is not asking, so a check that updates a build with the take-up has to write a share of 0 into the copy's take-up record (`take-up` in the update folder) before its first start, as `about-updater-states-check` and `thoron-setup-check` do, or press Check again: `sandbox-browser-update-check` (the installed copy's About page) and the Linux `browser-update` check (the About page and the timer's run) do neither yet. On a build with the take-up `sandbox-browser-update-check` waits 900 s for the relaunch line, stops at its 1800 s limit and fails, and the release gate refuses a release without that check passed, so Thoron 0.1.12 (the first release updated from one with the take-up) cannot be released until P3.38 is done
 - ✅ **P3.39** A major update that the daily task installs takes the profile snapshot too: only the browser's own install leaves the `pending-snapshot` marker (`WritePendingSnapshot`, called from `update_client.cc` alone), so when `ThoronSetup.exe --scheduled` installs a release of a higher Chromium major, the new version starts without the snapshot of P3.27 and has no way back for the profile
-- 🔄 **P3.40** The marker for the snapshot survives an older version started during the daily task's install: the older version drops a marker that is not older than itself, and Setup leaves it again after the install only while the new version waits for a relaunch (P3.39). Two starts still lose it, and the new major version then starts without its snapshot: an older version that has started but not yet read the marker when Setup looks; and one that starts during the install, drops the marker and closes before the installer checks whether `thoron.exe` is in use, so `thoron.exe` is replaced, no `new_thoron.exe` is made and Setup does not leave the marker again (the in-use condition of `install_worker.cc`). Setup's own calls are barely tested: the unit tests cover the helpers only, so swapping the folders of the call after the install or removing it passes every test, and a person's run never runs in the build for tests, which always takes `--program-folder`
+- ✅ **P3.40** The marker for the snapshot survives an older version started during the daily task's install: the older version drops a marker that is not older than itself, and Setup leaves it again after the install only while the new version waits for a relaunch (P3.39). Two starts still lose it, and the new major version then starts without its snapshot: an older version that has started but not yet read the marker when Setup looks; and one that starts during the install, drops the marker and closes before the installer checks whether `thoron.exe` is in use, so `thoron.exe` is replaced, no `new_thoron.exe` is made and Setup does not leave the marker again (the in-use condition of `install_worker.cc`). Setup's own calls are barely tested: the unit tests cover the helpers only, so swapping the folders of the call after the install or removing it passes every test, and a person's run never runs in the build for tests, which always takes `--program-folder`
 - ✅ **P3.41** A stopped snapshot attempt is cleaned up under the label of the version that made it: the cleanup of `pending-snapshot.try` works under the running version's label (`before-<running>`), so when another version starts first (a minor update, or the next major version, installed before the stopped one started again), the stopped attempt's partial `before-<version>` (up to 2 GB) is never removed, since only snapshots with a record are counted, and a `-older` it set aside never gets its name back
 - ✅ **P3.42** What P3.36 left: a second browser of a copy that another browser already updated downloads the whole package again before its install answers that the version is current (`download_done` twice in the Windows and Linux runs: the client does not know what the copy holds before it downloads); on an installed copy, a second browser whose installer only repairs the version in place counts as installed and may write the `pending-snapshot` marker again (found in review, not checked); and on Linux the updater a browser hands its install to can outlive that browser (on Windows a job object ends it with its caller), so the lock the browser held is gone while the updater still works
 - ✅ **P3.43** Setup takes a version folder that holds no program for the installed version: a way back that could not remove the newer version's folder (a file held open in it) leaves that folder, and Setup reads the newest version folder as the version installed, so the daily task ends "The installed Thoron is the newest." (up_to_date) instead of "was passed over", `update.log` names the newer version as installed, and a delta for the next release would start from a version whose files are gone (found in the Sandbox run of `sandbox-thoron-setup-check --way-back --hold-newer`; the way back itself was right)

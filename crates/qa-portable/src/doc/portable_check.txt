@@ -17,7 +17,8 @@ window. Steps:
               profile is new, and a setting is changed
     again     a second start reads the setting back
     moved     the folder moved and renamed: the same profile, the setting still there
-    folder    nothing appeared beside the package, in the working directory or in the browser's own folder
+    folder    nothing appeared beside the package, in the working directory or in the browser's own folder,
+              where only the updater's record of starts and its log may be new
   then:
     root      with --drive-root: the package as the root of a drive letter that `subst` puts on its own folder
               (no real drive is touched; a real USB drive cannot be tested by a program)

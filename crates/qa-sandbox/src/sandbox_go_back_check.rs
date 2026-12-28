@@ -99,9 +99,10 @@ fn logon_main(_args: &[String]) -> u8 {
     logon(&logon::Real::default(), &mut io::stdout())
 }
 
-/// `go-back-drive <act> <port> <file>`: the page pressed, in a process of its own.
+/// `go-back-drive <act> <port> <file>`: the page pressed, in a process of its own. Only in Windows Sandbox: it takes
+/// the copy behind the port back to its older version.
 fn drive_main(args: &[String]) -> u8 {
-    way_back_page::main(args)
+    logon::outside_sandbox(&logon::Real::default(), &mut io::stdout()).unwrap_or_else(|| way_back_page::main(args))
 }
 
 /// Whether `new` has a higher Chromium major version than `old` (false: the same one); None for any other pair.
@@ -119,8 +120,8 @@ fn act_of(case: &str) -> &'static str {
     }
 }
 
-/// The page driven for `case`, ten minutes at most.
-fn drive_page(system: &dyn System, case: &str) -> Step<()> {
+/// The page driven with `act`, ten minutes at most; what it saw goes to `drive-<case>.json`.
+pub(crate) fn drive_page(system: &dyn System, case: &str, act: &str) -> Step<()> {
     let file = uc::out_path(&format!("drive-{case}.json"));
     let how = Start {
         no_new_window: true,
@@ -129,7 +130,7 @@ fn drive_page(system: &dyn System, case: &str) -> Step<()> {
     };
     let args = [
         DRIVE.to_string(),
-        act_of(case).to_string(),
+        act.to_string(),
         DEVTOOLS.to_string(),
         format!("\"{file}\""),
     ];
@@ -181,7 +182,7 @@ fn one_case(system: &dyn System, base: &str, case: &str, new: &str, old: &str, m
     flags.push(format!("--remote-debugging-port={DEVTOOLS}"));
     let devtools = start_thoron_at(system, &launcher, &flags, DEVTOOLS)?;
 
-    drive_page(system, case)?;
+    drive_page(system, case, act_of(case))?;
     let mut fields = vec![
         ("first_window", Ps::Bool(first_window)),
         ("second_window", Ps::Bool(second_window)),

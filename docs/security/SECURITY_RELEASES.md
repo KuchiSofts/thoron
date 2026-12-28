@@ -616,7 +616,8 @@ and the cause becomes a roadmap task.
 [ ] The owner has read and published the draft
 [ ] Windows, once it is published (not a critical release, for which no copy waits its turn):
     thoron-qa-sandbox sandbox-browser-update-check --published --installer <the last release's installer>
-    --newer <this release's installer> --work <scratch dir>, each beside its SHA256SUMS: PASSED (ROADMAP P3.26)
+    --newer <this release's installer> --work <scratch dir>, each beside its SHA256SUMS and update.json: PASSED
+    (the daily task's update, then the way back from the About page; ROADMAP P3.26, P3.27)
 [ ] Wiki published; advisory published (class E, F); issue closed
 [ ] Deferred checks listed, with a date; section 8 filled in
 [ ] The long measurements run and recorded (thoron-release follow-up record): the 8 h soak and the benchmark
@@ -718,6 +719,26 @@ soak (twice). The draft on GitHub is one command from there (`publish`), once th
 pushed the source commit the build record names.
 
 S.9 stays open until a drill makes the draft on GitHub, which needs the owner's push.
+
+### The halt drill of 2026-12-27
+
+Section 3's halt of a bad release, tried with the two newest releases' own manifests: Thoron 0.1.13 as the bad
+release and 0.1.12 as the good one. It was signed with the update test key that the repository publishes, which no
+released Thoron trusts. A halt signed with the release key is a real one, whatever it was made for: copies that see
+it stop updating until the next release. So a drill never uses that key.
+
+| Step | Result |
+|---|---|
+| `halt` | A manifest of 0.1.12 with a higher serial and new dates; its packages are the ones 0.1.12 was published with |
+| `sign --previous` without `--halt` | Refused: the version is lower than the previous manifest's |
+| `sign --halt --previous --to` | Signed |
+| `verify` as a copy on 0.1.12 | `up_to_date` |
+| `verify` as a copy on 0.1.13 | `downgrade`, and no package |
+| `verify` as a copy on an older build | `update` to 0.1.12, with its installer |
+
+What a browser does with such a manifest is a check of its own,
+`thoron-qa-sandbox sandbox-browser-update-check --halt`, which passed on 2026-12-23. Not tried: replacing the files
+of a release on GitHub (step 4).
 
 ## 9. Open items for the owner
 

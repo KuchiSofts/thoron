@@ -7,10 +7,15 @@ Explanations live in the design docs under `docs/design/`.
 ## [Unreleased]
 
 ### Added
+- **Checks:** `thoron-qa-sandbox sandbox-browser-update-check --published` also goes back (ROADMAP P3.27): after the daily task has updated the published 0.1.12 to 0.1.13, the About page's "Go back to Thoron 0.1.12" is cancelled once and then confirmed. The copy's own ThoronSetup downloads 0.1.12 from GitHub again, installs it and starts it, and the daily task run after that leaves 0.1.13 alone. It passed in Windows Sandbox on 2026-12-27.
+- **Docs:** the halt of a bad release was tried with the manifests of 0.1.12 and 0.1.13 and the published test key (ROADMAP P3.29); `docs/security/SECURITY_RELEASES.md`, section 8, has the steps, and why such a drill never uses the release key.
 - **Release:** Thoron 0.1.13 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.80, signed with the release keys. [`docs/perf/follow-up/0.1.13.json`](docs/perf/follow-up/0.1.13.json) lists what it owes: the 8 hour soak and the benchmark of each variant, the speed report against 0.1.12, and the page loads. An hour's soak of each variant beside 0.1.12 passed before it went out.
 
 ### Changed
 - **UI (Thoron 0.1.14):** "About Thoron" in the settings menu, the certificate manager and the other pages of the browser with a product icon have Thoron's mark, where they still had Chrome's logo (ROADMAP P2.46).
+- **Docs:** the build guides make today's Thoron from top to bottom (ROADMAP P1.9): `docs/build/WINDOWS.md` and `docs/build/LINUX.md` install the tools from their makers' own pages, get Chromium 160.0.8195.80 and put `source/` on top, where they still described the first build, upstream's M156. The Windows guide has not been followed on a clean machine yet.
+- **Docs:** the name and the logo stay after the search of the trademark registers, by the owner's decision ([`docs/legal/NAME_CHECK.md`](docs/legal/NAME_CHECK.md), ROADMAP L.5), and GitHub Support is asked again to take the repository out of the fork network (ROADMAP D.6).
+- **Docs:** the authors of the browser Thoron is built on are told about Thoron and its credits ([the note](https://github.com/Alex313031/thorium/discussions/1368), ROADMAP L.4), and the prebuilt files that came with the inherited history stay in it: the task to purge them is closed with its reasons (L.7). No release and no commit since 2026-11-07 has them.
 - **UI (Thoron 0.1.14):** the tab of a new tab page has Thoron's own mark as its icon, where it still had Chrome's logo in grey, and the footer of the payment dialog shows Thoron's name and logo, where it said "chromium" (ROADMAP P2.45).
 
 ### Fixed

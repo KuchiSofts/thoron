@@ -230,6 +230,34 @@ fn field_text(object: Option<&Value>, key: &str, default: &str) -> String {
     field(object, key).map(py::str).unwrap_or_else(|| default.to_string())
 }
 
+/// What is wrong with how a task is defined: ThoronSetup's daily look, with the user's own rights and no more.
+fn definition_problems(task: Option<&Value>, name: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if !field_text(task, "Arguments", "").starts_with("--scheduled --variant=win-") {
+        out.push(format!(
+            "{name}'s arguments are {}",
+            py::repr_of(field(task, "Arguments"))
+        ));
+    }
+    let run_level_ok = match field(task, "RunLevel") {
+        None => true,
+        Some(level) => level == "LeastPrivilege",
+    };
+    if !field(task, "LogonType").is_some_and(|t| t == "InteractiveToken") || !run_level_ok {
+        out.push(format!(
+            "{name} does not run with the user's own rights ({}, {})",
+            py::str_of(field(task, "LogonType")),
+            py::str_of(field(task, "RunLevel"))
+        ));
+    }
+    if !field(task, "StartWhenAvailable").is_some_and(|v| v == "true") {
+        out.push(format!(
+            "a day the PC was off at the time is skipped by {name} (StartWhenAvailable is not on)"
+        ));
+    }
+    out
+}
+
 /// The daily update task (ROADMAP P3.10): a per-user install has one, an install for every user none.
 pub fn task_problems(r: &Results) -> Vec<String> {
     let task = get(r, "task").filter(|t| py::truthy(t));
@@ -252,26 +280,7 @@ pub fn task_problems(r: &Results) -> Vec<String> {
             py::str_of(field(task, "Command"))
         ));
     }
-    if !field_text(task, "Arguments", "").starts_with("--scheduled --variant=win-") {
-        out.push(format!(
-            "the task's arguments are {}",
-            py::repr_of(field(task, "Arguments"))
-        ));
-    }
-    let run_level_ok = match field(task, "RunLevel") {
-        None => true,
-        Some(level) => level == "LeastPrivilege",
-    };
-    if !field(task, "LogonType").is_some_and(|t| t == "InteractiveToken") || !run_level_ok {
-        out.push(format!(
-            "the task does not run with the user's own rights ({}, {})",
-            py::str_of(field(task, "LogonType")),
-            py::str_of(field(task, "RunLevel"))
-        ));
-    }
-    if !field(task, "StartWhenAvailable").is_some_and(|v| v == "true") {
-        out.push("a day the PC was off at the time is skipped (StartWhenAvailable is not on)".into());
-    }
+    out.extend(definition_problems(task, "the task"));
     if r.contains_key("task_switched_off") {
         let again = get(r, "task_again").filter(|t| py::truthy(t));
         if !py::eq_of(get(r, "task_switched_off"), &json!(0)) {
@@ -319,8 +328,87 @@ pub fn task_problems(r: &Results) -> Vec<String> {
             }
         }
     }
+    if r.contains_key("update_first_task") {
+        out.extend(own_task_problems(r));
+    }
     if py::truthy_of(get(r, "task_after")) {
         out.push("the uninstall left the update task".into());
+    }
+    out
+}
+
+/// What the update without administrator rights got wrong (ROADMAP P3.54): Windows refused it the first task, and it
+/// made one of its own, switched off as the first was, which runs once it is on, and wrote so into update.log.
+/// Switched off by the person, that one stays off at the next update. An install with administrator rights takes the
+/// first task again, still off, removes the other, and lets the person change it: the install after it takes it too.
+fn own_task_problems(r: &Results) -> Vec<String> {
+    let mut out = Vec::new();
+    let command = |step: &str| field_text(get(r, step).filter(|t| py::truthy(t)), "Command", "");
+    let from = py::str_of(get(r, "update_from"));
+    if !command("update_first_task").contains(&format!("\\{from}\\")) {
+        out.push(format!(
+            "Windows did not refuse the update the first task (it runs {}), so this run shows nothing about a refusal",
+            py::str_of(field(get(r, "update_first_task"), "Command"))
+        ));
+    }
+    if !field(get(r, "update_task"), "Enabled").is_some_and(|v| v == "false") {
+        out.push("the update made its own task switched on, where the first was switched off".into());
+    }
+    let run = get(r, "update_task_run").filter(|t| py::truthy(t));
+    if !py::eq_of(get(r, "update_task_on"), &json!(0)) || !field(run, "status").is_some_and(|s| s == "Queued") {
+        out.push(format!(
+            "the update's own task does not run once it is on (switched on: {}, {}, last result {})",
+            py::str_of(get(r, "update_task_on")),
+            py::repr_of(field(run, "status")),
+            py::repr_of(field(run, "last_result"))
+        ));
+    }
+    out.extend(definition_problems(
+        get(r, "update_task").filter(|t| py::truthy(t)),
+        "the update's own task",
+    ));
+    if py::str_of(get(r, "update_task_direct")) != SCHEDULED_NO_NETWORK {
+        out.push(format!(
+            "what the update's own task runs ended with {} ({SCHEDULED_NO_NETWORK} expected: it found no network)",
+            py::str_of(get(r, "update_task_direct"))
+        ));
+    }
+    let to = py::str_of(get(r, "update_to"));
+    for (install, task, own, says) in [
+        ("update_again", "update_task_again", "", "the next update without them"),
+        (
+            "update_admin",
+            "update_admin_task",
+            "update_admin_own",
+            "the install with administrator rights",
+        ),
+        (
+            "update_last",
+            "update_last_task",
+            "update_last_own",
+            "the install without them after it",
+        ),
+    ] {
+        let kept = field(get(r, task), "Enabled").is_some_and(|v| v == "false");
+        if !ok_install(get(r, install)) || !command(task).contains(&format!("\\{to}\\")) || !kept {
+            out.push(format!(
+                "{says} (exit {}) did not leave the task in use on the newer version and switched off ({})",
+                py::str_of(get(r, install)),
+                py::str_of(get(r, task))
+            ));
+        }
+        if !own.is_empty() && !field(get(r, own), "found").is_some_and(|v| *v == json!(false)) {
+            out.push(format!("{says} left the update's own task beside the first"));
+        }
+    }
+    // the two updates that were refused the first task, and no install after them
+    let lines = folders(get(r, "update_log_task"));
+    let refused = |line: &Value| py::str(line).ends_with(" daily_task state=second_name code=80070005");
+    if lines.len() != 2 || !lines.iter().all(refused) {
+        out.push(format!(
+            "update.log does not say twice that Windows refused the first task: {}",
+            py::str_of(get(r, "update_log_task"))
+        ));
     }
     out
 }
@@ -495,6 +583,7 @@ pub fn prepare(
     system_level: bool,
     delta: Option<&Delta>,
     tools: &Path,
+    update_without_admin: bool,
 ) -> Result<PathBuf> {
     if work.exists() {
         fs::remove_dir_all(work)?;
@@ -517,6 +606,9 @@ pub fn prepare(
     if system_level {
         files::write_text(&work.join("in").join("system-level"), "")?;
     }
+    if update_without_admin {
+        files::write_text(&work.join("in").join("update-without-admin"), "")?;
+    }
     let place = work.join("in").join("tools");
     fs::create_dir_all(&place)?;
     let program = format!("{INSIDE_PROGRAM}.exe");
@@ -537,8 +629,17 @@ pub fn run(
     system_level: bool,
     delta: Option<&Delta>,
     tools: &Path,
+    update_without_admin: bool,
 ) -> Result<Results> {
-    let config = prepare(installer, work, update, system_level, delta, tools)?;
+    let config = prepare(
+        installer,
+        work,
+        update,
+        system_level,
+        delta,
+        tools,
+        update_without_admin,
+    )?;
     Command::new(SANDBOX).arg(&config).spawn()?;
     let results = work.join("out").join("results.json");
     let end = py::monotonic() + timeout;
@@ -606,6 +707,8 @@ pub struct Options {
     pub delta_updater: Option<PathBuf>,
     pub delta_to: Option<String>,
     pub system_level: bool,
+    /// `--update-without-admin`: the update is installed without administrator rights (ROADMAP P3.54).
+    pub update_without_admin: bool,
     pub timeout: f64,
     /// `--tools`: None for the folder of this program.
     pub tools: Option<PathBuf>,
@@ -645,6 +748,13 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "SANDBOX INSTALL CHECK: FAILED (Windows Sandbox is not on)");
         return 1;
     }
+    if a.update_without_admin && (a.update.is_none() || a.system_level) {
+        let _ = writeln!(
+            err,
+            "--update-without-admin needs --update, and an install for one user (no --system-level)"
+        );
+        return 2;
+    }
     let resolve = |p: &Path| thoron_common::paths::resolve(p);
     let tools = match &a.tools {
         Some(folder) => resolve(folder),
@@ -674,6 +784,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         a.system_level,
         delta.as_ref(),
         &tools,
+        a.update_without_admin,
     ) {
         Ok(found) => report(&found, out),
         Err(e) => {

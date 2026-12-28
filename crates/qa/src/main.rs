@@ -181,6 +181,7 @@ fn sandbox_install_main(argv: &[String]) -> ExitCode {
         Opt::new("--delta-to", Kind::Text).help("the version the delta makes"),
         Opt::new("--system-level", Kind::Flag)
             .help("install for every user of the PC (Program Files), not for the user who runs it"),
+        Opt::new("--update-without-admin", Kind::Flag).help("install the update without administrator rights (P3.54)"),
         Opt::new("--timeout", Kind::Float),
         Opt::new("--tools", Kind::Text).help(sandbox_install_check::TOOLS_HELP),
     ];
@@ -202,6 +203,7 @@ fn sandbox_install_main(argv: &[String]) -> ExitCode {
         delta_updater: a.get("--delta-updater").map(PathBuf::from),
         delta_to: a.get("--delta-to").map(String::from),
         system_level: a.flag("--system-level"),
+        update_without_admin: a.flag("--update-without-admin"),
         timeout: a.float("--timeout").unwrap_or(900.0),
         tools: a.get("--tools").map(PathBuf::from),
     };

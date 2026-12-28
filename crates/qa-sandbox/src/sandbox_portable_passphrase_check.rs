@@ -355,12 +355,36 @@ fn close_here(session: &mut Session, package: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Waits up to 60 s for `expression` to be `true` in the page (a script that throws on a page not drawn yet is no
+/// answer).
+fn wait_true(session: &mut Session, expression: &str) -> Result<()> {
+    let end = py::monotonic() + 60.0;
+    while py::monotonic() < end {
+        if matches!(session.run(expression), Ok(Value::Bool(true))) {
+            return Ok(());
+        }
+        py::sleep(0.3);
+    }
+    Err(Error::Runtime(format!("the page did not get to: {expression}")))
+}
+
+/// The copy's lock page, once its script shows whether the copy is locked: what is typed or pressed before that is
+/// lost.
+fn lock_page(session: &mut Session) -> Result<()> {
+    session.go(PAGE_URL, 0.0)?;
+    wait_true(
+        session,
+        "document.readyState === 'complete' && (!document.getElementById('unlocked').hidden || \
+         !document.getElementById('locked').hidden)",
+    )
+}
+
 /// The lock of the copy, which this PC opens by itself, removed on its page after a start that moved its values to
 /// the lock's key; closed. Its problems.
 pub fn remove_here(package: &Path) -> Result<Vec<String>> {
     let mut session = start_here(package)?;
     let mut steps = || -> Result<Value> {
-        session.go(PAGE_URL, 3.0)?;
+        lock_page(&mut session)?;
         session.page(&format!(
             "document.getElementById('check-pass').value = {};
                          document.getElementById('remove').click();",
@@ -413,7 +437,7 @@ pub fn lock_here(package: &Path, cookies: &CookieServer, never_locked: &Path) ->
     copytree_ignoring(&user_data, never_locked, &["DevToolsActivePort"])?;
     let mut session = start_here(package)?;
     let mut steps = || -> Result<()> {
-        session.go(PAGE_URL, 3.0)?;
+        lock_page(&mut session)?;
         let passphrase = dumps(json!(PASSPHRASE));
         session.page(&format!(
             "document.getElementById('pass').value = {passphrase};
@@ -422,7 +446,10 @@ pub fn lock_here(package: &Path, cookies: &CookieServer, never_locked: &Path) ->
                          document.getElementById('remember').checked = true;
                          document.getElementById('next').click();"
         ))?;
-        py::sleep(1.5);
+        wait_true(
+            &mut session,
+            "document.getElementById('recovery-key').textContent.trim() !== ''",
+        )?;
         let recovery = session.run("document.getElementById('recovery-key').textContent")?;
         let recovery = if py::truthy(&recovery) {
             py::str(&recovery)

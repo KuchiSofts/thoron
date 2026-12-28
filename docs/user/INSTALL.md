@@ -82,10 +82,12 @@ Good to know:
 
 On a USB drive:
 
-- Thoron starts from any folder on the drive or from the drive's root, on drives formatted exFAT or FAT32.
-  This was tested with virtual disks formatted as USB drives are, also with the drive write-protected and
-  with the drive pulled out while Thoron ran; a real USB drive's speed is not tested yet (ROADMAP P2.8,
-  P3.12).
+- Thoron starts from any folder on the drive or from the drive's root, on drives formatted exFAT, FAT32 or NTFS.
+  This was tested on a real USB drive (NTFS), and on virtual disks formatted exFAT and FAT32, also with the drive
+  write-protected and with the drive pulled out while Thoron ran (ROADMAP P2.8, P3.12).
+- "Access is denied" when you start `Thoron.exe` from the drive: Microsoft Defender's rule against unsigned
+  programs from USB drives is on. It is off by default, and Thoron's programs are not signed yet (ROADMAP S.8).
+  Leave the rule on and keep the folder on the PC's own disk, or ask whoever manages the PC.
 - Close Thoron before you remove the drive. Pulled out while Thoron runs, Thoron keeps running without
   its files: close it then. Its profile stays whole, but what changed in the last seconds can be lost.
 - On a write-protected drive the launcher says "Thoron cannot use the "User Data" folder beside it: the

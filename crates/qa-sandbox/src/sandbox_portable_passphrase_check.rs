@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 use thoron_common::powershell::{self, Ps};
 use thoron_common::pyargs::{Kind, Opt};
 use thoron_common::pyjson::{json, Map, Value};
-use thoron_qa::error::Result;
+use thoron_qa::error::{Error, Result};
 use thoron_qa::files;
 use thoron_qa::portable_passphrase_check::{CookieServer, Session, KEY_FILE, PAGE_URL, PASSPHRASE};
 use thoron_qa::process::Process;
@@ -340,6 +340,21 @@ fn start_here(package: &Path) -> Result<Session> {
     Session::new(proc, &user_data)
 }
 
+/// The copy closed, and its browser gone: the launcher ends before the browser does, which holds `lockfile` in the
+/// profile until its own end. A copy of the profile made earlier misses files that go away meanwhile.
+fn close_here(session: &mut Session, package: &Path) -> Result<()> {
+    session.close()?;
+    let lockfile = package.join("User Data").join("lockfile");
+    let end = py::monotonic() + 60.0;
+    while lockfile.exists() {
+        if py::monotonic() >= end {
+            return Err(Error::Runtime("the browser of the copy did not end in 60 s".into()));
+        }
+        py::sleep(0.3);
+    }
+    Ok(())
+}
+
 /// The lock of the copy, which this PC opens by itself, removed on its page after a start that moved its values to
 /// the lock's key; closed. Its problems.
 pub fn remove_here(package: &Path) -> Result<Vec<String>> {
@@ -354,7 +369,7 @@ pub fn remove_here(package: &Path) -> Result<Vec<String>> {
         session.wait_text("message", "removed", 90.0)
     };
     let done = steps();
-    session.close()?;
+    close_here(&mut session, package)?;
     let said = done?;
     let mut problems = Vec::new();
     if !py::in_of("removed", &said)? {
@@ -393,7 +408,7 @@ pub fn lock_here(package: &Path, cookies: &CookieServer, never_locked: &Path) ->
         Ok(())
     };
     let done = steps();
-    session.close()?;
+    close_here(&mut session, package)?;
     done?;
     copytree_ignoring(&user_data, never_locked, &["DevToolsActivePort"])?;
     let mut session = start_here(package)?;
@@ -428,7 +443,7 @@ pub fn lock_here(package: &Path, cookies: &CookieServer, never_locked: &Path) ->
     };
     let done = steps();
     // finally: the browser closed; an error there is the one Python raises
-    session.close()?;
+    close_here(&mut session, package)?;
     done?;
     if !user_data.join(KEY_FILE).is_file() {
         problems.push("here: no key file".into());

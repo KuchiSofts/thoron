@@ -241,9 +241,15 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(proc: Process, user_data: &Path) -> Result<Session> {
-        let port = site::devtools_port(user_data)?;
-        Ok(Session { proc, port, ws: None })
+    pub fn new(mut proc: Process, user_data: &Path) -> Result<Session> {
+        match site::devtools_port(user_data) {
+            Ok(port) => Ok(Session { proc, port, ws: None }),
+            Err(e) => {
+                // nobody else holds this browser, and a message box may keep it open
+                proc.kill();
+                Err(e)
+            }
+        }
     }
 
     pub fn go(&mut self, url: &str, settle: f64) -> Result<()> {
@@ -934,6 +940,14 @@ fn steps(c: &mut Check, session: &mut Option<Session>) -> Result<()> {
     }
     c.report("edited", found, "an edited Local State did not skip the question");
 
+    // at-risk: a start that can neither put the only good copy of a database back nor keep it safe quits and says so
+    let found = at_risk(c, session)?;
+    c.report(
+        "at-risk",
+        found,
+        "the start quit, said why, and put the copy back once it could",
+    );
+
     // new-key (threat model, residual 10): the lock gets a key of its own and the next start encrypts the copy's
     // values again with it
     let found = new_key(c, session)?;
@@ -1112,27 +1126,7 @@ fn legacy_steps(
     unlink_junction(&v);
     junction(&v, legacy)?;
     let mut proc = c.start()?;
-    let end = crate::util::now() + 60.0;
-    let mut said = String::new();
-    let mut seen = "nothing";
-    while crate::util::now() < end {
-        // a message box: no edit field; its OK button is IDOK or, alone, IDCANCEL
-        if let Some(h) = c.win.dialogs(proc.pid()).into_iter().find(|h| !c.win.has(*h, EDIT)) {
-            seen = "a message";
-            said = c.win.text(h, MESSAGE_TEXT);
-            for button in [IDOK, IDCANCEL] {
-                if c.win.has(h, button) {
-                    c.win.press(h, button);
-                }
-            }
-            break;
-        }
-        if c.user_data.join("DevToolsActivePort").exists() {
-            seen = "the browser started";
-            break;
-        }
-        py::sleep(0.2);
-    }
+    let (seen, said) = message_of_start(c, &proc);
     if !said.contains("newer Thoron") {
         found.push(format!(
             "legacy-lock: 0.1.9 did not refuse the copy ({seen}, said {})",
@@ -1314,6 +1308,157 @@ fn new_key(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> 
         }
     }
     Ok(found)
+}
+
+/// Whether files can be made in `folder` by anyone, by an entry of its access list that denies it (icacls).
+fn allow_new_files(folder: &Path, allow: bool) -> Result<()> {
+    let everyone = if allow { "*S-1-1-0" } else { "*S-1-1-0:(WD,AD)" };
+    let done = Command::new("icacls.exe")
+        .arg(folder)
+        .args([if allow { "/remove:d" } else { "/deny" }, everyone, "/q"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    if done.success() {
+        return Ok(());
+    }
+    Err(Error::Runtime(format!(
+        "icacls on the {} folder: {done}",
+        folder.file_name().unwrap_or_default().to_string_lossy()
+    )))
+}
+
+/// The copy (not locked) is locked, and before the next start turns its values Login Data is gone and only its copy,
+/// "Login Data.thoron-before-lock", is there, as an end in the middle of that work leaves it. In a folder that takes
+/// no new file the start must say so and quit with the copy as it was; the start after that, in a folder that takes
+/// files again, puts Login Data back, with what was in it. The lock is removed at the end.
+fn at_risk(c: &mut Check, session: &mut Option<Session>) -> Result<Vec<String>> {
+    let mut found = Vec::new();
+    let ran = at_risk_starts(c, session, &mut found);
+    if ran.is_err() {
+        // what was found before the error is part of the report
+        c.problems.append(&mut found);
+    }
+    ran.map(|()| found)
+}
+
+/// A mark in Login Data, so that a new, empty database in its place is told apart from the one that was there.
+fn mark_logins(database: &Path) -> Result<()> {
+    use thoron_common::sqlite::{error_text, Connection};
+    if !database.is_file() {
+        // opened, it would be made
+        return Err(Error::Runtime("at-risk: the profile has no Login Data".into()));
+    }
+    let conn = Connection::open(database, false).map_err(|e| Error::Os(error_text(e)))?;
+    conn.execute("CREATE TABLE thoron_check (mark TEXT); INSERT INTO thoron_check VALUES ('kept')")
+        .map_err(|e| Error::Os(error_text(e)))
+}
+
+/// Whether Login Data still holds the mark of [`mark_logins`].
+fn logins_marked(database: &Path) -> bool {
+    use thoron_common::sqlite::immutable_rows;
+    immutable_rows(database, "SELECT mark FROM thoron_check")
+        .is_some_and(|rows| rows.len() == 1 && rows[0].first().and_then(|v| v.as_text()) == Some("kept"))
+}
+
+fn at_risk_starts(c: &mut Check, session: &mut Option<Session>, found: &mut Vec<String>) -> Result<()> {
+    let profile = c.user_data.join("Default");
+    let (database, copy) = (
+        profile.join("Login Data"),
+        profile.join("Login Data.thoron-before-lock"),
+    );
+    *session = Some(Session::new(c.start()?, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    s.body(&c.cookies.url("/set"))?;
+    lock_on_page(s)?;
+    s.close()?;
+    *session = None;
+    mark_logins(&database)?;
+    fs::rename(&database, &copy)?;
+    let whole = fs::read(&copy)?;
+
+    allow_new_files(&profile, false)?;
+    let quit = at_risk_start(c);
+    let allowed = allow_new_files(&profile, true);
+    found.extend(quit?);
+    allowed?;
+    if database.exists() || fs::read(&copy).ok().as_deref() != Some(&whole[..]) {
+        found.push("at-risk: the start that quit changed Login Data or its copy".into());
+    }
+
+    let mut proc = c.start()?;
+    if let Err(e) = c.unlock(&proc, PASSPHRASE, false, false, "") {
+        proc.kill();
+        return Err(e);
+    }
+    *session = Some(Session::new(proc, &c.user_data)?);
+    let s = session.as_mut().expect("just made");
+    if !c.cookie_seen(s)? {
+        found.push("at-risk: the cookie is not readable at the start after the one that quit".into());
+    }
+    let copies = leftover_copies(&c.user_data);
+    if !database.exists() || !copies.is_empty() {
+        found.push(format!(
+            "at-risk: Login Data {}, copies left: {copies:?}",
+            if database.exists() { "is back" } else { "is not back" }
+        ));
+    }
+    s.go_lock_page()?;
+    s.page(&remove_script_with(PASSPHRASE))?;
+    s.answered("removed")?;
+    s.close()?;
+    *session = None;
+    if !logins_marked(&database) {
+        found.push("at-risk: Login Data does not hold what was in it before: it is not the one that was kept".into());
+    }
+    Ok(())
+}
+
+/// The start of [`at_risk`] that has to quit: unlocked, it must show a message about the good copy, and end once that
+/// is closed.
+fn at_risk_start(c: &Check) -> Result<Vec<String>> {
+    let mut proc = c.start()?;
+    if let Err(e) = c.unlock(&proc, PASSPHRASE, false, false, "") {
+        proc.kill();
+        return Err(e);
+    }
+    let (seen, said) = message_of_start(c, &proc);
+    if !said.contains("its good copy") {
+        proc.kill();
+        return Ok(vec![format!(
+            "at-risk: the start did not quit over the copy ({seen}, said {})",
+            repr(&said)
+        )]);
+    }
+    Ok(match proc.wait_timeout(60.0) {
+        Ok(_) => Vec::new(),
+        Err(e) => {
+            proc.kill();
+            vec![format!("at-risk: the browser stayed after its message: {e}")]
+        }
+    })
+}
+
+/// What a start shows within a minute, a message box or the browser itself, and the box's text; the box is closed.
+fn message_of_start(c: &Check, proc: &Process) -> (&'static str, String) {
+    let end = crate::util::now() + 60.0;
+    while crate::util::now() < end {
+        // a message box: no edit field; its OK button is IDOK or, alone, IDCANCEL
+        if let Some(h) = c.win.dialogs(proc.pid()).into_iter().find(|h| !c.win.has(*h, EDIT)) {
+            let said = c.win.text(h, MESSAGE_TEXT);
+            for button in [IDOK, IDCANCEL] {
+                if c.win.has(h, button) {
+                    c.win.press(h, button);
+                }
+            }
+            return ("a message", said);
+        }
+        if c.user_data.join("DevToolsActivePort").exists() {
+            return ("the browser started", String::new());
+        }
+        py::sleep(0.2);
+    }
+    ("nothing", String::new())
 }
 
 /// Starts the copy, which must ask about its missing key file; Yes starts it without (so the next step finds a copy

@@ -44,6 +44,7 @@ mod sandbox_thoron_setup_check;
 mod sandbox_vivaldi_opera_check;
 mod shared;
 mod update_checks;
+mod without_admin;
 
 /// A folder for one test, removed afterwards.
 pub struct Temp(pub PathBuf);

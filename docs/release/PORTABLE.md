@@ -179,6 +179,11 @@ there, and is skipped when the account running it passes over such a rule).
   (`test_started_from_another_working_directory`); a relative path with the real browser was not tried.
 - `Application\<version>\thoron.exe` started on its own uses the PC's profile, not the one in the
   folder. Only the launcher sets the profile's place.
+- **Microsoft Defender's rule for USB drives** ("Block untrusted and unsigned processes that run from USB",
+  `b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba4`, off by default) lets no unsigned program start from a removable drive.
+  Where it is on, `Thoron.exe` does not start from a USB drive: Windows says "Access is denied" and Defender logs
+  event 1121. Found on 2026-12-28 with a real USB drive; the launcher never runs, so it cannot say why. Signed
+  programs are what the rule asks for (ROADMAP S.8).
 - Full paths longer than about 250 characters are not tried.
 - A network share is not tried.
 
@@ -244,7 +249,16 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
 
 ### 4.2 Not measured
 
-- A real USB drive. A program cannot test one. A drive letter put on the package's own folder with
+- **A real USB drive: measured on 2026-12-28.** On a USB drive formatted NTFS, with the 0.1.13 build:
+  `portable-check` passed its 14 steps (folders with spaces, several scripts and `& % ! ^ ( )`, each started,
+  started again, moved and renamed) and `portable-update-check` its 6 (the published 0.1.12 package updated to
+  0.1.13 by its own updater, the setting kept, the rollback with the profile put back). Microsoft Defender's rule
+  for USB drives (section 3.2) was on: it stopped the first try, and the check's folder was exempted from it for
+  the second. A start through the launcher took 1.6 to 8.9 s from the drive (six starts, median of the last five
+  6.3 s) and 1.0 to 5.2 s from the PC's own disk (2.3 s), on a PC in use, so these are rough numbers. Not tried:
+  a real exFAT or FAT32 drive, a Linux portable copy on one, and pulling a real drive out.
+
+  Before that, only the parts a program can stand in for: a drive letter put on the package's own folder with
   `subst` was tested (the launcher and the browser both ran from `<letter>:\`), which proves the path
   handling at a drive root. The file systems of USB drives were tested on 2026-11-27
   (`tools/qa/sandbox_portable_drive_check.py` (now `thoron-qa-sandbox sandbox-portable-drive-check`)): in Windows Sandbox, on a virtual disk formatted exFAT and on one
@@ -262,7 +276,7 @@ The profile's key for passwords and cookies is kept by the Windows account (DPAP
   new words ("the drive is write-protected, or a file has that name"); the drive really was gone after the
   detach, Thoron's 9 processes were still running 30 s later (the browser does not end when its drive goes),
   Local State and Preferences were whole JSON before the next start, the profile's key was the same, and the
-  next start read the setting from before the pull. Still not measured: a real drive's speed.
+  next start read the setting from before the pull.
 - A start with windows. Only headless starts were measured. With windows the browser also keeps a
   list for the taskbar's jump list, which Windows stores in the user's own folder, and a person can leave
   more: downloads in the PC's Downloads folder, a web app's shortcut on the desktop (it holds a full path).
@@ -368,9 +382,18 @@ on a test copy made around the build with a profile of its own:
 
 - `thoron-qa-portable portable-passphrase-check`: the lock from end to end on Windows: locking, the unlock
   window, the recovery key, "Remember this PC", a change of the passphrase, a changed key file, the removal, a
-  missing key file, and the saved values encrypted again with the lock's own key.
+  missing key file, the saved values encrypted again with the lock's own key, and a database that is there only as
+  its kept copy, in a folder that takes no new file: the start says so and quits, and the next one puts it back,
+  with what was in it. 14 steps of 14 on the published Thoron 0.1.13, 2026-12-28; with
+  the kept copy deleted on purpose before that start, the step fails, as it must.
 - `thoron-qa-sandbox sandbox-portable-passphrase-check`: a copy locked on this PC opens on another one, Windows
-  Sandbox.
+  Sandbox. It also starts there a copy whose lock was removed on this PC, which must ask once whether to start
+  without its old sign-ins, and one that never had a lock, which must ask nothing. Run on 2026-12-28 on the 0.1.13
+  build: the question, the sign-in and both moved copies pass; `settings` fails, because the first start after a
+  lock resets the protected settings, on the same PC too. Earlier runs passed, probably because they set the settings
+  and made the lock in one start. On a build of 0.1.14 with the fix, the same day, every step passes, and the
+  settings of both moved copies stay too: the locked copy's are signed with the lock's key (`t10`), those of the
+  copy whose lock was removed with the new key (`v10`).
 - `thoron-qa-portable passphrase-memory-check`: whether a passphrase or a recovery key is left in the browser
   process's memory, after the unlock window and, from 0.1.13, after each step of `chrome://thoron-portable` (the
   lock, a change of the passphrase, a new recovery key, the removal). After the unlock window it finds nothing.
@@ -380,7 +403,8 @@ on a test copy made around the build with a profile of its own:
   goes only to the server it was saved for. A mailbox kept in the old form is asked about and connects nowhere
   until then, an entry changed or put there signs in nowhere, and a passphrase of the automatic backup kept in
   the old form is asked for again. 22 steps of 22 on 2026-12-25; Thoron 0.1.12 fails it.
-- On Linux, `thoron-qa-linux linux-portable-lock-check` (the lock's usual life) and
+- On Linux, `thoron-qa-linux linux-portable-lock-check` (the lock's usual life, and a database that is there only as
+  its kept copy, as on Windows: 15 steps of 15 on the 0.1.13 release build, Ubuntu 24.04 and 26.04, 2026-12-28) and
   `linux-portable-lock-edges-check` (from 0.1.13: a start cut short, a drive that refuses a write, links, and
   values the key does not open), both in a [test machine](../qa/TEST_MACHINES.md).
 
@@ -396,6 +420,4 @@ on a test copy made around the build with a profile of its own:
 | A signed `.zip` of a real release | `thoron-release release prepare` makes it, lists it in `SHA256SUMS` and signs that list with the release key (made 2026-11-22); every release since 0.1.5 has one | P2.15 (done) |
 | Signed program files, the launcher among them | Windows may warn about an unknown publisher | S.8 |
 | An ARM64 portable package on a real device | Built since 2026-12-02 (`win-arm64-armv8`: an ARM64 launcher and updater, every program checked to be ARM64), not yet run on an ARM64 computer | P2b.4, P2b.5 |
-| A test on a real USB drive, by a person | Section 4.2 | P2.8, P3.12 |
-| The installer half of P2.8 | Not part of this work | P2.8 |
 | Linux portable `.tar.xz` and its shell launcher | Built and checked on Linux ([install on Linux](../user/INSTALL_LINUX.md)); not described in this document | P2.9, P3.23 |

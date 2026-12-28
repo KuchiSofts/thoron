@@ -31,9 +31,9 @@ pub use crate::texts::{
 /// The second password (Chromium's fixed key, "v10"), as the settings import check writes it into Login Data.
 pub use thoron_qa::linux_settings_import_check::FIXED_PASSWORD;
 
-pub const STEPS: [&str; 14] = [
+pub const STEPS: [&str; 15] = [
     "seed", "lock", "wrong", "unlock", "second", "recovery", "remember", "change", "tampered", "forged", "remove",
-    "relock", "taken", "missing",
+    "relock", "at-risk", "taken", "missing",
 ];
 pub const PASSPHRASE: &str = "violet harbour lantern seven";
 pub const NEW_PASSPHRASE: &str = "quiet orchard copper ninety";
@@ -1230,6 +1230,89 @@ pub(crate) mod probe {
                     format!(
                         "the cookie is not readable after locking again: {}",
                         py::repr(&Value::List(jar.clone()))
+                    ),
+                );
+            }
+
+            // at-risk
+            let folder = copy.data.join("Default");
+            let database = folder.join("Login Data");
+            let kept = folder.join(format!("Login Data{BACKUP_SUFFIX}"));
+            fs::rename(&database, &kept)?;
+            let whole = fs::read(&kept)?;
+            let mode = fs::metadata(&folder)?.permissions();
+            let errors = asked(&copy.zenity(), "--error");
+            fs::set_permissions(&folder, fs::Permissions::from_mode(0o555))?;
+            let quit = (|| -> Result<Option<i64>> {
+                let mut proc = copy.launch(&[PASSPHRASE])?;
+                if copy.started(&mut proc, 240.0)? {
+                    self::opened(proc, &copy.data)?.close();
+                    return Ok(None);
+                }
+                Ok(Some(proc.wait_timeout(120.0)?))
+            })();
+            fs::set_permissions(&folder, mode)?;
+            let quit = quit?;
+            let said: Vec<String> = copy
+                .zenity()
+                .into_iter()
+                .filter(|l| l.contains("[--error]"))
+                .skip(errors)
+                .collect();
+            let untouched = !database.exists() && fs::read(&kept).ok().as_deref() == Some(&whole[..]);
+            b = Some(copy.open(&[PASSPHRASE])?);
+            let browser = b.as_ref().ok_or_else(|| Error::Runtime("no browser".into()))?;
+            let readable = browser.readable()?;
+            close(&mut b);
+            notes.insert(
+                "at-risk".into(),
+                json!(format!(
+                    "exit {}; {}",
+                    code_text(quit),
+                    said.last()
+                        .map(|l| crate::machine::head(l, 160).to_string())
+                        .unwrap_or_else(|| "nothing shown".into())
+                )),
+            );
+            if quit != Some(82) || !said.iter().any(|l| l.contains("its good copy")) {
+                add(
+                    &mut problems,
+                    "at-risk",
+                    format!(
+                        "the start did not quit over the copy (exit {}), shown: {}",
+                        code_text(quit),
+                        crate::machine::list_repr(&said)
+                    ),
+                );
+            }
+            if !untouched {
+                add(
+                    &mut problems,
+                    "at-risk",
+                    "the start that quit changed Login Data or its copy".into(),
+                );
+            }
+            for entry in [KEYRING_PASSWORD, FIXED_PASSWORD] {
+                if !has_password(&readable, &entry)? {
+                    add(
+                        &mut problems,
+                        "at-risk",
+                        format!(
+                            "{} is not readable after the copy was put back: {}",
+                            site(&entry),
+                            py::repr(&readable)
+                        ),
+                    );
+                }
+            }
+            if !database.is_file() || !copy.leftovers().is_empty() {
+                add(
+                    &mut problems,
+                    "at-risk",
+                    format!(
+                        "Login Data is {}, copies left: {}",
+                        if database.is_file() { "back" } else { "not back" },
+                        crate::machine::list_repr(&copy.leftovers())
                     ),
                 );
             }

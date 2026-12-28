@@ -93,9 +93,14 @@ To move a portable copy:
 
 On a USB drive:
 
-- Thoron starts from any folder on the drive, or from its root, on drives formatted exFAT or FAT32. This was
-  tested on virtual disks formatted as USB drives are, including a write-protected drive and a drive pulled
-  out while Thoron ran. A real USB drive's speed is not measured yet.
+- Thoron starts from any folder on the drive, or from its root, on drives formatted exFAT, FAT32 or NTFS. It was
+  tested on a real USB drive (NTFS), its update and the way back too, and on virtual disks formatted exFAT and
+  FAT32, including a write-protected drive and a drive pulled out while Thoron ran.
+- It starts more slowly than from the PC's own disk: about 6 seconds against 2 on the drive we tried.
+- "Access is denied" when you start `Thoron.exe` from the drive: Microsoft Defender has a rule, off unless you or
+  your company turned it on, that lets no unsigned program start from a USB drive or a memory card ("Block
+  untrusted and unsigned processes that run from USB"). Thoron's programs are not signed yet, so it stops them.
+  Leave the rule on and keep the folder on the PC's own disk, or ask whoever manages the PC.
 - Close Thoron before you remove the drive. Pulled out while it runs, Thoron keeps running without its
   files: close it then. Its profile stays whole, but what changed in the last seconds can be lost.
 - On a write-protected drive the launcher refuses to start, so that nothing is written to the PC instead.
@@ -116,10 +121,17 @@ A portable copy can lock its saved passwords and cookies (your sign-ins) with a 
 any PC once you type it, and stay locked for anyone else who holds the drive.
 
 Status: in the Windows releases since 0.1.5. It was tested on test copies, on a second PC (a copy locked on
-one PC opened on a clean Windows with its passphrase, sign-ins and settings intact) and on Linux end to end.
+one PC opened on a clean Windows with its passphrase and sign-ins intact) and on Linux end to end.
 An independent security review is still to come. An internal review of 2026-12-24 found weaknesses that
 someone who could change files on the drive, without the passphrase, could have used. Thoron 0.1.13 fixes
 them: use 0.1.13 or later with a locked copy.
+
+**Known problem on Windows, in Thoron 0.1.12 and 0.1.13 (earlier ones were not tried):** the first start after a
+copy is locked resets settings Thoron protects against other programs, such as the home page, the pages opened at
+start and the pinned tabs, and perhaps the default search engine. It can also remove extensions. Saved sign-ins
+stayed in our tests. Removing the lock may do the same. Before you lock a copy, write down those settings and your
+extensions, and set them again after its next start. From Thoron 0.1.14 they stay; settings a lock has already
+reset do not come back by themselves.
 
 ### Lock a copy
 
@@ -254,7 +266,6 @@ Nothing of it stays in the registry.
 
 - Full paths longer than about 250 characters are not tried.
 - A network share is not tried.
-- A real USB drive's speed is not measured, only virtual disks formatted as USB drives are.
 
 How the package is made and what was measured:
 [PORTABLE.md](https://github.com/KuchiSofts/thoron/blob/main/docs/release/PORTABLE.md).

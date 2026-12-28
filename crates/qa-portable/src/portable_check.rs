@@ -249,7 +249,12 @@ fn sorted(names: &[String]) -> Vec<String> {
     out
 }
 
-/// Names only: the package's top, its parent folder, the working directory, the browser's own folder.
+/// What a start may add to the browser's own folder: the updater's record of starts and its log, which a portable
+/// copy keeps beside its versions (components/thoron_update: start_guard.h, update_log.h).
+pub const UPDATER_FILES: [&str; 2] = ["Update/start-guard", "Update/update.log"];
+
+/// Names only: the package's top, its parent folder, the working directory, the browser's own folder (which may gain
+/// [`UPDATER_FILES`] and nothing else).
 pub fn folder_problems(
     package: &[String],
     beside: &[String],
@@ -270,6 +275,8 @@ pub fn folder_problems(
     if !working.is_empty() {
         out.push(format!("in the working directory: {}", util::list(&sorted(working))));
     }
+    let known = |n: &&String| !browser_before.contains(n) && UPDATER_FILES.contains(&n.as_str());
+    let browser_after: Vec<String> = browser_after.iter().filter(|n| !known(n)).cloned().collect();
     if browser_before != browser_after {
         let mut changed: Vec<String> = browser_before
             .iter()

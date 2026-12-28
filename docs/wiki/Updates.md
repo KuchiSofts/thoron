@@ -139,7 +139,12 @@ so there is never an administrator prompt, and it stores no password.
 - On a metered connection it downloads nothing and tries again the next day.
 - Each update registers the task again for the new version. If you switched the task off in Task Scheduler,
   it stays off.
-- Uninstalling Thoron removes the task. The browser's own command-line switches do not reach it: the mode
+- If you once ran the installer of Thoron 0.1.13 or older as administrator, Windows does not let an update
+  change that task. From Thoron 0.1.14 the update makes a second one, with `-own` at the end of its name. The
+  first does nothing once its version's folder is gone. When Windows takes neither, the About page says, in
+  `auto`, that Thoron looks for updates only while it is open.
+- Uninstalling Thoron removes the task. Only a task that an installer of 0.1.13 or older made as administrator
+  can stay; it starts nothing, and an administrator can delete it. The browser's own command-line switches do not reach it: the mode
   `off`, or switching the task off in Task Scheduler, stops it.
 
 ## A portable copy

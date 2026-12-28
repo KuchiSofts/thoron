@@ -179,6 +179,11 @@ there, and is skipped when the account running it passes over such a rule).
   (`test_started_from_another_working_directory`); a relative path with the real browser was not tried.
 - `Application\<version>\thoron.exe` started on its own uses the PC's profile, not the one in the
   folder. Only the launcher sets the profile's place.
+- **Microsoft Defender's rule for USB drives** ("Block untrusted and unsigned processes that run from USB",
+  `b2b3f03d-6a65-4f7b-a9c7-1c7ef74a9ba4`, off by default) lets no unsigned program start from a removable drive.
+  Where it is on, `Thoron.exe` does not start from a USB drive: Windows says "Access is denied" and Defender logs
+  event 1121. Found on 2026-12-28 on the first try with a real USB drive; the launcher never runs, so it cannot
+  say why. Signed programs are what the rule asks for (ROADMAP S.8).
 - Full paths longer than about 250 characters are not tried.
 - A network share is not tried.
 

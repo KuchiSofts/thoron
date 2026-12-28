@@ -96,6 +96,10 @@ On a USB drive:
 - Thoron starts from any folder on the drive, or from its root, on drives formatted exFAT or FAT32. This was
   tested on virtual disks formatted as USB drives are, including a write-protected drive and a drive pulled
   out while Thoron ran. A real USB drive's speed is not measured yet.
+- "Access is denied" when you start `Thoron.exe` from the drive: Microsoft Defender has a rule, off unless you or
+  your company turned it on, that lets no unsigned program start from a USB drive or a memory card ("Block
+  untrusted and unsigned processes that run from USB"). Thoron's programs are not signed yet, so it stops them.
+  Leave the rule on and keep the folder on the PC's own disk, or ask whoever manages the PC.
 - Close Thoron before you remove the drive. Pulled out while it runs, Thoron keeps running without its
   files: close it then. Its profile stays whole, but what changed in the last seconds can be lost.
 - On a write-protected drive the launcher refuses to start, so that nothing is written to the PC instead.

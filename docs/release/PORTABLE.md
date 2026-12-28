@@ -382,9 +382,16 @@ on a test copy made around the build with a profile of its own:
 
 - `thoron-qa-portable portable-passphrase-check`: the lock from end to end on Windows: locking, the unlock
   window, the recovery key, "Remember this PC", a change of the passphrase, a changed key file, the removal, a
-  missing key file, and the saved values encrypted again with the lock's own key.
+  missing key file, the saved values encrypted again with the lock's own key, and a database that is there only as
+  its kept copy, in a folder that takes no new file: the start says so and quits, and the next one puts it back,
+  with what was in it. 14 steps of 14 on the published Thoron 0.1.13, 2026-12-28; with
+  the kept copy deleted on purpose before that start, the step fails, as it must.
 - `thoron-qa-sandbox sandbox-portable-passphrase-check`: a copy locked on this PC opens on another one, Windows
-  Sandbox.
+  Sandbox. It also starts there a copy whose lock was removed on this PC, which must ask once whether to start
+  without its old sign-ins, and one that never had a lock, which must ask nothing. Run on 2026-12-28 on the 0.1.13
+  build: the question, the sign-in and both moved copies pass; `settings` fails, because the first start after a
+  lock resets the protected settings, on the same PC too. Earlier runs passed, probably because they set the settings
+  and made the lock in one start.
 - `thoron-qa-portable passphrase-memory-check`: whether a passphrase or a recovery key is left in the browser
   process's memory, after the unlock window and, from 0.1.13, after each step of `chrome://thoron-portable` (the
   lock, a change of the passphrase, a new recovery key, the removal). After the unlock window it finds nothing.
@@ -394,7 +401,8 @@ on a test copy made around the build with a profile of its own:
   goes only to the server it was saved for. A mailbox kept in the old form is asked about and connects nowhere
   until then, an entry changed or put there signs in nowhere, and a passphrase of the automatic backup kept in
   the old form is asked for again. 22 steps of 22 on 2026-12-25; Thoron 0.1.12 fails it.
-- On Linux, `thoron-qa-linux linux-portable-lock-check` (the lock's usual life) and
+- On Linux, `thoron-qa-linux linux-portable-lock-check` (the lock's usual life, and a database that is there only as
+  its kept copy, as on Windows: 15 steps of 15 on the 0.1.13 release build, Ubuntu 24.04 and 26.04, 2026-12-28) and
   `linux-portable-lock-edges-check` (from 0.1.13: a start cut short, a drive that refuses a write, links, and
   values the key does not open), both in a [test machine](../qa/TEST_MACHINES.md).
 

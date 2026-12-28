@@ -5,12 +5,18 @@ they open on any PC once you type it and stay locked for anyone else who holds t
 On Windows and on Linux; Linux works a little differently (section 5).
 
 **Status:** built and tested on test copies, and on a second PC (a copy locked on one PC opened on a clean
-Windows with its passphrase, its sign-ins and settings intact), and on Linux end to end on a clean Ubuntu with
+Windows with its passphrase and its sign-ins intact), and on Linux end to end on a clean Ubuntu with
 GNOME's keyring (lock, unlock, recovery key, remember, change, removal). It is in the Windows releases since
 0.1.5. Its own security review by someone other than its author is still to come, so read section 4 for
 what it covers before you rely on it. An internal review of 2026-12-24 found weaknesses that someone who
 could change files on the drive, without the passphrase, could have used. Thoron 0.1.13 fixes them: use
 0.1.13 or later with a locked copy ([changelog](../../CHANGELOG.md), under Security).
+
+**Known problem on Windows, in Thoron 0.1.12 and 0.1.13 (earlier ones were not tried):** the first start after a
+copy is locked resets settings Thoron protects against other programs, such as the home page, the pages opened at
+start and the pinned tabs, and perhaps the default search engine. It can also remove extensions. Saved sign-ins
+stayed in our tests. Removing the lock may do the same. Before you lock a copy, write down those settings and your
+extensions, and set them again after its next start. A fix is planned for the next release.
 
 ## 1. Without a passphrase
 

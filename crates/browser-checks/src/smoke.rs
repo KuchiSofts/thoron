@@ -14,6 +14,12 @@
 //! Thoron keeps that. When WebGL is the only capability missing, the page is opened once more with
 //! --enable-unsafe-swiftshader: if WebGL works then, it is built in and works, and the result says that this
 //! machine has no GPU for it (`webgl_software_only`); if it still fails, the smoke test fails.
+//!
+//! On Windows, run it from a normal window. With User Account Control on, a browser started from an administrator
+//! window starts itself again without administrator rights (Chromium's `MaybeAutoDeElevate`) and the process
+//! started here ends at once with exit code 0: its output and its processes are out of reach, and the failure
+//! says so. The check does not stop that restart, because a browser running as administrator is not the one
+//! that ships.
 //! ```text
 //!     thoron-browser-checks smoke --browser out\thoron\chrome.exe --work C:\thoron-build\smoke\win
 //!         --jxl-sample <chromium src>\third_party\libjxl\src\testdata\...\<small>.jxl
@@ -57,6 +63,8 @@ pub const REQUIRED: [&str; 6] = ["js", "webgl", "h264", "hevc", "av1", "jxl"];
 const PAGE_TEMPLATE: &str = include_str!("../../../tools/build/smoke_page.html");
 /// Where Chromium writes crash dumps in a profile: Windows, Linux.
 const CRASH_DIRS: [&[&str]; 2] = [&["Crashpad", "reports"], &["Crash Reports"]];
+/// The integrity level of a window that runs as administrator.
+const HIGH_INTEGRITY: u32 = 0x3000;
 /// The switch for WebGL in software, tried when it is all that is missing.
 pub const SOFTWARE_WEBGL: &str = "--enable-unsafe-swiftshader";
 pub const MEDIUM_INTEGRITY: u32 = 0x2000;
@@ -525,6 +533,20 @@ pub struct Hooks<'a> {
     pub sandbox_check: SandboxCheck<'a>,
     /// More environment for the browser (the stand-in browser of the tests reads its part there).
     pub env: &'a [(OsString, OsString)],
+    /// The integrity level this program runs at: [`integrity_rid`] of its own process when the program runs.
+    pub own_level: Option<u32>,
+}
+
+/// What to add when a browser that ended well printed no result and this program runs as administrator. With User
+/// Account Control on, Chromium then starts itself again without administrator rights and the process started
+/// here ends at once with exit code 0, so its output and its processes are lost. With User Account Control off
+/// there is no such restart, which is why only this failure is explained and a good run still passes.
+fn administrator_window(exit_code: Option<i64>, own_level: Option<u32>) -> Option<Text> {
+    (exit_code == Some(0) && own_level.is_some_and(|level| level >= HIGH_INTEGRITY)).then(|| {
+        "this window runs as administrator: with User Account Control on, the browser starts itself again without \
+         administrator rights and the smoke test loses it. Run the smoke test from a normal window"
+            .into()
+    })
 }
 
 pub fn run_smoke(
@@ -536,6 +558,7 @@ pub fn run_smoke(
     let hooks = Hooks {
         sandbox_check: &|browser, work_dir| check_sandbox(browser, work_dir, 5.0),
         env: &[],
+        own_level: integrity_rid(i64::from(std::process::id())),
     };
     run_smoke_with(browser, work_dir, timeout_s, jxl_sample, &hooks)
 }
@@ -565,7 +588,10 @@ pub fn run_smoke_with(
             Some(Err(LoadError::TooDeep(text))) => return Err(Uncaught(text)),
             Some(Err(LoadError::Invalid)) | None => failures.push("smoke result is not valid JSON".into()),
         },
-        None => failures.push("no smoke result in browser output".into()),
+        None => {
+            failures.push("no smoke result in browser output".into());
+            failures.extend(administrator_window(exit_code, hooks.own_level));
+        }
     }
     if found.is_some() && !results.is_map() {
         failures.push(format!("smoke result is not an object: {}", results.repr()).into());

@@ -481,11 +481,10 @@ pub fn linux_programs_problems(files: &[(String, Vec<u8>)], variant: &str, updat
     found
 }
 
-/// Why a Linux release of `variant` may not follow the manifest `previous` (None: the channel's first manifest). A
-/// Windows release after the first gives the evidence of an update from the release before
-/// (`update_check_problems`). `prepare` cannot read the Linux update check's evidence yet, and a gate that cannot
-/// be asked is not passed: when the manifest before this one names the variant, there is a release that copies
-/// update from, and the release is refused. A variant's first release has nothing to update from.
+/// Why a Linux release of `variant` may not follow the manifest `previous` (None: the channel's first manifest):
+/// the manifest names the variant, so copies of the release before would be offered this one. A second reason
+/// for the refusal of `linux_release_before_problems`, which reads the repository and decides: this one judges
+/// only the manifest a person gave, and is silent for the manifest of a Windows folder or for none.
 pub fn linux_update_problems(variant: &str, previous: Option<&Value>) -> Vec<String> {
     let named = previous
         .and_then(|before| before.get("packages"))
@@ -499,6 +498,31 @@ pub fn linux_update_problems(variant: &str, previous: Option<&Value>) -> Vec<Str
          offered this one, and prepare cannot read the evidence of the Linux update check yet. A Linux release \
          after the variant's first is refused until it can (ROADMAP P3.23)"
     )]
+}
+
+/// Why a Linux release of `variant` may not be Thoron `preparing`, by the repository's own books: a release before
+/// it was made for the variant, so copies of the variant have a release to update from. A Windows release after
+/// the first gives the evidence of that update (`update_check_problems`); `prepare` cannot read the Linux update
+/// check's evidence yet, and a gate that cannot be asked is not passed. Whether there was such a release is read
+/// from the records of what the releases before owe (`follow_up::releases_before_with`), which name the variants
+/// each was made for: never from an argument, which a person may give wrongly (the manifest of the Windows folder
+/// of a release that had Linux too, an older manifest, or none). A variant's first release has nothing to update
+/// from, and the record of `preparing` itself does not count.
+pub fn linux_release_before_problems(repo: &Path, preparing: Option<&str>, variant: &str) -> Vec<String> {
+    let (named, unread) = follow_up::releases_before_with(repo, preparing, variant);
+    let mut out: Vec<String> = unread
+        .iter()
+        .map(|record| format!("{record}, so whether {variant} had a release before this one is not known"))
+        .collect();
+    if let Some(newest) = named.last() {
+        out.push(format!(
+            "{} names {variant}: Thoron {newest} was made for it, so copies of it have a release to update from, \
+             and prepare cannot read the evidence of the Linux update check yet. A Linux release after the \
+             variant's first is refused until it can (ROADMAP P3.23)",
+            follow_up::record_name(newest)
+        ));
+    }
+    out
 }
 
 /// The checks of a Linux build's package before anything is made from it, each problem with the gate it is of,

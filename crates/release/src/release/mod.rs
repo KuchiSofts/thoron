@@ -1310,6 +1310,13 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 &a.platform,
             )?,
         );
+    } else {
+        // the update from the release before, which a Windows release shows with the two checks above. Whether
+        // there is a release before is the repository's to say: asked with or without a manifest key
+        add(
+            "update",
+            linux_release_before_problems(&a.repo, thoron.as_deref(), &a.variant),
+        );
     }
     // the build's shipped programs of the out folder (and below, every file the release ships)
     let mut programs = if a.platform == "win" {
@@ -1502,8 +1509,8 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             manifest_problems(&plan, &version, &a.variant, &private_key, &public_key)?,
         );
         if chrome_bin.is_none() {
-            // the update from the release before, which a Windows release shows with its two update checks above.
-            // Asked only here: a folder without a manifest is refused by combine and by publish
+            // a second reason for the refusal of linux_release_before_problems above: the manifest this one
+            // follows names the variant
             add("update", linux_update_problems(&a.variant, plan.previous.as_ref()));
         }
         manifest = Some((plan, private_key, public_key));

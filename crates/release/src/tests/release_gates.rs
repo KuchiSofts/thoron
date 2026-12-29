@@ -3553,9 +3553,120 @@ mod linux_manifest_tests {
         );
     }
 
-    /// A release after the first is tried on a copy of the release before: the update must work before it is
-    /// offered. `prepare` cannot read the Linux check's evidence yet, so it asks the manifest before this one
-    /// whether there is a release of the variant to update from, and refuses when there is.
+    /// The record of the earlier release Thoron `thoron`, made for `variants`, which owes nothing more: what the
+    /// repository holds once a release's follow-up is on record.
+    fn released_before(f: &ReleaseFixture, thoron: &str, variants: &[&str]) {
+        let mut record = fu::Record::new(thoron, BUILD);
+        for variant in variants {
+            record.take(&f.repo, variant, &|_| None).unwrap();
+        }
+        let owed: Vec<_> = record
+            .items
+            .iter()
+            .map(|item| (item.kind, item.variant.clone()))
+            .collect();
+        for (n, (kind, variant)) in owed.iter().enumerate() {
+            let passed = fu::State::Passed {
+                summary: "passed".into(),
+                sha256: format!("{:064x}", n + 1),
+            };
+            record.set(fu::kind(kind).unwrap(), variant.as_deref(), passed);
+        }
+        fu::write(&f.repo, &record).unwrap();
+    }
+
+    /// Whether copies of a variant have a release to update from is the repository's to say, not an argument's:
+    /// the record of what a release owes names the variants it was made for. The manifest a person gives may be
+    /// the Windows folder's of a release that had Linux too, or none at all (--first-manifest): a record of an
+    /// earlier version that names the variant stops the release either way. The record of the version that is
+    /// prepared does not count: the other platform's prepare may have written it, and a prepare is repeated.
+    #[test]
+    fn test_a_linux_release_is_held_to_the_records_of_the_releases_before_it() {
+        let (before, thoron) = ("0.1.10", "0.1.11");
+        let f = ReleaseFixture::new();
+        *f.tags.borrow_mut() = vec!["v0.1.5".into(), "v0.1.9".into()];
+        // the Windows folder of the release before: its manifest names no Linux variant
+        f.set_version(BUILD, Some(before));
+        let of_windows = f.dist.with_file_name("dist-before-windows");
+        let (code, out, err) = f.prepare_with(
+            &f.with_manifest(&[]),
+            Prep {
+                dist: Some(of_windows.clone()),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.tags.borrow_mut().push(format!("v{before}"));
+        linux_build(&f, NEXT_BUILD, thoron);
+        let prepare = |manifest: &[String], dist: &Path| {
+            f.prepare_with(
+                &f.with_manifest(manifest),
+                Prep {
+                    previous: Some(BUILD.into()),
+                    clock: Some(now() + DAY),
+                    ..linux(dist, NEXT_BUILD)
+                },
+                |_| {},
+            )
+        };
+        let after_windows = argv!["--previous-manifest", of_windows.join("update.json")];
+        let refused = |manifest: &[String]| {
+            let (code, out, err) = prepare(manifest, &f.dist);
+            assert_eq!(code, 1, "{out}{err}");
+            assert!(
+                err.contains(&format!(
+                    "release: update: docs/perf/follow-up/{before}.json names {LINUX}: Thoron {before} was made for \
+                     it, so copies of it have a release to update from, and prepare cannot read the evidence of the \
+                     Linux update check yet. A Linux release after the variant's first is refused until it can \
+                     (ROADMAP P3.23)\n"
+                )),
+                "{err}"
+            );
+            assert!(
+                out.contains("release: 1 problem(s); nothing was packaged"),
+                "{out}{err}"
+            );
+            f.assert_nothing_packaged(None);
+        };
+        let passes = |dist: &str| {
+            let (code, out, err) = prepare(&after_windows, &f.dist.with_file_name(dist));
+            assert_eq!(code, 0, "{out}{err}");
+        };
+        // the release before was made for this variant too: the manifest of its Windows folder does not say so,
+        // and neither does a release that is called the channel's first
+        released_before(&f, before, &[VARIANT, LINUX]);
+        refused(&after_windows);
+        refused(&[]);
+        // it was made for another Linux variant: no copy of this one has a release to update from
+        released_before(&f, before, &[VARIANT, "linux-x64-sse4"]);
+        passes("dist-after-sse4");
+        // it was made for Windows only. The record of this version names the variant by now, from the prepare
+        // above: it is this release's own, and the prepare that is repeated passes
+        released_before(&f, before, &[VARIANT]);
+        let own = fu::read(&f.repo, thoron).unwrap().expect("this release's record");
+        assert_eq!(own.variants(), [LINUX]);
+        passes("dist-first-linux");
+        // the gate by itself: only a record below the version counts, and one that is no record is not passed
+        let asked =
+            |preparing: &str, variant: &str| rel::linux_release_before_problems(&f.repo, Some(preparing), variant);
+        assert_eq!(asked(thoron, LINUX), Vec::<String>::new());
+        assert_eq!(asked("0.1.12", LINUX).len(), 1);
+        assert_eq!(asked("0.1.12", "linux-x64-sse4"), Vec::<String>::new());
+        assert_eq!(asked(before, VARIANT), Vec::<String>::new());
+        fs::write(fu::record_path(&f.repo, before), "no record").unwrap();
+        assert_eq!(
+            asked(thoron, LINUX),
+            [format!(
+                "docs/perf/follow-up/{before}.json is not JSON: Expecting value: line 1 column 1 (char 0), so \
+                 whether {LINUX} had a release before this one is not known"
+            )]
+        );
+    }
+
+    /// The manifest this release follows is a second reason for the same refusal: when it names the variant,
+    /// copies of the release before would be offered this one. A release after the first is tried on a copy of
+    /// the release before, and `prepare` cannot read the Linux check's evidence yet.
     #[test]
     fn test_a_linux_release_after_one_of_its_variant_is_refused_until_its_update_check_is_read() {
         let (before_thoron, thoron) = ("0.1.9", "0.1.10");

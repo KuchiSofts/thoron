@@ -3343,6 +3343,7 @@ mod soak_gate_tests {
 /// install take the variant's `portable` package, the .zip of the version folder; the .deb is its `installed`
 /// package, which APT updates.
 mod linux_manifest_tests {
+    use super::super::elf_check::elf64;
     use super::*;
     use crate::release::follow_up as fu;
 
@@ -3369,16 +3370,217 @@ mod linux_manifest_tests {
             ("source_tag", str_value(&format!("v{thoron}"))),
             ("chromium_tag", str_value(&crate::version::split(build).unwrap().0)),
         ]);
-        // an out folder holds the .deb of one build
+        write_deb(f, build, &package_files());
+        fs::write(f.out.join("thoron_update"), elf64(62, None)).unwrap();
+    }
+
+    const PROGRAM: &str = "opt/kuchisofts/thoron/thoron";
+    const LIBRARY: &str = "opt/kuchisofts/thoron/libEGL.so";
+    const STRINGS: &str = "opt/kuchisofts/thoron/locales/en-US.pak";
+    const LOADER: &str = "/lib64/ld-linux-x86-64.so.2";
+
+    /// What the fixture's Linux package installs: the files of the portable tool's tests, with English strings
+    /// that name Thoron, as a real build's.
+    fn package_files() -> Vec<(String, Vec<u8>)> {
+        let mut files = the_deb();
+        set(&mut files, STRINGS, Some(branded_pak()));
+        files
+    }
+
+    /// The package's file `name` with other bytes, added when it is not there, or taken out (None).
+    fn set(files: &mut Vec<(String, Vec<u8>)>, name: &str, data: Option<Vec<u8>>) {
+        files.retain(|(n, _)| n != name);
+        files.extend(data.map(|data| (name.to_string(), data)));
+    }
+
+    /// The .deb of `build` in the out folder, which holds the .deb of one build.
+    fn write_deb(f: &ReleaseFixture, build: &str, files: &[(String, Vec<u8>)]) {
         for old in rel::glob(&f.out, "thoron-browser_*.deb") {
             fs::remove_file(old).unwrap();
         }
         fs::write(
             f.out.join(format!("thoron-browser_{build}_AVX2.deb")),
-            deb_with(&the_deb(), build, &[], &[]),
+            deb_with(files, build, &[], &[]),
         )
         .unwrap();
-        fs::write(f.out.join("thoron_update"), super::super::elf_check::elf64(62, None)).unwrap();
+    }
+
+    /// A Linux build whose package holds `name` with other bytes (None: without it), or whose updater, the file
+    /// `thoron_update` of the out folder, is other bytes.
+    fn linux_build_with(name: &str, data: Option<Vec<u8>>) -> ReleaseFixture {
+        let f = ReleaseFixture::new();
+        linux_build(&f, BUILD, THORON);
+        if name == "thoron_update" {
+            fs::write(f.out.join(name), data.expect("an updater")).unwrap();
+        } else {
+            let mut files = package_files();
+            set(&mut files, name, data);
+            write_deb(&f, BUILD, &files);
+        }
+        f
+    }
+
+    /// `prepare` of the fixture's Linux build with a manifest key says each of `lines` and packages nothing; what
+    /// it said.
+    fn not_packaged(f: &ReleaseFixture, lines: &[&str]) -> (String, String) {
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), linux(&f.dist, BUILD), |_| {});
+        assert_eq!(code, 1, "{out}{err}");
+        for line in lines {
+            assert!(err.contains(&format!("release: {line}\n")), "{line} in {err}");
+        }
+        assert!(out.contains("nothing was packaged"), "{out}");
+        f.assert_nothing_packaged(None);
+        (out, err)
+    }
+
+    /// The same, and `lines` are all it says: nothing else stops this build.
+    fn only(f: &ReleaseFixture, lines: &[&str]) {
+        let (out, err) = not_packaged(f, lines);
+        assert!(
+            out.contains(&format!("release: {} problem(s); nothing was packaged", lines.len())),
+            "{out}{err}"
+        );
+    }
+
+    /// A build that trusts the updater's published test key takes an update anyone signs with it. The key is
+    /// looked for in every file the package installs and in the updater the portable package adds.
+    #[test]
+    fn test_a_linux_build_that_trusts_the_updater_s_test_key_is_not_packaged() {
+        let with_key = |data: Vec<u8>| Some([data, rel::TEST_UPDATE_KEY.to_vec()].concat());
+        for (name, data) in [
+            (PROGRAM, elf64(62, Some(LOADER))),
+            (LIBRARY, elf64(62, None)),
+            ("opt/kuchisofts/thoron/resources.pak", b"PAK".to_vec()),
+            ("thoron_update", elf64(62, None)),
+        ] {
+            let f = linux_build_with(name, with_key(data));
+            only(
+                &f,
+                &[&format!(
+                    "browser: {name} trusts the updater's test key: it is a build for tests"
+                )],
+            );
+        }
+        // the gate reads what it is given: a package and an updater without the key have no problem
+        let good = ReleaseFixture::new();
+        linux_build(&good, BUILD, THORON);
+        assert_eq!(
+            rel::linux_browser_problems(&package_files(), &good.out.join("thoron_update")),
+            Vec::<String>::new()
+        );
+        // an updater that is not there cannot be judged
+        assert_eq!(
+            rel::linux_browser_problems(&package_files(), &good.out.join("no-such-updater")),
+            ["no-such-updater cannot be read"]
+        );
+    }
+
+    #[test]
+    fn test_a_linux_build_whose_strings_do_not_name_thoron_is_not_packaged() {
+        let named = "the product is not named Thoron (run upstream's string step and thoron-identity)";
+        // upstream's string step did not run: the package of the portable tool's tests, as it is
+        let f = linux_build_with(STRINGS, Some(b"PAK".to_vec()));
+        only(
+            &f,
+            &[
+                &format!("browser: en-US.pak lacks 'About Thoron': {named}"),
+                &format!("browser: en-US.pak lacks 'Thoron is up to date': {named}"),
+                &format!("browser: en-US.pak lacks 'Relaunch Thoron to finish updating': {named}"),
+            ],
+        );
+        let chromium = [branded_pak(), b"\0About Chromium\0Based on Thoron".to_vec()].concat();
+        let f = linux_build_with(STRINGS, Some(chromium));
+        only(
+            &f,
+            &[
+                "browser: en-US.pak holds 'Based on Thoron': the About page must say 'Based on Chromium'",
+                "browser: en-US.pak holds 'About Chromium': the product is still named Chromium",
+            ],
+        );
+        // no strings to read is a problem, never a pass
+        let f = linux_build_with(STRINGS, None);
+        only(
+            &f,
+            &[&format!(
+                "browser: {STRINGS} is not in the package, so its product name cannot be checked"
+            )],
+        );
+    }
+
+    /// ROADMAP P2b.1 on Linux: what `thoron-release elf-check --deb` says of the package, and of the updater.
+    #[test]
+    fn test_a_linux_package_with_a_program_of_another_processor_is_not_packaged() {
+        let f = linux_build_with(LIBRARY, Some(elf64(183, None)));
+        only(&f, &[&format!("programs: {LIBRARY}: built for AArch64, not x86-64")]);
+        let f = linux_build_with(PROGRAM, Some(elf64(62, Some("/lib/ld-linux-aarch64.so.1"))));
+        only(
+            &f,
+            &[&format!(
+                "programs: {PROGRAM}: names the loader /lib/ld-linux-aarch64.so.1, not {LOADER}"
+            )],
+        );
+        let f = linux_build_with("thoron_update", Some(elf64(183, None)));
+        only(&f, &["programs: thoron_update: built for AArch64, not x86-64"]);
+        let f = linux_build_with("thoron_update", Some(b"#!/bin/sh\n".to_vec()));
+        only(&f, &["programs: thoron_update: not an ELF file"]);
+        // an ARM64 release asks for ARM64 programs
+        let x64 = package_files();
+        let updater = f.out.join("no-such-updater");
+        assert_eq!(
+            rel::linux_programs_problems(&x64, LINUX, &updater),
+            Vec::<String>::new()
+        );
+        let found = rel::linux_programs_problems(&x64, "linux-arm64-armv8", &updater);
+        assert!(
+            found.contains(&format!("{PROGRAM}: built for x86-64, not AArch64")),
+            "{found:?}"
+        );
+    }
+
+    /// The updater is a build target of its own and holds no version: built before the version was raised, it is
+    /// the release before's.
+    #[test]
+    fn test_a_linux_updater_built_before_the_version_was_raised_is_not_packaged() {
+        let f = ReleaseFixture::new();
+        linux_build(&f, BUILD, THORON);
+        // the fixture raised the version an hour ago
+        set_written(&f.out.join("thoron_update"), -7200);
+        let (_, err) = not_packaged(&f, &[]);
+        assert_eq!(err.matches("release: ").count(), 1, "{err}");
+        assert!(
+            err.contains("release: programs: thoron_update was built before the version was raised"),
+            "{err}"
+        );
+    }
+
+    /// The package is what the checks read. Without one package that can be read, nothing is judged by what is
+    /// left in the out folder.
+    #[test]
+    fn test_a_linux_build_without_one_package_that_can_be_read_is_not_packaged() {
+        let f = ReleaseFixture::new();
+        linux_build(&f, BUILD, THORON);
+        let deb = f.out.join(format!("thoron-browser_{BUILD}_AVX2.deb"));
+        fs::remove_file(&deb).unwrap();
+        let (_, err) = not_packaged(&f, &[]);
+        assert!(
+            err.contains("holds no installer (thoron-browser_*.deb); build chrome/installer/linux:stable_deb first"),
+            "{err}"
+        );
+        assert!(err.contains("release: package: "), "{err}");
+        fs::write(&deb, b"not a package").unwrap();
+        let (_, err) = not_packaged(&f, &[]);
+        assert!(
+            err.contains(&format!(
+                "release: package: thoron-browser_{BUILD}_AVX2.deb cannot be read"
+            )),
+            "{err}"
+        );
+        // and its list of files is audited, as the installer's archive of a Windows build is
+        let f = linux_build_with("opt/kuchisofts/thoron/WidevineCdm/manifest.json", Some(b"{}".to_vec()));
+        only(
+            &f,
+            &["package: Widevine must not be bundled: opt/kuchisofts/thoron/WidevineCdm/manifest.json"],
+        );
     }
 
     /// What a Linux release of `build` gives prepare for the folder `dist`: a soak of one hour, the AppArmor check's

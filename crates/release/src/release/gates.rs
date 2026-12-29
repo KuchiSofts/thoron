@@ -355,6 +355,42 @@ pub fn linux_variant_problems(variant: &str, built_for: Option<&Value>) -> Vec<S
     out
 }
 
+/// What a build's English strings (its en-US.pak) say against the product's name: they do not name Thoron where
+/// Chromium names itself, or the About page names the wrong base. The same for a Windows and a Linux build.
+fn strings_problems(strings: &[u8]) -> Vec<String> {
+    let text = |s: &[u8]| py::repr(&String::from_utf8_lossy(s));
+    let mut out: Vec<String> = BRANDED_STRINGS
+        .iter()
+        .filter(|s| !contains(strings, s))
+        .map(|s| {
+            format!(
+                "en-US.pak lacks {}: the product is not named Thoron (run upstream's string step and \
+                 thoron-identity)",
+                text(s)
+            )
+        })
+        .collect();
+    out.extend(MISNAMED_BASE.iter().filter(|s| contains(strings, s)).map(|s| {
+        format!(
+            "en-US.pak holds {}: the About page must say 'Based on Chromium'",
+            text(s)
+        )
+    }));
+    out.extend(
+        UNBRANDED_STRINGS
+            .iter()
+            .filter(|s| contains(strings, s))
+            .map(|s| format!("en-US.pak holds {}: the product is still named Chromium", text(s))),
+    );
+    out
+}
+
+/// Why the file `name` of a build may not ship: it holds the public half of the updater's published test key,
+/// which only a build for tests trusts. Anyone can sign an update for such a build.
+fn test_key_problem(name: &str, data: &[u8]) -> Option<String> {
+    contains(data, TEST_UPDATE_KEY).then(|| format!("{name} trusts the updater's test key: it is a build for tests"))
+}
+
 /// Why the build's browser may not ship: its English strings do not name Thoron, or it trusts the updater's test
 /// key (a browser built for tests).
 pub fn browser_problems(chrome_bin: &Path, version: &str) -> Vec<String> {
@@ -368,28 +404,7 @@ pub fn browser_problems(chrome_bin: &Path, version: &str) -> Vec<String> {
         Err(_) => out.push(format!(
             "{version}/Locales/en-US.pak cannot be read, so its product name cannot be checked"
         )),
-        Ok(strings) => {
-            let text = |s: &[u8]| py::repr(&String::from_utf8_lossy(s));
-            out.extend(BRANDED_STRINGS.iter().filter(|s| !contains(&strings, s)).map(|s| {
-                format!(
-                    "en-US.pak lacks {}: the product is not named Thoron (run upstream's string step and \
-                             thoron-identity)",
-                    text(s)
-                )
-            }));
-            out.extend(MISNAMED_BASE.iter().filter(|s| contains(&strings, s)).map(|s| {
-                format!(
-                    "en-US.pak holds {}: the About page must say 'Based on Chromium'",
-                    text(s)
-                )
-            }));
-            out.extend(
-                UNBRANDED_STRINGS
-                    .iter()
-                    .filter(|s| contains(&strings, s))
-                    .map(|s| format!("en-US.pak holds {}: the product is still named Chromium", text(s))),
-            );
-        }
+        Ok(strings) => out.extend(strings_problems(&strings)),
     }
     for name in ["chrome.dll", "thoron.exe"] {
         let path = if name == "chrome.dll" {
@@ -398,15 +413,88 @@ pub fn browser_problems(chrome_bin: &Path, version: &str) -> Vec<String> {
             chrome_bin.join(name)
         };
         match fs::read(&path) {
-            Ok(data) => {
-                if contains(&data, TEST_UPDATE_KEY) {
-                    out.push(format!("{name} trusts the updater's test key: it is a build for tests"));
-                }
-            }
+            Ok(data) => out.extend(test_key_problem(name, &data)),
             Err(_) => out.push(format!("{name} cannot be read")),
         }
     }
     out
+}
+
+// --- the package of a Linux build ----------------------------------------------------------------------------------
+//
+// A Linux release ships the .deb the build wrote, and the portable .tar.xz and the update .zip that `prepare` makes
+// from it (package.rs, add_linux_portable): the files the .deb installs under /opt/kuchisofts/thoron, the updater
+// given to `prepare`, and texts this tool writes. So the checks below read the .deb and that updater, and what is
+// made from them is not judged a second time.
+
+/// Where a Linux package keeps the browser's English strings.
+pub const LINUX_STRINGS: &str = "opt/kuchisofts/thoron/locales/en-US.pak";
+
+/// Every file the .deb in the Linux build's out folder installs, with its bytes: read once for the checks of a
+/// Linux release. The error is a line of the release's problems: a build with no package, with several, or with
+/// one that cannot be read is never judged by what is left in the out folder.
+pub fn linux_package_files(out: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let deb = match built_installer(out, "linux") {
+        Ok(Some(deb)) => deb,
+        Ok(None) => return Err("a Linux build has a .deb, and none is known for it".into()),
+        Err(error) => return Err(error.text()),
+    };
+    crate::elf_check::deb_files(&deb).map_err(|e| format!("{} cannot be read ({e})", name_of(&deb)))
+}
+
+/// Why a Linux build's browser may not ship, as `browser_problems` says it of a Windows build: the package's
+/// English strings do not name Thoron, or a file the package installs, or the updater the portable package adds
+/// beside the program, trusts the updater's test key. Every file is looked at, not a list of programs.
+pub fn linux_browser_problems(files: &[(String, Vec<u8>)], updater: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    match files.iter().find(|(name, _)| name == LINUX_STRINGS) {
+        Some((_, strings)) => out.extend(strings_problems(strings)),
+        None => out.push(format!(
+            "{LINUX_STRINGS} is not in the package, so its product name cannot be checked"
+        )),
+    }
+    out.extend(files.iter().filter_map(|(name, data)| test_key_problem(name, data)));
+    match fs::read(updater) {
+        Ok(data) => out.extend(test_key_problem(&name_of(updater), &data)),
+        Err(_) => out.push(format!("{} cannot be read", name_of(updater))),
+    }
+    out
+}
+
+/// ROADMAP P2b.1 for a Linux build, as `programs_problems` is for a Windows build: every program and library the
+/// package installs, and the updater the portable package adds, is built for the variant's processor and names
+/// its loader (thoron-release elf-check). An updater that cannot be read is `linux_browser_problems`' to say.
+pub fn linux_programs_problems(files: &[(String, Vec<u8>)], variant: &str, updater: &Path) -> Vec<String> {
+    // the two x64 variants are one kind of program: they differ in the instructions, not in the file
+    let kind = crate::elf_check::VARIANTS
+        .iter()
+        .map(|known| known.0)
+        .find(|kind| variant.strip_prefix(kind).is_some_and(|rest| rest.starts_with('-')));
+    let Some(kind) = kind else {
+        return vec![format!("{variant} is no variant whose Linux programs can be checked")];
+    };
+    let (mut found, _) =
+        crate::elf_check::check(files.iter().map(|(name, data)| (name.as_str(), data.as_slice())), kind);
+    if let Ok(data) = fs::read(updater) {
+        found.extend(crate::elf_check::problems_of(&name_of(updater), &data, kind));
+    }
+    found
+}
+
+/// The checks of a Linux build's package before anything is made from it, each problem with the gate it is of,
+/// as a Windows build's are named: the list of files (`package`, the audit `preflight` runs on a Windows
+/// installer's archive), the product's name and the test key (`browser`), the processor (`programs`).
+pub fn linux_build_problems(out: &Path, variant: &str, updater: &Path) -> Vec<(&'static str, String)> {
+    let files = match linux_package_files(out) {
+        Ok(files) => files,
+        Err(line) => return vec![("package", line)],
+    };
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    let of = |gate: &'static str, found: Vec<String>| found.into_iter().map(move |problem| (gate, problem));
+    of("package", package_audit::audit(&names, "linux"))
+        .chain(of("browser", linux_browser_problems(&files, updater)))
+        .chain(of("programs", linux_programs_problems(&files, variant, updater)))
+        .collect()
 }
 
 /// ROADMAP P2b.1: every program and library of the browser folder, and the launcher and updater the portable

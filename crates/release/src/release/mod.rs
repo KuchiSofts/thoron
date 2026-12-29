@@ -1214,11 +1214,15 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             add("programs", setup_version_problems(&setup, &version));
         }
     } else {
-        // a Linux release has no browser folder to judge: its packages are made from the .deb
+        // a Linux release has no browser folder to judge: its packages are made from the .deb, which is read here
+        // for what a Windows build's folder is asked (gates.rs, the package of a Linux build)
         add(
             "portable package",
             linux_variant_problems(&a.variant, info.get("variant")),
         );
+        for (gate, problem) in linux_build_problems(&a.out, &a.variant, &updater) {
+            add(gate, vec![problem]);
+        }
     }
     let mut signer = None;
     if let Some(command_file) = &a.authenticode_command {
@@ -1387,10 +1391,14 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             Err(line) => vec![line.clone()],
         },
     );
-    if chrome_bin.is_some() {
-        // the portable package's own programs are build targets of their own
-        add("programs", stale_program_problems(&a.src, &[&launcher, &updater]));
-    }
+    // the portable package's own programs are build targets of their own; a Linux package's launcher is a text
+    // this tool writes, so its updater is the one
+    let own_programs: &[&Path] = if chrome_bin.is_some() {
+        &[&launcher, &updater]
+    } else {
+        &[&updater]
+    };
+    add("programs", stale_program_problems(&a.src, own_programs));
     let (audit_doc, audit_lines) = changelog::audit_lines(&a.repo).map_err(|t| os_text(t, None))?;
     if audit_lines.is_empty() {
         add(

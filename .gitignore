@@ -58,3 +58,5 @@ Network Persistent State
 target/
 # Rust build output (cargo)
 /target/
+# a test of thoron-common plants this folder below the crate and removes it; a killed run leaves it
+/crates/common/thoron-python-program-*/

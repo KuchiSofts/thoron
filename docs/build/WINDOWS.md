@@ -2,7 +2,8 @@
 
 This guide makes the Windows x64 AVX2 build of Thoron from a clean Windows 11 machine, from the source in this
 repository. It started as the record of the first build, upstream's M156 (ROADMAP **P1.1**, **P1.3**, **P1.4**;
-[section 10](#10-the-first-build-upstreams-m156)). Following it on a second, fresh machine is ROADMAP **P1.9**.
+[section 10](#10-the-first-build-upstreams-m156)). It was then followed on a second, newly installed machine, to a
+browser that passes the smoke test of section 9 (ROADMAP **P1.9**).
 
 Work through the sections in order, in one PowerShell window from section 3 on.
 
@@ -67,6 +68,10 @@ To keep the system drive free, add `--installPath <folder>` to the Visual Studio
 Visual Studio 2022 can stay installed. Exit code 3010 means the install succeeded and Windows asks
 for a restart; restart before the first build.
 
+On a newly installed Windows, let Windows Update finish before the long steps: Settings, Windows Update, Check
+for updates, install what it finds and restart until it finds nothing more. A new Windows fetches its updates in
+the background and restarts for them by itself, also in the middle of a build.
+
 Check the result:
 
 ```powershell
@@ -113,8 +118,10 @@ switch the rule to audit mode or turn it off.
 
 ## 3. depot_tools and the build environment
 
-Open a new PowerShell window, so that it finds Git and Rust, and get Thoron's source. Not into the build folder,
-and not into a cloud-synced one:
+Open a new PowerShell window, so that it finds Git and Rust. Open a normal one, not one started with "Run as
+administrator": the release builds are made from a normal window, and the smoke test of section 9 cannot follow a
+browser that was started from an administrator window. Get Thoron's source, not into the build folder and not into
+a cloud-synced one:
 
 ```powershell
 git clone https://github.com/KuchiSofts/thoron C:\thoron
@@ -157,6 +164,16 @@ depot_tools downloads its own tools (the CIPD client and Python; Git is the one 
 a `gclient` run that may update it, so the pin is lifted for this first run and set again after it. The
 run prints the `gclient` help text with exit code 0, and the last line must print `True`. Where it
 prints `False`, `gn` stops later with `python3_bin_reldir.txt not found`: run the last four lines again.
+
+All of this holds for that one window. In a window opened later (after a restart, or on another day), prepare it
+again with these three lines and go on where you stopped. The variables a block of commands sets (`$outDir`,
+`$started`) are gone with the old window, so start that block again from its first line:
+
+```powershell
+cd C:\thoron
+$env:PATH = "$PWD\target\release;$env:PATH"
+thoron-build win-env | Invoke-Expression
+```
 
 ## 4. Preflight
 
@@ -289,7 +306,8 @@ $finished = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 - Parallel jobs: `-j 12` suits a 64 GB machine that also runs other heavy workloads such as WSL.
   Without `-j`, the build uses one job per CPU thread, which ran out of memory on the reference
   machine. If a build stops for any reason, run the same command again; it continues where it
-  stopped.
+  stopped. After a restart, prepare a new window first (the end of section 3) and run this section's
+  commands from the top.
 - Time: about 2 hours 35 minutes on the reference machine, with a 12 GB output folder
   ([`BUILD_BUDGET.md`](BUILD_BUDGET.md)).
 - A reused output folder: after the version is raised, delete the `<build version>.manifest` files of older
@@ -446,6 +464,12 @@ thoron-browser-checks smoke --browser $out\thoron.exe --work $env:THORON_BUILD_R
 ```
 
 Expected: `SMOKE: PASSED`. On a machine without a GPU for WebGL, see the note in [LINUX.md](LINUX.md) section 5.
+
+Run it from a normal window. With User Account Control on, a browser started from an administrator window starts
+itself again without administrator rights, and the process the smoke test started ends at once with exit code 0.
+The smoke test then fails with `no smoke result in browser output` and `no renderer process found, so the sandbox
+could not be checked`, and says that the window runs as administrator. Open a normal window, prepare it (the end
+of section 3), set `$src` and `$out` again and run the smoke test there.
 
 **The SSE4 build (P2.7)**, for processors without AVX, is upstream's `other\SSE4.2\win64_SSE4.2_args.gn` composed the
 same way into its own out folder. `thoron-sandbox-sse4-sde-check` (`cargo build --release -p thoron-qa-checks`

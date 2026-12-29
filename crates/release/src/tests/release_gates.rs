@@ -4123,9 +4123,9 @@ mod linux_manifest_tests {
         );
         assert_eq!(
             rel::linux_variant_problems(LINUX, Some(&Value::Null)),
-            [unnamed.clone()]
+            [unnamed.as_str()]
         );
-        assert_eq!(rel::linux_variant_problems(LINUX, None), [unnamed.clone()]);
+        assert_eq!(rel::linux_variant_problems(LINUX, None), [unnamed.as_str()]);
         assert_eq!(
             rel::linux_variant_problems(LINUX, Some(&str_value(LINUX))),
             Vec::<String>::new()

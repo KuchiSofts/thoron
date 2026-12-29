@@ -3606,9 +3606,9 @@ mod linux_manifest_tests {
         assert_eq!(code, 0, "{out}{err}");
         f.tags.borrow_mut().push(format!("v{before}"));
         linux_build(&f, NEXT_BUILD, thoron);
-        let prepare = |manifest: &[String], dist: &Path| {
+        let prepare = |args: &[String], dist: &Path| {
             f.prepare_with(
-                &f.with_manifest(manifest),
+                args,
                 Prep {
                     previous: Some(BUILD.into()),
                     clock: Some(now() + DAY),
@@ -3617,9 +3617,9 @@ mod linux_manifest_tests {
                 |_| {},
             )
         };
-        let after_windows = argv!["--previous-manifest", of_windows.join("update.json")];
-        let refused = |manifest: &[String]| {
-            let (code, out, err) = prepare(manifest, &f.dist);
+        let after_windows = f.with_manifest(&argv!["--previous-manifest", of_windows.join("update.json")]);
+        let refused = |args: &[String]| {
+            let (code, out, err) = prepare(args, &f.dist);
             assert_eq!(code, 1, "{out}{err}");
             assert!(
                 err.contains(&format!(
@@ -3641,9 +3641,11 @@ mod linux_manifest_tests {
             assert_eq!(code, 0, "{out}{err}");
         };
         // the release before was made for this variant too: the manifest of its Windows folder does not say so,
-        // and neither does a release that is called the channel's first
+        // and neither does a release that is called the channel's first. Without a manifest key it is asked as
+        // well, as the update checks of a Windows release are
         released_before(&f, before, &[VARIANT, LINUX]);
         refused(&after_windows);
+        refused(&f.with_manifest(&[]));
         refused(&[]);
         // it was made for another Linux variant: no copy of this one has a release to update from
         released_before(&f, before, &[VARIANT, "linux-x64-sse4"]);
@@ -3661,6 +3663,20 @@ mod linux_manifest_tests {
         assert_eq!(asked("0.1.12", LINUX).len(), 1);
         assert_eq!(asked("0.1.12", "linux-x64-sse4"), Vec::<String>::new());
         assert_eq!(asked(before, VARIANT), Vec::<String>::new());
+        // a release in between that had no Linux does not make the next one a first: every record below the
+        // version is asked, not the newest alone
+        let sse4 = "linux-x64-sse4";
+        released_before(&f, before, &[VARIANT, sse4]);
+        released_before(&f, "0.1.12", &[VARIANT]);
+        assert_eq!(
+            asked("0.1.13", sse4),
+            [format!(
+                "docs/perf/follow-up/{before}.json names {sse4}: Thoron {before} was made for it, so copies of it \
+                 have a release to update from, and prepare cannot read the evidence of the Linux update check yet. \
+                 A Linux release after the variant's first is refused until it can (ROADMAP P3.23)"
+            )]
+        );
+        assert_eq!(asked("0.1.13", "linux-arm64-armv8"), Vec::<String>::new());
         fs::write(fu::record_path(&f.repo, before), "no record").unwrap();
         assert_eq!(
             asked(thoron, LINUX),

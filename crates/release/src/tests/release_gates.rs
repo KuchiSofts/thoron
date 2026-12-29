@@ -3343,15 +3343,582 @@ mod soak_gate_tests {
     }
 }
 
+/// THREAT_MODEL U14 for Linux copies (ROADMAP P3.23): from a variant's second Linux release on, the last release's
+/// portable copy and its per-user install each updated themselves to this build. The last release is what the
+/// repository's records say it was.
+mod linux_update_check_gate_tests {
+    use super::linux_manifest_tests::{
+        linux, linux_build, package_files, released_with, set, write_deb, LINUX, PROGRAM,
+    };
+    use super::*;
+    use crate::release::follow_up as fu;
+
+    const SSE4: &str = "linux-x64-sse4";
+    /// The release before, its build and its program.
+    const BEFORE: &str = "0.1.13";
+    const FROM: &str = "160.0.8195.8001";
+    const FROM_BINARY: &str = "2c4dcee3d03e8d39a770772ab2f5f880c1bbc537eed01625f71d8ad9d7743108";
+    /// The release that is prepared.
+    const NEW: &str = "0.1.14";
+    const TO: &str = "160.0.8195.8002";
+    const PASSED: &str = "LINUX BROWSER UPDATE CHECK: PASSED";
+
+    /// The two options, each with its evidence as `thoron-qa-linux linux-browser-update-check --evidence` wrote it
+    /// in a run of two test builds.
+    const EVIDENCE: [(&str, &str); 2] = [
+        (
+            "--update-check",
+            "Linux update check (thoron-qa-linux linux-browser-update-check)\n\
+             Copy: portable\n\
+             Variant: linux-x64-avx2\n\
+             Build: 160.0.8195.8002\n\
+             From: 160.0.8195.8001\n\
+             binary_sha256: 7b8668195fb99b40cf3da9064f0f82c28b42a548b165d27c6ce75d31ce2c1dd2\n\
+             previous_binary_sha256: 2c4dcee3d03e8d39a770772ab2f5f880c1bbc537eed01625f71d8ad9d7743108\n\
+             Previous package: thoron-160.0.8195.8001-linux-x64-avx2-portable.tar.xz\n\
+             LINUX BROWSER UPDATE CHECK: PASSED\n",
+        ),
+        (
+            "--per-user-update-check",
+            "Linux update check (thoron-qa-linux linux-browser-update-check)\n\
+             Copy: per-user\n\
+             Variant: linux-x64-avx2\n\
+             Build: 160.0.8195.8002\n\
+             From: 160.0.8195.8001\n\
+             binary_sha256: 7b8668195fb99b40cf3da9064f0f82c28b42a548b165d27c6ce75d31ce2c1dd2\n\
+             previous_binary_sha256: 2c4dcee3d03e8d39a770772ab2f5f880c1bbc537eed01625f71d8ad9d7743108\n\
+             Previous package: thoron-160.0.8195.8001-linux-x64-avx2-portable.tar.xz\n\
+             LINUX BROWSER UPDATE CHECK: PASSED\n",
+        ),
+    ];
+
+    /// What the gate says when neither evidence is given and Thoron `before` of build `build` had the variant.
+    pub fn no_evidence(before: &str, build: &str, variant: &str) -> [String; 2] {
+        [("--update-check", ""), ("--per-user-update-check", " --per-user")].map(|(option, flag)| {
+            format!(
+                "no {option}: docs/perf/follow-up/{before}.json names {variant}, so copies of Thoron {before} would \
+                 be offered this release. Run thoron-qa-linux linux-browser-update-check --archive <this build's \
+                 portable .tar.xz> --previous <thoron-{build}-{variant}-portable.tar.xz> --deb <the .deb of Thoron \
+                 {before}> --manifest-key <key file>{flag} --evidence <file> and give the file with {option}"
+            )
+        })
+    }
+
+    /// A repository whose newest release before is Thoron 0.1.13, made for Windows and for the Linux variant.
+    fn books() -> Temp {
+        let repo = Temp::new("linux-update-books");
+        let win = "ab".repeat(32);
+        released_with(
+            repo.path(),
+            BEFORE,
+            FROM,
+            &[VARIANT, LINUX],
+            &[(VARIANT, &win), (LINUX, FROM_BINARY)],
+        );
+        repo
+    }
+
+    /// What the gate says of the two evidence files with these bytes.
+    fn read_as(repo: &Path, variant: &str, portable: &[u8], per_user: &[u8]) -> Vec<String> {
+        let tmp = Temp::new("linux-update-evidence");
+        let (one, two) = (tmp.join("portable.txt"), tmp.join("per-user.txt"));
+        fs::write(&one, portable).unwrap();
+        fs::write(&two, per_user).unwrap();
+        rel::linux_update_check_problems(repo, Some(NEW), variant, TO, Some(&one), Some(&two))
+    }
+
+    /// What the gate says when one of the two evidences, each in its turn, is `change` of the good one, without
+    /// the name of the option and the file in front, which every line has.
+    fn changed(repo: &Path, change: impl Fn(&str) -> String) -> [Vec<String>; 2] {
+        [0, 1].map(|at| {
+            let mut texts = EVIDENCE.map(|(_, text)| text.to_string());
+            texts[at] = change(&texts[at]);
+            let front = format!("{} {} ", EVIDENCE[at].0, ["portable.txt", "per-user.txt"][at]);
+            read_as(repo, LINUX, texts[0].as_bytes(), texts[1].as_bytes())
+                .into_iter()
+                .map(|line| {
+                    line.strip_prefix(&front)
+                        .unwrap_or_else(|| panic!("{line}"))
+                        .to_string()
+                })
+                .collect()
+        })
+    }
+
+    /// The line `old` of either evidence written as `new` gives one problem, which says so.
+    fn one_line(old: &str, new: &str, says: &str) {
+        let repo = books();
+        for found in changed(repo.path(), |text| {
+            let other = text.replace(&format!("\n{old}\n"), &format!("\n{new}\n"));
+            assert_ne!(other, text, "{old}");
+            other
+        }) {
+            assert_eq!(found, [format!("says \"{new}\", not \"{old}\" ({says})")]);
+        }
+    }
+
+    #[test]
+    fn test_the_evidence_of_two_real_runs_passes() {
+        let repo = books();
+        assert_eq!(changed(repo.path(), str::to_string), [Vec::<String>::new(), Vec::new()]);
+        // each names the program it ran on a line the Q.16 code reads
+        for (_, text) in EVIDENCE {
+            assert_eq!(
+                rel::evidence_binary(text).as_deref(),
+                Some("7b8668195fb99b40cf3da9064f0f82c28b42a548b165d27c6ce75d31ce2c1dd2")
+            );
+        }
+    }
+
+    /// The report is read as text: a copy with Windows line ends has the same lines, and says the same. A line end
+    /// of any kind inside a line makes two of it, so no head can hide behind one.
+    #[test]
+    fn test_a_report_with_windows_line_ends_is_read_as_the_same_lines() {
+        let repo = books();
+        assert_eq!(
+            changed(repo.path(), |text| text.replace('\n', "\r\n")),
+            [Vec::<String>::new(), Vec::new()]
+        );
+        for found in changed(repo.path(), |text| {
+            text.replace('\n', "\r\n").replace("PASSED", "FAILED (1 problem(s))")
+        }) {
+            assert_eq!(
+                found,
+                [format!("does not end with \"{PASSED}\": the check did not pass")]
+            );
+        }
+        for found in changed(repo.path(), |text| {
+            text.replace("Previous package:", "Problem: a\rBuild: 1.2.3.4\nPrevious package:")
+        }) {
+            assert_eq!(
+                found,
+                ["has more than one line \"Build:\", so it is not the evidence of one run"]
+            );
+        }
+    }
+
+    #[test]
+    fn test_a_missing_evidence_is_asked_for_by_its_command_and_option() {
+        let repo = books();
+        let tmp = Temp::new("linux-update-one");
+        let [no_portable, no_per_user] = no_evidence(BEFORE, FROM, LINUX);
+        let files = EVIDENCE.map(|(option, text)| {
+            let file = tmp.join(&format!("{}.txt", &option[2..]));
+            fs::write(&file, text).unwrap();
+            file
+        });
+        let asked = |portable: Option<&Path>, per_user: Option<&Path>| {
+            rel::linux_update_check_problems(repo.path(), Some(NEW), LINUX, TO, portable, per_user)
+        };
+        assert_eq!(asked(Some(&files[0]), Some(&files[1])), Vec::<String>::new());
+        assert_eq!(asked(None, Some(&files[1])), std::slice::from_ref(&no_portable));
+        assert_eq!(asked(Some(&files[0]), None), std::slice::from_ref(&no_per_user));
+        assert_eq!(asked(None, None), [no_portable, no_per_user]);
+    }
+
+    #[test]
+    fn test_a_first_release_of_a_variant_is_asked_for_none() {
+        let asked =
+            |repo: &Path, variant: &str| rel::linux_update_check_problems(repo, Some(NEW), variant, TO, None, None);
+        // the release before was made for another variant; and there was no release at all
+        assert_eq!(asked(books().path(), SSE4), Vec::<String>::new());
+        assert_eq!(asked(Temp::new("no-books").path(), LINUX), Vec::<String>::new());
+    }
+
+    /// Good evidence does not make up for books that cannot be read: a later release may be in what is not read.
+    #[test]
+    fn test_books_that_cannot_be_read_stop_a_release_with_good_evidence() {
+        let repo = books();
+        let good = |repo: &Path| read_as(repo, LINUX, EVIDENCE[0].1.as_bytes(), EVIDENCE[1].1.as_bytes());
+        assert_eq!(good(repo.path()), Vec::<String>::new());
+        fs::write(fu::record_path(repo.path(), "0.1.12"), "no record").unwrap();
+        assert_eq!(
+            good(repo.path()),
+            [format!(
+                "docs/perf/follow-up/0.1.12.json is not JSON: Expecting value: line 1 column 1 (char 0), so whether \
+                 {LINUX} had a release before this one is not known"
+            )]
+        );
+        let folder = fu::records_folder(repo.path());
+        fs::remove_dir_all(&folder).unwrap();
+        fs::write(&folder, "no folder").unwrap();
+        assert_eq!(
+            good(repo.path()),
+            [format!(
+                "docs/perf/follow-up cannot be listed, so whether {LINUX} had a release before this one is not known"
+            )]
+        );
+    }
+
+    #[test]
+    fn test_an_evidence_that_cannot_be_read_is_refused() {
+        let repo = books();
+        let tmp = Temp::new("linux-update-missing");
+        let good = EVIDENCE.map(|(option, text)| {
+            let file = tmp.join(&format!("{}.txt", &option[2..]));
+            fs::write(&file, text).unwrap();
+            file
+        });
+        let missing = tmp.join("missing.txt");
+        let asked = |portable: &Path, per_user: &Path| {
+            rel::linux_update_check_problems(repo.path(), Some(NEW), LINUX, TO, Some(portable), Some(per_user))
+        };
+        assert_eq!(
+            asked(&missing, &good[1]),
+            ["--update-check missing.txt could not be read (FileNotFoundError)"]
+        );
+        assert_eq!(
+            asked(&good[0], &missing),
+            ["--per-user-update-check missing.txt could not be read (FileNotFoundError)"]
+        );
+        // bytes that are no text
+        let mut bytes = EVIDENCE[0].1.as_bytes().to_vec();
+        bytes.push(0xff);
+        assert_eq!(
+            read_as(repo.path(), LINUX, &bytes, EVIDENCE[1].1.as_bytes()),
+            ["--update-check portable.txt could not be read (UnicodeDecodeError)"]
+        );
+    }
+
+    #[test]
+    fn test_each_head_is_there_once() {
+        let repo = books();
+        for head in [
+            "Linux update check (",
+            "Copy:",
+            "Variant:",
+            "Build:",
+            "From:",
+            "binary_sha256:",
+            "previous_binary_sha256:",
+            "Previous package:",
+        ] {
+            let line_of = |text: &str| {
+                let line = text.lines().find(|line| line.starts_with(head)).unwrap();
+                format!("{line}\n")
+            };
+            for found in changed(repo.path(), |text| text.replacen(&line_of(text), "", 1)) {
+                // a head taken out is not found in the middle of another line: binary_sha256 in the previous one's
+                assert_eq!(
+                    found,
+                    [format!("has no line \"{head}\", so it is not the evidence of one run")]
+                );
+            }
+            for found in changed(repo.path(), |text| {
+                let line = line_of(text);
+                text.replacen(&line, &format!("{line}{line}"), 1)
+            }) {
+                assert_eq!(
+                    found,
+                    [format!(
+                        "has more than one line \"{head}\", so it is not the evidence of one run"
+                    )]
+                );
+            }
+        }
+        // two verdicts: the last one alone does not count
+        for found in changed(repo.path(), |text| {
+            text.replace(
+                PASSED,
+                &format!("LINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))\n{PASSED}"),
+            )
+        }) {
+            assert_eq!(
+                found,
+                ["has more than one line \"LINUX BROWSER UPDATE CHECK:\", so it is not the evidence of one run"]
+            );
+        }
+        // a head in the middle of a line is that line's text: it neither counts as the head nor makes it two
+        for found in changed(repo.path(), |text| {
+            text.replace("Build: ", "Problem: the machine said Build: ")
+        }) {
+            assert_eq!(found, ["has no line \"Build:\", so it is not the evidence of one run"]);
+        }
+        for found in changed(repo.path(), |text| {
+            text.replace(
+                PASSED,
+                &format!("Problem: Copy: x | From: y | Build: 1.2.3.4 | {PASSED}\n{PASSED}"),
+            )
+        }) {
+            assert_eq!(found, Vec::<String>::new());
+        }
+    }
+
+    #[test]
+    fn test_the_copy_is_the_one_the_option_is_for() {
+        let repo = books();
+        let said = |option: &str, file: &str, says: &str, not: &str| {
+            format!("{option} {file} says \"Copy: {says}\", not \"Copy: {not}\" (the copy {option} is for)")
+        };
+        let (portable, per_user) = (EVIDENCE[0].1.as_bytes(), EVIDENCE[1].1.as_bytes());
+        let one = said("--update-check", "portable.txt", "per-user", "portable");
+        let two = said("--per-user-update-check", "per-user.txt", "portable", "per-user");
+        // the two evidences swapped, and one of them given twice
+        assert_eq!(
+            read_as(repo.path(), LINUX, per_user, portable),
+            [one.clone(), two.clone()]
+        );
+        assert_eq!(read_as(repo.path(), LINUX, per_user, per_user), [one]);
+        assert_eq!(read_as(repo.path(), LINUX, portable, portable), [two]);
+    }
+
+    #[test]
+    fn test_the_variant_is_the_one_that_is_prepared() {
+        one_line("Variant: linux-x64-avx2", "Variant: linux-x64-sse4", "--variant");
+        one_line("Variant: linux-x64-avx2", "Variant: linux-x64-avx2 ", "--variant");
+    }
+
+    #[test]
+    fn test_the_build_is_this_build() {
+        one_line("Build: 160.0.8195.8002", "Build: 160.0.8195.8003", "this build");
+        one_line("Build: 160.0.8195.8002", "Build: 160.0.8195.80020", "this build");
+    }
+
+    #[test]
+    fn test_the_update_started_from_the_build_on_record() {
+        one_line(
+            "From: 160.0.8195.8001",
+            "From: 160.0.8195.8000",
+            "the build of Thoron 0.1.13, docs/perf/follow-up/0.1.13.json",
+        );
+    }
+
+    #[test]
+    fn test_the_program_before_is_the_one_on_record() {
+        let says = "the program of Thoron 0.1.13, docs/perf/follow-up/0.1.13.json";
+        let old = format!("previous_binary_sha256: {FROM_BINARY}");
+        one_line(&old, &format!("previous_binary_sha256: {}", "cd".repeat(32)), says);
+        one_line(&old, "previous_binary_sha256: unknown", says);
+        // a record made before Q.16 names no program: nothing shows which one the update started from
+        let repo = books();
+        released_with(repo.path(), BEFORE, FROM, &[VARIANT, LINUX], &[]);
+        assert_eq!(
+            read_as(repo.path(), LINUX, EVIDENCE[0].1.as_bytes(), EVIDENCE[1].1.as_bytes()),
+            ["--update-check portable.txt", "--per-user-update-check per-user.txt"].map(|front| {
+                format!(
+                    "{front} cannot be held against Thoron {BEFORE}: docs/perf/follow-up/{BEFORE}.json names no \
+                     program of {LINUX} (binaries)"
+                )
+            })
+        );
+    }
+
+    #[test]
+    fn test_the_package_before_is_the_release_s_portable_one() {
+        let old = "Previous package: thoron-160.0.8195.8001-linux-x64-avx2-portable.tar.xz";
+        let says = "the portable package of Thoron 0.1.13";
+        for new in [
+            "Previous package: thoron-160.0.8195.8001-linux-x64-sse4-portable.tar.xz",
+            "Previous package: thoron-160.0.8195.8001-linux-x64-avx2-update.zip",
+            "Previous package: thoron-160.0.8195.8001-linux-x64-avx2-portable.tar.xz.txt",
+        ] {
+            one_line(old, new, says);
+        }
+    }
+
+    #[test]
+    fn test_the_last_line_says_that_the_check_passed() {
+        let repo = books();
+        let refused = [format!("does not end with \"{PASSED}\": the check did not pass")];
+        for verdict in [
+            "LINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))\n",
+            "LINUX BROWSER UPDATE CHECK: PASSED (with a note)\n",
+            "LINUX BROWSER UPDATE CHECK: PASSED\nmore\n",
+            "LINUX BROWSER UPDATE CHECK: PASSED\n\n",
+            "LINUX BROWSER UPDATE CHECK: PASS",
+        ] {
+            for found in changed(repo.path(), |text| text.replace(&format!("{PASSED}\n"), verdict)) {
+                assert_eq!(found, refused, "{verdict:?}");
+            }
+        }
+        // the verdict in the text of a problem is not the verdict
+        for found in changed(repo.path(), |text| text.replace(PASSED, &format!("Problem: {PASSED}"))) {
+            assert_eq!(
+                found,
+                [
+                    "has no line \"LINUX BROWSER UPDATE CHECK:\", so it is not the evidence of one run".to_string(),
+                    refused[0].clone()
+                ]
+            );
+        }
+    }
+
+    /// The release before is the newest one of the variant: a release in between that was made for Windows only is
+    /// passed over, and versions are numbers, so that 0.1.99 is before 0.1.100 and after 0.1.13.
+    #[test]
+    fn test_the_release_before_is_the_newest_that_had_the_variant() {
+        let repo = books();
+        let win = "ab".repeat(32);
+        let texts = EVIDENCE.map(|(_, text)| text.as_bytes());
+        released_with(repo.path(), "0.1.15", "160.0.8195.9000", &[VARIANT], &[(VARIANT, &win)]);
+        let asked = |preparing: &str| {
+            let tmp = Temp::new("linux-update-newest");
+            let files = [tmp.join("portable.txt"), tmp.join("per-user.txt")];
+            for (file, text) in files.iter().zip(texts) {
+                fs::write(file, text).unwrap();
+            }
+            rel::linux_update_check_problems(
+                repo.path(),
+                Some(preparing),
+                LINUX,
+                TO,
+                Some(&files[0]),
+                Some(&files[1]),
+            )
+        };
+        assert_eq!(asked("0.1.16"), Vec::<String>::new());
+        // 0.1.99 had the variant too, as another build: the evidence from 0.1.13 is not of the update people get
+        let late = "160.0.8195.8000";
+        released_with(repo.path(), "0.1.99", late, &[LINUX], &[(LINUX, FROM_BINARY)]);
+        let found = asked("0.1.100");
+        assert_eq!(found.len(), 4, "{found:?}");
+        assert!(
+            found[0].ends_with(&format!(
+                "says \"From: {FROM}\", not \"From: {late}\" (the build of Thoron 0.1.99, \
+                 docs/perf/follow-up/0.1.99.json)"
+            )),
+            "{found:?}"
+        );
+        // and for a version before it, its record does not count
+        assert_eq!(asked("0.1.16"), Vec::<String>::new());
+        // 0.1.100 is newer than 0.1.99, though its name comes before it
+        released_with(repo.path(), "0.1.100", FROM, &[LINUX], &[(LINUX, FROM_BINARY)]);
+        assert_eq!(asked("0.1.101"), Vec::<String>::new());
+    }
+
+    /// A variant's second Linux release through `prepare`: both evidences let it out, one alone does not, and
+    /// evidence of a build that was made again since is of another program.
+    #[test]
+    fn test_a_second_linux_release_goes_out_with_both_evidences() {
+        let (before, thoron) = ("0.1.10", "0.1.11");
+        let f = ReleaseFixture::new();
+        *f.tags.borrow_mut() = vec!["v0.1.5".into(), "v0.1.9".into()];
+        // the first Linux release, with its manifest
+        linux_build(&f, BUILD, before);
+        let first = f.dist.with_file_name("dist-first");
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), linux(&first, BUILD), |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+        // its record, with nothing owed any more and the program prepare wrote into it
+        let program = fu::read(&f.repo, before).unwrap().unwrap().binaries[LINUX].clone();
+        assert_eq!(program, f.binary_on("linux"));
+        released_with(&f.repo, before, BUILD, &[LINUX], &[(LINUX, &program)]);
+        f.tags.borrow_mut().push(format!("v{before}"));
+        // the second one: another build, whose program is another one
+        linux_build(&f, NEXT_BUILD, thoron);
+        let mut files = package_files();
+        let other = files.iter().find(|(name, _)| name == PROGRAM).unwrap().1.clone();
+        set(&mut files, PROGRAM, Some([other, b"the next build".to_vec()].concat()));
+        write_deb(&f, NEXT_BUILD, &files);
+        assert_ne!(f.binary_on("linux"), program);
+        let written = |option: &str, copy: &str| {
+            let file = f.root().join(format!("{copy}.txt"));
+            let text = format!(
+                "Linux update check (thoron-qa-linux linux-browser-update-check)\nCopy: {copy}\nVariant: {LINUX}\n\
+                 Build: {NEXT_BUILD}\nFrom: {BUILD}\nbinary_sha256: {}\nprevious_binary_sha256: {program}\n\
+                 Previous package: thoron-{BUILD}-{LINUX}-portable.tar.xz\n{PASSED}\n",
+                f.binary_on("linux")
+            );
+            fs::write(&file, text).unwrap();
+            argv![option, file]
+        };
+        let portable = written("--update-check", "portable");
+        let per_user = written("--per-user-update-check", "per-user");
+        let prepare = |more: &[&[String]], dist: &Path| {
+            let mut args = f.with_manifest(&argv!["--previous-manifest", first.join("update.json")]);
+            args.extend(more.concat());
+            let given = Prep {
+                previous: Some(BUILD.into()),
+                clock: Some(now() + DAY),
+                ..linux(dist, NEXT_BUILD)
+            };
+            f.prepare_with(&args, given, |_| {})
+        };
+        let refused = |more: &[&[String]], lines: &[String]| {
+            let (code, out, err) = prepare(more, &f.dist);
+            assert_eq!(code, 1, "{out}{err}");
+            for line in lines {
+                assert!(err.contains(&format!("release: {line}\n")), "{line} in {err}");
+            }
+            assert_eq!(
+                out,
+                format!("release: {} problem(s); nothing was packaged\n", lines.len()),
+                "{err}"
+            );
+            f.assert_nothing_packaged(None);
+        };
+        let [no_portable, no_per_user] = no_evidence(before, BUILD, LINUX).map(|line| format!("update: {line}"));
+        refused(&[&portable], &[no_per_user.clone()]);
+        refused(&[&per_user], &[no_portable.clone()]);
+        refused(&[], &[no_portable, no_per_user]);
+        // the installed check is a Windows release's: given here it is refused, not passed over
+        let installed = argv!["--installed-update-check", f.root().join("portable.txt")];
+        refused(
+            &[&portable, &per_user, &installed],
+            &[
+                "update: --installed-update-check is for a Windows release; a Linux one takes \
+               --per-user-update-check"
+                    .into(),
+            ],
+        );
+        let passed = f.dist.with_file_name("dist-second");
+        let (code, out, err) = prepare(&[&portable, &per_user], &passed);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(passed.join("update.json").is_file());
+        // the .deb is made again under its number: neither evidence is of the program that would ship
+        set(
+            &mut files,
+            PROGRAM,
+            Some(super::super::elf_check::elf64(62, Some("/lib64/ld-linux-x86-64.so.2"))),
+        );
+        let mut again = files.iter().find(|(name, _)| name == PROGRAM).unwrap().1.clone();
+        again.extend(b"made again");
+        set(&mut files, PROGRAM, Some(again));
+        write_deb(&f, NEXT_BUILD, &files);
+        let another = |option: &str, file: &str| {
+            format!(
+                "evidence: {option} {file} was taken on another build (its binary_sha256 is not this build's): run \
+                 it again on this build (on Windows, on the Chrome-bin copy that ships, not the out dir's)"
+            )
+        };
+        refused(
+            &[&portable, &per_user],
+            &[
+                another("--update-check", "portable.txt"),
+                another("--per-user-update-check", "per-user.txt"),
+            ],
+        );
+    }
+
+    /// The per-user install is a Linux copy: its option on a Windows release is refused, not passed over.
+    #[test]
+    fn test_the_per_user_evidence_is_refused_for_a_windows_release() {
+        let f = ReleaseFixture::new();
+        let file = f.root().join("per-user.txt");
+        fs::write(&file, stamped("", &f.binary())).unwrap();
+        let (code, out, err) = f.prepare(&argv!["--per-user-update-check", file]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains(
+                "release: update: --per-user-update-check is for a Linux release; a Windows one takes \
+                 --installed-update-check\n"
+            ),
+            "{err}"
+        );
+        assert_eq!(out, "release: 1 problem(s); nothing was packaged\n");
+        f.assert_nothing_packaged(None);
+    }
+}
+
 /// ROADMAP P3.23: a Linux release has an update manifest, as a Windows release has. A portable copy and a per-user
 /// install take the variant's `portable` package, the .zip of the version folder; the .deb is its `installed`
 /// package, which APT updates.
 mod linux_manifest_tests {
     use super::super::elf_check::elf64;
+    use super::linux_update_check_gate_tests::no_evidence;
     use super::*;
     use crate::release::follow_up as fu;
 
-    const LINUX: &str = "linux-x64-avx2";
+    pub const LINUX: &str = "linux-x64-avx2";
 
     fn deb(build: &str) -> String {
         format!("thoron-{build}-{LINUX}.deb")
@@ -3367,7 +3934,7 @@ mod linux_manifest_tests {
 
     /// The fixture's tree as the Linux build `build` of Thoron `thoron`: its .deb and its updater are in the out
     /// folder, and the build record names the Linux variant.
-    fn linux_build(f: &ReleaseFixture, build: &str, thoron: &str) {
+    pub fn linux_build(f: &ReleaseFixture, build: &str, thoron: &str) {
         f.set_version(build, Some(thoron));
         f.record(vec![
             ("variant", str_value(LINUX)),
@@ -3378,27 +3945,27 @@ mod linux_manifest_tests {
         fs::write(f.out.join("thoron_update"), elf64(62, None)).unwrap();
     }
 
-    const PROGRAM: &str = "opt/kuchisofts/thoron/thoron";
+    pub const PROGRAM: &str = "opt/kuchisofts/thoron/thoron";
     const LIBRARY: &str = "opt/kuchisofts/thoron/libEGL.so";
     const STRINGS: &str = "opt/kuchisofts/thoron/locales/en-US.pak";
     const LOADER: &str = "/lib64/ld-linux-x86-64.so.2";
 
     /// What the fixture's Linux package installs: the files of the portable tool's tests, with English strings
     /// that name Thoron, as a real build's.
-    fn package_files() -> Vec<(String, Vec<u8>)> {
+    pub fn package_files() -> Vec<(String, Vec<u8>)> {
         let mut files = the_deb();
         set(&mut files, STRINGS, Some(branded_pak()));
         files
     }
 
     /// The package's file `name` with other bytes, added when it is not there, or taken out (None).
-    fn set(files: &mut Vec<(String, Vec<u8>)>, name: &str, data: Option<Vec<u8>>) {
+    pub fn set(files: &mut Vec<(String, Vec<u8>)>, name: &str, data: Option<Vec<u8>>) {
         files.retain(|(n, _)| n != name);
         files.extend(data.map(|data| (name.to_string(), data)));
     }
 
     /// The .deb of `build` in the out folder, which holds the .deb of one build.
-    fn write_deb(f: &ReleaseFixture, build: &str, files: &[(String, Vec<u8>)]) {
+    pub fn write_deb(f: &ReleaseFixture, build: &str, files: &[(String, Vec<u8>)]) {
         for old in rel::glob(&f.out, "thoron-browser_*.deb") {
             fs::remove_file(old).unwrap();
         }
@@ -3561,11 +4128,19 @@ mod linux_manifest_tests {
     }
 
     /// The record of the earlier release Thoron `thoron`, made for `variants`, which owes nothing more: what the
-    /// repository holds once a release's follow-up is on record.
+    /// repository holds once a release's follow-up is on record. It names no binaries, as one made before Q.16.
     fn released_before(f: &ReleaseFixture, thoron: &str, variants: &[&str]) {
-        let mut record = fu::Record::new(thoron, BUILD);
+        released_with(&f.repo, thoron, BUILD, variants, &[]);
+    }
+
+    /// The same for the release's build `build`, with the SHA-256 of its `binaries` by variant.
+    pub fn released_with(repo: &Path, thoron: &str, build: &str, variants: &[&str], binaries: &[(&str, &str)]) {
+        let mut record = fu::Record::new(thoron, build);
         for variant in variants {
-            record.take(&f.repo, variant, &|_| None).unwrap();
+            record.take(repo, variant, &|_| None).unwrap();
+        }
+        for (variant, hash) in binaries {
+            record.binaries.insert(variant.to_string(), hash.to_string());
         }
         let owed: Vec<_> = record
             .items
@@ -3579,13 +4154,13 @@ mod linux_manifest_tests {
             };
             record.set(fu::kind(kind).unwrap(), variant.as_deref(), passed);
         }
-        fu::write(&f.repo, &record).unwrap();
+        fu::write(repo, &record).unwrap();
     }
 
     /// Whether copies of a variant have a release to update from is the repository's to say, not an argument's:
     /// the record of what a release owes names the variants it was made for. The manifest a person gives may be
     /// the Windows folder's of a release that had Linux too, or none at all (--first-manifest): a record of an
-    /// earlier version that names the variant stops the release either way. The record of the version that is
+    /// earlier version that names the variant asks for the evidence of the update either way. The record of the version that is
     /// prepared does not count: the other platform's prepare may have written it, and a prepare is repeated.
     #[test]
     fn test_a_linux_release_is_held_to_the_records_of_the_releases_before_it() {
@@ -3621,17 +4196,11 @@ mod linux_manifest_tests {
         let refused = |args: &[String]| {
             let (code, out, err) = prepare(args, &f.dist);
             assert_eq!(code, 1, "{out}{err}");
+            for line in no_evidence(before, BUILD, LINUX) {
+                assert!(err.contains(&format!("release: update: {line}\n")), "{line} in {err}");
+            }
             assert!(
-                err.contains(&format!(
-                    "release: update: docs/perf/follow-up/{before}.json names {LINUX}: Thoron {before} was made for \
-                     it, so copies of it have a release to update from, and prepare cannot read the evidence of the \
-                     Linux update check yet. A Linux release after the variant's first is refused until it can \
-                     (ROADMAP P3.23)\n"
-                )),
-                "{err}"
-            );
-            assert!(
-                out.contains("release: 1 problem(s); nothing was packaged"),
+                out.contains("release: 2 problem(s); nothing was packaged"),
                 "{out}{err}"
             );
             f.assert_nothing_packaged(None);
@@ -3657,10 +4226,11 @@ mod linux_manifest_tests {
         assert_eq!(own.variants(), [LINUX]);
         passes("dist-first-linux");
         // the gate by itself: only a record below the version counts, and one that is no record is not passed
-        let asked =
-            |preparing: &str, variant: &str| rel::linux_release_before_problems(&f.repo, Some(preparing), variant);
+        let asked = |preparing: &str, variant: &str| {
+            rel::linux_update_check_problems(&f.repo, Some(preparing), variant, NEXT_BUILD, None, None)
+        };
         assert_eq!(asked(thoron, LINUX), Vec::<String>::new());
-        assert_eq!(asked("0.1.12", LINUX).len(), 1);
+        assert_eq!(asked("0.1.12", LINUX), no_evidence(thoron, NEXT_BUILD, LINUX));
         assert_eq!(asked("0.1.12", "linux-x64-sse4"), Vec::<String>::new());
         assert_eq!(asked(before, VARIANT), Vec::<String>::new());
         // a release in between that had no Linux does not make the next one a first: every record below the
@@ -3668,14 +4238,7 @@ mod linux_manifest_tests {
         let sse4 = "linux-x64-sse4";
         released_before(&f, before, &[VARIANT, sse4]);
         released_before(&f, "0.1.12", &[VARIANT]);
-        assert_eq!(
-            asked("0.1.13", sse4),
-            [format!(
-                "docs/perf/follow-up/{before}.json names {sse4}: Thoron {before} was made for it, so copies of it \
-                 have a release to update from, and prepare cannot read the evidence of the Linux update check yet. \
-                 A Linux release after the variant's first is refused until it can (ROADMAP P3.23)"
-            )]
-        );
+        assert_eq!(asked("0.1.13", sse4), no_evidence(before, BUILD, sse4));
         assert_eq!(asked("0.1.13", "linux-arm64-armv8"), Vec::<String>::new());
         fs::write(fu::record_path(&f.repo, before), "no record").unwrap();
         assert_eq!(
@@ -3690,14 +4253,12 @@ mod linux_manifest_tests {
         released_before(&f, before, &[VARIANT]);
         let (late, later) = ("0.1.99", "0.1.100");
         released_before(&f, late, &[VARIANT, sse4]);
-        let names_it = asked(later, sse4);
-        assert_eq!(names_it.len(), 1, "{names_it:?}");
-        assert!(
-            names_it[0].starts_with(&format!("docs/perf/follow-up/{late}.json names {sse4}")),
-            "{names_it:?}"
-        );
+        assert_eq!(asked(later, sse4), no_evidence(late, BUILD, sse4));
         assert_eq!(asked(late, sse4), Vec::<String>::new());
-        assert_eq!(rel::linux_release_before_problems(&f.repo, None, sse4).len(), 1);
+        assert_eq!(
+            rel::linux_update_check_problems(&f.repo, None, sse4, NEXT_BUILD, None, None),
+            no_evidence(late, BUILD, sse4)
+        );
         // a folder of records that cannot be listed is not an empty one: with a file in its place nothing says
         // whether the variant had a release, or what the releases before owe
         let folder = fu::records_folder(&f.repo);
@@ -3720,11 +4281,10 @@ mod linux_manifest_tests {
         assert_eq!(fu::gate_problems(&f.repo, &[], Some(thoron)), Vec::<String>::new());
     }
 
-    /// The manifest this release follows is a second reason for the same refusal: when it names the variant,
-    /// copies of the release before would be offered this one. A release after the first is tried on a copy of
-    /// the release before, and `prepare` cannot read the Linux check's evidence yet.
+    /// The manifest this release follows is held against the records: when it names the variant and no record says
+    /// which build that release was, there is nothing to hold the evidence of the update against.
     #[test]
-    fn test_a_linux_release_after_one_of_its_variant_is_refused_until_its_update_check_is_read() {
+    fn test_a_manifest_that_names_a_variant_no_record_names_stops_a_linux_release() {
         let (before_thoron, thoron) = ("0.1.9", "0.1.10");
         let f = ReleaseFixture::new();
         *f.tags.borrow_mut() = vec!["v0.1.5".into()];
@@ -3763,14 +4323,16 @@ mod linux_manifest_tests {
         let (code, out, err) = after(&of_windows, &first_with_linux);
         assert_eq!(code, 0, "{out}{err}");
         assert!(first_with_linux.join("update.json").is_file());
-        // it names this variant: copies of it would be offered an update nobody is shown to have tried
+        // it names this variant, and 0.1.9 has no record: copies of it would be offered an update nobody is shown
+        // to have tried
         let (code, out, err) = after(&of_linux, &f.dist);
         assert_eq!(code, 1, "{out}{err}");
         assert!(
             err.contains(&format!(
-                "release: update: the manifest before this one (--previous-manifest) names {LINUX}: copies of the \
-                 release before would be offered this one, and prepare cannot read the evidence of the Linux update \
-                 check yet. A Linux release after the variant's first is refused until it can (ROADMAP P3.23)\n"
+                "release: update: the manifest before this one (--previous-manifest) names {LINUX}, and no record of \
+                 an earlier version does: copies of Thoron {before_thoron} would be offered this release, and which \
+                 build they run is not known. Put the record of that release back from the repository's history \
+                 (docs/perf/follow-up/{before_thoron}.json)\n"
             )),
             "{err}"
         );
@@ -3782,12 +4344,37 @@ mod linux_manifest_tests {
         // the gate reads the manifest it is given: another Linux variant's first release has none before it
         let (raw, signature) = f.manifest(Some(&of_linux));
         let before = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
-        assert_eq!(rel::linux_update_problems(LINUX, None), Vec::<String>::new());
+        let asked =
+            |variant: &str, before: Option<&Json>| rel::linux_update_problems(&f.repo, Some("0.1.13"), variant, before);
+        assert_eq!(asked(LINUX, None), Vec::<String>::new());
+        assert_eq!(asked("linux-x64-sse4", Some(&before)), Vec::<String>::new());
+        // a record of a version below names the variant (the first prepare above wrote one): the evidence is held
+        // against that release, and the manifest gives no second reason
+        assert_eq!(asked(LINUX, Some(&before)), Vec::<String>::new());
+        fs::remove_dir_all(fu::records_folder(&f.repo)).unwrap();
+        assert_eq!(asked(LINUX, Some(&before)).len(), 1);
+        // the manifest is of a later release than any record that names the variant: the records are not the whole
+        // books, and evidence from the older release is not of the update people get
+        released_before(&f, thoron, &[LINUX]);
+        assert_eq!(asked(LINUX, Some(&before)), Vec::<String>::new());
+        let mut later = before.clone();
+        let Json::Map(pairs) = &mut later else {
+            panic!("a manifest")
+        };
+        for (key, value) in pairs.iter_mut() {
+            if key.as_str() == Some("thoron_version") {
+                *value = "0.1.11".into();
+            }
+        }
         assert_eq!(
-            rel::linux_update_problems("linux-x64-sse4", Some(&before)),
-            Vec::<String>::new()
+            asked(LINUX, Some(&later)),
+            [format!(
+                "the manifest before this one (--previous-manifest) names {LINUX}, and the newest record that does \
+                 is of Thoron {thoron}: copies of Thoron 0.1.11 would be offered this release, and which build they \
+                 run is not known. Put the record of that release back from the repository's history \
+                 (docs/perf/follow-up/0.1.11.json)"
+            )]
         );
-        assert_eq!(rel::linux_update_problems(LINUX, Some(&before)).len(), 1);
     }
 
     /// ROADMAP P2.31 on Linux: the package is read for the paths of the build PC before it ships, as the browser
@@ -3880,7 +4467,7 @@ mod linux_manifest_tests {
 
     /// What a Linux release of `build` gives prepare for the folder `dist`: a soak of one hour, the AppArmor check's
     /// evidence and the network report; no benchmark and no update check.
-    fn linux(dist: &Path, build: &str) -> Prep {
+    pub fn linux(dist: &Path, build: &str) -> Prep {
         Prep {
             platform: Some("linux"),
             variant: Some(LINUX.into()),

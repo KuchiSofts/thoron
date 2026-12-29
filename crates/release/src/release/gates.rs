@@ -522,45 +522,170 @@ pub fn linux_programs_problems(files: &[(String, Vec<u8>)], variant: &str, updat
 }
 
 /// Why a Linux release of `variant` may not follow the manifest `previous` (None: the channel's first manifest):
-/// the manifest names the variant, so copies of the release before would be offered this one. A second reason
-/// for the refusal of `linux_release_before_problems`, which reads the repository and decides: this one judges
-/// only the manifest a person gave, and is silent for the manifest of a Windows folder or for none.
-pub fn linux_update_problems(variant: &str, previous: Option<&Value>) -> Vec<String> {
-    let named = previous
-        .and_then(|before| before.get("packages"))
-        .and_then(|packages| packages.get(variant))
-        .is_some();
-    if !named {
+/// the manifest names the variant, so copies of its release would be offered this one, and the repository's records
+/// do not know that release: no record of a version below `preparing` names the variant, or the newest that does is
+/// of an older release than the manifest's. The evidence of the update is held against the newest record
+/// (`linux_update_check_problems`), so it would not be of the update people get. Silent for the manifest of a
+/// Windows folder, for none, and for one that is as old as the newest record or older (a halted release is replaced
+/// by a manifest of the one before it).
+pub fn linux_update_problems(
+    repo: &Path,
+    preparing: Option<&str>,
+    variant: &str,
+    previous: Option<&Value>,
+) -> Vec<String> {
+    let Some(previous) = previous.filter(|m| m.get("packages").and_then(|p| p.get(variant)).is_some()) else {
         return Vec::new();
-    }
+    };
+    let offered = previous
+        .get("thoron_version")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let (named, _) = follow_up::releases_before_with(repo, preparing, variant);
+    let key = |thoron: &str| version::thoron_key(thoron).ok();
+    let books = match named.last() {
+        None => "no record of an earlier version does".to_string(),
+        Some(newest) if key(offered).is_some_and(|m| Some(m) <= key(&newest.thoron)) => return Vec::new(),
+        Some(newest) => format!("the newest record that does is of Thoron {}", newest.thoron),
+    };
     vec![format!(
-        "the manifest before this one (--previous-manifest) names {variant}: copies of the release before would be \
-         offered this one, and prepare cannot read the evidence of the Linux update check yet. A Linux release \
-         after the variant's first is refused until it can (ROADMAP P3.23)"
+        "the manifest before this one (--previous-manifest) names {variant}, and {books}: copies of Thoron {offered} \
+         would be offered this release, and which build they run is not known. Put the record of that release back \
+         from the repository's history ({})",
+        follow_up::record_name(offered)
     )]
 }
 
-/// Why a Linux release of `variant` may not be Thoron `preparing`, by the repository's own books: a release before
-/// it was made for the variant, so copies of the variant have a release to update from. A Windows release after
-/// the first gives the evidence of that update (`update_check_problems`); `prepare` cannot read the Linux update
-/// check's evidence yet, and a gate that cannot be asked is not passed. Whether there was such a release is read
-/// from the records of what the releases before owe (`follow_up::releases_before_with`), which name the variants
-/// each was made for: never from an argument, which a person may give wrongly (the manifest of the Windows folder
-/// of a release that had Linux too, an older manifest, or none). A variant's first release has nothing to update
-/// from, and the record of `preparing` itself does not count.
-pub fn linux_release_before_problems(repo: &Path, preparing: Option<&str>, variant: &str) -> Vec<String> {
+/// The lines of a Linux update check's evidence, by what each starts with (`thoron-qa-linux
+/// linux-browser-update-check --evidence` writes each once).
+const LINUX_UPDATE_HEADS: [&str; 9] = [
+    "Linux update check (",
+    "Copy:",
+    "Variant:",
+    "Build:",
+    "From:",
+    "binary_sha256:",
+    "previous_binary_sha256:",
+    "Previous package:",
+    "LINUX BROWSER UPDATE CHECK:",
+];
+
+/// Why it is not shown that copies of the release before update themselves to this build, `version`, on Linux
+/// (THREAT_MODEL U14, ROADMAP P3.23): the evidence of `thoron-qa-linux linux-browser-update-check`, run from the last
+/// release's package, for a portable copy (`portable`) and for a per-user install (`per_user`). An installed .deb
+/// updates through apt.
+///
+/// What the release before was is read from the records of what the releases before owe
+/// (`follow_up::releases_before_with`), which name the variants each was made for, its build and its programs:
+/// never from an argument, which a person may give wrongly (the manifest of the Windows folder of a release that had
+/// Linux too, an older manifest, or none). It is the newest of them that names the variant. A variant's first
+/// release has nothing to update from, and the record of `preparing` itself does not count. A record that cannot be
+/// read may be that release's, so it stops this one whatever the evidence says.
+///
+/// That the evidence ran this build's program is `evidence_binary_problems`' to say (ROADMAP Q.16).
+pub fn linux_update_check_problems(
+    repo: &Path,
+    preparing: Option<&str>,
+    variant: &str,
+    version: &str,
+    portable: Option<&Path>,
+    per_user: Option<&Path>,
+) -> Vec<String> {
     let (named, unread) = follow_up::releases_before_with(repo, preparing, variant);
     let mut out: Vec<String> = unread
         .iter()
         .map(|record| format!("{record}, so whether {variant} had a release before this one is not known"))
         .collect();
-    if let Some(newest) = named.last() {
-        out.push(format!(
-            "{} names {variant}: Thoron {newest} was made for it, so copies of it have a release to update from, \
-             and prepare cannot read the evidence of the Linux update check yet. A Linux release after the \
-             variant's first is refused until it can (ROADMAP P3.23)",
-            follow_up::record_name(newest)
-        ));
+    let Some(before) = named.last() else {
+        return out;
+    };
+    for (option, copy, flag, evidence) in [
+        ("--update-check", "portable", "", portable),
+        ("--per-user-update-check", "per-user", " --per-user", per_user),
+    ] {
+        let Some(evidence) = evidence else {
+            out.push(format!(
+                "no {option}: {} names {variant}, so copies of Thoron {} would be offered this release. Run \
+                 thoron-qa-linux linux-browser-update-check --archive <this build's portable .tar.xz> --previous \
+                 <{}> --deb <the .deb of Thoron {}> --manifest-key <key file>{flag} --evidence <file> and give the \
+                 file with {option}",
+                follow_up::record_name(&before.thoron),
+                before.thoron,
+                portable_linux::tar_name(&before.build, variant),
+                before.thoron
+            ));
+            continue;
+        };
+        let found = match report_text(evidence) {
+            Ok(text) => linux_update_evidence_problems(&text, option, copy, variant, version, before),
+            Err(class) => vec![format!("could not be read ({class})")],
+        };
+        let name = name_of(evidence);
+        out.extend(found.into_iter().map(|problem| format!("{option} {name} {problem}")));
+    }
+    out
+}
+
+/// Why the text of one evidence is not that of a run that passed, for the `copy` its `option` is for, from the build
+/// of the record `before` to `version`. A head counts at the start of a line only: the text of a problem may hold
+/// one. `report_text` gives a report with Windows line ends the same lines.
+fn linux_update_evidence_problems(
+    text: &str,
+    option: &str,
+    copy: &str,
+    variant: &str,
+    version: &str,
+    before: &follow_up::Record,
+) -> Vec<String> {
+    const PASSED: &str = "LINUX BROWSER UPDATE CHECK: PASSED";
+    let mut out = Vec::new();
+    for head in LINUX_UPDATE_HEADS {
+        let what = match text.lines().filter(|line| line.starts_with(head)).count() {
+            0 => "no line",
+            1 => continue,
+            _ => "more than one line",
+        };
+        out.push(format!("has {what} \"{head}\", so it is not the evidence of one run"));
+    }
+    let record = follow_up::record_name(&before.thoron);
+    let mut lines = vec![
+        ("Copy: ", copy.to_string(), format!("the copy {option} is for")),
+        ("Variant: ", variant.to_string(), "--variant".to_string()),
+        ("Build: ", version.to_string(), "this build".to_string()),
+        (
+            "From: ",
+            before.build.clone(),
+            format!("the build of Thoron {}, {record}", before.thoron),
+        ),
+        (
+            "Previous package: ",
+            portable_linux::tar_name(&before.build, variant),
+            format!("the portable package of Thoron {}", before.thoron),
+        ),
+    ];
+    match before.binaries.get(variant) {
+        Some(program) => lines.push((
+            "previous_binary_sha256: ",
+            program.clone(),
+            format!("the program of Thoron {}, {record}", before.thoron),
+        )),
+        None => out.push(format!(
+            "cannot be held against Thoron {}: {record} names no program of {variant} (binaries)",
+            before.thoron
+        )),
+    }
+    for (head, value, what) in lines {
+        let wanted = format!("{head}{value}");
+        // one that is missing or there twice is said above
+        let mut there = text.lines().filter(|line| line.starts_with(head.trim_end()));
+        if let (Some(line), None) = (there.next(), there.next()) {
+            if line != wanted {
+                out.push(format!("says \"{line}\", not \"{wanted}\" ({what})"));
+            }
+        }
+    }
+    if text.lines().last() != Some(PASSED) {
+        out.push(format!("does not end with \"{PASSED}\": the check did not pass"));
     }
     out
 }

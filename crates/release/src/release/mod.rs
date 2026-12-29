@@ -761,12 +761,18 @@ fn prepare_parser() -> Parser {
                  is owed afterwards unless this report is one (thoron-release follow-up)",
             ),
             Opt::value("--update-check").help(
-                "thoron-qa-portable portable-update-check's --report: the last release's own portable package \
-                 updated to this build (THREAT_MODEL U14)",
+                "Windows: thoron-qa-portable portable-update-check's --report; Linux, from a variant's second \
+                 release on: thoron-qa-linux linux-browser-update-check's --evidence, run with --previous: the last \
+                 release's own portable package updated to this build (THREAT_MODEL U14)",
             ),
             Opt::value("--installed-update-check").help(
                 "thoron-qa-sandbox sandbox-browser-update-check's --report: the last release, installed, updated \
-                 itself to this build (THREAT_MODEL U14)",
+                 itself to this build (THREAT_MODEL U14); Windows releases only",
+            ),
+            Opt::value("--per-user-update-check").help(
+                "thoron-qa-linux linux-browser-update-check's --evidence, run with --previous and --per-user: the \
+                 last release, installed for one user, updated itself to this build (THREAT_MODEL U14); Linux \
+                 releases only, from a variant's second release on",
             ),
             Opt::value("--bench").help(
                 "thoron-qa bench --series 3's result for this build, which its \"version\" names; it is compared \
@@ -876,6 +882,7 @@ pub struct PrepareArgs {
     pub soak: Option<PathBuf>,
     pub update_check: Option<PathBuf>,
     pub installed_update_check: Option<PathBuf>,
+    pub per_user_update_check: Option<PathBuf>,
     pub bench: Option<PathBuf>,
     pub manifest_key: Option<PathBuf>,
     pub manifest_public_key: Option<String>,
@@ -928,6 +935,7 @@ impl PrepareArgs {
             soak: path("--soak"),
             update_check: path("--update-check"),
             installed_update_check: path("--installed-update-check"),
+            per_user_update_check: path("--per-user-update-check"),
             bench: path("--bench"),
             manifest_key: path("--manifest-key"),
             manifest_public_key: text("--manifest-public-key"),
@@ -1310,13 +1318,38 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 &a.platform,
             )?,
         );
+        if a.per_user_update_check.is_some() {
+            add(
+                "update",
+                vec![
+                    "--per-user-update-check is for a Linux release; a Windows one takes --installed-update-check"
+                        .into(),
+                ],
+            );
+        }
     } else {
-        // the update from the release before, which a Windows release shows with the two checks above. Whether
-        // there is a release before is the repository's to say: asked with or without a manifest key
+        // the update from the release before, as the two checks above show it of a Windows release. Which release
+        // that was is the repository's to say: asked with or without a manifest key
         add(
             "update",
-            linux_release_before_problems(&a.repo, thoron.as_deref(), &a.variant),
+            linux_update_check_problems(
+                &a.repo,
+                thoron.as_deref(),
+                &a.variant,
+                &version,
+                a.update_check.as_deref(),
+                a.per_user_update_check.as_deref(),
+            ),
         );
+        if a.installed_update_check.is_some() {
+            add(
+                "update",
+                vec![
+                    "--installed-update-check is for a Windows release; a Linux one takes --per-user-update-check"
+                        .into(),
+                ],
+            );
+        }
     }
     // the build's shipped programs of the out folder (and below, every file the release ships)
     let mut programs = if a.platform == "win" {
@@ -1391,6 +1424,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                     ("--network-report", a.network_report.as_deref()),
                     ("--update-check", a.update_check.as_deref()),
                     ("--installed-update-check", a.installed_update_check.as_deref()),
+                    ("--per-user-update-check", a.per_user_update_check.as_deref()),
                     ("--soak", a.soak.as_deref()),
                     ("--bench", a.bench.as_deref()),
                 ],
@@ -1509,9 +1543,12 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             manifest_problems(&plan, &version, &a.variant, &private_key, &public_key)?,
         );
         if chrome_bin.is_none() {
-            // a second reason for the refusal of linux_release_before_problems above: the manifest this one
-            // follows names the variant
-            add("update", linux_update_problems(&a.variant, plan.previous.as_ref()));
+            // the manifest this one follows names the variant, and the records linux_update_check_problems went
+            // by do not know that release
+            add(
+                "update",
+                linux_update_problems(&a.repo, thoron.as_deref(), &a.variant, plan.previous.as_ref()),
+            );
         }
         manifest = Some((plan, private_key, public_key));
     }

@@ -924,11 +924,11 @@ fn records_unlisted(repo: &Path) -> bool {
 }
 
 /// The releases before Thoron `preparing` that were made for `variant`, by the repository's own books and not by
-/// what a person gives `prepare`: the versions below `preparing` whose record names the variant, lowest first.
+/// what a person gives `prepare`: the records of the versions below `preparing` that name it, lowest first.
 /// The record of `preparing` itself is not asked: the prepare of another variant may have written it, and so may
 /// this one, run before. Second, a line for each record below that is no record, and one for a folder of records
 /// that cannot be listed: what they name is not known.
-pub fn releases_before_with(repo: &Path, preparing: Option<&str>, variant: &str) -> (Vec<String>, Vec<String>) {
+pub fn releases_before_with(repo: &Path, preparing: Option<&str>, variant: &str) -> (Vec<Record>, Vec<String>) {
     let (mut versions, _) = records_below(repo, preparing);
     versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());
     let (mut named, mut unread) = (Vec::new(), Vec::new());
@@ -937,7 +937,7 @@ pub fn releases_before_with(repo: &Path, preparing: Option<&str>, variant: &str)
     }
     for thoron in versions {
         match read(repo, &thoron) {
-            Ok(Some(record)) if record.variants().iter().any(|v| v == variant) => named.push(thoron),
+            Ok(Some(record)) if record.variants().iter().any(|v| v == variant) => named.push(record),
             Ok(_) => {}
             Err(why) => unread.push(format!("{} {why}", record_name(&thoron))),
         }

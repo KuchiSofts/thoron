@@ -3737,6 +3737,146 @@ mod linux_manifest_tests {
         assert!(out.contains("nothing was combined"), "{out}");
         assert!(!all.exists());
     }
+
+    /// The first Thoron version whose release owes its long measurements once it is out.
+    const OWING: &str = "0.1.10";
+
+    /// One checkout with a build of Thoron 0.1.10: a repository of its own, with the releases before it tagged.
+    fn checkout() -> ReleaseFixture {
+        let f = ReleaseFixture::new();
+        f.set_version(BUILD, Some(OWING));
+        *f.tags.borrow_mut() = vec!["v0.1.5".into(), "v0.1.9".into()];
+        f
+    }
+
+    fn prepared(f: &ReleaseFixture, p: Prep) {
+        let (code, out, err) = f.prepare_with(&[], p, |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+    }
+
+    /// The Windows variant of the build, prepared with its full soak and its benchmark; its folder.
+    fn windows_prepared(f: &ReleaseFixture) -> PathBuf {
+        f.set_version(BUILD, Some(OWING));
+        let dist = f.dist.with_file_name("dist-windows");
+        prepared(
+            f,
+            Prep {
+                dist: Some(dist.clone()),
+                ..Prep::default()
+            },
+        );
+        dist
+    }
+
+    /// The Linux variant of the build, prepared with its full soak and no benchmark; its folder.
+    fn linux_prepared(f: &ReleaseFixture) -> PathBuf {
+        linux_build(f, BUILD, OWING);
+        let dist = f.dist.with_file_name("dist-linux");
+        prepared(
+            f,
+            Prep {
+                soak: Some(SOAK_REPORT.into()),
+                ..linux(&dist, BUILD)
+            },
+        );
+        dist
+    }
+
+    fn owed(f: &ReleaseFixture) -> fu::Record {
+        fu::read(&f.repo, OWING)
+            .unwrap()
+            .expect("the record of what the release owes")
+    }
+
+    fn passed(record: &fu::Record, kind: &str, variant: &str) -> bool {
+        let item = record.item(fu::kind(kind).unwrap(), Some(variant));
+        matches!(item.map(|item| &item.state), Some(fu::State::Passed { .. }))
+    }
+
+    /// `publish` takes one record that names every variant, and nothing but `prepare` makes one. The second
+    /// `prepare` goes on from the record the first one wrote into the repository: it adds its variant and keeps
+    /// what the record holds, whichever platform is prepared first.
+    #[test]
+    fn test_windows_and_linux_are_one_follow_up_record_whichever_is_prepared_first() {
+        let f = checkout();
+        windows_prepared(&f);
+        let of_windows = owed(&f);
+        assert_eq!(of_windows.variants(), [VARIANT]);
+        assert!(passed(&of_windows, "soak", VARIANT) && passed(&of_windows, "bench", VARIANT));
+        linux_prepared(&f);
+        let both = owed(&f);
+        assert_eq!(both.variants(), [LINUX, VARIANT]);
+        // what the record held of Windows is as it was: each item with its result, and the variant's binary
+        for item in &of_windows.items {
+            assert!(both.items.contains(item), "{item:?} in {both:?}");
+        }
+        assert_eq!(both.binaries.get(VARIANT), of_windows.binaries.get(VARIANT));
+        assert_eq!(both.binaries.get(LINUX), Some(&f.binary_on("linux")));
+        assert!(passed(&both, "soak", LINUX));
+        assert_eq!(
+            both.item(fu::kind("bench").unwrap(), Some(LINUX))
+                .map(|item| &item.state),
+            Some(&fu::State::Owed)
+        );
+        // Linux first, then Windows: the same record, byte for byte
+        let g = checkout();
+        linux_prepared(&g);
+        let of_linux = owed(&g);
+        assert_eq!(of_linux.variants(), [LINUX]);
+        assert!(passed(&of_linux, "soak", LINUX));
+        windows_prepared(&g);
+        let other = owed(&g);
+        for item in &of_linux.items {
+            assert!(other.items.contains(item), "{item:?} in {other:?}");
+        }
+        assert_eq!(other.binaries.get(LINUX), of_linux.binaries.get(LINUX));
+        assert_eq!(other, both);
+        assert_eq!(
+            read(&fu::record_path(&g.repo, OWING)),
+            read(&fu::record_path(&f.repo, OWING))
+        );
+    }
+
+    /// Windows and Linux are prepared in a checkout each. Nothing joins two records: the record of the first
+    /// checkout is carried into the second before its `prepare`, or no draft is made.
+    #[test]
+    fn test_the_follow_up_record_is_carried_from_one_checkout_to_the_other() {
+        let on_linux = checkout();
+        let linux_dist = linux_prepared(&on_linux);
+        // not carried: the Windows checkout's record names Windows only, and no draft is made of the Linux folder
+        let alone = checkout();
+        let windows_dist = windows_prepared(&alone);
+        assert_eq!(owed(&alone).variants(), [VARIANT]);
+        assert_eq!(
+            fu::publish_problems(&alone.repo, &windows_dist, OWING),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            fu::publish_problems(&alone.repo, &linux_dist, OWING),
+            [format!(
+                "docs/perf/follow-up/{OWING}.json does not name {LINUX}, which the folder holds: prepare each \
+                 variant with this repository"
+            )]
+        );
+        // carried before the second prepare: one record of both, with what the first checkout recorded
+        let on_windows = checkout();
+        let carried = fu::record_path(&on_windows.repo, OWING);
+        fs::create_dir_all(carried.parent().unwrap()).unwrap();
+        fs::copy(fu::record_path(&on_linux.repo, OWING), &carried).unwrap();
+        let windows_dist = windows_prepared(&on_windows);
+        let record = owed(&on_windows);
+        assert_eq!(record.variants(), [LINUX, VARIANT]);
+        for item in &owed(&on_linux).items {
+            assert!(record.items.contains(item), "{item:?} in {record:?}");
+        }
+        assert_eq!(record.binaries.get(LINUX), owed(&on_linux).binaries.get(LINUX));
+        for dist in [&windows_dist, &linux_dist] {
+            assert_eq!(
+                fu::publish_problems(&on_windows.repo, dist, OWING),
+                Vec::<String>::new()
+            );
+        }
+    }
 }
 
 #[test]

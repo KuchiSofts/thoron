@@ -481,6 +481,26 @@ pub fn linux_programs_problems(files: &[(String, Vec<u8>)], variant: &str, updat
     found
 }
 
+/// Why a Linux release of `variant` may not follow the manifest `previous` (None: the channel's first manifest). A
+/// Windows release after the first gives the evidence of an update from the release before
+/// (`update_check_problems`). `prepare` cannot read the Linux update check's evidence yet, and a gate that cannot
+/// be asked is not passed: when the manifest before this one names the variant, there is a release that copies
+/// update from, and the release is refused. A variant's first release has nothing to update from.
+pub fn linux_update_problems(variant: &str, previous: Option<&Value>) -> Vec<String> {
+    let named = previous
+        .and_then(|before| before.get("packages"))
+        .and_then(|packages| packages.get(variant))
+        .is_some();
+    if !named {
+        return Vec::new();
+    }
+    vec![format!(
+        "the manifest before this one (--previous-manifest) names {variant}: copies of the release before would be \
+         offered this one, and prepare cannot read the evidence of the Linux update check yet. A Linux release \
+         after the variant's first is refused until it can (ROADMAP P3.23)"
+    )]
+}
+
 /// The checks of a Linux build's package before anything is made from it, each problem with the gate it is of,
 /// as a Windows build's are named: the list of files (`package`, the audit `preflight` runs on a Windows
 /// installer's archive), the product's name and the test key (`browser`), the processor (`programs`).

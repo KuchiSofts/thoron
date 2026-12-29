@@ -3553,6 +3553,76 @@ mod linux_manifest_tests {
         );
     }
 
+    /// A release after the first is tried on a copy of the release before: the update must work before it is
+    /// offered. `prepare` cannot read the Linux check's evidence yet, so it asks the manifest before this one
+    /// whether there is a release of the variant to update from, and refuses when there is.
+    #[test]
+    fn test_a_linux_release_after_one_of_its_variant_is_refused_until_its_update_check_is_read() {
+        let (before_thoron, thoron) = ("0.1.9", "0.1.10");
+        let f = ReleaseFixture::new();
+        *f.tags.borrow_mut() = vec!["v0.1.5".into()];
+        // the release before, twice: as a Windows release, and as the first Linux release (--first-manifest)
+        f.set_version(BUILD, Some(before_thoron));
+        let of_windows = f.dist.with_file_name("dist-before-windows");
+        let (code, out, err) = f.prepare_with(
+            &f.with_manifest(&[]),
+            Prep {
+                dist: Some(of_windows.clone()),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        linux_build(&f, BUILD, before_thoron);
+        let of_linux = f.dist.with_file_name("dist-before-linux");
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), linux(&of_linux, BUILD), |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+        f.tags.borrow_mut().push(format!("v{before_thoron}"));
+        // this release, after each of them
+        linux_build(&f, NEXT_BUILD, thoron);
+        let after = |before: &Path, dist: &Path| {
+            f.prepare_with(
+                &f.with_manifest(&argv!["--previous-manifest", before.join("update.json")]),
+                Prep {
+                    previous: Some(BUILD.into()),
+                    clock: Some(now() + DAY),
+                    ..linux(dist, NEXT_BUILD)
+                },
+                |_| {},
+            )
+        };
+        // the manifest before names no Linux variant: no copy of this variant has a release to update from
+        let first_with_linux = f.dist.with_file_name("dist-first-with-linux");
+        let (code, out, err) = after(&of_windows, &first_with_linux);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(first_with_linux.join("update.json").is_file());
+        // it names this variant: copies of it would be offered an update nobody is shown to have tried
+        let (code, out, err) = after(&of_linux, &f.dist);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains(&format!(
+                "release: update: the manifest before this one (--previous-manifest) names {LINUX}: copies of the \
+                 release before would be offered this one, and prepare cannot read the evidence of the Linux update \
+                 check yet. A Linux release after the variant's first is refused until it can (ROADMAP P3.23)\n"
+            )),
+            "{err}"
+        );
+        assert!(
+            out.contains("release: 1 problem(s); nothing was packaged"),
+            "{out}{err}"
+        );
+        f.assert_nothing_packaged(None);
+        // the gate reads the manifest it is given: another Linux variant's first release has none before it
+        let (raw, signature) = f.manifest(Some(&of_linux));
+        let before = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        assert_eq!(rel::linux_update_problems(LINUX, None), Vec::<String>::new());
+        assert_eq!(
+            rel::linux_update_problems("linux-x64-sse4", Some(&before)),
+            Vec::<String>::new()
+        );
+        assert_eq!(rel::linux_update_problems(LINUX, Some(&before)).len(), 1);
+    }
+
     /// The package is what the checks read. Without one package that can be read, nothing is judged by what is
     /// left in the out folder.
     #[test]

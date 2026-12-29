@@ -288,7 +288,11 @@ other name unresolvable) with a certificate made for this run and trusted by thi
 update manifest signed on this PC (the private key never enters the machine) whose `portable` entry names the next
 version's update .zip, made as a release makes it (thoron-release portable-linux update-zip). As on Windows
 (thoron-qa-mail about-updater-states-check) the next version is this build's package with its version folder named
-as the next version (and, for --crashed-starts and --profile-question, the version the program tells too). Then:
+as the next version (and, for --crashed-starts and --profile-question, the version the program tells too). The
+manifest names that package under the variant the archive tells itself, in its file `variant` (linux-x64-avx2,
+linux-x64-sse4 or linux-arm64-armv8): a copy asks for its own variant and is offered nothing under another. An
+archive without that file, or of a variant no Linux package is made for, is refused before the machine is touched.
+Then:
 
     first start  Thoron starts, makes its profile and is closed; thoron-profile-check takes its snapshot
     update       The copy is given a share of 1 (the whole 48 hours) in its take-up record (`Application/Update/
@@ -366,10 +370,10 @@ keep the profile. Each time the browser starts again through the package's launc
 pictures of the page in the machine's out folder: <case>-drive-page.png, -warning.png and -second-warning.png. No
 process may ask for root.
 
-    thoron-qa-linux linux-browser-update-check --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
+    thoron-qa-linux linux-browser-update-check --archive <thoron-*-linux-*-portable.tar.xz>
         --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
-        [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled] | --badge |
-        --two-at-once | --crashed-starts | --profile-question | --go-back]
+        --linux-tools <folder> [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled] |
+        --badge | --two-at-once | --crashed-starts | --profile-question | --go-back]
 Exit status 0 only when every step passes.
 "#;
 

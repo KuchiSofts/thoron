@@ -41,7 +41,6 @@ pub use crate::texts::{
     BROWSER_UPDATE_TWO_SCRIPT as TWO_SCRIPT,
 };
 
-pub const VARIANT: &str = "linux-x64-avx2";
 pub const PORT: u16 = 4443;
 pub const DEVTOOLS: u16 = 9335;
 /// `--two-at-once` (ROADMAP P3.36): the DevTools port of the copy's second browser.
@@ -126,20 +125,75 @@ pub fn renamed_archive(source: &Path, version: &str, newer: &str, target: &Path,
     Ok(target.to_path_buf())
 }
 
-/// The version folder the package holds (the one `current` names).
-pub fn archive_version(archive: &Path) -> Result<String> {
-    let raw = pl::read_tar_xz(archive).map_err(|e| value_error(e.0))?;
-    let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
-    let (member, data) = members
-        .iter()
-        .rev()
-        .find(|m| m.0.name == CURRENT)
-        .ok_or_else(|| Error::Key(format!("\"filename '{CURRENT}' not found\"")))?;
+/// The file of a package that names its variant, the one its copies ask the manifest for: where the release tool
+/// writes it.
+fn variant_file() -> String {
+    format!("{}/{}", pl::FOLDER, pl::VARIANT_FILE)
+}
+
+/// The members of a package, each with its data.
+type Members<'a> = [(tar::Header, &'a [u8])];
+
+/// The member called `name` as unpacking leaves it: the last of that name.
+fn member_of<'a, 'b>(members: &'a Members<'b>, name: &str) -> Option<&'a (tar::Header, &'b [u8])> {
+    members.iter().rev().find(|m| m.0.name == name)
+}
+
+fn version_of(members: &Members) -> Result<String> {
+    let (member, data) =
+        member_of(members, CURRENT).ok_or_else(|| Error::Key(format!("\"filename '{CURRENT}' not found\"")))?;
     if !member.is_file() {
         return Err(value_error("the package has no Application/current"));
     }
     let text = String::from_utf8(data.to_vec()).map_err(|e| value_error(e.to_string()))?;
     Ok(py::strip(&text).to_string())
+}
+
+/// The version folder the package holds (the one `current` names).
+pub fn archive_version(archive: &Path) -> Result<String> {
+    let raw = pl::read_tar_xz(archive).map_err(|e| value_error(e.0))?;
+    version_of(&pl::tar_members(&raw).map_err(|e| value_error(e.0))?)
+}
+
+/// The name of a file without its folder: what is said of a file the command line names.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// What a portable package says of itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Package {
+    /// The version folder `current` names.
+    pub version: String,
+    /// The variant its copies ask the manifest for (`ThoronPortable/variant`).
+    pub variant: String,
+}
+
+/// [`Package`] of a portable .tar.xz. One without the file `variant`, or of a variant no Linux package is made
+/// for, is refused: the manifest of a check must name the variant the copy asks for, and a guess would offer an
+/// SSE4 copy nothing (or, worse, pass a check that proved nothing of it).
+pub fn package_of(archive: &Path) -> Result<Package> {
+    let raw = pl::read_tar_xz(archive).map_err(|e| value_error(e.0))?;
+    let members = pl::tar_members(&raw).map_err(|e| value_error(e.0))?;
+    let version = version_of(&members)?;
+    let (name, variant_file) = (file_name(archive), variant_file());
+    let variant = match member_of(&members, &variant_file) {
+        Some((member, data)) if member.is_file() => py::strip(&String::from_utf8_lossy(data)).to_string(),
+        _ => {
+            return Err(value_error(format!(
+                "{name} has no {variant_file}, so the variant its copies ask the manifest for is not known"
+            )))
+        }
+    };
+    if !pl::VARIANT_NAMES.contains(&variant.as_str()) {
+        return Err(value_error(format!(
+            "{name}: {variant_file} says {variant:?}, which is none of the variants a Linux package is made for ({})",
+            pl::VARIANT_NAMES.join(", ")
+        )));
+    }
+    Ok(Package { version, variant })
 }
 
 /// The machine's folder: the older package, the stand-in's files (the next version's package, the signed
@@ -162,6 +216,8 @@ struct Next<'a> {
     into: &'a str,
     version: &'a str,
     thoron: &'a str,
+    /// The variant its package is of: the one the manifest names it under.
+    variant: &'a str,
     /// Its program tells `version` too, not only its folder's name.
     relabel: bool,
 }
@@ -169,23 +225,25 @@ struct Next<'a> {
 /// `next` made: the archive's package with its version folder renamed to that version, and its manifest (applied by
 /// `older` and later) signed by `key`.
 fn release(archive: &Path, folder: &Path, older: &str, next: &Next, key: &[u8; 32]) -> Result<()> {
-    let Next { version, thoron, .. } = *next;
+    let Next {
+        version,
+        thoron,
+        variant,
+        ..
+    } = *next;
     let made = folder.join("next");
     let into = &folder.join(next.into);
     fs::create_dir_all(&made)?;
     fs::create_dir_all(into)?;
-    let renamed = made.join(pl::tar_name(version, VARIANT));
+    let renamed = made.join(pl::tar_name(version, variant));
     let renamed = renamed_archive(archive, older, version, &renamed, next.relabel)?;
     let package = pl::update_zip(&renamed, into).map_err(|e| value_error(e.0))?;
     fs::remove_file(&renamed)?;
-    let name = package
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let name = file_name(&package);
     let url = format!("https://github.com/{GH_REPO}/releases/download/v{thoron}/{name}");
     let full = mf::file_entry(&package, &url)?;
     let entry = thoron_common::pyjson::Value::map([(
-        VARIANT,
+        variant,
         thoron_common::pyjson::Value::map([("portable", thoron_common::pyjson::Value::map([("full", full)]))]),
     )]);
     let (raw, sig) = signed_packages(version, entry, Some(older), key, thoron)?;
@@ -197,7 +255,10 @@ fn release(archive: &Path, folder: &Path, older: &str, next: &Next, key: &[u8; 3
 /// [`prepare`] with the machine's script `script` (that of `--badge`, `--two-at-once`, `--crashed-starts`,
 /// `--profile-question` or `--go-back`).
 pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str) -> Result<(String, String, String)> {
-    let older = archive_version(archive)?;
+    let Package {
+        version: older,
+        variant,
+    } = package_of(archive)?;
     let newer = if script == QUESTION_SCRIPT || script == GO_BACK_SCRIPT {
         next_major(&older)?
     } else {
@@ -221,6 +282,7 @@ pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str)
             into: "www",
             version: &newer,
             thoron: NEWER_THORON,
+            variant: &variant,
             relabel: script == CRASHED_SCRIPT || script == QUESTION_SCRIPT,
         };
         release(archive, folder, &older, &next, key)?;
@@ -1010,6 +1072,41 @@ pub struct Options {
     pub linux_tools: PathBuf,
 }
 
+/// The five runs that are no plain update.
+const CASES: [&str; 5] = [
+    "--badge",
+    "--two-at-once",
+    "--crashed-starts",
+    "--profile-question",
+    "--go-back",
+];
+
+/// Why the options given do not go together (`given(name)`: the option is on the command line), None when they do.
+pub fn refusal(given: &dyn Fn(&str) -> bool) -> Option<String> {
+    if given("--scheduled") && !given("--per-user") {
+        return Some("--scheduled needs --per-user: only the per-user install has the timer".into());
+    }
+    let runs = usize::from(given("--per-user")) + CASES.iter().filter(|name| given(name)).count();
+    if runs > 1 {
+        return Some(
+            "--per-user, --badge, --two-at-once, --crashed-starts, --profile-question and --go-back are runs of \
+             their own: give one of them"
+                .into(),
+        );
+    }
+    None
+}
+
+/// What is settled on this PC before the machine is touched, in this order: the options go together
+/// ([`refusal`]), and the package names a variant ([`package_of`]).
+pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<()> {
+    if let Some(text) = refusal(given) {
+        return Err(value_error(text));
+    }
+    package_of(&a.archive)?;
+    Ok(())
+}
+
 pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut key = test_key();
     if let Some(path) = &a.manifest_key {
@@ -1177,36 +1274,6 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    if a.flag("--scheduled") && !a.flag("--per-user") {
-        let usage = thoron_common::pyargs::usage(&prog, &opts, None);
-        return cli::error(
-            &usage,
-            &prog,
-            "--scheduled needs --per-user: only the per-user install has the timer",
-            err,
-        );
-    }
-    let runs = [
-        "--per-user",
-        "--badge",
-        "--two-at-once",
-        "--crashed-starts",
-        "--profile-question",
-        "--go-back",
-    ]
-    .iter()
-    .filter(|name| a.flag(name))
-    .count();
-    if runs > 1 {
-        let usage = thoron_common::pyargs::usage(&prog, &opts, None);
-        return cli::error(
-            &usage,
-            &prog,
-            "--per-user, --badge, --two-at-once, --crashed-starts, --profile-question and --go-back are runs of \
-             their own: give one of them",
-            err,
-        );
-    }
     let path = |name: &str| PathBuf::from(a.get(name).unwrap_or_default());
     let options = Options {
         archive: path("--archive"),
@@ -1232,5 +1299,12 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         },
         linux_tools: path("--linux-tools"),
     };
-    main(&options, out, err)
+    // nothing of the machine is touched before the command line and its package are settled
+    match settled(&|name| a.flag(name), &options) {
+        Ok(()) => main(&options, out, err),
+        Err(e) => {
+            let usage = thoron_common::pyargs::usage(&prog, &opts, None);
+            cli::error(&usage, &prog, &e.to_string(), err)
+        }
+    }
 }

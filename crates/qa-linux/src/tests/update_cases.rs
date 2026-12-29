@@ -15,6 +15,7 @@ use thoron_release::portable_linux as pl;
 use thoron_release::zip;
 use thoron_update_manifest as mf;
 
+use super::browser_update::VARIANT;
 use super::{reader, Temp};
 use crate::browser_update::*;
 use crate::update_cases::*;

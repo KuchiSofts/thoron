@@ -15,11 +15,24 @@ use thoron_update_manifest as mf;
 use super::{reader, Temp};
 use crate::browser_update::*;
 
-const OLDER: &str = "159.0.8154.1300";
-const NEWER: &str = "159.0.8154.1301";
+pub(super) const OLDER: &str = "159.0.8154.1300";
+pub(super) const NEWER: &str = "159.0.8154.1301";
+/// The variant of the stand-in package where a test asks for no other. The check itself has no default: it reads
+/// the package's.
+pub(super) const VARIANT: &str = "linux-x64-avx2";
 
-/// A small stand-in for the portable package: the launcher, `current`, one version folder with a link.
+/// A small stand-in for the portable package: the launcher, `current`, its variant, one version folder with a link.
 pub(super) fn package(path: &Path, link: bool) -> PathBuf {
+    packed(path, OLDER, Some(VARIANT), link)
+}
+
+/// The browser program of the stand-in package of `version`.
+pub(super) fn program_of(version: &str) -> Vec<u8> {
+    format!("\x7fELF name={version}\0").into_bytes()
+}
+
+/// [`package`] of `version`, with the file `variant` when one is given.
+pub(super) fn packed(path: &Path, version: &str, variant: Option<&str>, link: bool) -> PathBuf {
     let mut raw = Vec::new();
     {
         let mut t = tar::Writer::new(&mut raw, tar::Format::Pax);
@@ -29,24 +42,26 @@ pub(super) fn package(path: &Path, link: bool) -> PathBuf {
             t.add_data(&info, data).unwrap();
         };
         add("ThoronPortable/thoron", b"#!/bin/sh\n", 0o755);
+        if let Some(variant) = variant {
+            add("ThoronPortable/variant", format!("{variant}\n").as_bytes(), 0o644);
+        }
         add(
             "ThoronPortable/Application/current",
-            format!("{OLDER}\n").as_bytes(),
+            format!("{version}\n").as_bytes(),
             0o644,
         );
         drop(add);
-        let mut folder = tar::Header::new(&format!("ThoronPortable/Application/{OLDER}"));
+        let mut folder = tar::Header::new(&format!("ThoronPortable/Application/{version}"));
         folder.kind = tar::DIRECTORY;
         t.add(&folder).unwrap();
-        let mut program = tar::Header::new(&format!("ThoronPortable/Application/{OLDER}/thoron"));
+        let mut program = tar::Header::new(&format!("ThoronPortable/Application/{version}/thoron"));
         program.mode = 0o755;
-        let program_data = format!("\x7fELF name={OLDER}\0");
-        t.add_data(&program, program_data.as_bytes()).unwrap();
+        t.add_data(&program, &program_of(version)).unwrap();
         if link {
             // the real package has none; the rename keeps one
-            let mut hard = tar::Header::new(&format!("ThoronPortable/Application/{OLDER}/thoron-link"));
+            let mut hard = tar::Header::new(&format!("ThoronPortable/Application/{version}/thoron-link"));
             hard.kind = tar::HARD_LINK;
-            hard.linkname = format!("ThoronPortable/Application/{OLDER}/thoron");
+            hard.linkname = format!("ThoronPortable/Application/{version}/thoron");
             t.add(&hard).unwrap();
         }
         t.finish().unwrap();
@@ -64,7 +79,8 @@ fn waiting() -> thoron_common::pyjson::Value {
     json!({"line": TAKE_UP_LINE, "served": [], "folders": [OLDER, "Update", "current"], "pressed": "pressed"})
 }
 
-fn good() -> Vec<(&'static str, String)> {
+/// The results of a run in which nothing is wrong.
+pub(super) fn good() -> Vec<(&'static str, String)> {
     let drive = json!({"texts": ["Checking for updates", TAKE_UP_LINE, "Checking for updates",
                                  "Updating Thoron (40%)", "Nearly up to date! Relaunch Thoron to finish updating."],
                        "take_up": waiting()});

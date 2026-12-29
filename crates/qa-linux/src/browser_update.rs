@@ -26,6 +26,7 @@ use thoron_qa::linux_package_check::{read, wsl_path};
 use thoron_qa::py;
 use thoron_qa::wsl_test_vm as vm;
 use thoron_release::portable_linux as pl;
+use thoron_release::release::follow_up::is_sha256;
 use thoron_update_manifest as mf;
 
 use crate::cert;
@@ -169,6 +170,8 @@ pub struct Package {
     pub version: String,
     /// The variant its copies ask the manifest for (`ThoronPortable/variant`).
     pub variant: String,
+    /// The SHA-256 of its browser, `Application/<version>/thoron`; None when it holds no such file.
+    pub program_sha256: Option<String>,
 }
 
 /// [`Package`] of a portable .tar.xz. One without the file `variant`, or of a variant no Linux package is made
@@ -193,7 +196,97 @@ pub fn package_of(archive: &Path) -> Result<Package> {
             pl::VARIANT_NAMES.join(", ")
         )));
     }
-    Ok(Package { version, variant })
+    let program = format!("{}/{}/{version}/{}", pl::FOLDER, pl::BROWSER_DIR, pl::PROGRAM);
+    let program_sha256 = member_of(&members, &program)
+        .filter(|(member, _)| member.is_file())
+        .map(|(_, data)| thoron_qa::binary::bytes_sha256(data));
+    Ok(Package {
+        version,
+        variant,
+        program_sha256,
+    })
+}
+
+/// An update from the last release's package to this build's (`--previous`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Update {
+    /// The version of `--previous`: what the copy in the machine is.
+    pub older: String,
+    /// The version of `--archive`: what the copy is offered.
+    pub newer: String,
+    pub variant: String,
+    /// The SHA-256 of `Application/<newer>/thoron` of `--archive`: the program an updated copy runs.
+    pub program_sha256: String,
+    /// The SHA-256 of `Application/<older>/thoron` of `--previous`.
+    pub previous_sha256: String,
+    /// The file name of `--previous`.
+    pub previous_name: String,
+}
+
+/// The four numbers of a package's version, to compare. Plain digits only: the version goes into the evidence.
+fn version_key(version: &str) -> Result<[u32; 4]> {
+    if !version.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return Err(value_error(format!("not a four-part version: {}", repr(version))));
+    }
+    thoron_release::version::key(version).map_err(|e| value_error(e.0))
+}
+
+/// [`Update`] of the two packages of `--previous` and `--archive`, or why the one is no update of the other: two
+/// variants (a copy takes the package of its own), or a version that is not higher (a copy is not offered it, and
+/// the check would wait for an update that never comes).
+pub fn update_of(previous: &Path, archive: &Path) -> Result<Update> {
+    let (last, this) = (package_of(previous)?, package_of(archive)?);
+    if last.variant != this.variant {
+        return Err(value_error(format!(
+            "--previous is a {} package and --archive a {} one: a copy takes the package of its own variant",
+            last.variant, this.variant
+        )));
+    }
+    let (from, to) = (version_key(&last.version)?, version_key(&this.version)?);
+    if to == from {
+        return Err(value_error(format!(
+            "--previous and --archive are both of {}: --previous is the last release's package, --archive this \
+             build's",
+            last.version
+        )));
+    }
+    if to < from {
+        return Err(value_error(format!(
+            "--archive is of {}, which is lower than {} of --previous: a copy of the last release is not offered it",
+            this.version, last.version
+        )));
+    }
+    let program = |file: &Path, package: &Package| {
+        package.program_sha256.clone().ok_or_else(|| {
+            value_error(format!(
+                "{} has no Application/{}/thoron",
+                file_name(file),
+                package.version
+            ))
+        })
+    };
+    Ok(Update {
+        program_sha256: program(archive, &this)?,
+        previous_sha256: program(previous, &last)?,
+        previous_name: file_name(previous),
+        older: last.version,
+        newer: this.version,
+        variant: this.variant,
+    })
+}
+
+/// With `--previous`, `--deb` is the last release's too: the machine then has what that release needed and no
+/// more, so a library the new build newly needs shows as a browser that does not start after the update. Its
+/// version is held against the package's, as `linux-apparmor-vm-check` holds its `.deb`.
+pub fn held_deb(deb: &Path, older: &str) -> Result<()> {
+    let version = crate::apparmor::deb_version(deb)?;
+    if version != older {
+        return Err(value_error(format!(
+            "--deb is of {version}, not of {older} as --previous is: with --previous it is the last release's \
+             .deb, so that the machine has what that release needed and no more"
+        )));
+    }
+    Ok(())
 }
 
 /// The machine's folder: the older package, the stand-in's files (the next version's package, the signed
@@ -210,7 +303,17 @@ fn next_major(version: &str) -> Result<String> {
         .ok_or_else(|| value_error(format!("{version:?} is not a version")))
 }
 
-/// A release after the archive's own.
+/// What the package of a release after the copy's own is made of.
+#[derive(Clone, Copy)]
+enum Made {
+    /// The archive with its version folder renamed to the release's version; with `relabel` its program tells
+    /// that version too, not only its folder's name.
+    Renamed { relabel: bool },
+    /// The archive as it is, which is of the release's version (`--previous`): nothing in it is changed.
+    Itself,
+}
+
+/// A release after the copy's own.
 struct Next<'a> {
     /// The folder of the machine's folder it goes to.
     into: &'a str,
@@ -218,12 +321,11 @@ struct Next<'a> {
     thoron: &'a str,
     /// The variant its package is of: the one the manifest names it under.
     variant: &'a str,
-    /// Its program tells `version` too, not only its folder's name.
-    relabel: bool,
+    made: Made,
 }
 
-/// `next` made: the archive's package with its version folder renamed to that version, and its manifest (applied by
-/// `older` and later) signed by `key`.
+/// `next` made of the archive: its package under the name a release gives it, from that the `.zip` the updater
+/// takes, and its manifest (applied by `older` and later) signed by `key`.
 fn release(archive: &Path, folder: &Path, older: &str, next: &Next, key: &[u8; 32]) -> Result<()> {
     let Next {
         version,
@@ -235,10 +337,18 @@ fn release(archive: &Path, folder: &Path, older: &str, next: &Next, key: &[u8; 3
     let into = &folder.join(next.into);
     fs::create_dir_all(&made)?;
     fs::create_dir_all(into)?;
-    let renamed = made.join(pl::tar_name(version, variant));
-    let renamed = renamed_archive(archive, older, version, &renamed, next.relabel)?;
-    let package = pl::update_zip(&renamed, into).map_err(|e| value_error(e.0))?;
-    fs::remove_file(&renamed)?;
+    // the name tells `update_zip` the version and the variant
+    let named = made.join(pl::tar_name(version, variant));
+    match next.made {
+        Made::Renamed { relabel } => {
+            renamed_archive(archive, older, version, &named, relabel)?;
+        }
+        Made::Itself => {
+            fs::copy(archive, &named)?;
+        }
+    }
+    let package = pl::update_zip(&named, into).map_err(|e| value_error(e.0))?;
+    fs::remove_file(&named)?;
     let name = file_name(&package);
     let url = format!("https://github.com/{GH_REPO}/releases/download/v{thoron}/{name}");
     let full = mf::file_entry(&package, &url)?;
@@ -258,19 +368,14 @@ pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str)
     let Package {
         version: older,
         variant,
+        ..
     } = package_of(archive)?;
     let newer = if script == QUESTION_SCRIPT || script == GO_BACK_SCRIPT {
         next_major(&older)?
     } else {
         bump(&older, 1)?
     };
-    if folder.exists() {
-        fs::remove_dir_all(folder)?;
-    }
-    for name in ["www", "tls"] {
-        fs::create_dir_all(folder.join(name))?;
-    }
-    files::copy2(archive, &folder.join("older.tar.xz"))?;
+    started(folder, archive)?;
     if script == GO_BACK_SCRIPT {
         // two later releases, whose version folders the script puts in place itself
         let minor = bump(&older, 1)?;
@@ -283,7 +388,9 @@ pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str)
             version: &newer,
             thoron: NEWER_THORON,
             variant: &variant,
-            relabel: script == CRASHED_SCRIPT || script == QUESTION_SCRIPT,
+            made: Made::Renamed {
+                relabel: script == CRASHED_SCRIPT || script == QUESTION_SCRIPT,
+            },
         };
         release(archive, folder, &older, &next, key)?;
         if script == CRASHED_SCRIPT {
@@ -308,6 +415,24 @@ pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str)
             )?;
         }
     }
+    Ok((older, newer, finished(folder, script)?))
+}
+
+/// The machine's folder begun anew: the stand-in's two folders, and `copy`, the package the machine unpacks.
+fn started(folder: &Path, copy: &Path) -> Result<()> {
+    if folder.exists() {
+        fs::remove_dir_all(folder)?;
+    }
+    for name in ["www", "tls"] {
+        fs::create_dir_all(folder.join(name))?;
+    }
+    files::copy2(copy, &folder.join("older.tar.xz"))?;
+    Ok(())
+}
+
+/// What every run's folder ends with: the certificate, the page's reader, the take-up records and `script`.
+/// Returns the SPKI.
+fn finished(folder: &Path, script: &str) -> Result<String> {
     let (_, _, spki) = cert::certificate(&folder.join("tls"))?;
     files::write_text_newline(&folder.join("read_status.js"), READ_STATUS, "\n")?;
     // the copy's take-up records (ROADMAP P3.29), which the script puts in its update folder: its whole turn, then
@@ -320,7 +445,23 @@ pub fn prepare_with(archive: &Path, folder: &Path, key: &[u8; 32], script: &str)
         .replace("@UI_DEVTOOLS@", &UI_DEVTOOLS.to_string())
         .replace("@PORT@", &PORT.to_string());
     fs::write(folder.join("check.sh"), vm::waiting_for_dpkg_lock(&script))?;
-    Ok((older, newer, spki))
+    Ok(spki)
+}
+
+/// [`prepare`] for an update from the last release (`--previous`): the copy the machine unpacks is `previous`, and
+/// the stand-in offers it the update `.zip` a release makes of `archive`, which is not renamed and whose version
+/// is its own. `update` is what [`update_of`] said of the two. Returns the SPKI.
+pub fn prepare_from(update: &Update, previous: &Path, archive: &Path, folder: &Path, key: &[u8; 32]) -> Result<String> {
+    started(folder, previous)?;
+    let next = Next {
+        into: "www",
+        version: &update.newer,
+        thoron: NEWER_THORON,
+        variant: &update.variant,
+        made: Made::Itself,
+    };
+    release(archive, folder, &update.older, &next, key)?;
+    finished(folder, SCRIPT)
 }
 
 /// What the results say is wrong.
@@ -480,8 +621,56 @@ pub fn drive_results(text: &str) -> Value {
     py::loads(if text.is_empty() { "{}" } else { text }).unwrap_or_else(|_| json!({}))
 }
 
+/// What is wrong with the program that ran after the relaunch: `ran` is its SHA-256 as the machine brought it
+/// back (of `/proc/<pid>/exe`, so of the file the process runs and not of a name), `package` that of
+/// `Application/<newer>/thoron` in `--archive`. A folder of the right name proves a name; this proves the update
+/// left the build that was checked.
+pub fn ran_problems(ran: &str, package: &str, newer: &str) -> Vec<String> {
+    if !is_sha256(ran) {
+        return vec!["relaunch: the SHA-256 of the program that ran could not be read".into()];
+    }
+    if ran != package {
+        return vec![format!(
+            "relaunch: the program that ran is not Application/{newer}/thoron of --archive: its SHA-256 is {ran}, the \
+             package's {package}"
+        )];
+    }
+    Vec::new()
+}
+
+/// What the results of an update from the last release say is wrong, and the SHA-256 of the program that ran after
+/// the relaunch as the machine brought it back: [`problems`], then [`ran_problems`]. `hide` are the folders of this
+/// PC ([`private_of`]), hidden in every text the machine wrote before [`problems`] cuts any of it into a problem:
+/// hidden afterwards, a folder's name the cut went through would leave its rest in the evidence. Folders only,
+/// which begin with a drive or with /mnt: a name could be a word the results are judged by.
+pub fn problems_from(
+    read: ReadFn,
+    update: &Update,
+    per_user: bool,
+    scheduled: bool,
+    hide: &[String],
+) -> Result<(Vec<String>, String)> {
+    let told = |name: &str| hide.iter().fold(read(name), |text, word| hidden(&text, word));
+    let mut found = problems(&told, &update.older, &update.newer, per_user, scheduled)?;
+    let ran = read("running-sha256.txt");
+    found.extend(ran_problems(&ran, &update.program_sha256, &update.newer));
+    Ok((found, ran))
+}
+
+/// An update from the last release, as a run is given it (`--previous`).
+pub struct Last<'a> {
+    /// The last release's package.
+    pub package: &'a Path,
+    /// What [`update_of`] said of it and the archive.
+    pub update: &'a Update,
+    /// The folders of this PC to hide in what the machine wrote ([`problems_from`]); none without `--evidence`.
+    pub hide: &'a [String],
+}
+
 /// One machine: put back to its clean state, the copy updated through the stand-in; (what failed, older, newer,
-/// the lines the About page showed).
+/// the lines the About page showed, the SHA-256 of the program that ran after the relaunch as the machine brought
+/// it back, "" without `last`). With `last` the copy is the last release's and the offer the archive itself; the
+/// program that ran is then held to the archive's.
 #[allow(clippy::too_many_arguments)]
 pub fn run_machine(
     name: &str,
@@ -493,10 +682,18 @@ pub fn run_machine(
     per_user: bool,
     scheduled: bool,
     linux_tools: &Path,
-) -> Result<(Vec<String>, String, String, String)> {
+    last: Option<&Last>,
+) -> Result<(Vec<String>, String, String, String, String)> {
     vm::restore(root, name)?;
     let folder = work.join(name);
-    let (older, newer, spki) = prepare(archive, &folder, key)?;
+    let (older, newer, spki) = match last {
+        Some(last) => (
+            last.update.older.clone(),
+            last.update.newer.clone(),
+            prepare_from(last.update, last.package, archive, &folder, key)?,
+        ),
+        None => prepare(archive, &folder, key)?,
+    };
     let tools = folder.join("tools");
     machine::linux_tools(linux_tools, &tools, &PROGRAMS)?;
     let args = vec![
@@ -512,7 +709,11 @@ pub fn run_machine(
     let done = machine::as_root(name, &args, 3600.0)?;
     machine::keep(&folder.join("run-output.txt"), &done)?;
     let out = folder.join("out");
-    let found = problems(&|n| read(&out, n), &older, &newer, per_user, scheduled)?;
+    let results = |n: &str| read(&out, n);
+    let (found, ran) = match last {
+        Some(last) => problems_from(&results, last.update, per_user, scheduled, last.hide)?,
+        None => (problems(&results, &older, &newer, per_user, scheduled)?, String::new()),
+    };
     // `" | ".join(json.loads(...).get("texts", []))`: texts only, as Python's join takes them
     let drive = drive_results(&read(&out, "drive-update.json"));
     let texts = py::get_of(&drive, "texts")?.cloned().unwrap_or_else(|| json!([]));
@@ -528,7 +729,7 @@ pub fn run_machine(
             }
         }
     }
-    Ok((found, older, newer, joined.join(" | ")))
+    Ok((found, older, newer, joined.join(" | "), ran))
 }
 
 /// What a run of `--badge`, `--two-at-once`, `--crashed-starts`, `--profile-question` or `--go-back` proves.
@@ -1055,6 +1256,152 @@ pub fn drive(what: &str, port: u16, out: &Path, read_file: &Path, app: &Path) ->
     Ok(())
 }
 
+// ----- the evidence -----------------------------------------------------------------------------------------------
+
+/// The check's name, the head of its verdict line.
+const TITLE: &str = "LINUX BROWSER UPDATE CHECK";
+
+/// What stands for a text of this PC in the evidence.
+const HIDDEN: &str = "<hidden>";
+
+/// Ends a line, or moves to a new one, for some reader: every control character (line feed, carriage return, tab,
+/// vertical tab, form feed, the separators, NEL) and the two Unicode line and paragraph separators.
+fn breaks(c: char) -> bool {
+    c.is_control() || c == '\u{2028}' || c == '\u{2029}'
+}
+
+/// `text` as one line: what would break it becomes ` | `. A problem holds what the machine printed (apt's last
+/// lines, the profile check's), and the evidence is read by its lines' heads: no text of the machine's may start a
+/// line of its own there, least of all a second `binary_sha256:` or a verdict.
+pub fn one_line(text: &str) -> String {
+    let parts: Vec<&str> = text.split(breaks).map(str::trim).filter(|p| !p.is_empty()).collect();
+    parts.join(" | ")
+}
+
+/// The texts of this PC that no problem's line of the evidence may carry: each of `folders` as Windows writes it,
+/// with forward slashes, and as the machine sees it under /mnt; and `names` (the computer's, which is the
+/// machine's host name too, and the user's). The longest first, so that a folder goes before a folder it is in. A
+/// text of under four characters is left (it would hide parts of words), and so is a name the machine's own users
+/// have: that one tells nothing of this PC.
+pub fn private_of(folders: &[&Path], names: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for folder in folders {
+        let text = folder.display().to_string();
+        let text = text.trim_end_matches(['\\', '/']);
+        out.push(text.replace('/', "\\"));
+        out.push(text.replace('\\', "/"));
+        if text.as_bytes().get(1) == Some(&b':') {
+            if let Ok(path) = wsl_path(Path::new(text)) {
+                out.push(path.trim_end_matches('/').to_string());
+            }
+        }
+    }
+    out.extend(
+        names
+            .iter()
+            .map(|name| name.trim().to_string())
+            .filter(|name| !["tester", "root"].contains(&name.to_lowercase().as_str())),
+    );
+    out.retain(|text| text.chars().count() >= 4);
+    out.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    out.dedup();
+    out
+}
+
+/// `text` with every `word` in it (whatever its ASCII letters' case) as [`HIDDEN`].
+fn hidden(text: &str, word: &str) -> String {
+    let (bytes, find) = (text.as_bytes(), word.as_bytes());
+    if find.is_empty() || bytes.len() < find.len() {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    let (mut at, mut kept) = (0, 0);
+    while at + find.len() <= bytes.len() {
+        // a match starts and ends between characters: the bytes of `word` that are not ASCII match themselves only
+        if bytes[at..at + find.len()].eq_ignore_ascii_case(find) {
+            out.push_str(&text[kept..at]);
+            out.push_str(HIDDEN);
+            at += find.len();
+            kept = at;
+        } else {
+            at += 1;
+        }
+    }
+    out.push_str(&text[kept..]);
+    out
+}
+
+/// The folders of this PC the command line names: with their names in a problem's text, the evidence would tell
+/// where the owner keeps things. The work folder and the `.deb` are named to the machine itself.
+pub fn host_folders(a: &Options) -> Vec<PathBuf> {
+    let parent = |file: &Path| machine::resolve(file).parent().map(Path::to_path_buf);
+    let mut out = vec![
+        machine::resolve(&a.work),
+        machine::resolve(&a.root),
+        machine::resolve(&a.linux_tools),
+    ];
+    out.extend(parent(&a.archive));
+    out.extend(parent(&a.deb));
+    for file in [&a.previous, &a.evidence, &a.manifest_key].into_iter().flatten() {
+        out.extend(parent(file));
+    }
+    out
+}
+
+/// The folders of this PC that a run with `--evidence` hides: those the command line names and the user's own.
+fn own_folders(a: &Options) -> Vec<PathBuf> {
+    let mut folders = host_folders(a);
+    folders.extend(std::env::var_os("USERPROFILE").map(PathBuf::from));
+    folders
+}
+
+/// The evidence of an update from the last release (ROADMAP P3.23), for `thoron-release release prepare` to read
+/// one day: each head once and in this order, unix line ends. `ran` is the SHA-256 of the program that ran after
+/// the relaunch as the machine brought it back; anything else there is written as unknown. Every problem is one
+/// line, without the texts of `private` ([`private_of`]).
+pub fn evidence_text(per_user: bool, update: &Update, ran: &str, problems: &[String], private: &[String]) -> String {
+    let mut lines = vec![
+        format!("Linux update check ({} linux-browser-update-check)", cli::PROGRAM),
+        format!("Copy: {}", if per_user { "per-user" } else { "portable" }),
+        format!("Variant: {}", one_line(&update.variant)),
+        format!("Build: {}", one_line(&update.newer)),
+        format!("From: {}", one_line(&update.older)),
+        thoron_qa::binary::line(if is_sha256(ran) { ran } else { "" }),
+        format!("previous_binary_sha256: {}", one_line(&update.previous_sha256)),
+        format!("Previous package: {}", one_line(&update.previous_name)),
+    ];
+    for problem in problems {
+        let text = private.iter().fold(one_line(problem), |text, word| hidden(&text, word));
+        lines.push(format!("Problem: {text}"));
+    }
+    lines.push(if problems.is_empty() {
+        format!("{TITLE}: PASSED")
+    } else {
+        format!("{TITLE}: FAILED ({} problem(s))", problems.len())
+    });
+    lines.join("\n") + "\n"
+}
+
+/// The evidence written as it is (unix line ends on any host), its folder made when it is not there.
+pub fn write_evidence(file: &Path, text: &str) -> Result<()> {
+    if let Some(folder) = file.parent().filter(|f| !f.as_os_str().is_empty()) {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(file, text)?;
+    Ok(())
+}
+
+/// The evidence file of an earlier run removed: a run that stops early then leaves none to be read as its own.
+pub fn remove_stale(file: &Path) -> Result<()> {
+    match fs::remove_file(file) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(Error::Os(format!(
+            "--evidence {}: what is there from an earlier run could not be removed ({e})",
+            file_name(file)
+        ))),
+        _ => Ok(()),
+    }
+}
+
 // ----- the command line -------------------------------------------------------------------------------------------
 
 /// The command line.
@@ -1070,6 +1417,10 @@ pub struct Options {
     /// `--badge`, `--two-at-once`, `--crashed-starts`, `--profile-question` or `--go-back` instead of an update.
     pub case: Option<Case>,
     pub linux_tools: PathBuf,
+    /// `--previous`: the last release's portable package, which the copy is then made of.
+    pub previous: Option<PathBuf>,
+    /// `--evidence`: where the evidence of an update from the last release is written.
+    pub evidence: Option<PathBuf>,
 }
 
 /// The five runs that are no plain update.
@@ -1086,6 +1437,7 @@ pub fn refusal(given: &dyn Fn(&str) -> bool) -> Option<String> {
     if given("--scheduled") && !given("--per-user") {
         return Some("--scheduled needs --per-user: only the per-user install has the timer".into());
     }
+    let case = CASES.iter().copied().find(|name| given(name));
     let runs = usize::from(given("--per-user")) + CASES.iter().filter(|name| given(name)).count();
     if runs > 1 {
         return Some(
@@ -1094,20 +1446,55 @@ pub fn refusal(given: &dyn Fn(&str) -> bool) -> Option<String> {
                 .into(),
         );
     }
+    if let Some(case) = case {
+        if given("--previous") {
+            return Some(format!(
+                "{case} takes no --previous: it makes its later releases of the archive itself; --previous goes \
+                 with the plain run and with --per-user"
+            ));
+        }
+        if given("--evidence") {
+            return Some(format!(
+                "{case} takes no --evidence: the evidence is of the plain run or of --per-user, with --previous"
+            ));
+        }
+    }
+    if given("--evidence") && given("--scheduled") {
+        return Some(
+            "--scheduled takes no --evidence: the evidence is of an update from the About page, with one relaunch"
+                .into(),
+        );
+    }
+    if given("--evidence") && !given("--previous") {
+        return Some(
+            "--evidence needs --previous: it is the evidence of an update from the last release's package".into(),
+        );
+    }
     None
 }
 
-/// What is settled on this PC before the machine is touched, in this order: the options go together
-/// ([`refusal`]), and the package names a variant ([`package_of`]).
-pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<()> {
+/// What is settled on this PC before the machine is touched, in this order: an evidence file of an earlier run is
+/// removed (whatever is refused next, it is not left to be read as this run's); the options go together
+/// ([`refusal`]); the package names a variant ([`package_of`]); and with `--previous` the two packages are an
+/// update ([`update_of`]) and the `.deb` is the last release's ([`held_deb`]). Returns that update.
+pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<Option<Update>> {
+    if let Some(file) = &a.evidence {
+        remove_stale(file)?;
+    }
     if let Some(text) = refusal(given) {
         return Err(value_error(text));
     }
-    package_of(&a.archive)?;
-    Ok(())
+    let Some(previous) = &a.previous else {
+        package_of(&a.archive)?;
+        return Ok(None);
+    };
+    let update = update_of(previous, &a.archive)?;
+    held_deb(&a.deb, &update.older)?;
+    Ok(Some(update))
 }
 
-pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+/// The check run; `update` is what [`settled`] returned for these options.
+pub fn main(a: &Options, update: Option<&Update>, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut key = test_key();
     if let Some(path) = &a.manifest_key {
         match mf::read_private_key(path) {
@@ -1129,8 +1516,24 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         machine::resolve(&a.archive),
         machine::resolve(&a.deb),
     );
+    let previous = a.previous.as_deref().map(machine::resolve);
+    // with --evidence, the folders of this PC are hidden in what the machine wrote before any of it is cut into a
+    // problem; the run's own lines then say `<hidden>` for them too
+    let folders = if a.evidence.is_some() {
+        own_folders(a)
+    } else {
+        Vec::new()
+    };
+    let folders: Vec<&Path> = folders.iter().map(PathBuf::as_path).collect();
+    let hide = private_of(&folders, &[]);
+    let last = previous.as_deref().zip(update).map(|(package, update)| Last {
+        package,
+        update,
+        hide: &hide,
+    });
     let found = match a.case {
-        Some(case) => run_case(&a.machine, &root, &work, &archive, &deb, &key, case, &a.linux_tools),
+        Some(case) => run_case(&a.machine, &root, &work, &archive, &deb, &key, case, &a.linux_tools)
+            .map(|(found, older, newer, texts)| (found, older, newer, texts, String::new())),
         None => run_machine(
             &a.machine,
             &root,
@@ -1141,9 +1544,10 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             a.per_user,
             a.scheduled,
             &a.linux_tools,
+            last.as_ref(),
         ),
     };
-    let (found, older, newer, texts) = match found {
+    let (found, older, newer, texts, ran) = match found {
         Ok(found) => found,
         Err(e) => return machine::stopped(err, &e),
     };
@@ -1154,13 +1558,18 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Some(Case::ProfileQuestion) => "portable copy, the question about the profile".to_string(),
         Some(Case::GoBack) => "portable and per-user copies, the About page's way back".to_string(),
         None => format!(
-            "{}{}",
+            "{}{}{}",
             if a.per_user {
                 "per-user install"
             } else {
                 "portable copy"
             },
-            if a.scheduled { ", scheduled run" } else { "" }
+            if a.scheduled { ", scheduled run" } else { "" },
+            if update.is_some() {
+                ", from the last release's package"
+            } else {
+                ""
+            }
         ),
     };
     let said = if texts.is_empty() { "(no page)" } else { &texts };
@@ -1172,7 +1581,21 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     for problem in &found {
         let _ = writeln!(out, "FAIL  {problem}");
     }
-    machine::verdict(out, "LINUX BROWSER UPDATE CHECK", found.len())
+    let code = machine::verdict(out, TITLE, found.len());
+    if let (Some(evidence), Some(update)) = (&a.evidence, update) {
+        // a failed run is written too, with its verdict: a file that is there is this run's, whatever it says.
+        // The computer's name (the machine's host name too) and the user's are hidden here, in the finished lines
+        let names: Vec<String> = ["COMPUTERNAME", "USERNAME"]
+            .iter()
+            .filter_map(|name| std::env::var(name).ok())
+            .collect();
+        let text = evidence_text(a.per_user, update, &ran, &found, &private_of(&folders, &names));
+        if let Err(e) = write_evidence(evidence, &text) {
+            return machine::stopped(err, &e);
+        }
+        let _ = writeln!(out, "evidence: {}", evidence.display());
+    }
+    code
 }
 
 fn helper(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
@@ -1248,7 +1671,7 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--archive", Kind::Text).required(),
         Opt::new("--deb", Kind::Text)
             .required()
-            .help("the same build's .deb, for what the browser depends on"),
+            .help("the same build's .deb, for what the browser depends on (with --previous: the last release's)"),
         Opt::new("--root", Kind::Text)
             .required()
             .help("the test machines' folder (wsl-test-vm --root)"),
@@ -1268,6 +1691,10 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--go-back", Kind::Flag)
             .help("the About page's way back on portable and per-user copies (ROADMAP P3.27)"),
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
+        Opt::new("--previous", Kind::Text)
+            .help("the last release's portable .tar.xz: the copy is that release's, and updates to --archive itself"),
+        Opt::new("--evidence", Kind::Text)
+            .help("write the evidence of the update to this file (with --previous; the plain run or --per-user)"),
     ];
     let prog = format!("{} linux-browser-update-check", cli::PROGRAM);
     let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {
@@ -1298,10 +1725,12 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             None
         },
         linux_tools: path("--linux-tools"),
+        previous: a.get("--previous").map(PathBuf::from),
+        evidence: a.get("--evidence").map(PathBuf::from),
     };
-    // nothing of the machine is touched before the command line and its package are settled
+    // nothing of the machine is touched before the command line and its packages are settled
     match settled(&|name| a.flag(name), &options) {
-        Ok(()) => main(&options, out, err),
+        Ok(update) => main(&options, update.as_ref(), out, err),
         Err(e) => {
             let usage = thoron_common::pyargs::usage(&prog, &opts, None);
             cli::error(&usage, &prog, &e.to_string(), err)

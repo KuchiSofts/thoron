@@ -62,6 +62,8 @@ fn options(archive: &Path) -> Options {
         scheduled: false,
         case: None,
         linux_tools: PathBuf::from("no-tools"),
+        previous: None,
+        evidence: None,
     }
 }
 

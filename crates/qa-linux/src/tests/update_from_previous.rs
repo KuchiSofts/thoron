@@ -1,0 +1,832 @@
+// Copyright 2026 KuchiSofts. Use of this source code is governed by a BSD-style license that can be found in the
+// LICENSE file.
+
+//! The tests of what `thoron-qa-linux linux-browser-update-check` does on this PC for an update from the last
+//! release (ROADMAP P3.23): `--previous` with its two packages and its `.deb`, the options that go together, the
+//! program that ran after the update, and the evidence file. None starts a machine or a browser.
+
+use std::path::{Path, PathBuf};
+
+use thoron_common::tar;
+use thoron_qa::about_updater_states_check::{bump, test_key};
+use thoron_qa::binary::bytes_sha256;
+use thoron_release::{portable_linux as pl, zip};
+
+use super::browser_update::{good, packed, program_of, NEWER as RAN_NEWER, OLDER as RAN_OLDER, VARIANT};
+use super::update_variant::{manifest, names_in, variants_of, SSE4};
+use super::{reader, Temp};
+use crate::browser_update::*;
+
+const LAST: &str = "160.0.8195.8001";
+const THIS: &str = "160.0.8195.8100";
+
+/// A stand-in for a `.deb`: an `ar` archive whose control file names `version`.
+fn deb(path: &Path, version: &str) -> PathBuf {
+    let mut control = Vec::new();
+    {
+        let mut t = tar::Writer::new(&mut control, tar::Format::Pax);
+        let text = format!("Package: thoron-browser\nVersion: {version}\nArchitecture: amd64\n");
+        let mut info = tar::Header::new("./control");
+        info.mode = 0o644;
+        t.add_data(&info, text.as_bytes()).unwrap();
+        t.finish().unwrap();
+    }
+    let mut ar = b"!<arch>\n".to_vec();
+    for (name, data) in [("debian-binary", b"2.0\n".to_vec()), ("control.tar", control)] {
+        let head = format!(
+            "{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
+            0,
+            0,
+            0,
+            "100644",
+            data.len()
+        );
+        assert_eq!(head.len(), 60);
+        ar.extend(head.as_bytes());
+        ar.extend(&data);
+        if data.len() % 2 == 1 {
+            ar.push(b'\n');
+        }
+    }
+    std::fs::write(path, ar).unwrap();
+    path.to_path_buf()
+}
+
+/// A package of `version` that holds no browser: the launcher, its variant and `current` alone.
+fn without_program(path: &Path, version: &str) -> PathBuf {
+    let mut raw = Vec::new();
+    {
+        let mut t = tar::Writer::new(&mut raw, tar::Format::Pax);
+        for (name, data) in [
+            ("ThoronPortable/thoron", "#!/bin/sh\n".to_string()),
+            ("ThoronPortable/variant", format!("{VARIANT}\n")),
+            ("ThoronPortable/Application/current", format!("{version}\n")),
+        ] {
+            t.add_data(&tar::Header::new(name), data.as_bytes()).unwrap();
+        }
+        t.finish().unwrap();
+    }
+    std::fs::write(path, thoron_common::xz::compress(&raw, 6).unwrap()).unwrap();
+    path.to_path_buf()
+}
+
+/// The last release's package and this build's, of one variant, under names no release gives them.
+fn pair(tmp: &Temp, variant: &str) -> (PathBuf, PathBuf) {
+    (
+        packed(&tmp.path().join("last.tar.xz"), LAST, Some(variant), false),
+        packed(&tmp.path().join("this.tar.xz"), THIS, Some(variant), false),
+    )
+}
+
+fn options(previous: Option<&Path>, archive: &Path, deb: &Path, evidence: Option<&Path>) -> Options {
+    Options {
+        archive: archive.to_path_buf(),
+        deb: deb.to_path_buf(),
+        root: PathBuf::from("no-machines"),
+        work: PathBuf::from("no-work"),
+        machine: MACHINE.to_string(),
+        manifest_key: None,
+        per_user: false,
+        scheduled: false,
+        case: None,
+        linux_tools: PathBuf::from("no-tools"),
+        previous: previous.map(Path::to_path_buf),
+        evidence: evidence.map(Path::to_path_buf),
+    }
+}
+
+/// [`settled`] for options given as the command line gives them: what is set is on it.
+fn settle(a: &Options) -> thoron_qa::error::Result<Option<Update>> {
+    settled(
+        &|name| match name {
+            "--previous" => a.previous.is_some(),
+            "--evidence" => a.evidence.is_some(),
+            "--per-user" => a.per_user,
+            "--scheduled" => a.scheduled,
+            _ => false,
+        },
+        a,
+    )
+}
+
+// ----- --previous: the last release's package and this build's ---------------------------------------------------
+
+#[test]
+fn a_package_says_its_program() {
+    let tmp = Temp::new("package-of");
+    let found = package_of(&packed(&tmp.path().join("p.tar.xz"), THIS, Some(SSE4), false)).unwrap();
+    assert_eq!(
+        found,
+        Package {
+            version: THIS.into(),
+            variant: SSE4.into(),
+            program_sha256: Some(bytes_sha256(&program_of(THIS))),
+        }
+    );
+}
+
+#[test]
+fn the_copy_is_the_last_release_and_the_offer_is_this_builds_package_itself() {
+    let tmp = Temp::new("from-previous");
+    let (last, this) = pair(&tmp, SSE4);
+    let folder = tmp.path().join("m");
+    let update = update_of(&last, &this).unwrap();
+    let spki = prepare_from(&update, &last, &this, &folder, &test_key()).unwrap();
+    // the two are not one build apart, so a check that raised the version itself would name another
+    assert_ne!(THIS, bump(LAST, 1).unwrap());
+    assert_eq!(
+        update,
+        Update {
+            older: LAST.into(),
+            newer: THIS.into(),
+            variant: SSE4.into(),
+            program_sha256: bytes_sha256(&program_of(THIS)),
+            previous_sha256: bytes_sha256(&program_of(LAST)),
+            previous_name: "last.tar.xz".into(),
+        }
+    );
+    // the copy the machine unpacks is the last release's package, byte for byte
+    assert_eq!(
+        std::fs::read(folder.join("older.tar.xz")).unwrap(),
+        std::fs::read(&last).unwrap()
+    );
+    // the offer: the update .zip a release makes of this build's package, under the name a release gives it
+    let www = folder.join("www");
+    let zip_name = format!("thoron-{THIS}-{SSE4}-update.zip");
+    assert_eq!(names_in(&www), [zip_name.as_str(), "update.json", "update.json.sig"]);
+    let named = tmp.path().join(pl::tar_name(THIS, SSE4));
+    std::fs::copy(&this, &named).unwrap();
+    let own = pl::update_zip(&named, &tmp.path().join("own")).unwrap();
+    assert_eq!(std::fs::read(www.join(&zip_name)).unwrap(), std::fs::read(own).unwrap());
+    // nothing renamed and no version raised: the package's own folder and program, and nothing of the last release
+    let mut z = zip::open(&www.join(&zip_name)).unwrap();
+    let names: Vec<String> = z.infos.iter().map(|info| info.filename.clone()).collect();
+    assert!(
+        names
+            .iter()
+            .all(|n| n.starts_with(&format!("ThoronPortable/Application/{THIS}"))),
+        "{names:?}"
+    );
+    let program = z
+        .getinfo(&format!("ThoronPortable/Application/{THIS}/thoron"))
+        .unwrap()
+        .clone();
+    assert_eq!(z.read(&program, None).unwrap(), program_of(THIS));
+    // the manifest offers that package to the last release's copies of this variant
+    let data = manifest(&www);
+    assert_eq!(data.get("version").and_then(|v| v.as_str()), Some(THIS));
+    assert_eq!(data.get("min_updater_version").and_then(|v| v.as_str()), Some(LAST));
+    assert_eq!(variants_of(&data), [SSE4]);
+    let full = data
+        .get("packages")
+        .and_then(|p| p.get(SSE4))
+        .and_then(|v| v.get("portable"))
+        .and_then(|p| p.get("full"))
+        .unwrap();
+    assert!(full
+        .get("url")
+        .and_then(|u| u.as_str())
+        .unwrap()
+        .ends_with(&format!("/{zip_name}")));
+    assert_eq!(
+        full.get("sha256").and_then(|h| h.as_str()),
+        Some(bytes_sha256(&std::fs::read(www.join(&zip_name)).unwrap()).as_str())
+    );
+    // the rest of the machine's folder is the plain run's
+    let script = std::fs::read_to_string(folder.join("check.sh")).unwrap();
+    assert!(script.contains("step relaunch") && !script.contains("@PORT@"));
+    assert!(!script.contains('\r'));
+    assert!(!spki.is_empty());
+    assert!(folder.join("tls/server.crt").is_file() && folder.join("read_status.js").is_file());
+    assert_eq!(std::fs::read(folder.join("take-up-wait")).unwrap(), b"share 1\n");
+    // the package made for the .zip is not left beside it
+    assert_eq!(names_in(&folder.join("next")), Vec::<String>::new());
+}
+
+#[test]
+fn a_package_of_the_same_or_a_lower_version_is_refused_before_the_machine_is_touched() {
+    let tmp = Temp::new("versions");
+    let last = packed(&tmp.path().join("last.tar.xz"), LAST, Some(VARIANT), false);
+    let old_deb = deb(&tmp.path().join("last.deb"), &format!("{LAST}-1"));
+    let refused = |archive: &Path| {
+        let error = update_of(&last, archive).unwrap_err().to_string();
+        // the command line's own stop, which comes before any machine
+        let stopped = settle(&options(Some(&last), archive, &old_deb, None)).unwrap_err();
+        assert_eq!(stopped.to_string(), error);
+        error
+    };
+    let same = packed(&tmp.path().join("same.tar.xz"), LAST, Some(VARIANT), false);
+    assert_eq!(
+        refused(&same),
+        format!(
+            "--previous and --archive are both of {LAST}: --previous is the last release's package, --archive \
+             this build's"
+        )
+    );
+    // numbers, not text: 8001 is above 999
+    for lower in ["160.0.8195.8000", "160.0.8195.999", "159.9.9999.9999"] {
+        let archive = packed(&tmp.path().join("lower.tar.xz"), lower, Some(VARIANT), false);
+        assert_eq!(
+            refused(&archive),
+            format!(
+                "--archive is of {lower}, which is lower than {LAST} of --previous: a copy of the last release is \
+                 not offered it"
+            )
+        );
+    }
+    // a version that is no build number is not compared
+    let odd = packed(&tmp.path().join("odd.tar.xz"), "160.0.8195", Some(VARIANT), false);
+    assert!(refused(&odd).contains("not a four-part version"));
+    let higher = packed(
+        &tmp.path().join("higher.tar.xz"),
+        "160.0.8195.10000",
+        Some(VARIANT),
+        false,
+    );
+    assert_eq!(update_of(&last, &higher).unwrap().newer, "160.0.8195.10000");
+}
+
+/// The versions go into the evidence and into the package's name: digits of another script, which the release
+/// tool's own reader counts as numbers, are no version here.
+#[test]
+fn a_version_in_digits_of_another_script_is_refused() {
+    let tmp = Temp::new("digits");
+    let last = packed(&tmp.path().join("last.tar.xz"), LAST, Some(VARIANT), false);
+    // 160.0.8195.9000, its last three digits Arabic-Indic zeros: a higher version to a reader of any digits
+    let odd = "160.0.8195.9\u{660}\u{660}\u{660}";
+    assert_eq!(thoron_release::version::key(odd).unwrap(), [160, 0, 8195, 9000]);
+    let archive = packed(&tmp.path().join("odd.tar.xz"), odd, Some(VARIANT), false);
+    let error = update_of(&last, &archive).unwrap_err().to_string();
+    assert!(error.starts_with("not a four-part version: "), "{error}");
+    assert!(update_of(&archive, &last)
+        .unwrap_err()
+        .to_string()
+        .starts_with("not a four-part version: "));
+}
+
+#[test]
+fn a_package_that_holds_no_browser_is_no_update() {
+    let tmp = Temp::new("no-program");
+    let (last, this) = pair(&tmp, VARIANT);
+    let empty = without_program(&tmp.path().join("empty.tar.xz"), THIS);
+    assert_eq!(package_of(&empty).unwrap().program_sha256, None);
+    assert_eq!(
+        update_of(&last, &empty).unwrap_err().to_string(),
+        format!("empty.tar.xz has no Application/{THIS}/thoron")
+    );
+    let empty = without_program(&tmp.path().join("empty.tar.xz"), LAST);
+    assert_eq!(
+        update_of(&empty, &this).unwrap_err().to_string(),
+        format!("empty.tar.xz has no Application/{LAST}/thoron")
+    );
+}
+
+#[test]
+fn two_packages_of_different_variants_are_refused() {
+    let tmp = Temp::new("variants");
+    let last = packed(&tmp.path().join("last.tar.xz"), LAST, Some(VARIANT), false);
+    let this = packed(&tmp.path().join("this.tar.xz"), THIS, Some(SSE4), false);
+    let old_deb = deb(&tmp.path().join("last.deb"), &format!("{LAST}-1"));
+    let error = update_of(&last, &this).unwrap_err().to_string();
+    assert_eq!(
+        error,
+        format!(
+            "--previous is a {VARIANT} package and --archive a {SSE4} one: a copy takes the package of its own \
+             variant"
+        )
+    );
+    let stopped = settle(&options(Some(&last), &this, &old_deb, None)).unwrap_err();
+    assert_eq!(stopped.to_string(), error);
+    // either package without its variant file
+    let bare = packed(&tmp.path().join("bare.tar.xz"), LAST, None, false);
+    let error = update_of(&bare, &this).unwrap_err().to_string();
+    assert!(
+        error.starts_with("bare.tar.xz has no ThoronPortable/variant"),
+        "{error}"
+    );
+    let bare = packed(&tmp.path().join("bare.tar.xz"), THIS, None, false);
+    let error = update_of(&last, &bare).unwrap_err().to_string();
+    assert!(
+        error.starts_with("bare.tar.xz has no ThoronPortable/variant"),
+        "{error}"
+    );
+    assert!(settle(&options(Some(&last), &bare, &old_deb, None)).is_err());
+}
+
+#[test]
+fn the_deb_given_with_the_last_release_is_that_releases() {
+    let tmp = Temp::new("deb");
+    held_deb(&deb(&tmp.path().join("last.deb"), &format!("{LAST}-1")), LAST).unwrap();
+    held_deb(&deb(&tmp.path().join("plain.deb"), LAST), LAST).unwrap();
+    let error = held_deb(&deb(&tmp.path().join("this.deb"), &format!("{THIS}-1")), LAST).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "--deb is of {THIS}, not of {LAST} as --previous is: with --previous it is the last release's .deb, \
+             so that the machine has what that release needed and no more"
+        )
+    );
+    assert!(held_deb(&tmp.path().join("none.deb"), LAST).is_err());
+    // the command line's own stop
+    let (last, this) = pair(&tmp, VARIANT);
+    let this_deb = tmp.path().join("this.deb");
+    let stopped = settle(&options(Some(&last), &this, &this_deb, None)).unwrap_err();
+    assert_eq!(stopped.to_string(), error.to_string());
+    assert!(settle(&options(Some(&last), &this, &tmp.path().join("last.deb"), None)).is_ok());
+}
+
+// ----- the options that go together --------------------------------------------------------------------------------
+
+const CASES: [&str; 5] = [
+    "--badge",
+    "--two-at-once",
+    "--crashed-starts",
+    "--profile-question",
+    "--go-back",
+];
+
+fn asked(given: &[&str]) -> Option<String> {
+    refusal(&|name| given.contains(&name))
+}
+
+#[test]
+fn the_runs_that_go_with_the_last_releases_package_and_with_evidence() {
+    let good: [&[&str]; 9] = [
+        &[],
+        &["--per-user"],
+        &["--per-user", "--scheduled"],
+        &["--previous"],
+        &["--previous", "--per-user"],
+        &["--previous", "--per-user", "--scheduled"],
+        &["--previous", "--evidence"],
+        &["--previous", "--evidence", "--per-user"],
+        &["--manifest-key", "--previous", "--evidence"],
+    ];
+    for good in good {
+        assert_eq!(asked(good), None, "{good:?}");
+    }
+    for case in CASES {
+        assert_eq!(asked(&[case]), None, "{case}");
+        assert_eq!(asked(&[case, "--manifest-key"]), None, "{case}");
+    }
+}
+
+#[test]
+fn what_was_refused_before_is_said_first() {
+    let needs = "--scheduled needs --per-user: only the per-user install has the timer";
+    assert_eq!(
+        asked(&["--scheduled", "--previous", "--evidence"]).as_deref(),
+        Some(needs)
+    );
+    for case in CASES {
+        let said = asked(&["--per-user", case, "--previous"]).unwrap();
+        assert!(said.ends_with("are runs of their own: give one of them"), "{said}");
+    }
+}
+
+#[test]
+fn the_five_cases_take_no_previous_package() {
+    for case in CASES {
+        let said = format!(
+            "{case} takes no --previous: it makes its later releases of the archive itself; --previous goes with \
+             the plain run and with --per-user"
+        );
+        assert_eq!(asked(&[case, "--previous"]), Some(said.clone()), "{case}");
+        assert_eq!(asked(&[case, "--previous", "--evidence"]), Some(said), "{case}");
+    }
+}
+
+#[test]
+fn evidence_is_written_of_an_update_from_the_last_release_through_the_about_page_only() {
+    let needs = "--evidence needs --previous: it is the evidence of an update from the last release's package";
+    assert_eq!(asked(&["--evidence"]).as_deref(), Some(needs));
+    assert_eq!(asked(&["--evidence", "--per-user"]).as_deref(), Some(needs));
+    assert_eq!(
+        asked(&["--evidence", "--previous", "--per-user", "--scheduled"]).as_deref(),
+        Some("--scheduled takes no --evidence: the evidence is of an update from the About page, with one relaunch")
+    );
+    assert_eq!(
+        asked(&["--evidence", "--per-user", "--scheduled"]).as_deref(),
+        Some("--scheduled takes no --evidence: the evidence is of an update from the About page, with one relaunch")
+    );
+    for case in CASES {
+        assert_eq!(
+            asked(&[case, "--evidence"]),
+            Some(format!(
+                "{case} takes no --evidence: the evidence is of the plain run or of --per-user, with --previous"
+            )),
+            "{case}"
+        );
+    }
+}
+
+// ----- the program that ran after the update -----------------------------------------------------------------------
+
+#[test]
+fn the_program_that_ran_after_the_relaunch_is_the_packages() {
+    let (package, other) = ("ab".repeat(32), "cd".repeat(32));
+    assert_eq!(ran_problems(&package, &package, THIS), Vec::<String>::new());
+    assert_eq!(
+        ran_problems(&other, &package, THIS),
+        [format!(
+            "relaunch: the program that ran is not Application/{THIS}/thoron of --archive: its SHA-256 is {other}, \
+             the package's {package}"
+        )]
+    );
+    // what the machine brought back is a SHA-256 or it is nothing
+    let upper = package.to_uppercase();
+    for unread in [
+        "",
+        "sha256sum: /proc//exe: No such file or directory",
+        upper.as_str(),
+        &package[1..],
+    ] {
+        assert_eq!(
+            ran_problems(unread, &package, THIS),
+            ["relaunch: the SHA-256 of the program that ran could not be read"],
+            "{unread:?}"
+        );
+    }
+}
+
+#[test]
+fn the_script_takes_the_sha256_of_the_running_program_before_it_is_closed() {
+    let pid = SCRIPT.find("pid=$(pgrep -u tester -o -f \"$APP/.*/thoron \")").unwrap();
+    let hashed = SCRIPT
+        .find("sha256sum \"/proc/$pid/exe\" 2> /dev/null | cut -d ' ' -f 1 > \"$out/running-sha256.txt\"")
+        .unwrap();
+    let closed = SCRIPT.find("stop_thoron && echo yes > \"$out/third-closed\"").unwrap();
+    assert!(SCRIPT.find("step relaunch").unwrap() < pid && pid < hashed && hashed < closed);
+}
+
+// ----- the evidence ------------------------------------------------------------------------------------------------
+
+fn update() -> Update {
+    Update {
+        older: LAST.into(),
+        newer: THIS.into(),
+        variant: SSE4.into(),
+        program_sha256: "ab".repeat(32),
+        previous_sha256: "cd".repeat(32),
+        previous_name: format!("thoron-{LAST}-{SSE4}-portable.tar.xz"),
+    }
+}
+
+/// The heads of the evidence's lines, in their order.
+const HEADS: [&str; 9] = [
+    "Linux update check (",
+    "Copy: ",
+    "Variant: ",
+    "Build: ",
+    "From: ",
+    "binary_sha256: ",
+    "previous_binary_sha256: ",
+    "Previous package: ",
+    "LINUX BROWSER UPDATE CHECK: ",
+];
+
+fn lines_with<'t>(text: &'t str, head: &str) -> Vec<&'t str> {
+    text.split('\n').filter(|line| line.starts_with(head)).collect()
+}
+
+#[test]
+fn the_evidence_of_a_run_that_passed() {
+    let text = evidence_text(false, &update(), &"ab".repeat(32), &[], &[]);
+    assert_eq!(
+        text,
+        format!(
+            "Linux update check (thoron-qa-linux linux-browser-update-check)\n\
+             Copy: portable\n\
+             Variant: {SSE4}\n\
+             Build: {THIS}\n\
+             From: {LAST}\n\
+             binary_sha256: {}\n\
+             previous_binary_sha256: {}\n\
+             Previous package: thoron-{LAST}-{SSE4}-portable.tar.xz\n\
+             LINUX BROWSER UPDATE CHECK: PASSED\n",
+            "ab".repeat(32),
+            "cd".repeat(32)
+        )
+    );
+    let per_user = evidence_text(true, &update(), &"ab".repeat(32), &[], &[]);
+    assert_eq!(per_user, text.replace("Copy: portable\n", "Copy: per-user\n"));
+    // the line the release tool reads the binary from (ROADMAP Q.16)
+    assert_eq!(thoron_release::release::evidence_binary(&text), Some("ab".repeat(32)));
+}
+
+#[test]
+fn the_evidence_of_a_run_that_failed_keeps_each_problem_on_one_line() {
+    let hash = "ab".repeat(32);
+    let problems = [
+        "the per-user install failed: line one\nline two\r\nline three".to_string(),
+        format!(
+            "profile: a difference:\nbinary_sha256: {}\nLINUX BROWSER UPDATE CHECK: PASSED",
+            "ef".repeat(32)
+        ),
+        "a tail\u{2028}Copy: portable\u{85}Build: 1.2.3.4\u{b}From: 1.2.3.3\u{c}Variant: x\u{2029}end\n".to_string(),
+        "\rbinary_sha256: unknown".to_string(),
+    ];
+    let text = evidence_text(false, &update(), &hash, &problems, &[]);
+    assert!(
+        text.ends_with("LINUX BROWSER UPDATE CHECK: FAILED (4 problem(s))\n"),
+        "{text}"
+    );
+    assert!(!text.contains('\r'));
+    // each head once, in the order of a passing run, with the problems before the verdict
+    let lines: Vec<&str> = text.strip_suffix('\n').unwrap().split('\n').collect();
+    assert_eq!(lines.len(), HEADS.len() + problems.len(), "{text}");
+    for head in HEADS {
+        assert_eq!(lines_with(&text, head).len(), 1, "{head}: {text}");
+    }
+    let heads: Vec<&str> = lines
+        .iter()
+        .map(|line| {
+            HEADS
+                .iter()
+                .copied()
+                .find(|head| line.starts_with(head))
+                .unwrap_or("Problem: ")
+        })
+        .collect();
+    let mut want: Vec<&str> = HEADS[..8].to_vec();
+    want.extend(["Problem: "; 4]);
+    want.push(HEADS[8]);
+    assert_eq!(heads, want);
+    assert_eq!(
+        lines_with(&text, "Problem: "),
+        [
+            "Problem: the per-user install failed: line one | line two | line three",
+            &format!(
+                "Problem: profile: a difference: | binary_sha256: {} | LINUX BROWSER UPDATE CHECK: PASSED",
+                "ef".repeat(32)
+            ),
+            "Problem: a tail | Copy: portable | Build: 1.2.3.4 | From: 1.2.3.3 | Variant: x | end",
+            "Problem: binary_sha256: unknown",
+        ]
+    );
+    // the release tool still reads one binary, the run's own
+    assert_eq!(thoron_release::release::evidence_binary(&text), Some(hash));
+    // and no other character in the file ends or moves a line
+    let breaks = |c: char| c != '\n' && (c.is_control() || c == '\u{2028}' || c == '\u{2029}');
+    assert!(!text.chars().any(breaks), "{text:?}");
+}
+
+#[test]
+fn a_hash_the_machine_did_not_bring_back_is_written_as_unknown() {
+    for unread in ["", "no such file", "AB", &"ab".repeat(33), "ab\nbinary_sha256: x"] {
+        let problems = ran_problems(unread, &"ab".repeat(32), THIS);
+        let text = evidence_text(false, &update(), unread, &problems, &[]);
+        assert_eq!(
+            lines_with(&text, "binary_sha256: "),
+            ["binary_sha256: unknown"],
+            "{unread:?}"
+        );
+        assert!(
+            text.ends_with("LINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))\n"),
+            "{text}"
+        );
+        assert_eq!(thoron_release::release::evidence_binary(&text), None);
+    }
+}
+
+#[test]
+fn one_line_is_one_line() {
+    assert_eq!(one_line("plain text, as it is"), "plain text, as it is");
+    assert_eq!(one_line("  a\n\n\nb\r\n c\t\td  \n"), "a | b | c | d");
+    assert_eq!(one_line("\n"), "");
+    for end in [
+        '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}', '\0',
+    ] {
+        let made = one_line(&format!("a{end}binary_sha256: b"));
+        assert_eq!(made, "a | binary_sha256: b", "{end:?}");
+    }
+}
+
+#[test]
+fn nothing_of_this_pc_goes_into_the_evidence() {
+    let work = Path::new(r"C:\some where\work\thoron-test-2604");
+    let private = private_of(
+        &[work, Path::new(r"C:\packages")],
+        &["BUILD-PC".into(), "somebody".into()],
+    );
+    let problems = [
+        "profile: thoron-profile-check found a difference: /mnt/c/some where/work/thoron-test-2604/out/profile-after.json"
+            .to_string(),
+        r"c:\SOME WHERE\work\thoron-test-2604\out and C:/packages/thoron.deb on build-pc for Somebody".to_string(),
+    ];
+    let text = evidence_text(true, &update(), &"ab".repeat(32), &problems, &private);
+    assert_eq!(
+        lines_with(&text, "Problem: "),
+        [
+            "Problem: profile: thoron-profile-check found a difference: <hidden>/out/profile-after.json",
+            "Problem: <hidden>\\out and <hidden>/thoron.deb on <hidden> for <hidden>",
+        ]
+    );
+    for word in [
+        "some where",
+        "SOME WHERE",
+        "packages",
+        "build-pc",
+        "omebody",
+        "C:",
+        "c:",
+        "/mnt/c",
+    ] {
+        assert!(!text.contains(word), "{word}: {text}");
+    }
+    // a name too short to be told from a word is left, and so is the machine's own user
+    assert_eq!(
+        private_of(&[], &["ab".into(), "tester".into(), "root".into(), String::new()]),
+        Vec::<String>::new()
+    );
+    // (its folder is put together here, so that no home folder stands in the source)
+    let said = format!("as tester in {}", ["", "home", "tester"].join("/"));
+    let text = evidence_text(false, &update(), "", std::slice::from_ref(&said), &private);
+    assert_eq!(lines_with(&text, "Problem: "), [format!("Problem: {said}")]);
+}
+
+/// A text of the machine's is cut to its last characters before it goes into a problem. The cut can go through a
+/// folder's name, and what is left of it matches nothing: so the folders are hidden in the results, before the cut.
+#[test]
+fn a_folder_of_this_pc_is_hidden_before_a_text_is_cut_into_a_problem() {
+    let work = Path::new(r"C:\some where\work");
+    let hide = private_of(&[work], &[]);
+    let ran = "ab".repeat(32);
+    let update = Update {
+        older: RAN_OLDER.into(),
+        newer: RAN_NEWER.into(),
+        program_sha256: ran.clone(),
+        ..update()
+    };
+    // the last 300 characters of the profile check's lines begin twelve characters into the folder's name
+    let path = "/mnt/c/some where/work/thoron-test-2604/out/profile-after.json";
+    let said = format!("differs: {path} {}", "x".repeat(300 - path.len() + 11));
+    let results = |changes: Vec<(&'static str, String)>| {
+        let mut all = good();
+        all.push(("running-sha256.txt", ran.clone()));
+        all.extend(changes);
+        reader(all)
+    };
+    let differs = results(vec![("compare_exit", "1".into()), ("compare.txt", said)]);
+    // cut first and hidden afterwards, the rest of the name stays
+    let late = problems(&differs, RAN_OLDER, RAN_NEWER, false, false).unwrap();
+    let late = evidence_text(false, &update, &ran, &late, &hide);
+    assert!(
+        late.contains(": where/work/thoron-test-2604/out/profile-after.json x"),
+        "{late}"
+    );
+    // hidden first, nothing of it does
+    let (found, brought) = problems_from(&differs, &update, false, false, &hide).unwrap();
+    assert_eq!(brought, ran);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let head = "profile: thoron-profile-check found a difference: ";
+    assert!(found[0].starts_with(head), "{found:?}");
+    assert!(
+        found[0].contains("<hidden>/thoron-test-2604/out/profile-after.json x"),
+        "{found:?}"
+    );
+    let text = evidence_text(false, &update, &brought, &found, &hide);
+    assert!(
+        !text.contains("work") && !text.contains("some where") && !text.contains("/mnt/"),
+        "{text}"
+    );
+    // hiding changes nothing of what the results are judged by: a good run is good, a wrong program is found
+    assert_eq!(
+        problems_from(&results(vec![]), &update, false, false, &hide).unwrap().0,
+        Vec::<String>::new()
+    );
+    let other = results(vec![("running-sha256.txt", "cd".repeat(32))]);
+    let (found, brought) = problems_from(&other, &update, false, false, &hide).unwrap();
+    assert_eq!(brought, "cd".repeat(32));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("relaunch: the program that ran is not Application/"),
+        "{found:?}"
+    );
+    // and with nothing to hide the problems are the plain run's own, with the program's after them
+    let plain = problems(&differs, RAN_OLDER, RAN_NEWER, false, false).unwrap();
+    assert_eq!(problems_from(&differs, &update, false, false, &[]).unwrap().0, plain);
+}
+
+#[test]
+fn the_evidence_file_has_unix_line_ends_and_replaces_what_was_there() {
+    let tmp = Temp::new("evidence-file");
+    let file = tmp.path().join("evidence.txt");
+    std::fs::write(
+        &file,
+        "of an earlier run, and longer than what follows it\r\n".repeat(40),
+    )
+    .unwrap();
+    let text = evidence_text(false, &update(), &"ab".repeat(32), &["a\r\nb".into()], &[]);
+    write_evidence(&file, &text).unwrap();
+    let written = std::fs::read(&file).unwrap();
+    assert_eq!(written, text.as_bytes());
+    assert!(!written.contains(&b'\r') && written.ends_with(b"\n"));
+    // a folder that is not there is made: a run of an hour is not lost to it
+    let deeper = tmp.path().join("no folder").join("yet").join("evidence.txt");
+    write_evidence(&deeper, &text).unwrap();
+    assert_eq!(std::fs::read(&deeper).unwrap(), text.as_bytes());
+}
+
+#[test]
+fn an_evidence_file_of_an_earlier_run_is_removed_before_anything_else() {
+    let tmp = Temp::new("stale");
+    let (last, this) = pair(&tmp, SSE4);
+    let old_deb = deb(&tmp.path().join("last.deb"), &format!("{LAST}-1"));
+    let evidence = tmp.path().join("evidence.txt");
+    let stale = || std::fs::write(&evidence, "LINUX BROWSER UPDATE CHECK: PASSED\n").unwrap();
+    // a run that goes on: the file is gone until the run writes its own
+    stale();
+    let update = settle(&options(Some(&last), &this, &old_deb, Some(&evidence))).unwrap();
+    assert_eq!(update, Some(update_of(&last, &this).unwrap()));
+    assert!(!evidence.exists());
+    // a run that stops over its packages, or over its .deb, leaves none either
+    let same = packed(&tmp.path().join("same.tar.xz"), LAST, Some(SSE4), false);
+    stale();
+    let error = settle(&options(Some(&last), &same, &old_deb, Some(&evidence))).unwrap_err();
+    assert!(error.to_string().contains("are both of"), "{error}");
+    assert!(!evidence.exists());
+    stale();
+    let new_deb = deb(&tmp.path().join("this.deb"), &format!("{THIS}-1"));
+    let error = settle(&options(Some(&last), &this, &new_deb, Some(&evidence))).unwrap_err();
+    assert!(error.to_string().starts_with("--deb is of"), "{error}");
+    assert!(!evidence.exists());
+    // and so does a command line whose options do not go together: what it named is not left as a result
+    for refused in [
+        options(None, &this, &old_deb, Some(&evidence)),
+        Options {
+            per_user: true,
+            scheduled: true,
+            ..options(Some(&last), &this, &old_deb, Some(&evidence))
+        },
+    ] {
+        stale();
+        let error = settle(&refused).unwrap_err().to_string();
+        assert!(error.contains("--evidence"), "{error}");
+        assert!(!evidence.exists());
+    }
+    // no file there is no error; a folder of that name is one, and nothing else is looked at
+    remove_stale(&evidence).unwrap();
+    std::fs::create_dir(&evidence).unwrap();
+    let error = settle(&options(Some(&last), &this, &old_deb, Some(&evidence))).unwrap_err();
+    assert!(error.to_string().starts_with("--evidence evidence.txt: "), "{error}");
+    assert!(evidence.is_dir());
+}
+
+#[test]
+fn a_run_without_the_last_release_is_no_update_from_it() {
+    let tmp = Temp::new("settled-plain");
+    let archive = packed(&tmp.path().join("this.tar.xz"), THIS, Some(SSE4), false);
+    // the .deb is the same build's there, as before: it is not read
+    let none = tmp.path().join("none.deb");
+    assert_eq!(settle(&options(None, &archive, &none, None)).unwrap(), None);
+    // the options are settled before a package is read: a refused mix never gets as far as a machine
+    let refused = settled(
+        &|name| ["--badge", "--previous"].contains(&name),
+        &options(None, &tmp.path().join("none.tar.xz"), &none, None),
+    );
+    assert!(refused
+        .unwrap_err()
+        .to_string()
+        .starts_with("--badge takes no --previous"));
+}
+
+#[test]
+fn the_folders_the_command_line_names_are_the_ones_hidden() {
+    let tmp = Temp::new("host-folders");
+    let at = |name: &str| tmp.path().join(name);
+    let a = Options {
+        archive: at("packages").join("this.tar.xz"),
+        deb: at("debs").join("last.deb"),
+        root: at("machines"),
+        work: at("work"),
+        linux_tools: at("tools"),
+        manifest_key: Some(at("keys").join("key")),
+        previous: Some(at("released").join("last.tar.xz")),
+        evidence: Some(at("evidence").join("update.txt")),
+        ..options(None, Path::new("a"), Path::new("d"), None)
+    };
+    let mut folders = host_folders(&a);
+    folders.sort();
+    let mut want: Vec<PathBuf> = [
+        "debs", "evidence", "keys", "machines", "packages", "released", "tools", "work",
+    ]
+    .iter()
+    .map(|name| crate::machine::resolve(&at(name)))
+    .collect();
+    want.sort();
+    assert_eq!(folders, want);
+    // a problem that names a file of any of them tells the file's name and no more
+    let folders: Vec<&Path> = folders.iter().map(PathBuf::as_path).collect();
+    let private = private_of(&folders, &[]);
+    let said = format!(
+        "apt could not read {} and wrote under {}",
+        thoron_qa::linux_package_check::wsl_path(&crate::machine::resolve(&a.deb)).unwrap(),
+        crate::machine::resolve(&a.work).join("thoron-test-2604").display()
+    );
+    let text = evidence_text(false, &update(), "", &[said], &private);
+    assert_eq!(
+        lines_with(&text, "Problem: "),
+        ["Problem: apt could not read <hidden>/last.deb and wrote under <hidden>\\thoron-test-2604"]
+    );
+}

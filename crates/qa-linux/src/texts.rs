@@ -308,6 +308,24 @@ Then:
                  browser runs from its folder
     profile      thoron-profile-check finds the profile 1:1; no sudo or pkexec ran at any time
 
+With --previous, the update is the one the users of the last release get: the copy in the machine is unpacked (or
+installed for the user) from that release's portable package, and the stand-in offers it the update .zip of
+--archive itself, with nothing renamed and no version raised. --archive must be of the same variant and of a higher
+version. --deb is then the last release's .deb, whose version is held against that package's: the machine has what
+the last release needed and no more, so a library this build newly needs shows as a browser that does not start
+after the update. After the relaunch the SHA-256 of the program that runs (of /proc/<pid>/exe, the file and not its
+name) is brought back, and it must be that of Application/<version>/thoron in --archive. --previous goes with the
+plain run and with --per-user (with --scheduled too), not with the five runs below, which make their later releases
+of the archive itself.
+
+With --evidence (with --previous; the plain run or --per-user) the run's evidence is written to a file, for a run
+that failed too: the copy (portable or per-user), the variant, the build and the version it came from, the SHA-256
+of the program that ran after the relaunch (`binary_sha256`) and of the last release's, the name of the last
+release's package, one line for each problem and the verdict. A problem's text is kept on one line and names no
+folder of this PC: the folders the command line names are hidden in what the machine wrote before it is read, so
+this run's own FAIL lines say <hidden> for them too. A file of that name from an earlier run is removed before
+anything else, so a run that stops early leaves none. thoron-release release prepare does not read this file yet.
+
 With --badge (ROADMAP P3.33), the .deb is installed with apt instead, a copy the updater never changes: it only
 tells. Thoron starts in a window on a virtual display inside the machine (Xvfb), with UI DevTools (its toolbar and
 menus) beside DevTools, both on 127.0.0.1. Its About page is opened, which makes the copy look now (otherwise it
@@ -374,6 +392,10 @@ process may ask for root.
         --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
         --linux-tools <folder> [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled] |
         --badge | --two-at-once | --crashed-starts | --profile-question | --go-back]
+    thoron-qa-linux linux-browser-update-check --archive <this build's portable .tar.xz>
+        --previous <the last release's portable .tar.xz> --deb <the last release's thoron-browser_*.deb>
+        --root <test machines folder> --work <scratch dir> --linux-tools <folder> [--machine thoron-test-2604]
+        [--manifest-key <file>] [--per-user [--scheduled]] [--evidence <file>]
 Exit status 0 only when every step passes.
 "#;
 
@@ -472,6 +494,8 @@ start_thoron third && echo yes > "$out/third-started"
 sleep 5
 pid=$(pgrep -u tester -o -f "$APP/.*/thoron ")
 readlink "/proc/$pid/exe" > "$out/running-exe.txt" 2>&1
+# the file the process runs, whatever its name says (with --previous it is held to the package's own program)
+sha256sum "/proc/$pid/exe" 2> /dev/null | cut -d ' ' -f 1 > "$out/running-sha256.txt"
 stop_thoron && echo yes > "$out/third-closed"
 head -n 1 "$APP/current" > "$out/current-after.txt"
 

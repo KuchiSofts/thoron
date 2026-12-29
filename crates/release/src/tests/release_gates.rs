@@ -3623,6 +3623,30 @@ mod linux_manifest_tests {
         assert_eq!(rel::linux_update_problems(LINUX, Some(&before)).len(), 1);
     }
 
+    /// ROADMAP P2.31 on Linux: the package is read for the paths of the build PC before it ships, as the browser
+    /// folder of a Windows build is (what is looked for, and where: tests/build_paths.rs).
+    #[test]
+    fn test_a_linux_package_that_holds_a_path_of_the_build_pc_is_not_packaged() {
+        let f = ReleaseFixture::new();
+        linux_build(&f, BUILD, THORON);
+        // a library's message as a compiler leaves it: a file of the source folder
+        let planted = f.src.join("vendor/lib.rs").to_string_lossy().replace('\\', "/");
+        let mut files = package_files();
+        set(
+            &mut files,
+            LIBRARY,
+            Some([elf64(62, None), planted.into_bytes()].concat()),
+        );
+        write_deb(&f, BUILD, &files);
+        only(
+            &f,
+            &[&format!(
+                "build paths: thoron-browser_{BUILD}_AVX2.deb: {LIBRARY} holds a path of the build PC in 1 place(s); \
+                 build it with its paths remapped (docs/release/TOOLS.md)"
+            )],
+        );
+    }
+
     /// The package is what the checks read. Without one package that can be read, nothing is judged by what is
     /// left in the out folder.
     #[test]

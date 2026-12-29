@@ -6,6 +6,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use thoron_common::tar::{self, Header};
+use thoron_common::xz;
+
+use super::elf_check::ar_member;
 use super::portable_linux::deb_with;
 use super::support::Temp;
 use crate::release as rel;
@@ -137,4 +141,94 @@ fn test_every_file_the_linux_package_installs_is_read() {
         ["thoron.deb: opt/kuchisofts/thoron/libEGL.so holds a path of the build PC in 1 place(s); build it with its \
           paths remapped (docs/release/TOOLS.md)"]
     );
+}
+
+/// A tar member's header as dpkg-deb writes it: the file `./name`, owned by the user and the group `owner` ("":
+/// it names no owner).
+fn owned(name: &str, owner: &str) -> Header {
+    let mut header = Header::new(&format!("./{name}"));
+    header.uname = owner.into();
+    header.gname = owner.into();
+    header
+}
+
+/// A .deb of a control archive and a data archive, each given as its members: a header, and a file's bytes.
+fn deb_of(control: &[(Header, &[u8])], data: &[(Header, &[u8])]) -> Vec<u8> {
+    let archive = |members: &[(Header, &[u8])]| {
+        let mut writer = tar::Writer::new(Vec::new(), tar::Format::Pax);
+        for (header, bytes) in members {
+            if header.kind == tar::SYMLINK {
+                writer.add(header).unwrap();
+            } else {
+                writer.add_data(header, bytes).unwrap();
+            }
+        }
+        xz::compress(&writer.finish().unwrap(), 6).unwrap()
+    };
+    let mut out = b"!<arch>\n".to_vec();
+    out.extend(ar_member("debian-binary", b"2.0\n"));
+    out.extend(ar_member("control.tar.xz", &archive(control)));
+    out.extend(ar_member("data.tar.xz", &archive(data)));
+    out
+}
+
+/// A package holds more than the bytes of the files it installs: the control archive with dpkg's scripts and
+/// lists, the names and link targets of both archives, and the owner of each member. A package made outside
+/// fakeroot names the user who built it in every member: the one place a release would carry the bare name.
+#[test]
+fn test_the_linux_package_is_read_beyond_the_files_it_installs() {
+    let tmp = Temp::new("build-paths");
+    let deb = tmp.path().join("thoron.deb");
+    let paths = vec!["/home/someone/".to_string()]; // privacy-check: allow
+    let problems = |control: &[(Header, &[u8])], data: &[(Header, &[u8])]| {
+        fs::write(&deb, deb_of(control, data)).unwrap();
+        rel::shipped_path_problems(&[], Some(&deb), &paths)
+    };
+    let program = || (owned("opt/kuchisofts/thoron/thoron", "root"), &b"ELF"[..]);
+    let control = || (owned("control", "root"), &b"Package: thoron-browser\n"[..]);
+    // a package as fakeroot makes it holds nothing of the build PC; neither does a member that names no owner
+    let nobody = (owned("opt/kuchisofts/thoron/resources.pak", ""), &b"PAK"[..]);
+    assert_eq!(problems(&[control()], &[program(), nobody]), Vec::<String>::new());
+    // a script of the control archive that holds a path
+    let script = (
+        owned("postinst", "root"),
+        &b"#!/bin/sh\n# made in /home/someone/out\n"[..], // privacy-check: allow
+    );
+    assert_eq!(
+        problems(&[control(), script], &[program()]),
+        [
+            "thoron.deb: control archive: postinst holds a path of the build PC in 1 place(s); build it with its \
+          paths remapped (docs/release/TOOLS.md)"
+        ]
+    );
+    // a link whose target is a path of the build PC
+    let mut link = owned("opt/kuchisofts/thoron/lib.so", "root");
+    link.kind = tar::SYMLINK;
+    link.linkname = "/home/someone/out/lib.so".into(); // privacy-check: allow
+    assert_eq!(
+        problems(&[control()], &[program(), (link, &b""[..])]),
+        [
+            "thoron.deb: data.tar.xz names a path of the build PC in 1 member(s): a file's name, a link's target or a \
+          pax record"
+        ]
+    );
+    // made outside fakeroot: each member names the user who built it, or that user's group; the name is not shown
+    let mut group_only = owned("opt/kuchisofts/thoron/libEGL.so", "root");
+    group_only.gname = "someone".into();
+    let found = problems(
+        &[(owned("control", "someone"), &b"Package: thoron-browser\n"[..])],
+        &[
+            (owned("opt/kuchisofts/thoron/thoron", "someone"), &b"ELF"[..]),
+            (group_only, &b"ELF"[..]),
+            program(),
+        ],
+    );
+    let said = |members: usize, archive: &str| {
+        format!(
+            "thoron.deb: {members} member(s) of {archive} are not owned by root: a package made outside fakeroot \
+             carries the name of the user who built it"
+        )
+    };
+    assert_eq!(found, [said(1, "control.tar.xz"), said(2, "data.tar.xz")]);
+    assert!(found.iter().all(|line| !line.contains("someone")));
 }

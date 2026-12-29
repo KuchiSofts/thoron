@@ -4,10 +4,13 @@
 //! ROADMAP P2.31: no path of the build PC in a shipped file. A program built on this PC can hold the folders it
 //! was built from (its source, the package cache of its libraries, the home folder) in the messages it carries.
 //! `prepare` looks for them in every file of the release it reads before packaging: the browser's programs, every
-//! file of the Windows browser folder, every file the Linux package installs, the launcher, the updater and the
-//! tools of the tools archive. A path is looked for with either slash (also doubled, as an escaped path has it),
-//! in any case, as bytes and as UTF-16, and the user and computer names only as parts of a path. What was found
-//! is never printed: only how many places. The check fails closed: a file it cannot read is a problem.
+//! file of the Windows browser folder, every file the Linux package installs and every file of its control
+//! archive, the launcher, the updater and the tools of the tools archive. A path is looked for with either slash
+//! (also doubled, as an escaped path has it), in any case, as bytes and as UTF-16, and the user and computer names
+//! only as parts of a path. The Linux package is also read beside its files' bytes: the names, link targets and
+//! pax records of its archives for the same paths, and the owner of each member, which must be root: the one
+//! place a package holds the bare name of the user who built it. What was found is never printed: only how many
+//! places. The check fails closed: a file it cannot read is a problem.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -120,19 +123,56 @@ pub fn files_under(root: &Path, folder: &Path) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// The problems of every file the Linux package `deb` (named `name`) installs: its data archive is read in memory.
+/// The problems of the Linux package `deb` (named `name`), whose two archives are read in memory: the data archive
+/// with every file the package installs, and the control archive with the scripts and lists dpkg keeps. Each file
+/// is looked at for the build PC's paths, and so is what an archive says beside the bytes: the names of its
+/// members, the targets of its links and its pax records. A member's owner and group are names too: a package made
+/// outside fakeroot names the user who built it in every member, the one place a package holds the bare name. So
+/// every member is root's, or names nobody; this asks no one for the user's name, and so it cannot be skipped.
+/// Only how many members is said, never a name.
 pub fn deb_path_problems(name: &str, deb: &[u8], pattern: &Regex) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for (member, data) in elf_check::ar_members(deb).map_err(|e| e.to_string())? {
-        if !member.starts_with("data.tar") {
+        let control = member.starts_with("control.tar");
+        if !control && !member.starts_with("data.tar") {
             continue;
         }
         let raw = elf_check::untar(&member, &data).map_err(|e| e.to_string())?;
+        let (mut named, mut owned) = (0, 0);
         for (item, bytes) in elf_check::tar_members(&raw).map_err(|e| e.to_string())? {
             if item.is_file() {
-                let file = format!("{name}: {}", elf_check::lstrip_dot_slash(&item.name));
+                let path = elf_check::lstrip_dot_slash(&item.name);
+                let file = if control {
+                    format!("{name}: control archive: {path}")
+                } else {
+                    format!("{name}: {path}")
+                };
                 out.extend(path_problems(&file, bytes, pattern));
             }
+            let mut said = [&item.name, &item.linkname]
+                .into_iter()
+                .chain(item.pax.iter().map(|(_, value)| value));
+            if said.any(|text| pattern.is_match(text.as_bytes())) {
+                named += 1;
+            }
+            if [&item.uname, &item.gname]
+                .iter()
+                .any(|owner| !owner.is_empty() && *owner != "root")
+            {
+                owned += 1;
+            }
+        }
+        if named > 0 {
+            out.push(format!(
+                "{name}: {member} names a path of the build PC in {named} member(s): a file's name, a link's target \
+                 or a pax record"
+            ));
+        }
+        if owned > 0 {
+            out.push(format!(
+                "{name}: {owned} member(s) of {member} are not owned by root: a package made outside fakeroot \
+                 carries the name of the user who built it"
+            ));
         }
     }
     Ok(out)

@@ -1661,18 +1661,12 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             ..changelog::Release::default()
         };
         let mut notes = changelog::render_with(&release, &*hooks.log).map_err(|e| Error::Release(e.to_string()))?;
-        let portable_zip = a.dist.join(portable_name(&version, &a.variant));
-        let installer_file = a.dist.join(installer_name(&version, &a.variant));
+        // the sizes of this variant's packages and deltas: the one part of the notes, with the list of files, that
+        // is the folder's own (combine holds it against the folder's files, publish.rs)
         let reports = &assembly.delta_reports;
-        if !reports.is_empty() && (portable_zip.is_file() || installer_file.is_file()) {
-            let size = |p: &Path| {
-                if p.is_file() {
-                    fs::metadata(p).map(|m| m.len()).unwrap_or(0)
-                } else {
-                    0
-                }
-            };
-            notes += &update_sizes(reports, size(&portable_zip), size(&installer_file));
+        let sizes = folder_update_sizes(&a.dist, &version, &a.variant, reports);
+        if !sizes.is_empty() {
+            notes += &sizes;
             for r in reports {
                 let _ = writeln!(
                     out,

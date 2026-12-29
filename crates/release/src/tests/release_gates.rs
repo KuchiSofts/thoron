@@ -3738,6 +3738,119 @@ mod linux_manifest_tests {
         assert!(!all.exists());
     }
 
+    /// The real release: Windows folders made with deltas, and Linux folders, which have none. The sizes of a
+    /// folder's deltas are its own, as its list of files is; everything else the folders' notes say is the same.
+    #[test]
+    fn test_a_windows_folder_made_with_deltas_and_a_linux_folder_are_one_release() {
+        let f = ReleaseFixture::new();
+        let old = "158.0.8127.2900";
+        let windows = f.dist.with_file_name("dist-windows");
+        let delta_from = older_browser(&f, "older", old, &["thoron.exe", "{build}/Locales/en-US.pak"]);
+        let (code, out, err) = f.prepare_with(
+            &[f.with_manifest(&[]), argv!["--delta-from", delta_from]].concat(),
+            Prep {
+                dist: Some(windows.clone()),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(Some(&windows));
+        linux_build(&f, BUILD, THORON);
+        let linux_dist = f.dist.with_file_name("dist-linux");
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), linux(&linux_dist, BUILD), |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(Some(&linux_dist));
+        let of_windows = read(&windows.join("NOTES.md"));
+        let at = of_windows
+            .find("\n## Update sizes\n\n")
+            .expect("the sizes of the Windows deltas");
+        let sizes = &of_windows[at + "\n## Update sizes\n\n".len()..];
+        assert!(sizes.contains("(2 files the same, 0 patched, 1 whole)"), "{sizes}");
+        assert!(!read(&linux_dist.join("NOTES.md")).contains("## Update sizes"));
+        let all = f.dist.with_file_name("dist-all");
+        let combine = |first: &Path, second: &Path| {
+            let args = argv![
+                "combine",
+                "--from",
+                first,
+                "--from",
+                second,
+                "--dist",
+                all,
+                "--repo",
+                f.repo,
+                "--manifest-key",
+                f.keys.join("manifest.key"),
+                "--manifest-public-key",
+                b64(&f.public),
+            ];
+            f.main(&args, now(), |_| {})
+        };
+        // the Linux folder first: the release's notes are not those of the first folder alone
+        let (code, out, err) = combine(&linux_dist, &windows);
+        assert_eq!(code, 0, "{out}{err}");
+        let notes = read(&all.join("NOTES.md"));
+        assert!(
+            notes.ends_with(&format!("\n## Update sizes\n\n{VARIANT}:\n\n{sizes}")),
+            "{notes}"
+        );
+        assert_eq!(notes.matches("## Update sizes").count(), 1, "{notes}");
+        assert_eq!(notes.matches("## Downloads").count(), 1, "{notes}");
+        // the delta is a file of the release and a package of the Windows variant; Linux has its two packages
+        let delta = rel::delta_name(old, BUILD, VARIANT);
+        let (raw, signature) = f.manifest(Some(&all));
+        let data = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        let named = package(&data, VARIANT, "portable")
+            .and_then(|p| p.get("deltas"))
+            .and_then(|d| d.get(old))
+            .expect("the delta of the Windows variant");
+        assert_eq!(
+            named.get("url").and_then(Json::as_str),
+            Some(url(THORON, &delta).as_str())
+        );
+        assert_eq!(
+            named.get("sha256").and_then(Json::as_str),
+            Some(sha(&fs::read(all.join(&delta)).unwrap()).as_str())
+        );
+        assert_eq!(
+            data.get("packages").and_then(|p| p.get(LINUX)),
+            Some(&Json::map([
+                ("installed", full(&all, THORON, &deb(BUILD))),
+                ("portable", full(&all, THORON, &update_zip(BUILD))),
+            ]))
+        );
+        for name in [delta, deb(BUILD), update_zip(BUILD)] {
+            assert!(notes.contains(&format!("| `{name}` |")), "{name} in {notes}");
+            assert!(read(&all.join("SHA256SUMS")).contains(&format!("  {name}\n")));
+        }
+        f.minisign_stand_in(Some(&all));
+        assert_eq!(
+            rel::publish_problems(&all, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
+            Vec::<String>::new()
+        );
+        // what the folders' notes share is still held: other notes on one side stop the release
+        fs::remove_dir_all(&all).unwrap();
+        let of_linux = read(&linux_dist.join("NOTES.md"));
+        fs::write(linux_dist.join("NOTES.md"), format!("{of_linux}\nOne more line.\n")).unwrap();
+        let (code, out, err) = combine(&windows, &linux_dist);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(err.contains("the notes differ beyond their lists of files"), "{err}");
+        // and a folder without deltas has no sizes to give
+        fs::write(
+            linux_dist.join("NOTES.md"),
+            format!("{of_linux}\n## Update sizes\n\n- The whole portable package: 1.0 MiB.\n"),
+        )
+        .unwrap();
+        let (code, out, err) = combine(&windows, &linux_dist);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains("dist-linux: the update sizes in its notes are not those of its packages and deltas"),
+            "{err}"
+        );
+        assert!(!all.exists());
+    }
+
     /// The first Thoron version whose release owes its long measurements once it is out.
     const OWING: &str = "0.1.10";
 

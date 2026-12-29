@@ -363,6 +363,52 @@ pub struct Report {
     pub new_bytes: u64,
 }
 
+/// What a delta holds, read back from the delta itself (its delta.json): what `make` reported when it wrote it.
+pub fn report_of(delta: &Path) -> Result<Report, DeltaError> {
+    let mut z = zip::open(delta).map_err(|e| DeltaError(e.to_string()))?;
+    let Some(info) = z.getinfo("delta.json").cloned() else {
+        return err("it holds no delta.json");
+    };
+    let listing = z.read(&info, None).map_err(|e| DeltaError(e.to_string()))?;
+    let data = py::decode(&listing)
+        .and_then(|t| pyjson::loads(&t).map_err(|e| e.to_string()))
+        .map_err(DeltaError)?;
+    let Some(files) = data.get("files").and_then(Value::as_list) else {
+        return err("delta.json: no list of files");
+    };
+    let version = |key: &str| match data.get(key).and_then(Value::as_str) {
+        Some(text) if is_version(text) => Ok(text.to_string()),
+        _ => err(format!("delta.json: {key} is not a version")),
+    };
+    let mut report = Report {
+        from: version("from")?,
+        to: version("to")?,
+        files: files.len(),
+        same: 0,
+        patch: 0,
+        whole: 0,
+        delta_bytes: fs::metadata(delta)
+            .map_err(|e| DeltaError(py::os_error(&e, delta)))?
+            .len(),
+        new_bytes: 0,
+    };
+    for entry in files {
+        match text_of(entry, "how")?.as_str() {
+            "same" => report.same += 1,
+            "patch" => report.patch += 1,
+            "whole" => report.whole += 1,
+            other => {
+                return err(format!(
+                    "delta.json: a file is made in a way that is not known ({other})"
+                ))
+            }
+        }
+        let size = entry.get("size").and_then(Value::as_int).unwrap_or(0);
+        report.new_bytes += u64::try_from(size).unwrap_or(0);
+    }
+    Ok(report)
+}
+
 /// The Zucchini tool run for real.
 pub fn real_tool(line: &[String]) -> Result<i64, String> {
     run::output(line, None).map(|done| done.returncode())

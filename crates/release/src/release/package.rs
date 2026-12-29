@@ -568,6 +568,40 @@ pub fn add_deltas(
     Ok((made, reports))
 }
 
+/// The head of the notes' section on what an update downloads.
+pub const UPDATE_SIZES_HEAD: &str = "## Update sizes";
+
+/// The deltas of the release folder `dist` as `prepare` reported them when it made them, read back from the delta
+/// packages themselves: each lists its files and how it makes them.
+pub fn folder_delta_reports(dist: &Path, version: &str, variant: &str) -> Result<Vec<DeltaReport>, Error> {
+    let mut reports = Vec::new();
+    for (kind, installed) in [("portable", false), ("installed", true)] {
+        for path in glob(dist, &format!("thoron-*-to-{version}-{variant}-{kind}.delta")) {
+            let report = delta::report_of(&path).map_err(|e| Error::Release(format!("{}: {}", name_of(&path), e.0)))?;
+            reports.push(DeltaReport::of(&report, installed));
+        }
+    }
+    Ok(reports)
+}
+
+/// The notes' section on what an update of the release folder `dist` downloads: the sizes of its own packages and
+/// of its deltas (`reports`). Nothing without a delta, or without a package a delta is measured against.
+pub fn folder_update_sizes(dist: &Path, version: &str, variant: &str, reports: &[DeltaReport]) -> String {
+    let portable_zip = dist.join(portable_name(version, variant));
+    let installer_file = dist.join(installer_name(version, variant));
+    if reports.is_empty() || !(portable_zip.is_file() || installer_file.is_file()) {
+        return String::new();
+    }
+    let size = |p: &Path| {
+        if p.is_file() {
+            fs::metadata(p).map(|m| m.len()).unwrap_or(0)
+        } else {
+            0
+        }
+    };
+    update_sizes(reports, size(&portable_zip), size(&installer_file))
+}
+
 /// The notes' section on what an update downloads: the full package and each delta (P4.1); an installed copy's
 /// deltas beside the installer.
 pub fn update_sizes(reports: &[DeltaReport], full_bytes: u64, installer_bytes: u64) -> String {
@@ -582,7 +616,7 @@ pub fn update_sizes(reports: &[DeltaReport], full_bytes: u64, installer_bytes: u
         chosen
     };
     let (portable_reports, installed_reports) = (descending(false), descending(true));
-    let mut lines: Vec<String> = vec![String::new(), "## Update sizes".into(), String::new()];
+    let mut lines: Vec<String> = vec![String::new(), UPDATE_SIZES_HEAD.into(), String::new()];
     if !installed_reports.is_empty() && installer_bytes > 0 {
         lines.push(format!("- The installer: {} MiB.", one(installer_bytes as f64 / mib)));
         for r in &installed_reports {

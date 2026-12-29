@@ -230,7 +230,8 @@ With `--previous <the last release's portable .tar.xz>` the copy in the machine 
 is the update `.zip` of `--archive` itself, with nothing renamed and no version raised (`--deb` is then the last
 release's `.deb`, and `--archive` must be of the same variant and a higher version). After the relaunch the program
 that runs must be the package's own, by its SHA-256, and `--evidence <file>` writes the run down, a failed one too.
-`thoron-release release prepare` does not read that file yet.
+From a variant's second release on, `thoron-release release prepare` asks for that file of both runs: `--update-check`
+takes the plain one, `--per-user-update-check` the one with `--per-user` (`docs/security/SECURITY_RELEASES.md`, step 13).
 A build with the staged take-up (from Thoron 0.1.11) waits its turn first: the check gives the copy a share of 1
 in its take-up record (`Update/take-up`), so the About page says it installs by itself within 48 hours and the
 package is not asked for, and then presses Check again; the timer's run first ends by itself and installs

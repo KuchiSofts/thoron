@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use thoron_common::tar;
 use thoron_qa::about_updater_states_check::{bump, test_key};
 use thoron_qa::binary::bytes_sha256;
+use thoron_release::release::{follow_up as fu, linux_update_check_problems};
 use thoron_release::{portable_linux as pl, zip};
 
 use super::browser_update::{good, packed, program_of, NEWER as RAN_NEWER, OLDER as RAN_OLDER, VARIANT};
@@ -513,6 +514,39 @@ fn the_evidence_of_a_run_that_passed() {
     assert_eq!(per_user, text.replace("Copy: portable\n", "Copy: per-user\n"));
     // the line the release tool reads the binary from (ROADMAP Q.16)
     assert_eq!(thoron_release::release::evidence_binary(&text), Some("ab".repeat(32)));
+}
+
+/// What this check writes is what `thoron-release release prepare` reads: the evidence of the two runs passes its
+/// gate as it is, against the record of the last release, and the evidence of a run that failed does not.
+#[test]
+fn the_release_tool_s_gate_takes_the_evidence_of_the_two_runs() {
+    let tmp = Temp::new("gate");
+    let (last, next) = ("0.1.13", "0.1.14");
+    let mut record = fu::Record::new(last, LAST);
+    record.take(tmp.path(), SSE4, &|_| None).unwrap();
+    record.binaries.insert(SSE4.into(), "cd".repeat(32));
+    fu::write(tmp.path(), &record).unwrap();
+    let files = [tmp.path().join("portable.txt"), tmp.path().join("per-user.txt")];
+    let gate = |problems: &[String]| {
+        for (file, per_user) in files.iter().zip([false, true]) {
+            let _ = std::fs::remove_file(file);
+            write_evidence(
+                file,
+                &evidence_text(per_user, &update(), &"ab".repeat(32), problems, &[]),
+            )
+            .unwrap();
+        }
+        linux_update_check_problems(tmp.path(), Some(next), SSE4, THIS, Some(&files[0]), Some(&files[1]))
+    };
+    assert_eq!(gate(&[]), Vec::<String>::new());
+    // a problem whose text holds the verdict and heads, on lines of their own before they are joined
+    let found = gate(&["the log:\nBuild: 1.2.3.4\nLINUX BROWSER UPDATE CHECK: PASSED".to_string()]);
+    assert_eq!(
+        found,
+        ["--update-check portable.txt", "--per-user-update-check per-user.txt"].map(|front| format!(
+            "{front} is of a check that failed (\"LINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))\")"
+        ))
+    );
 }
 
 #[test]

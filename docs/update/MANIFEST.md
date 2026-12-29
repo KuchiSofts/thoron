@@ -403,11 +403,13 @@ thoron-release release publish --dist <release folder> --version <Thoron version
   `.zip` as `portable`. A Linux release (`--platform linux`) names the `.deb` as `installed` and
   `thoron-<version>-<variant>-update.zip` as `portable` (ROADMAP P3.23). `thoron-release release combine`
   makes the one manifest of a release with several variants, Windows and Linux. A Linux release after
-  its variant's first is refused for now: copies of that variant have a release to update from, and
-  `prepare` cannot read the evidence of the Linux update check yet. The repository decides whether there
-  was one, by the record of an earlier version (`docs/perf/follow-up/`) that names the variant; a
-  `--previous-manifest` that names it is a second reason, and `--first-manifest` does not get a release
-  past the record ([`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), step 13).
+  its variant's first needs the evidence that copies of the release before update themselves to it
+  (`--update-check` and `--per-user-update-check`). The repository decides which release that was, by the
+  newest record of an earlier version (`docs/perf/follow-up/`) that names the variant. A
+  `--previous-manifest` of a later release than the newest record of an earlier version, or of another
+  build than its release's record, is refused, and so is one that names the variant when no record of that
+  release or a later one does; `--first-manifest` does not get a release past the record
+  ([`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), step 13).
   `--critical` marks a security release; `--channel` and `--manifest-days` change `stable` and 30 days.
 - `--previous-manifest` is the manifest this one replaces. The first manifest of a channel is made with
   `--first-manifest --min-updater-version <build version>` instead. Later manifests keep the

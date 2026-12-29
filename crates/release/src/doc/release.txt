@@ -36,9 +36,10 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                  report with "# <after label> against <before label>", so run it with --after-label
                  "Thoron <version>";
                - an evidence file (--sandbox-evidence, --network-report, --update-check,
-                 --installed-update-check, --soak, --bench) does not name the build's own browser binary
-                 in its "binary_sha256" (a field of a JSON report, a line "binary_sha256: <hex>" of a
-                 text one), or names none: each evidence tool writes the SHA-256 of the binary it ran
+                 --installed-update-check, --per-user-update-check, --soak, --bench) does not name the
+                 build's own browser binary in its "binary_sha256" (a field of a JSON report, a line
+                 "binary_sha256: <hex>" of a text one), or names none: each evidence tool writes the
+                 SHA-256 of the binary it ran
                  (ROADMAP Q.16). The build's binary is chrome.dll of the browser folder that is packaged
                  (Chrome-bin/<version>/chrome.dll, the signed copy; never the out dir's) on Windows, and
                  the program the built .deb installs (opt/kuchisofts/thoron/thoron, the stripped copy that
@@ -119,12 +120,25 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              TZ=UTC), a changelog in which no date with its offset can be read, or an entry of it that
              closes without one. An out dir with no .deb, or with several, stops it. The portable .tar.xz
              and the update .zip are made from that .deb, the updater and texts this tool writes, so they
-             are not searched again. A Linux release after its variant's first is refused, because
-             prepare cannot read the evidence of the Linux update check yet (ROADMAP P3.23). The
-             repository says whether there was one: a record of an earlier version in --repo
-             (docs/perf/follow-up/<version>.json) that names the variant stops the release, whatever
-             manifest is given; the record of the version that is prepared does not count. A
-             --previous-manifest that names the variant is a second reason. No deltas are made for Linux.
+             are not searched again. No deltas are made for Linux.
+             From a variant's second Linux release on, prepare asks for the evidence that copies of the
+             release before update themselves to this build (THREAT_MODEL U14, ROADMAP P3.23): that of
+             thoron-qa-linux linux-browser-update-check --previous <the last release's portable .tar.xz>
+             --evidence <file> with --update-check, and that of the same run with --per-user with
+             --per-user-update-check. The repository says which release that was, no option does: the
+             newest record of an earlier version in --repo (docs/perf/follow-up/<version>.json) that names
+             the variant; the record of the version that is prepared does not count, and a variant that no
+             record names has its first release: neither file is asked for, and one that is given is refused,
+             because the check writes evidence only of an update from a release before. Each file must be
+             what the check writes for a run that passed and nothing else: every line once and in its order,
+             the copy its option is for, the variant and this build, the build, the program ("binaries") and
+             the portable package of that record, and last "LINUX BROWSER UPDATE CHECK: PASSED". A record of
+             an earlier version that cannot be read stops the release whatever the files say. So does a
+             --previous-manifest, whatever variants it names, that is of a later release than the newest
+             record of an earlier version (update the checkout and fetch the tags) or of another build than
+             its release's record, and one that names the variant when no record of that release or a later
+             one does. The option of the other platform is refused: --per-user-update-check for Windows,
+             --installed-update-check for Linux.
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.
@@ -176,6 +190,7 @@ signature, and a manifest is signed again, with new dates, while its release is 
         [--chrome-bin <browser folder>] [--launcher <thoron_launcher.exe>] [--updater <thoron_update.exe>]
         [--tools <the folder of the tools' programs>] [--without-setup]
         [--contributors <saved list>]
+        [--update-check <report>] [--installed-update-check <report>] [--per-user-update-check <report>]
         [--minisign-key <key file>] [--security security.json] [--highlights highlights.md]
         --soak <soak report of 1 h or more> [--bench <bench.json>] [--perf-report docs/perf/<report>.md]
         [--manifest-key <key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron

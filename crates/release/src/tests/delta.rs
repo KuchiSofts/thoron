@@ -191,6 +191,60 @@ fn test_a_version_folder_may_use_digits_of_any_script() {
     );
 }
 
+/// What a delta holds is read back from its own list, for the notes of a release made of several folders.
+#[test]
+fn test_what_a_delta_holds_is_read_back_from_its_list() {
+    let tmp = Temp::new("dl-report");
+    let written = |name: &str, files: &str| {
+        let path = tmp.join(name);
+        let listing = format!("{{\"from\": \"{OLD}\", \"to\": \"{NEW}\", \"files\": [{files}]}}");
+        let mut z = zip::Writer::create(&path, false).unwrap();
+        z.writestr(
+            zip::ZipInfo::new("delta.json", [1980, 1, 1, 0, 0, 0]).unwrap(),
+            listing.as_bytes(),
+        )
+        .unwrap();
+        z.close().unwrap();
+        path
+    };
+    let entry =
+        |path: &str, how: &str, size: i64| format!("{{\"path\": \"{path}\", \"how\": \"{how}\", \"size\": {size}}}");
+    // one file of each kind: the same, patched, and carried whole
+    let delta = written(
+        "each.delta",
+        &[entry("a", "same", 5), entry("b", "patch", 7), entry("c", "whole", 11)].join(", "),
+    );
+    let report = dl::report_of(&delta).unwrap();
+    assert_eq!((report.from.as_str(), report.to.as_str()), (OLD, NEW));
+    assert_eq!((report.files, report.same, report.patch, report.whole), (3, 1, 1, 1));
+    assert_eq!(report.new_bytes, 23);
+    assert_eq!(report.delta_bytes, fs::metadata(&delta).unwrap().len());
+    // a file made in a way this tool does not know: the delta is not counted as something else
+    let unknown = written(
+        "unknown.delta",
+        &[entry("a", "same", 5), entry("b", "copied", 7)].join(", "),
+    );
+    let error = dl::report_of(&unknown).unwrap_err();
+    assert!(
+        error
+            .0
+            .contains("delta.json: a file is made in a way that is not known (copied)"),
+        "{}",
+        error.0
+    );
+    // sizes that are more than a number holds stop at the largest, they do not wrap around
+    let huge = written(
+        "huge.delta",
+        &[
+            entry("a", "whole", i64::MAX),
+            entry("b", "whole", i64::MAX),
+            entry("c", "whole", i64::MAX),
+        ]
+        .join(", "),
+    );
+    assert_eq!(dl::report_of(&huge).unwrap().new_bytes, u64::MAX);
+}
+
 #[test]
 fn test_a_delta_json_without_its_files_is_an_error() {
     // Python's data["files"] raised: a delta.json without the list is never "nothing to check"

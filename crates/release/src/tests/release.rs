@@ -2166,21 +2166,75 @@ mod combine_tests {
             "{err}"
         );
         assert!(!dist.exists());
-        // and so is one with more text in that section, or with other notes before it
-        for changed in [
-            format!("{honest}- Something else.\n"),
-            honest.replace("## Update sizes", "One more line.\n\n## Update sizes"),
+        // and so is one with more text in that section: it is not what its files give. One with other notes
+        // before the section has other notes than the folder beside it
+        let (sizes, notes) = (
+            "dist-sse4: the update sizes in its notes are not those of its packages and deltas",
+            "the notes differ beyond their lists of files",
+        );
+        for (changed, says, not) in [
+            (format!("{honest}- Something else.\n"), sizes, notes),
+            (
+                honest.replace("## Update sizes", "One more line.\n\n## Update sizes"),
+                notes,
+                sizes,
+            ),
         ] {
             assert_ne!(changed, honest);
             fs::write(sse4.join("NOTES.md"), changed).unwrap();
             let (code, _, err, dist) = combine(&f, &[&avx2, &sse4]);
             assert_eq!(code, 1, "{err}");
-            assert!(
-                err.contains("the update sizes in its notes are not those")
-                    || err.contains("the notes differ beyond their lists of files"),
-                "{err}"
-            );
+            assert!(err.contains(says) && !err.contains(not), "{says} in {err}");
             assert!(!dist.exists());
+        }
+    }
+
+    /// The section is cut out wherever the notes hold it, with the empty line before its head, up to the next
+    /// section. Only a head that starts a line is one.
+    #[test]
+    fn test_the_update_sizes_are_cut_out_of_the_notes_wherever_they_are() {
+        let sizes = "## Update sizes\n\n- From 1 to 2: 3 bytes\n\n### A part of it\n\n- more\n";
+        let after = "## Downloads\n\n- a file\n";
+        let before = "# Thoron\n\nWhat changed.\n";
+        for (place, notes, rest, section) in [
+            (
+                "first",
+                format!("{sizes}\n{after}"),
+                after.to_string(),
+                format!("{sizes}\n"),
+            ),
+            (
+                "in the middle",
+                format!("{before}\n{sizes}\n{after}"),
+                format!("{before}{after}"),
+                format!("\n{sizes}\n"),
+            ),
+            (
+                "last",
+                format!("{before}\n{sizes}"),
+                before.to_string(),
+                format!("\n{sizes}"),
+            ),
+            (
+                "absent",
+                format!("{before}\n{after}"),
+                format!("{before}\n{after}"),
+                String::new(),
+            ),
+            (
+                "inside a line",
+                format!("{before}\nSee ## Update sizes\nbelow.\n\n{after}"),
+                format!("{before}\nSee ## Update sizes\nbelow.\n\n{after}"),
+                String::new(),
+            ),
+            (
+                "inside a line, and then as a section",
+                format!("See ## Update sizes\n\n{sizes}"),
+                "See ## Update sizes\n".to_string(),
+                format!("\n{sizes}"),
+            ),
+        ] {
+            assert_eq!(rel::split_update_sizes(&notes), (rest, section), "{place}");
         }
     }
 

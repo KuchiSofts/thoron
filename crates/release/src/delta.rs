@@ -404,7 +404,7 @@ pub fn report_of(delta: &Path) -> Result<Report, DeltaError> {
             }
         }
         let size = entry.get("size").and_then(Value::as_int).unwrap_or(0);
-        report.new_bytes += u64::try_from(size).unwrap_or(0);
+        report.new_bytes = report.new_bytes.saturating_add(u64::try_from(size).unwrap_or(0));
     }
     Ok(report)
 }

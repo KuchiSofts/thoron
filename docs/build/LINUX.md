@@ -92,9 +92,10 @@ its linker):
 ```bash
 git clone https://github.com/KuchiSofts/thoron ~/thoron
 cd ~/thoron
-commit=$(grep -o '"commit": *"[0-9a-f]*"' source/UPSTREAM.json | grep -o '[0-9a-f]\{40\}')
+repository=$(grep -o '"repository": *"[^"]*"' source/UPSTREAM.json | cut -d'"' -f4)
+commit=$(grep -o '"commit": *"[0-9a-f]*"' source/UPSTREAM.json | cut -d'"' -f4)
 git init ~/thoron-build/upstream
-git -C ~/thoron-build/upstream fetch --depth 1 https://github.com/gz83/thorium.git "$commit:refs/heads/pinned"
+git -C ~/thoron-build/upstream fetch --depth 1 "$repository" "+$commit:refs/heads/pinned"
 cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-browser-checks -p thoron-release
 export PATH="$PWD/target/release:$PATH"
 ```

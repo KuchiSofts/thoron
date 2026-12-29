@@ -655,8 +655,8 @@ The build guides were written for Thoron and followed step by step on real build
 patches and files on a pinned upstream commit.
 
 The repository's own tools are written in Rust ([roadmap, R](ROADMAP.md#rust-tools-r)): a Cargo workspace in
-[`crates/`](crates), with a few libraries pinned in `Cargo.lock`. They need no Python; Chromium's own build still
-does (gn, grit and its scripts), as the build guides say. Measured against their last Python versions on the same
+[`crates/`](crates), with a few libraries pinned in `Cargo.lock`. They need no Python of their own; Chromium's own build still
+runs Python (gn, grit and its scripts) and brings one, as the build guides say. Measured against their last Python versions on the same
 tasks, they finish 1.2 to 16 times sooner and most use 1.3 to 24 times less memory
 ([report](docs/perf/2026-12-11-python-and-rust.md)).
 

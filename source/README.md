@@ -14,10 +14,14 @@ Upstream's own files are not copied here. The build fetches them at the pinned c
 ## Check it or rebuild the tree
 
 ```shell
-git clone https://github.com/gz83/thorium upstream
+git init upstream
+git -C upstream fetch --depth 1 https://github.com/gz83/thorium <commit>
 cargo run -q --release -p thoron-build -- source-tree verify --upstream upstream --source source
 cargo run -q --release -p thoron-build -- source-tree materialize --upstream upstream --source source --out <new folder>
 ```
+
+`<commit>` is the `commit` of `UPSTREAM.json`. It is fetched by its id because upstream's branches have moved on
+and no longer hold it: a clone alone does not bring it.
 
 `verify` puts the overlay on the pinned commit and compares the tree hash with the one on record, so a
 changed, missing or extra file is noticed. `materialize` writes the build tree that

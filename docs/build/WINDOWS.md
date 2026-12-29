@@ -220,7 +220,7 @@ it on Chromium:
 ```powershell
 $upstream = Get-Content source\UPSTREAM.json -Raw | ConvertFrom-Json
 git init $env:THORON_BUILD_ROOT\upstream
-git -C $env:THORON_BUILD_ROOT\upstream fetch --depth 1 $upstream.repository "$($upstream.commit):refs/heads/pinned"
+git -C $env:THORON_BUILD_ROOT\upstream fetch --depth 1 $upstream.repository "+$($upstream.commit):refs/heads/pinned"
 thoron-build source-tree verify --upstream $env:THORON_BUILD_ROOT\upstream --source source
 thoron-build source-tree materialize --upstream $env:THORON_BUILD_ROOT\upstream `
     --source source --out $env:THORON_BUILD_ROOT\thoron-tree

@@ -90,13 +90,17 @@ fn a_python_outside_its_depot_tools_is_not_taken() {
 fn the_current_folder_is_never_looked_at() {
     // an empty entry or a relative one of the path means the current folder to the system; a file planted there
     // must not choose the Python
-    let work = TempDir::new("thoron-python-program-").unwrap();
-    let depot = work.path().join("depot_tools");
-    depot_tools(&depot, "bin", Some("bin"));
-    let relative = PathBuf::from("depot_tools");
-    assert_eq!(depot_tools_python(&path_of(&[relative, PathBuf::new()])), None);
+    let name = format!("thoron-python-program-{}", std::process::id());
+    let here = TempDir::adopt(std::env::current_dir().unwrap().join(&name));
+    depot_tools(here.path(), "bin", Some("bin"));
+    // one folder, below the current one: named from there it is passed by, named in full it is taken
+    assert!(Path::new(&name).join("bin").join("python3.exe").is_file());
     assert_eq!(
-        depot_tools_python(&path_of(&[PathBuf::new(), depot.clone()])),
-        Some(depot.join("bin").join("python3.exe"))
+        depot_tools_python(&path_of(&[PathBuf::from(&name), PathBuf::new()])),
+        None
+    );
+    assert_eq!(
+        depot_tools_python(&path_of(&[PathBuf::new(), here.path().to_path_buf()])),
+        Some(here.path().join("bin").join("python3.exe"))
     );
 }

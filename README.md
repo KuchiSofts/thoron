@@ -225,14 +225,14 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 92% complete
 
-`██████████████████░░` **285 of 310** tasks done · 21 in progress · updated 2026-12-29
+`██████████████████░░` **286 of 310** tasks done · 20 in progress · updated 2026-12-29
 
 #### Phases
 
 | | Area | Progress | Done |
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
-| 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
+| ✅ | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `████████████████████` 100% | 10 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 96% | 45 / 47 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 96% | 52 / 54 |
@@ -252,12 +252,12 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 #### Now
 
-- 🔄 **P1.9** Thoron build docs written from scratch and followed end-to-end
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
 - 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
 - 🔄 **P3.23** Updates from inside the browser, Linux
 - 🔄 **P3.52** After three crashed starts of a new Chromium major version the person decides about the profile before the copy goes back
 - 🔄 **P4.9** Portable passphrase encryption
+- 🔄 **P5.3** Investigate the M156 Windows CPU spike and "Unknown Hard Error" (#1313) on Thoron builds
 
 #### Up next
 
@@ -286,7 +286,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P1 · Build environment</b> · 9 / 10</summary>
+<summary>✅ <b>P1 · Build environment</b> · 10 / 10</summary>
 
 - ✅ **P1.1** Windows toolchain: Visual Studio 2026 (Desktop C++, ATL/MFC), Windows SDK 10.0.28000 plus Debugging Tools, pinned depot_tools, NTFS checkout on a fast local drive that is not cloud-synced
 - ✅ **P1.2** Linux toolchain in WSL2 Ubuntu 24.04: ext4 disk of at least 150 GB, `install-build-deps`, x64 and arm64 sysroots
@@ -296,7 +296,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P1.6** `BUILDINFO.json` generator: Chromium tag, Thoron commit, depot_tools revision, VS/SDK versions, GN args hash, build time
 - ✅ **P1.7** Smoke-test harness (`thoron-browser-checks smoke`): fresh profile; local pages for JS, WebGL, H.264/HEVC/AV1 video, JPEG XL; no crash dumps
 - ✅ **P1.8** Manifest V2 / uBlock Origin viability on Chromium 158: apply the MV2 patches to 158 and load uBO 1.75
-- 🔄 **P1.9** Thoron build docs written from scratch and followed end-to-end
+- ✅ **P1.9** Thoron build docs written from scratch and followed end-to-end
 - ✅ **P1.10** Release build-matrix time budget (Windows/Linux × AVX2/SSE4, plus ARM64) against the G2 targets
 
 </details>
@@ -648,16 +648,17 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 ## Building from source
 
-The build guides were written for Thoron and followed step by step on real builds:
+The build guides were written for Thoron and followed step by step on real builds, each also on a newly installed
+system:
 [Windows 11](docs/build/WINDOWS.md) (toolchain, source, Thoron's identity, build and smoke test) and
 [Linux / Ubuntu 24.04](docs/build/LINUX.md) (WSL2 or native), with measured build times in
 [`BUILD_BUDGET.md`](docs/build/BUILD_BUDGET.md). The browser's source is [`source/`](source/README.md): Thoron's
 patches and files on a pinned upstream commit.
 
 The repository's own tools are written in Rust ([roadmap, R](ROADMAP.md#rust-tools-r)): a Cargo workspace in
-[`crates/`](crates), with a few libraries pinned in `Cargo.lock`. They need no Python of their own; Chromium's own build still
-runs Python (gn, grit and its scripts) and brings one, as the build guides say. Measured against their last Python versions on the same
-tasks, they finish 1.2 to 16 times sooner and most use 1.3 to 24 times less memory
+[`crates/`](crates), with a few libraries pinned in `Cargo.lock`. They need no Python of their own; Chromium's own
+build still runs Python (gn, grit and its scripts) and brings one, as the build guides say. Measured against their
+last Python versions on the same tasks, they finish 1.2 to 16 times sooner and most use 1.3 to 24 times less memory
 ([report](docs/perf/2026-12-11-python-and-rust.md)).
 
 ```shell

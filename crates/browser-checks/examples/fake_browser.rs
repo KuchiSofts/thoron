@@ -2,7 +2,7 @@
 // LICENSE file.
 
 //! Stand-in browser for the tests of `thoron-browser-checks smoke`. Behaviour is chosen with
-//! FAKE_MODE: ok | crash | exit1 | missing | nosandbox | nogpu | nowebgl | empty | null | list. Writes its argv and
+//! FAKE_MODE: ok | crash | exit1 | gone | missing | nosandbox | nogpu | nowebgl | empty | null | list. Writes its argv and
 //! the profile's initial contents to FAKE_ARGV_LOG (JSON lines) when set.
 
 use std::fs::{self, OpenOptions};
@@ -47,6 +47,10 @@ fn main() {
     }
     if mode == "exit1" {
         std::process::exit(1);
+    }
+    // gone: the first process of a browser that started itself again; it ends well and prints nothing
+    if mode == "gone" {
+        return;
     }
     let mut results = Value::Map(Default::default());
     for key in ["js", "webgl", "h264", "hevc", "av1", "jxl"] {

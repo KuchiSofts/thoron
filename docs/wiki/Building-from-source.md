@@ -119,7 +119,8 @@ The portable `.tar.xz` is made from the `.deb` by `thoron-release portable-linux
 2. Run the smoke test, `thoron-browser-checks smoke`. It starts the browser with a fresh, throwaway profile, always with
    the sandbox on, and checks JavaScript, WebGL, H.264, HEVC, AV1 and JPEG XL, and that nothing crashed. It must
    print `SMOKE: PASSED`. On Linux it also proves the sandbox from `/proc`: every renderer must run under a
-   seccomp-BPF filter and in its own PID namespace.
+   seccomp-BPF filter and in its own PID namespace. On Windows, run it from a normal window: a browser started
+   from an administrator window starts itself again without those rights, and the smoke test cannot follow it.
 
 Never start a test build with `--no-sandbox`, and always give a test build its own `--user-data-dir`, never your
 real profile. Before you install a new build over a profile you use, the guide's rehearsal

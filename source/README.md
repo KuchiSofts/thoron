@@ -20,8 +20,8 @@ cargo run -q --release -p thoron-build -- source-tree verify --upstream upstream
 cargo run -q --release -p thoron-build -- source-tree materialize --upstream upstream --source source --out <new folder>
 ```
 
-`<commit>` is the `commit` of `UPSTREAM.json`. It is fetched by its id because upstream's branches have moved on
-and no longer hold it: a clone alone does not bring it.
+`<commit>` is the `commit` of `UPSTREAM.json`. It is fetched by its id: one commit is all the build needs, and a
+clone would stop having it if upstream rewrote its branches again.
 
 `verify` puts the overlay on the pinned commit and compares the tree hash with the one on record, so a
 changed, missing or extra file is noticed. `materialize` writes the build tree that

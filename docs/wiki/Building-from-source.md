@@ -17,7 +17,7 @@ of Chromium. The repository holds only Thoron's part, in
 | `overlay/` | Every file Thoron adds or changes on top of that commit, byte for byte |
 | `REMOVED.txt` | The upstream files Thoron leaves out |
 
-Today `UPSTREAM.json` pins commit `efc0fffc` of [gz83/thorium](https://github.com/gz83/thorium) and Chromium
+Today `UPSTREAM.json` pins commit `a6b4ebfd` of [gz83/thorium](https://github.com/gz83/thorium) and Chromium
 160.0.8195.80. Upstream's own files are not copied into the repository: the build fetches them at the pinned
 commit.
 
@@ -30,8 +30,8 @@ cargo run -q --release -p thoron-build -- source-tree verify --upstream upstream
 cargo run -q --release -p thoron-build -- source-tree materialize --upstream upstream --source source --out <new folder>
 ```
 
-`<commit>` is the `commit` of `UPSTREAM.json`. It is fetched by its id because upstream's branches have moved on
-and no longer hold it: a clone alone does not bring it.
+`<commit>` is the `commit` of `UPSTREAM.json`. It is fetched by its id: one commit is all the build needs, and a
+clone would stop having it if upstream rewrote its branches again.
 
 `verify` puts the overlay on the pinned commit and compares the tree hash with the one on record, so a
 changed, missing or extra file is noticed. `materialize` writes the build tree that the build guides then

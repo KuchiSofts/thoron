@@ -84,8 +84,9 @@ gn gen out/stock-check-arm64 --args='is_debug=false is_component_build=false tar
 
 ## 3. Thoron's source on top
 
-Upstream's source is the one commit that `source/UPSTREAM.json` names. It is fetched by its id, because upstream's
-branches have moved on and no longer hold it. Get Thoron's source and that commit into the Linux file system, and
+Upstream's source is the one commit that `source/UPSTREAM.json` names. It is fetched by its id: one commit is all
+the build needs, and a clone would stop having it if upstream rewrote its branches again. Get Thoron's source and
+that commit into the Linux file system, and
 build Thoron's own tools there, Rust programs of this repository (rustup's stable Rust and `build-essential` for
 its linker):
 
@@ -129,7 +130,7 @@ cd $SRC
 OUT=out/thoron-m160-avx2
 mkdir -p $OUT
 thoron-build release-args compose --platform linux --upstream ~/thoron-build/thoron-tree/other/AVX2/AVX2_args.gn \
-    --source "gz83 efc0fffc other/AVX2/AVX2_args.gn" --out $OUT/args.gn
+    --source "gz83 a6b4ebfd other/AVX2/AVX2_args.gn" --out $OUT/args.gn
 thoron-build release-args check --platform linux --args $OUT/args.gn
 gn gen $OUT
 thoron-build pipeline preflight --root ~/thoron-build --need-gb 100 --require-wsl-memory-gb 40   # the last only in WSL

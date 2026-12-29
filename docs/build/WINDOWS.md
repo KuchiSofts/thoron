@@ -213,9 +213,9 @@ Expected: `Done. Made ... targets`.
 ## 6. Thoron's source on top
 
 `source/` holds what Thoron adds to one commit of [gz83/thorium](https://github.com/gz83/thorium), named in
-`source/UPSTREAM.json`. Get that commit by its id (upstream's branches have moved on and no longer hold it, so
-a clone alone does not bring it), check the two against the tree hash on record, write the build tree and put
-it on Chromium:
+`source/UPSTREAM.json`. Get that commit by its id (one commit is all the build needs, and a clone would stop
+having it if upstream rewrote its branches again), check the two against the tree hash on record, write the
+build tree and put it on Chromium:
 
 ```powershell
 $upstream = Get-Content source\UPSTREAM.json -Raw | ConvertFrom-Json
@@ -273,7 +273,7 @@ $outDir = 'out\thoron-m160-avx2'
 New-Item -ItemType Directory -Force $outDir | Out-Null
 thoron-build release-args compose --platform win `
     --upstream $env:THORON_BUILD_ROOT\thoron-tree\other\AVX2\win_AVX2_args.gn `
-    --source "gz83 efc0fffc other/AVX2/win_AVX2_args.gn" --out "$outDir\args.gn"
+    --source "gz83 a6b4ebfd other/AVX2/win_AVX2_args.gn" --out "$outDir\args.gn"
 thoron-build release-args check --platform win --args "$outDir\args.gn"
 gn gen $outDir
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
@@ -420,7 +420,7 @@ cd C:\thoron
 $src = "$env:THORON_BUILD_ROOT\chromium160\src"
 $out = "$src\out\thoron-m160-avx2"
 thoron-build pipeline buildinfo --root $env:THORON_BUILD_ROOT --src $src `
-    --repo . --upstream-ref "gz83 efc0fffc" --variant win-x64-avx2 `
+    --repo . --upstream-ref "gz83 a6b4ebfd" --variant win-x64-avx2 `
     --args $out\args.gn --started $started --finished $finished `
     --out $out\BUILDINFO.json
 ```

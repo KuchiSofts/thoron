@@ -337,8 +337,10 @@ Commands are run from the repository root in the build window of
       refuses a manifest the check signs with the test key. For a variant's first release this is the
       proof that it can update itself at all, and no later update can repair a release that cannot. The
       check's manifest names the package under the variant the package tells itself (its file
-      `variant`), so the AVX2 and the SSE4 package are each checked as themselves; the test machines
-      are x64, and an ARM64 package cannot run in them. From the second release of a variant on, both
+      `variant`), so the AVX2 and the SSE4 package are each checked as themselves. It has not been
+      run on an ARM64 package: it starts the browser with its sandbox, which the emulation of the ARM64
+      smoke test cannot give, so how an ARM64 release shows that it updates itself is open (ROADMAP
+      P3.23). From the second release of a variant on, both
       runs are given `--previous <the last release's portable .tar.xz>`, `--deb <the last release's
       .deb>` and `--evidence <file>`, a file of its own for each run (a run first removes a file of
       that name): the copy in the machine is the last release's, the offer is the update `.zip` of this

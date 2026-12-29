@@ -84,13 +84,18 @@ gn gen out/stock-check-arm64 --args='is_debug=false is_component_build=false tar
 
 ## 3. Thoron's source on top
 
-Get Thoron's source and upstream's into the Linux file system, and build Thoron's own tools there, Rust programs
-of this repository (rustup's stable Rust and `build-essential` for its linker):
+Upstream's source is the one commit that `source/UPSTREAM.json` names. It is fetched by its id, because upstream's
+branches have moved on and no longer hold it. Get Thoron's source and that commit into the Linux file system, and
+build Thoron's own tools there, Rust programs of this repository (rustup's stable Rust and `build-essential` for
+its linker):
 
 ```bash
 git clone https://github.com/KuchiSofts/thoron ~/thoron
-git clone https://github.com/gz83/thorium.git ~/thoron-build/upstream-thorium
 cd ~/thoron
+repository=$(grep -o '"repository": *"[^"]*"' source/UPSTREAM.json | cut -d'"' -f4)
+commit=$(grep -o '"commit": *"[0-9a-f]*"' source/UPSTREAM.json | cut -d'"' -f4)
+git init ~/thoron-build/upstream
+git -C ~/thoron-build/upstream fetch --depth 1 "$repository" "+$commit:refs/heads/pinned"
 cargo build --release --locked -p thoron-build -p thoron-identity -p thoron-browser-checks -p thoron-release
 export PATH="$PWD/target/release:$PATH"
 ```
@@ -100,8 +105,8 @@ build tree from `source/`, the patches, Thoron's identity, the Rust crates and t
 
 ```bash
 SRC=~/thoron-build/chromium160/src
-thoron-build source-tree verify --upstream ~/thoron-build/upstream-thorium --source source
-thoron-build source-tree materialize --upstream ~/thoron-build/upstream-thorium --source source \
+thoron-build source-tree verify --upstream ~/thoron-build/upstream --source source
+thoron-build source-tree materialize --upstream ~/thoron-build/upstream --source source \
     --out ~/thoron-build/thoron-tree
 thoron-build pipeline apply --tree ~/thoron-build/thoron-tree --src $SRC --profile avx2 \
     --log ~/thoron-build/logs/apply-linux.log

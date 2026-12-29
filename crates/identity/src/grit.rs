@@ -15,14 +15,14 @@ use thoron_common::json::{dumps, Out};
 
 use crate::{Failure, Message, Part};
 
-/// Python, for the tree's GRIT: `py -3 -I` on Windows, `python3 -I` elsewhere.
+/// Python, for the tree's GRIT, with `-I`: `py -3` on Windows, or depot_tools' own Python where there is no
+/// launcher; `python3` elsewhere.
 pub fn python_command() -> Vec<String> {
-    let command: &[&str] = if cfg!(windows) {
-        &["py", "-3", "-I"]
-    } else {
-        &["python3", "-I"]
-    };
-    command.iter().map(|part| part.to_string()).collect()
+    let (program, first) = thoron_common::python_program::python();
+    let mut command = vec![program];
+    command.extend(first);
+    command.push("-I".to_string());
+    command
 }
 
 /// What starts the script's answers: anything else on its stdout (never expected) is printed as it is.

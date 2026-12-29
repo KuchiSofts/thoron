@@ -181,7 +181,7 @@ pub fn prepare(build_root: Option<&str>, hooks: &Hooks) -> Result<Vec<String>, S
         format!("$env:VPYTHON_VIRTUALENV_ROOT = {}", quoted(&vpython)),
         // use the locally installed Visual Studio
         "$env:DEPOT_TOOLS_WIN_TOOLCHAIN = '0'".to_string(),
-        // pinned: update depot_tools on purpose (git pull), never silently
+        // pinned: depot_tools updates only on a gclient run that sets this to 1 (its first run), never silently
         "$env:DEPOT_TOOLS_UPDATE = '0'".to_string(),
         // the window's own PATH is read there, not here: this program's PATH may have more on it
         format!(

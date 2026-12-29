@@ -31,8 +31,8 @@
 //!
 //! This is the Rust program that replaced the Python tool: the same edits, words, files and exit
 //! codes. The messages of the GRD files are still read by the tree's own GRIT (a Python library, which
-//! Chromium's build runs on these files anyway), in a Python child process (`py -3 -I` on Windows, `python3 -I`
-//! elsewhere); their translation IDs are computed here, with GRIT's own formula, and checked against GRIT's.
+//! Chromium's build runs on these files anyway), in a Python child process (`py -3 -I` on Windows, or depot_tools'
+//! own Python where there is no launcher; `python3 -I` elsewhere); their translation IDs are computed here, with GRIT's own formula, and checked against GRIT's.
 //! Without `--repo` the icons come from the repository of the current directory.
 
 mod edits;

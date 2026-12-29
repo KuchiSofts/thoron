@@ -13,6 +13,7 @@ mod pyargs;
 mod pyargs_cases;
 mod pyint;
 mod python;
+mod python_program;
 mod urllib;
 mod windows_sandbox;
 use crate::json::{self, Json};

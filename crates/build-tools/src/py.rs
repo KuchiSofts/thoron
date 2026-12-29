@@ -443,24 +443,10 @@ pub fn spawn_error(error: &io::Error, program: &str) -> Failure {
     Failure::new(error.class, error.message)
 }
 
-/// The Python interpreter for the steps that stay Python (upstream's setup.py, Chromium's own scripts): the
-/// launcher `py -3` on Windows (or `python` where there is none), `python3` elsewhere.
+/// The Python interpreter for the steps that stay Python (upstream's setup.py, Chromium's own scripts): on
+/// Windows the launcher `py -3`, or depot_tools' own Python where there is no launcher; `python3` elsewhere.
 pub fn python() -> (String, Vec<String>) {
-    if cfg!(windows) {
-        let found = Command::new("py")
-            .args(["-3", "-c", ""])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if found {
-            return ("py".into(), vec!["-3".into()]);
-        }
-        return ("python".into(), Vec::new());
-    }
-    ("python3".into(), Vec::new())
+    thoron_common::python_program::python()
 }
 
 /// `subprocess.list2cmdline`: how a command line is written for Windows.

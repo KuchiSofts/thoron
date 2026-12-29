@@ -1941,7 +1941,7 @@ pub struct Python {
     pub recent: bool,
 }
 
-/// Asks the Python the build uses (`py -3` on Windows, `python3` elsewhere) where it is and how new it is.
+/// Asks the Python the build uses ([`py::python`]) where it is and how new it is.
 pub fn find_python() -> py::Result<Python> {
     const ASK: &str = "import sys; sys.stdout.buffer.write((('1' if sys.version_info >= (3, 11) else '0') + \
                        sys.executable).encode('utf-8'))";

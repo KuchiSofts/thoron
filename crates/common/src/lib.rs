@@ -9,8 +9,8 @@
 //! makes them, random bytes from the system's generator,
 //! Python's `random.Random` for seeded fuzzing, its list sort, `urllib.parse.urlsplit` and `parse_qs`, and zip
 //! files, gzip and deflate as Python's zipfile, gzip and zlib write and read them (deflate read with zlib's own
-//! checks and words, and zlib's CRC-32), and values and text as Windows PowerShell 5.1 wrote them (numbers by
-//! .NET Framework's own number code).
+//! checks and words, and zlib's CRC-32), values and text as Windows PowerShell 5.1 wrote them (numbers by
+//! .NET Framework's own number code), and which Python runs the scripts Chromium and upstream ship.
 
 pub mod base64;
 pub mod deflate;
@@ -30,6 +30,7 @@ pub mod pyjson;
 pub mod pyrandom;
 pub mod pysort;
 pub mod python;
+pub mod python_program;
 pub mod random;
 pub mod rsa;
 pub mod sha1;

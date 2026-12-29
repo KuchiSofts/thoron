@@ -14,7 +14,9 @@ Work through the sections in order, in one PowerShell window from section 3 on.
   examples use `C:\thoron-build`; set `THORON_BUILD_ROOT` to use another folder.
 - 32 GB of RAM at least; 64 GB is recommended.
 - Git for Windows. Chromium's build runs Python (gn, grit and its scripts); depot_tools brings its own
-  (step 3). Thoron's own tools need no Python.
+  (step 3). Thoron's own tools are Rust programs; the few scripts of Chromium and of upstream that they
+  start run with that same Python, or with the launcher `py` on a PC that has one. No Python has to be
+  installed.
 - Rust (rustup's stable toolchain), for Thoron's own build tools.
 - Visual Studio 2026 (version 18.x) Community or higher, with:
   - the **Desktop development with C++** workload and its recommended components
@@ -87,13 +89,15 @@ the build creates its own, so this rule stops them. The symptom is
 `Failed to bootstrap or update CIPD client ... Access is denied`, with event 1121 in the
 *Microsoft-Windows-Windows Defender/Operational* log.
 
-Check the rule's mode (1 means block):
+Check the rule's mode (1 means block). No output means the rule is not set, which is how a fresh
+Windows comes:
 
 ```powershell
 $p = Get-MpPreference
-0..(@($p.AttackSurfaceReductionRules_Ids).Count - 1) |
-    Where-Object { $p.AttackSurfaceReductionRules_Ids[$_] -eq 'c1db55ab-c21a-4637-bb3f-a12568109d35' } |
-    ForEach-Object { $p.AttackSurfaceReductionRules_Actions[$_] }
+$ids = @($p.AttackSurfaceReductionRules_Ids)
+for ($i = 0; $i -lt $ids.Count; $i++) {
+    if ($ids[$i] -eq 'c1db55ab-c21a-4637-bb3f-a12568109d35') { $p.AttackSurfaceReductionRules_Actions[$i] }
+}
 ```
 
 If it prints `1`, exclude only the build folder, and only from this one rule. Run this in an
@@ -134,7 +138,8 @@ the git config, it prints nothing for the window and says why. It:
 - moves `TEMP` and `TMP` into the build folder, to keep build files off the system drive;
 - puts depot_tools first on `PATH`;
 - uses the installed Visual Studio (`DEPOT_TOOLS_WIN_TOOLCHAIN=0`, `vs2026_install`);
-- pins depot_tools (`DEPOT_TOOLS_UPDATE=0`); update it on purpose with `git pull` in its folder;
+- pins depot_tools (`DEPOT_TOOLS_UPDATE=0`), so that it changes only when you update it on purpose:
+  one `gclient --version` with `$env:DEPOT_TOOLS_UPDATE = '1'`, as in its first run below;
 - writes a build-only git config that includes your own (so your hooks still run) and adds the
   settings a Chromium checkout needs: `core.autocrlf=false`, `core.filemode=false`,
   `core.longpaths=true`, `core.preloadindex=true`, `core.fscache=true`.
@@ -142,11 +147,16 @@ the git config, it prints nothing for the window and says why. It:
 ```powershell
 thoron-build win-env | Invoke-Expression
 git clone https://chromium.googlesource.com/chromium/tools/depot_tools.git $env:THORON_BUILD_ROOT\depot_tools
+$env:DEPOT_TOOLS_UPDATE = '1'
 gclient --version
+$env:DEPOT_TOOLS_UPDATE = '0'
+Test-Path $env:THORON_BUILD_ROOT\depot_tools\python3_bin_reldir.txt
 ```
 
-The first `gclient` run downloads its own tools (CIPD client, Python, Git) and should print the
-`gclient` help text with exit code 0.
+depot_tools downloads its own tools (the CIPD client and Python; Git is the one you installed) only on
+a `gclient` run that may update it, so the pin is lifted for this first run and set again after it. The
+run prints the `gclient` help text with exit code 0, and the last line must print `True`. Where it
+prints `False`, `gn` stops later with `python3_bin_reldir.txt not found`: run the last four lines again.
 
 ## 4. Preflight
 
@@ -202,13 +212,17 @@ Expected: `Done. Made ... targets`.
 
 ## 6. Thoron's source on top
 
-`source/` holds what Thoron adds to one commit of [gz83/thorium](https://github.com/gz83/thorium). Get that
-repository, check the two against the tree hash on record, write the build tree and put it on Chromium:
+`source/` holds what Thoron adds to one commit of [gz83/thorium](https://github.com/gz83/thorium), named in
+`source/UPSTREAM.json`. Get that commit by its id (upstream's branches have moved on and no longer hold it, so
+a clone alone does not bring it), check the two against the tree hash on record, write the build tree and put
+it on Chromium:
 
 ```powershell
-git clone https://github.com/gz83/thorium.git $env:THORON_BUILD_ROOT\upstream-thorium
-thoron-build source-tree verify --upstream $env:THORON_BUILD_ROOT\upstream-thorium --source source
-thoron-build source-tree materialize --upstream $env:THORON_BUILD_ROOT\upstream-thorium `
+$upstream = Get-Content source\UPSTREAM.json -Raw | ConvertFrom-Json
+git init $env:THORON_BUILD_ROOT\upstream
+git -C $env:THORON_BUILD_ROOT\upstream fetch --depth 1 $upstream.repository "$($upstream.commit):refs/heads/pinned"
+thoron-build source-tree verify --upstream $env:THORON_BUILD_ROOT\upstream --source source
+thoron-build source-tree materialize --upstream $env:THORON_BUILD_ROOT\upstream `
     --source source --out $env:THORON_BUILD_ROOT\thoron-tree
 thoron-build pipeline apply --tree $env:THORON_BUILD_ROOT\thoron-tree `
     --src $env:THORON_BUILD_ROOT\chromium160\src --profile avx2 `

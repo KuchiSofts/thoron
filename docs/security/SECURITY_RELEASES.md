@@ -342,8 +342,8 @@ Commands are run from the repository root in the build window of
       smoke test cannot give, so how an ARM64 release shows that it updates itself is open (ROADMAP
       P3.23). From the second release of a variant on, both
       runs are given `--previous <the last release's portable .tar.xz>`, `--deb <the last release's
-      .deb>` and `--evidence <file>`, a file of its own for each run (a run first removes a file of
-      that name): the copy in the machine is the last release's, the offer is the update `.zip` of this
+      .deb>` and `--evidence <file>`, a file of its own for each run (a run first removes the
+      evidence of an earlier run of that name, and refuses any other file): the copy in the machine is the last release's, the offer is the update `.zip` of this
       release's package itself, and the program that runs after the relaunch must be this package's
       own, by its SHA-256. `prepare` does not read that evidence yet, so nothing but this step holds a
       release to it.

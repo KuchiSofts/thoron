@@ -7,7 +7,7 @@
 //! (the Python check wrote them there as two Python scripts); the profile is checked with `thoron-profile-check`.
 
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use thoron_common::pyargs::{Kind, Opt};
@@ -1355,13 +1355,18 @@ fn own_folders(a: &Options) -> Vec<PathBuf> {
     folders
 }
 
+/// The first line of an evidence file: what tells one from any other file.
+fn evidence_head() -> String {
+    format!("Linux update check ({} linux-browser-update-check)", cli::PROGRAM)
+}
+
 /// The evidence of an update from the last release (ROADMAP P3.23), for `thoron-release release prepare` to read
 /// one day: each head once and in this order, unix line ends. `ran` is the SHA-256 of the program that ran after
 /// the relaunch as the machine brought it back; anything else there is written as unknown. Every problem is one
 /// line, without the texts of `private` ([`private_of`]).
 pub fn evidence_text(per_user: bool, update: &Update, ran: &str, problems: &[String], private: &[String]) -> String {
     let mut lines = vec![
-        format!("Linux update check ({} linux-browser-update-check)", cli::PROGRAM),
+        evidence_head(),
         format!("Copy: {}", if per_user { "per-user" } else { "portable" }),
         format!("Variant: {}", one_line(&update.variant)),
         format!("Build: {}", one_line(&update.newer)),
@@ -1392,14 +1397,31 @@ pub fn write_evidence(file: &Path, text: &str) -> Result<()> {
 }
 
 /// The evidence file of an earlier run removed: a run that stops early then leaves none to be read as its own.
+/// Only such a file is: a path given by mistake (the release's package, the key) names a file nobody can bring
+/// back, so one that does not begin as an evidence file does is refused and left as it is. An empty file, which a
+/// run that ended while it wrote may leave, holds nothing to lose.
 pub fn remove_stale(file: &Path) -> Result<()> {
-    match fs::remove_file(file) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(Error::Os(format!(
+    let failed = |e: io::Error| {
+        Error::Os(format!(
             "--evidence {}: what is there from an earlier run could not be removed ({e})",
             file_name(file)
-        ))),
-        _ => Ok(()),
+        ))
+    };
+    let mut start = Vec::new();
+    let first = evidence_head() + "\n";
+    match fs::File::open(file) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(failed(e)),
+        Ok(there) => there.take(first.len() as u64).read_to_end(&mut start).map_err(failed)?,
+    };
+    if !start.is_empty() && start != first.as_bytes() {
+        return Err(value_error(format!(
+            "--evidence {}: the file that is there is not the evidence of an earlier run, so it is left as it is: \
+             give the evidence a name of its own",
+            file_name(file)
+        )));
     }
+    fs::remove_file(file).map_err(failed)
 }
 
 // ----- the command line -------------------------------------------------------------------------------------------
@@ -1474,7 +1496,8 @@ pub fn refusal(given: &dyn Fn(&str) -> bool) -> Option<String> {
 }
 
 /// What is settled on this PC before the machine is touched, in this order: an evidence file of an earlier run is
-/// removed (whatever is refused next, it is not left to be read as this run's); the options go together
+/// removed (whatever is refused next, it is not left to be read as this run's; any other file of that name is
+/// refused, [`remove_stale`]); the options go together
 /// ([`refusal`]); the package names a variant ([`package_of`]); and with `--previous` the two packages are an
 /// update ([`update_of`]) and the `.deb` is the last release's ([`held_deb`]). Returns that update.
 pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<Option<Update>> {

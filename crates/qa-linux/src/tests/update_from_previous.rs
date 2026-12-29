@@ -734,7 +734,8 @@ fn an_evidence_file_of_an_earlier_run_is_removed_before_anything_else() {
     let (last, this) = pair(&tmp, SSE4);
     let old_deb = deb(&tmp.path().join("last.deb"), &format!("{LAST}-1"));
     let evidence = tmp.path().join("evidence.txt");
-    let stale = || std::fs::write(&evidence, "LINUX BROWSER UPDATE CHECK: PASSED\n").unwrap();
+    let earlier = evidence_text(false, &update(), &"ab".repeat(32), &[], &[]);
+    let stale = || std::fs::write(&evidence, &earlier).unwrap();
     // a run that goes on: the file is gone until the run writes its own
     stale();
     let update = settle(&options(Some(&last), &this, &old_deb, Some(&evidence))).unwrap();
@@ -765,12 +766,52 @@ fn an_evidence_file_of_an_earlier_run_is_removed_before_anything_else() {
         assert!(error.contains("--evidence"), "{error}");
         assert!(!evidence.exists());
     }
+    // an empty file, which a run that ended while it wrote may leave, holds nothing to lose
+    std::fs::write(&evidence, "").unwrap();
+    remove_stale(&evidence).unwrap();
+    assert!(!evidence.exists());
     // no file there is no error; a folder of that name is one, and nothing else is looked at
     remove_stale(&evidence).unwrap();
     std::fs::create_dir(&evidence).unwrap();
     let error = settle(&options(Some(&last), &this, &old_deb, Some(&evidence))).unwrap_err();
     assert!(error.to_string().starts_with("--evidence evidence.txt: "), "{error}");
     assert!(evidence.is_dir());
+}
+
+/// A path given by mistake names a file nobody can bring back: a package of the release, the key it is signed
+/// with. Only an evidence file is removed, by its first line; any other is refused and stays byte for byte.
+#[test]
+fn a_file_that_is_no_evidence_is_never_removed_for_it() {
+    let tmp = Temp::new("not-evidence");
+    let (last, this) = pair(&tmp, SSE4);
+    let old_deb = deb(&tmp.path().join("last.deb"), &format!("{LAST}-1"));
+    let key = tmp.path().join("release.key");
+    std::fs::write(&key, "a key").unwrap();
+    // a text that names the check further down, and one that begins as its evidence does and is cut there
+    let report = tmp.path().join("report.txt");
+    let head = evidence_text(false, &update(), "", &[], &[])
+        .lines()
+        .next()
+        .unwrap()
+        .to_string();
+    std::fs::write(&report, format!("notes of a run\n{head}\n")).unwrap();
+    let cut = tmp.path().join("cut.txt");
+    std::fs::write(&cut, &head[..head.len() - 4]).unwrap();
+    for file in [&this, &last, &old_deb, &key, &report, &cut] {
+        let before = std::fs::read(file).unwrap();
+        let error = settle(&options(Some(&last), &this, &old_deb, Some(file)))
+            .unwrap_err()
+            .to_string();
+        let name = file.file_name().unwrap().to_string_lossy();
+        assert_eq!(
+            error,
+            format!(
+                "--evidence {name}: the file that is there is not the evidence of an earlier run, so it is left as \
+                 it is: give the evidence a name of its own"
+            )
+        );
+        assert_eq!(std::fs::read(file).unwrap(), before, "{name}");
+    }
 }
 
 #[test]

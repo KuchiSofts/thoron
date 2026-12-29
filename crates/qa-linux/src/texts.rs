@@ -323,8 +323,9 @@ that failed too: the copy (portable or per-user), the variant, the build and the
 of the program that ran after the relaunch (`binary_sha256`) and of the last release's, the name of the last
 release's package, one line for each problem and the verdict. A problem's text is kept on one line and names no
 folder of this PC: the folders the command line names are hidden in what the machine wrote before it is read, so
-this run's own FAIL lines say <hidden> for them too. A file of that name from an earlier run is removed before
-anything else, so a run that stops early leaves none. thoron-release release prepare does not read this file yet.
+this run's own FAIL lines say <hidden> for them too. The evidence of an earlier run under that name is removed
+before anything else, so a run that stops early leaves none; any other file of that name is refused and left as it
+is. thoron-release release prepare does not read this file yet.
 
 With --badge (ROADMAP P3.33), the .deb is installed with apt instead, a copy the updater never changes: it only
 tells. Thoron starts in a window on a virtual display inside the machine (Xvfb), with UI DevTools (its toolbar and

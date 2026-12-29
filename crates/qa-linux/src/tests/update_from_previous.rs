@@ -142,7 +142,8 @@ fn the_copy_is_the_last_release_and_the_offer_is_this_builds_package_itself() {
             variant: SSE4.into(),
             program_sha256: bytes_sha256(&program_of(THIS)),
             previous_sha256: bytes_sha256(&program_of(LAST)),
-            previous_name: "last.tar.xz".into(),
+            // the name a release gives it, not what the file here is called
+            previous_name: format!("thoron-{LAST}-{SSE4}-portable.tar.xz"),
         }
     );
     // the copy the machine unpacks is the last release's package, byte for byte
@@ -676,7 +677,7 @@ fn a_folder_of_this_pc_is_hidden_before_a_text_is_cut_into_a_problem() {
         "{late}"
     );
     // hidden first, nothing of it does
-    let (found, brought) = problems_from(&differs, &update, false, false, &hide).unwrap();
+    let (found, brought) = problems_from(&differs, &update, false, false, &hide, &[]).unwrap();
     assert_eq!(brought, ran);
     assert_eq!(found.len(), 1, "{found:?}");
     let head = "profile: thoron-profile-check found a difference: ";
@@ -692,11 +693,13 @@ fn a_folder_of_this_pc_is_hidden_before_a_text_is_cut_into_a_problem() {
     );
     // hiding changes nothing of what the results are judged by: a good run is good, a wrong program is found
     assert_eq!(
-        problems_from(&results(vec![]), &update, false, false, &hide).unwrap().0,
+        problems_from(&results(vec![]), &update, false, false, &hide, &[])
+            .unwrap()
+            .0,
         Vec::<String>::new()
     );
     let other = results(vec![("running-sha256.txt", "cd".repeat(32))]);
-    let (found, brought) = problems_from(&other, &update, false, false, &hide).unwrap();
+    let (found, brought) = problems_from(&other, &update, false, false, &hide, &[]).unwrap();
     assert_eq!(brought, "cd".repeat(32));
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
@@ -705,23 +708,29 @@ fn a_folder_of_this_pc_is_hidden_before_a_text_is_cut_into_a_problem() {
     );
     // and with nothing to hide the problems are the plain run's own, with the program's after them
     let plain = problems(&differs, RAN_OLDER, RAN_NEWER, false, false).unwrap();
-    assert_eq!(problems_from(&differs, &update, false, false, &[]).unwrap().0, plain);
+    assert_eq!(
+        problems_from(&differs, &update, false, false, &[], &[]).unwrap().0,
+        plain
+    );
 }
 
 #[test]
-fn the_evidence_file_has_unix_line_ends_and_replaces_what_was_there() {
+fn the_evidence_file_has_unix_line_ends_and_is_never_written_over_another() {
     let tmp = Temp::new("evidence-file");
     let file = tmp.path().join("evidence.txt");
-    std::fs::write(
-        &file,
-        "of an earlier run, and longer than what follows it\r\n".repeat(40),
-    )
-    .unwrap();
     let text = evidence_text(false, &update(), &"ab".repeat(32), &["a\r\nb".into()], &[]);
     write_evidence(&file, &text).unwrap();
     let written = std::fs::read(&file).unwrap();
     assert_eq!(written, text.as_bytes());
     assert!(!written.contains(&b'\r') && written.ends_with(b"\n"));
+    // what is there when the run ends is another run's or somebody's: it stays, and the run says so
+    std::fs::write(&file, "somebody's").unwrap();
+    let error = write_evidence(&file, &text).unwrap_err().to_string();
+    assert!(
+        error.starts_with("--evidence evidence.txt: the evidence of this run could not be written ("),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), b"somebody's");
     // a folder that is not there is made: a run of an hour is not lost to it
     let deeper = tmp.path().join("no folder").join("yet").join("evidence.txt");
     write_evidence(&deeper, &text).unwrap();
@@ -812,6 +821,163 @@ fn a_file_that_is_no_evidence_is_never_removed_for_it() {
         );
         assert_eq!(std::fs::read(file).unwrap(), before, "{name}");
     }
+}
+
+/// Every run deletes `<work>/<machine>` and begins it anew: a package, the key or the evidence of the run before
+/// (the plain one, then `--per-user`) kept there would go with it, and nothing would say so.
+#[test]
+fn a_file_in_the_folder_the_run_deletes_is_refused_and_kept() {
+    let tmp = Temp::new("wiped");
+    let (last, this) = pair(&tmp, SSE4);
+    let old_deb = deb(&tmp.path().join("last.deb"), &format!("{LAST}-1"));
+    let good = || options(Some(&last), &this, &old_deb, Some(&tmp.path().join("evidence.txt")));
+    let (work, machine) = (good().work, good().machine);
+    let inside = work.join(&machine).join("out").join("a file");
+    let at = || inside.clone();
+    let cases = [
+        (
+            "--archive",
+            Options {
+                archive: at(),
+                ..good()
+            },
+        ),
+        ("--deb", Options { deb: at(), ..good() }),
+        (
+            "--linux-tools",
+            Options {
+                linux_tools: at(),
+                ..good()
+            },
+        ),
+        (
+            "--previous",
+            Options {
+                previous: Some(at()),
+                ..good()
+            },
+        ),
+        (
+            "--manifest-key",
+            Options {
+                manifest_key: Some(at()),
+                ..good()
+            },
+        ),
+        (
+            "--evidence",
+            Options {
+                evidence: Some(at()),
+                ..good()
+            },
+        ),
+        // spelled another way, and the folder itself
+        (
+            "--deb",
+            Options {
+                deb: work.join("x").join("..").join(&machine).join("a"),
+                ..good()
+            },
+        ),
+        (
+            "--linux-tools",
+            Options {
+                linux_tools: work.join(&machine),
+                ..good()
+            },
+        ),
+    ];
+    for (name, a) in cases {
+        let said = settle(&a).unwrap_err().to_string();
+        assert_eq!(
+            said,
+            format!(
+                "{name} is in the folder {machine} of --work, which every run deletes before it begins: give it \
+                 another place"
+            )
+        );
+    }
+    // Windows takes a path in any case
+    if cfg!(windows) {
+        let shouted = PathBuf::from(inside.to_string_lossy().to_uppercase());
+        assert!(wiped(&Options { deb: shouted, ..good() }).is_some());
+    }
+    // beside it, and in a folder whose name only begins the same, is another place
+    for beside in [work.join("a file"), work.join(format!("{machine}-kept")).join("a file")] {
+        assert_eq!(wiped(&Options { deb: beside, ..good() }), None);
+    }
+}
+
+/// A place the evidence cannot be written to is found before the machine is started, not after the run.
+#[test]
+fn the_evidence_has_its_folder_before_the_run() {
+    let tmp = Temp::new("evidence-folder");
+    let (last, this) = pair(&tmp, SSE4);
+    let old_deb = deb(&tmp.path().join("last.deb"), &format!("{LAST}-1"));
+    let deep = tmp.path().join("not").join("yet").join("evidence.txt");
+    settle(&options(Some(&last), &this, &old_deb, Some(&deep))).unwrap();
+    assert!(deep.parent().unwrap().is_dir() && !deep.exists());
+    // a file where the folder should be
+    let under = old_deb.join("evidence.txt");
+    let error = settle(&options(Some(&last), &this, &old_deb, Some(&under)))
+        .unwrap_err()
+        .to_string();
+    assert!(error.starts_with("--evidence evidence.txt: "), "{error}");
+}
+
+/// The verdict is the hash's too: whatever a caller says of the problems, a program that is not known to be the
+/// package's is never written down as passed.
+#[test]
+fn no_evidence_is_passed_without_the_programs_hash() {
+    let update = update();
+    for ran in ["", "unread", &"cd".repeat(32)] {
+        assert_ne!(ran, update.program_sha256);
+        let text = evidence_text(false, &update, ran, &[], &[]);
+        assert_eq!(lines_with(&text, "Problem: relaunch: ").len(), 1, "{text}");
+        assert!(
+            text.ends_with("LINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))\n"),
+            "{text}"
+        );
+    }
+}
+
+/// The computer's name and the user's are hidden in what a problem quotes before it is cut, and the rest of a
+/// longer name goes with the part that is known (Windows tells the first 15 characters of the computer's).
+#[test]
+fn a_name_is_hidden_before_a_text_is_cut_and_to_its_end() {
+    let names = private_of(&[], &["LONGCOMPUTERNAM".to_string(), "somebody".to_string()]);
+    let ran = "ab".repeat(32);
+    let update = Update {
+        older: RAN_OLDER.into(),
+        newer: RAN_NEWER.into(),
+        program_sha256: ran.clone(),
+        ..update()
+    };
+    // the last 300 characters begin four characters into the name
+    let said = format!("on longcomputername-2 {}", "x".repeat(300 - "computername-2 ".len()));
+    let mut all = good();
+    all.push(("running-sha256.txt", ran.clone()));
+    all.push(("compare_exit", "1".into()));
+    all.push(("compare.txt", said));
+    let differs = reader(all);
+    let late = problems(&differs, RAN_OLDER, RAN_NEWER, false, false).unwrap();
+    assert!(evidence_text(false, &update, &ran, &late, &names).contains("computername-2"));
+    let (found, brought) = problems_from(&differs, &update, false, false, &[], &names).unwrap();
+    let text = evidence_text(false, &update, &brought, &found, &names);
+    assert!(
+        !text.to_lowercase().contains("computernam") && !text.contains("-2 x"),
+        "{text}"
+    );
+    // a result that is judged is not touched by a name that is a word of it
+    let word = private_of(&[], &["take_up".to_string()]);
+    let mut all = good();
+    all.push(("running-sha256.txt", ran));
+    assert_eq!(
+        problems_from(&reader(all), &update, false, false, &[], &word)
+            .unwrap()
+            .0,
+        Vec::<String>::new()
+    );
 }
 
 #[test]

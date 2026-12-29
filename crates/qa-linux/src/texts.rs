@@ -312,8 +312,8 @@ With --previous, the update is the one the users of the last release get: the co
 installed for the user) from that release's portable package, and the stand-in offers it the update .zip of
 --archive itself, with nothing renamed and no version raised. --archive must be of the same variant and of a higher
 version. --deb is then the last release's .deb, whose version is held against that package's: the machine has what
-the last release needed and no more, so a library this build newly needs shows as a browser that does not start
-after the update. After the relaunch the SHA-256 of the program that runs (of /proc/<pid>/exe, the file and not its
+the last release's packages brought, so a library this build newly needs shows as a browser that does not start
+after the update, unless apt brought it with them. After the relaunch the SHA-256 of the program that runs (of /proc/<pid>/exe, the file and not its
 name) is brought back, and it must be that of Application/<version>/thoron in --archive. --previous goes with the
 plain run and with --per-user (with --scheduled too), not with the five runs below, which make their later releases
 of the archive itself.
@@ -323,9 +323,10 @@ that failed too: the copy (portable or per-user), the variant, the build and the
 of the program that ran after the relaunch (`binary_sha256`) and of the last release's, the name of the last
 release's package, one line for each problem and the verdict. A problem's text is kept on one line and names no
 folder of this PC: the folders the command line names are hidden in what the machine wrote before it is read, so
-this run's own FAIL lines say <hidden> for them too. The evidence of an earlier run under that name is removed
-before anything else, so a run that stops early leaves none; any other file of that name is refused and left as it
-is. thoron-release release prepare does not read this file yet.
+this run's own FAIL lines say <hidden> for them too. The evidence of an earlier run under that name is removed once
+the command line is read, before the machine is touched, so a run that stops early leaves none; any other file of
+that name is refused and left as it is. No file the command line names may be in <work>/<machine>, which every run
+deletes before it begins. thoron-release release prepare does not read this file yet.
 
 With --badge (ROADMAP P3.33), the .deb is installed with apt instead, a copy the updater never changes: it only
 tells. Thoron starts in a window on a virtual display inside the machine (Xvfb), with UI DevTools (its toolbar and

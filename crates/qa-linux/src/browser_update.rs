@@ -219,7 +219,8 @@ pub struct Update {
     pub program_sha256: String,
     /// The SHA-256 of `Application/<older>/thoron` of `--previous`.
     pub previous_sha256: String,
-    /// The file name of `--previous`.
+    /// The name a release gives the package of `--previous`, by its version and variant: what a person named the
+    /// file is theirs and stays out of the evidence.
     pub previous_name: String,
 }
 
@@ -268,16 +269,17 @@ pub fn update_of(previous: &Path, archive: &Path) -> Result<Update> {
     Ok(Update {
         program_sha256: program(archive, &this)?,
         previous_sha256: program(previous, &last)?,
-        previous_name: file_name(previous),
+        previous_name: pl::tar_name(&last.version, &last.variant),
         older: last.version,
         newer: this.version,
         variant: this.variant,
     })
 }
 
-/// With `--previous`, `--deb` is the last release's too: the machine then has what that release needed and no
-/// more, so a library the new build newly needs shows as a browser that does not start after the update. Its
-/// version is held against the package's, as `linux-apparmor-vm-check` holds its `.deb`.
+/// With `--previous`, `--deb` is the last release's too: the machine then has what that release's packages
+/// brought, so a library the new build newly needs shows as a browser that does not start after the update (unless
+/// apt brought it with them). Its version is held against the package's, as `linux-apparmor-vm-check` holds its
+/// `.deb`.
 pub fn held_deb(deb: &Path, older: &str) -> Result<()> {
     let version = crate::apparmor::deb_version(deb)?;
     if version != older {
@@ -638,19 +640,36 @@ pub fn ran_problems(ran: &str, package: &str, newer: &str) -> Vec<String> {
     Vec::new()
 }
 
+/// The results a problem quotes and nothing is judged by, but for whether there is any text: what programs of the
+/// machine printed.
+const QUOTED: [&str; 5] = [
+    "per-user-install.txt",
+    "apt-deps.txt",
+    "snapshot-before.txt",
+    "compare.txt",
+    "root-asked.txt",
+];
+
 /// What the results of an update from the last release say is wrong, and the SHA-256 of the program that ran after
 /// the relaunch as the machine brought it back: [`problems`], then [`ran_problems`]. `hide` are the folders of this
 /// PC ([`private_of`]), hidden in every text the machine wrote before [`problems`] cuts any of it into a problem:
-/// hidden afterwards, a folder's name the cut went through would leave its rest in the evidence. Folders only,
-/// which begin with a drive or with /mnt: a name could be a word the results are judged by.
+/// hidden afterwards, a folder's name the cut went through would leave its rest in the evidence. `names` (the
+/// computer's and the user's) are hidden the same way in the texts a problem only quotes ([`QUOTED`]): a name
+/// could be a word the other results are judged by.
 pub fn problems_from(
     read: ReadFn,
     update: &Update,
     per_user: bool,
     scheduled: bool,
     hide: &[String],
+    names: &[String],
 ) -> Result<(Vec<String>, String)> {
-    let told = |name: &str| hide.iter().fold(read(name), |text, word| hidden(&text, word));
+    let told = |name: &str| {
+        let quoted = if QUOTED.contains(&name) { names } else { &[] };
+        hide.iter()
+            .chain(quoted)
+            .fold(read(name), |text, word| hidden(&text, word))
+    };
     let mut found = problems(&told, &update.older, &update.newer, per_user, scheduled)?;
     let ran = read("running-sha256.txt");
     found.extend(ran_problems(&ran, &update.program_sha256, &update.newer));
@@ -665,6 +684,8 @@ pub struct Last<'a> {
     pub update: &'a Update,
     /// The folders of this PC to hide in what the machine wrote ([`problems_from`]); none without `--evidence`.
     pub hide: &'a [String],
+    /// The computer's and the user's names, hidden in what a problem quotes; none without `--evidence`.
+    pub names: &'a [String],
 }
 
 /// One machine: put back to its clean state, the copy updated through the stand-in; (what failed, older, newer,
@@ -711,7 +732,7 @@ pub fn run_machine(
     let out = folder.join("out");
     let results = |n: &str| read(&out, n);
     let (found, ran) = match last {
-        Some(last) => problems_from(&results, last.update, per_user, scheduled, last.hide)?,
+        Some(last) => problems_from(&results, last.update, per_user, scheduled, last.hide, last.names)?,
         None => (problems(&results, &older, &newer, per_user, scheduled)?, String::new()),
     };
     // `" | ".join(json.loads(...).get("texts", []))`: texts only, as Python's join takes them
@@ -1308,7 +1329,8 @@ pub fn private_of(folders: &[&Path], names: &[String]) -> Vec<String> {
     out
 }
 
-/// `text` with every `word` in it (whatever its ASCII letters' case) as [`HIDDEN`].
+/// `text` with every `word` in it (whatever its ASCII letters' case) as [`HIDDEN`], and what a word goes on with:
+/// Windows cuts the computer's name it tells to 15 characters, and the rest of a longer one is a name too.
 fn hidden(text: &str, word: &str) -> String {
     let (bytes, find) = (text.as_bytes(), word.as_bytes());
     if find.is_empty() || bytes.len() < find.len() {
@@ -1322,6 +1344,12 @@ fn hidden(text: &str, word: &str) -> String {
             out.push_str(&text[kept..at]);
             out.push_str(HIDDEN);
             at += find.len();
+            while bytes
+                .get(at)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || b"-_".contains(b))
+            {
+                at += 1;
+            }
             kept = at;
         } else {
             at += 1;
@@ -1363,8 +1391,15 @@ fn evidence_head() -> String {
 /// The evidence of an update from the last release (ROADMAP P3.23), for `thoron-release release prepare` to read
 /// one day: each head once and in this order, unix line ends. `ran` is the SHA-256 of the program that ran after
 /// the relaunch as the machine brought it back; anything else there is written as unknown. Every problem is one
-/// line, without the texts of `private` ([`private_of`]).
+/// line, without the texts of `private` ([`private_of`]). The verdict is passed only for a program that is known to
+/// be the package's: with another, or with none known, that is a problem here too ([`ran_problems`]).
 pub fn evidence_text(per_user: bool, update: &Update, ran: &str, problems: &[String], private: &[String]) -> String {
+    let unproven = if problems.is_empty() {
+        ran_problems(ran, &update.program_sha256, &update.newer)
+    } else {
+        Vec::new()
+    };
+    let problems = if problems.is_empty() { &unproven } else { problems };
     let mut lines = vec![
         evidence_head(),
         format!("Copy: {}", if per_user { "per-user" } else { "portable" }),
@@ -1387,13 +1422,32 @@ pub fn evidence_text(per_user: bool, update: &Update, ran: &str, problems: &[Str
     lines.join("\n") + "\n"
 }
 
-/// The evidence written as it is (unix line ends on any host), its folder made when it is not there.
-pub fn write_evidence(file: &Path, text: &str) -> Result<()> {
+/// The folder of the evidence file, made when it is not there.
+fn evidence_folder(file: &Path) -> Result<()> {
     if let Some(folder) = file.parent().filter(|f| !f.as_os_str().is_empty()) {
-        fs::create_dir_all(folder)?;
+        fs::create_dir_all(folder).map_err(|e| {
+            Error::Os(format!(
+                "--evidence {}: its folder is not there and could not be made ({e})",
+                file_name(file)
+            ))
+        })?;
     }
-    fs::write(file, text)?;
     Ok(())
+}
+
+/// The evidence written as it is (unix line ends on any host), its folder made when it is not there. Never over a
+/// file: what was there before the run is gone ([`remove_stale`]), so one that is there now is another run's or
+/// somebody's.
+pub fn write_evidence(file: &Path, text: &str) -> Result<()> {
+    evidence_folder(file)?;
+    let made = fs::OpenOptions::new().write(true).create_new(true).open(file);
+    made.and_then(|mut there| there.write_all(text.as_bytes()))
+        .map_err(|e| {
+            Error::Os(format!(
+                "--evidence {}: the evidence of this run could not be written ({e})",
+                file_name(file)
+            ))
+        })
 }
 
 /// The evidence file of an earlier run removed: a run that stops early then leaves none to be read as its own.
@@ -1495,10 +1549,44 @@ pub fn refusal(given: &dyn Fn(&str) -> bool) -> Option<String> {
     None
 }
 
+/// Whether `path` is `folder` or lies in it, however either is spelled.
+fn lies_in(path: &Path, folder: &Path) -> bool {
+    let parts = |p: &Path| -> Vec<String> {
+        let whole = machine::resolve(p);
+        let parts = whole.components().map(|c| c.as_os_str().to_string_lossy().into_owned());
+        parts
+            .map(|part| if cfg!(windows) { part.to_lowercase() } else { part })
+            .collect()
+    };
+    parts(path).starts_with(&parts(folder))
+}
+
+/// Why a file or folder of the command line would be lost to the run, None when none would: every run deletes
+/// `<work>/<machine>` and all that is in it before it begins ([`started`]).
+pub fn wiped(a: &Options) -> Option<String> {
+    let folder = a.work.join(&a.machine);
+    let named = [
+        ("--archive", Some(&a.archive)),
+        ("--deb", Some(&a.deb)),
+        ("--linux-tools", Some(&a.linux_tools)),
+        ("--previous", a.previous.as_ref()),
+        ("--manifest-key", a.manifest_key.as_ref()),
+        ("--evidence", a.evidence.as_ref()),
+    ];
+    let (name, _) = named
+        .iter()
+        .find(|(_, path)| path.is_some_and(|path| lies_in(path, &folder)))?;
+    Some(format!(
+        "{name} is in the folder {} of --work, which every run deletes before it begins: give it another place",
+        a.machine
+    ))
+}
+
 /// What is settled on this PC before the machine is touched, in this order: an evidence file of an earlier run is
 /// removed (whatever is refused next, it is not left to be read as this run's; any other file of that name is
 /// refused, [`remove_stale`]); the options go together
-/// ([`refusal`]); the package names a variant ([`package_of`]); and with `--previous` the two packages are an
+/// ([`refusal`]); no file they name is in the folder the run begins anew ([`wiped`]); the evidence has a folder to
+/// go to; the package names a variant ([`package_of`]); and with `--previous` the two packages are an
 /// update ([`update_of`]) and the `.deb` is the last release's ([`held_deb`]). Returns that update.
 pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<Option<Update>> {
     if let Some(file) = &a.evidence {
@@ -1506,6 +1594,12 @@ pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<Option<Updat
     }
     if let Some(text) = refusal(given) {
         return Err(value_error(text));
+    }
+    if let Some(text) = wiped(a) {
+        return Err(value_error(text));
+    }
+    if let Some(file) = &a.evidence {
+        evidence_folder(file)?;
     }
     let Some(previous) = &a.previous else {
         package_of(&a.archive)?;
@@ -1549,10 +1643,18 @@ pub fn main(a: &Options, update: Option<&Update>, out: &mut dyn Write, err: &mut
     };
     let folders: Vec<&Path> = folders.iter().map(PathBuf::as_path).collect();
     let hide = private_of(&folders, &[]);
+    // the computer's name (the machine's host name too) and the user's
+    let names: Vec<String> = ["COMPUTERNAME", "USERNAME"]
+        .iter()
+        .filter(|_| a.evidence.is_some())
+        .filter_map(|name| std::env::var(name).ok())
+        .collect();
+    let hide_names = private_of(&[], &names);
     let last = previous.as_deref().zip(update).map(|(package, update)| Last {
         package,
         update,
         hide: &hide,
+        names: &hide_names,
     });
     let found = match a.case {
         Some(case) => run_case(&a.machine, &root, &work, &archive, &deb, &key, case, &a.linux_tools)
@@ -1607,11 +1709,7 @@ pub fn main(a: &Options, update: Option<&Update>, out: &mut dyn Write, err: &mut
     let code = machine::verdict(out, TITLE, found.len());
     if let (Some(evidence), Some(update)) = (&a.evidence, update) {
         // a failed run is written too, with its verdict: a file that is there is this run's, whatever it says.
-        // The computer's name (the machine's host name too) and the user's are hidden here, in the finished lines
-        let names: Vec<String> = ["COMPUTERNAME", "USERNAME"]
-            .iter()
-            .filter_map(|name| std::env::var(name).ok())
-            .collect();
+        // The names are hidden here once more, in the finished lines: what is not quoted from a text holds them too
         let text = evidence_text(a.per_user, update, &ran, &found, &private_of(&folders, &names));
         if let Err(e) = write_evidence(evidence, &text) {
             return machine::stopped(err, &e);

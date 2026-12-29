@@ -172,6 +172,26 @@ fn the_refusals_of_the_checks_come_first() {
     assert!(
         text(&out.stderr).ends_with("error: --scheduled needs --per-user: only the per-user install has the timer\n")
     );
+    // evidence is of an update from the last release's package
+    let out = run(&[
+        "linux-browser-update-check",
+        "--archive",
+        "a",
+        "--deb",
+        "b",
+        "--root",
+        "c",
+        "--work",
+        "d",
+        "--linux-tools",
+        "e",
+        "--evidence",
+        "no such file",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).ends_with(
+        "error: --evidence needs --previous: it is the evidence of an update from the last release's package\n"
+    ));
     // the badge (P3.33), two browsers at once (P3.36), crashed starts (P3.30), the profile question (P3.52)
     // and the About page's way back (P3.27) are runs of their own
     let runs = [

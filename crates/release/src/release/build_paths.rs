@@ -133,7 +133,8 @@ pub fn files_under(root: &Path, folder: &Path) -> Vec<(String, PathBuf)> {
 /// which it runs on the entry afterwards, writes the time of the build machine's own zone when it sets the date.
 /// So every date there is in UTC (+0000), or the package tells where it was built. A changelog in which no date
 /// with its offset is found is a problem too: packed in another way, with a zone given by name or a date written
-/// in another form, its dates cannot be seen to be in UTC. The offset is counted, never shown.
+/// in another form, its dates cannot be seen to be in UTC. So is an entry whose closing line (` -- who  when`)
+/// gives no such date, beside entries that do. The offset is counted, never shown.
 fn changelog_zone_problems(file: &str, path: &str, text: &[u8]) -> Vec<String> {
     let base = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
     if !path.starts_with("usr/share/doc/") || !base.starts_with("changelog") {
@@ -148,13 +149,27 @@ fn changelog_zone_problems(file: &str, path: &str, text: &[u8]) -> Vec<String> {
              be in UTC"
         )];
     }
-    match in_utc.iter().filter(|utc| !**utc).count() {
-        0 => Vec::new(),
-        n => vec![format!(
-            "{file} gives {n} date(s) in a time zone other than UTC, which tells where the package was built; build \
-             the package with TZ=UTC"
-        )],
+    let mut out = Vec::new();
+    // an entry closes with the line of who made it and when: one that gives its date in another form is not
+    // passed for the dates of the entries beside it
+    let unread = text
+        .split(|byte| *byte == b'\n')
+        .filter(|line| line.starts_with(b" -- ") && !offset.is_match(line))
+        .count();
+    if unread > 0 {
+        out.push(format!(
+            "{file} closes {unread} of its entries with a date that has no offset from UTC, as debchange writes \
+             it, so that date cannot be seen to be in UTC"
+        ));
     }
+    let elsewhere = in_utc.iter().filter(|utc| !**utc).count();
+    if elsewhere > 0 {
+        out.push(format!(
+            "{file} gives {elsewhere} date(s) in a time zone other than UTC, which tells where the package was \
+             built; build the package with TZ=UTC"
+        ));
+    }
+    out
 }
 
 /// The problems of the Linux package `deb` (named `name`), whose two archives are read in memory: the data archive
@@ -164,7 +179,9 @@ fn changelog_zone_problems(file: &str, path: &str, text: &[u8]) -> Vec<String> {
 /// outside fakeroot names the user who built it in every member, the one place a package holds the bare name, and
 /// gives that user's number. So every member is root's: user 0 and group 0, named root or not named. This asks no
 /// one for the user's name, and so it cannot be skipped. Only how many members is said, never a name or a number
-/// of the user. A file named `*.gz` is installed packed, and what it holds is not
+/// of the user. A pax record of the owner is refused whatever it gives: a reader takes it in the place of the
+/// header's field, which still holds what it replaced, and dpkg-deb writes none. A file named `*.gz` is installed
+/// packed, and what it holds is not
 /// found in its bytes: it is read unpacked as well, and one that cannot be unpacked is a problem, whatever it is.
 /// The package's changelog is read for its dates too (`changelog_zone_problems`).
 pub fn deb_path_problems(name: &str, deb: &[u8], pattern: &Regex) -> Result<Vec<String>, String> {
@@ -212,10 +229,14 @@ pub fn deb_path_problems(name: &str, deb: &[u8], pattern: &Regex) -> Result<Vec<
             if said.any(|text| pattern.is_match(text.as_bytes())) {
                 named += 1;
             }
-            let named = [&item.uname, &item.gname]
+            let by_name = [&item.uname, &item.gname]
                 .iter()
                 .any(|owner| !owner.is_empty() && *owner != "root");
-            if named || item.uid != 0 || item.gid != 0 {
+            let by_record = item
+                .pax
+                .iter()
+                .any(|(key, _)| matches!(key.as_str(), "uid" | "gid" | "uname" | "gname"));
+            if by_name || by_record || item.uid != 0 || item.gid != 0 {
                 owned += 1;
             }
         }

@@ -451,11 +451,20 @@ pub fn linux_package_files(out: &Path) -> Result<Vec<(String, Vec<u8>)>, String>
     };
     let members = crate::elf_check::deb_members(&deb).map_err(|e| format!("{} cannot be read ({e})", name_of(&deb)))?;
     let path_of = |item: &thoron_common::tar::Header| crate::elf_check::lstrip_dot_slash(&item.name).to_string();
+    // one path however the archive writes it: "./a//b" and "a/./b" are the file a/b
+    let place_of = |item: &thoron_common::tar::Header| {
+        let parts: Vec<&str> = item
+            .name
+            .split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect();
+        parts.join("/")
+    };
     let mut seen = BTreeSet::new();
     let twice: BTreeSet<String> = members
         .iter()
         .filter(|(item, _)| !item.is_dir())
-        .map(|(item, _)| path_of(item))
+        .map(|(item, _)| place_of(item))
         .filter(|path| !seen.insert(path.clone()))
         .collect();
     if let Some(first) = twice.first() {

@@ -289,11 +289,16 @@ fn test_the_records_of_a_pax_tar_are_read() {
     // the owner's number in a record
     let mut numbered = program();
     numbered.pax = vec![("uid".into(), "1000".into())];
-    assert_eq!(
-        problems(numbered),
-        ["thoron.deb: 1 member(s) of data.tar.xz are not owned by root: a package made outside fakeroot is owned by \
-          the user who built it, by name or by number"]
-    );
+    let not_roots = "thoron.deb: 1 member(s) of data.tar.xz are not owned by root: a package made outside fakeroot \
+                     is owned by the user who built it, by name or by number";
+    assert_eq!(problems(numbered), [not_roots]);
+    // a record of the owner stands in the place of the header's field, which keeps what it replaced: whatever
+    // the record gives, root's number and name too, the member is not seen to be root's
+    for (key, value) in [("uid", "0"), ("gid", "none"), ("uname", "root"), ("gname", "root")] {
+        let mut hidden = program();
+        hidden.pax = vec![(key.into(), value.into())];
+        assert_eq!(problems(hidden), [not_roots], "{key}");
+    }
 }
 
 /// The package's changelog says when the package was made. Chromium's packaging step writes that date in UTC and
@@ -372,6 +377,20 @@ fn test_a_changelog_that_gives_the_build_pcs_time_zone_is_a_problem() {
     );
     assert_eq!(problems(log, &deflate::gzip(iso.as_bytes())), [unseen(log)]);
     assert_eq!(problems(plain, b"thoron-browser: no entry yet\n"), [unseen(plain)]);
+    // an entry in UTC does not pass the one beside it, whose closing line names its zone or gives no date
+    let closes = |entries: usize| {
+        format!(
+            "thoron.deb: {log} closes {entries} of its entries with a date that has no offset from UTC, as \
+             debchange writes it, so that date cannot be seen to be in UTC"
+        )
+    };
+    let two = format!("{}\n{}", entry("+0000"), entry("CET"));
+    assert_eq!(problems(log, &deflate::gzip(two.as_bytes())), [closes(1)]);
+    let three = format!("{two}\nthoron-browser (1-1) stable; urgency=low\n\n -- KuchiSofts\n");
+    assert_eq!(problems(log, &deflate::gzip(three.as_bytes())), [closes(2)]);
+    // both said of one changelog: a closing line that is not read, and a date in another zone
+    let mixed = format!("{}\n{}", entry("+0545"), entry("CET"));
+    assert_eq!(problems(log, &deflate::gzip(mixed.as_bytes())), [closes(1), said(log)]);
 }
 
 /// A file the package installs packed is read unpacked too: what gzip holds is not found in its bytes. One that

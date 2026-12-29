@@ -3685,6 +3685,39 @@ mod linux_manifest_tests {
                  whether {LINUX} had a release before this one is not known"
             )]
         );
+        // versions are numbers, not text: 0.1.99 is below 0.1.100. Its own record does not count, and with no
+        // version to prepare every record does
+        released_before(&f, before, &[VARIANT]);
+        let (late, later) = ("0.1.99", "0.1.100");
+        released_before(&f, late, &[VARIANT, sse4]);
+        let names_it = asked(later, sse4);
+        assert_eq!(names_it.len(), 1, "{names_it:?}");
+        assert!(
+            names_it[0].starts_with(&format!("docs/perf/follow-up/{late}.json names {sse4}")),
+            "{names_it:?}"
+        );
+        assert_eq!(asked(late, sse4), Vec::<String>::new());
+        assert_eq!(rel::linux_release_before_problems(&f.repo, None, sse4).len(), 1);
+        // a folder of records that cannot be listed is not an empty one: with a file in its place nothing says
+        // whether the variant had a release, or what the releases before owe
+        let folder = fu::records_folder(&f.repo);
+        fs::remove_dir_all(&folder).unwrap();
+        fs::write(&folder, "no folder").unwrap();
+        assert_eq!(
+            asked(thoron, LINUX),
+            [format!(
+                "docs/perf/follow-up cannot be listed, so whether {LINUX} had a release before this one is not known"
+            )]
+        );
+        let owed = fu::gate_problems(&f.repo, &[], Some(thoron));
+        assert_eq!(
+            owed,
+            ["docs/perf/follow-up cannot be listed, so what the releases before owe is not known"]
+        );
+        // no folder at all is a first release
+        fs::remove_file(&folder).unwrap();
+        assert_eq!(asked(thoron, LINUX), Vec::<String>::new());
+        assert_eq!(fu::gate_problems(&f.repo, &[], Some(thoron)), Vec::<String>::new());
     }
 
     /// The manifest this release follows is a second reason for the same refusal: when it names the variant,
@@ -3834,6 +3867,15 @@ mod linux_manifest_tests {
         let link = (PROGRAM.to_string(), "/bin/sh".to_string());
         fs::write(f.out.join(&deb), deb_with(&files, BUILD, &[link], &[])).unwrap();
         only(&f, &[&said(3, LIBRARY)]);
+        // one path written in two ways is one path
+        let mut files = package_files();
+        files.push((LIBRARY.replacen("thoron/", "thoron/./", 1), elf64(183, None)));
+        write_deb(&f, BUILD, &files);
+        only(&f, &[&said(1, LIBRARY)]);
+        let mut files = package_files();
+        files.push((LIBRARY.replacen("thoron/", "thoron//", 1), elf64(183, None)));
+        write_deb(&f, BUILD, &files);
+        only(&f, &[&said(1, LIBRARY)]);
     }
 
     /// What a Linux release of `build` gives prepare for the folder `dist`: a soak of one hour, the AppArmor check's

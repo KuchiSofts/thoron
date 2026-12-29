@@ -312,27 +312,34 @@ Commands are run from the repository root in the build window of
       manifest names the update `.zip` as the variant's `portable` package, which a portable copy and a
       per-user install take, and the `.deb` as `installed`, which APT updates. A copy installs the package
       of its own variant, so before anything is packaged `prepare` refuses a variant the Linux portable
-      tool makes no package for, and a variant other than the one the build record names. It asks a Linux
-      build for the soak, the AppArmor check's evidence and the network report, and it reads the `.deb`
-      once for what it asks of a Windows build's folder: its list of files (`package-audit`), English
-      strings that name Thoron, no file of the package and no updater that holds the updater's test key,
-      every program and library built for the variant's processor (`elf-check`), and an updater built
-      after the version was raised. Nothing of the build PC may be in the package: its files, the files
-      of its control archive, and the names and link targets of its members are read for the PC's paths,
-      and a member that is not owned by root is refused, because a package made outside `fakeroot`
-      carries the name of the user who built it. A date of the package's changelog in another time zone
-      than UTC is refused as well: it tells where the package was built (build with `TZ=UTC`). The
-      portable `.tar.xz` and the update `.zip` are made from that `.deb`, the updater and texts the tool
-      writes, so they are not read a second time. An out folder with no `.deb`, or with several, is
-      refused. No deltas are made for Linux.
+      tool makes no package for, a variant other than the one the build record names, and a build record
+      that names no variant. It asks a Linux build for the soak, the AppArmor check's evidence and the
+      network report, and before anything is packaged it reads the `.deb` for what it asks of a Windows
+      build's folder: its list of files (`package-audit`), English strings that name Thoron, no file of
+      the package and no updater that holds the updater's test key, every program and library built for
+      the variant's processor (`elf-check`), and an updater built after the version was raised. A package
+      that holds a path twice is refused: dpkg installs the last one, and the checks read the first.
+      Nothing of the build PC may be in the package: its files, the files of its control archive, and the
+      names and link targets of its members are read for the PC's paths, a file installed packed (`*.gz`)
+      also unpacked, and one that cannot be unpacked is refused. A member that is not owned by root, by
+      name and by number (user 0, group 0), is refused, because a package made outside `fakeroot` is
+      owned by the user who built it. A date of the package's changelog in another time zone than UTC is
+      refused as well: it tells where the package was built (build with `TZ=UTC`). So is a changelog in
+      which no date with its offset can be read. The portable `.tar.xz` and the update `.zip` are made
+      from that `.deb`, the updater and texts the tool writes, so they are not searched a second time. An
+      out folder with no `.deb`, or with several, is refused. No deltas are made for Linux.
     - The update from the release before, on Linux: a variant's first Linux release has nothing to
-      update from. A release after it is refused: when the manifest given with `--previous-manifest`
-      names the variant, copies have a release to update from, and `prepare` cannot read the evidence of
-      `thoron-qa-linux linux-browser-update-check` yet. Reading that evidence is the next step of ROADMAP
-      P3.23. The same step must refuse a release that leaves out a variant the manifest before it names,
-      unless the command says that the platform ends. Nothing compares the variants of a release with the
-      manifest before it today, so after one release without Linux a later Linux release would be taken
-      for a first one.
+      update from. A release after it is refused, because `prepare` cannot read the evidence of
+      `thoron-qa-linux linux-browser-update-check` yet. Whether there was a release before is read from
+      the repository, not from an option: `prepare` refuses when the record of an earlier version in
+      `--repo` (`docs/perf/follow-up/<version>.json`) names the variant. The record of the version that
+      is prepared does not count, so the other platform's `prepare` and a `prepare` that is repeated
+      pass. A record of an earlier version that cannot be read is refused too. A `--previous-manifest`
+      that names the variant is a second reason; the manifest of a Windows folder, an older manifest or
+      `--first-manifest` does not get a release past the record. Reading the evidence is the next step
+      of ROADMAP P3.23. Still open beside it: nothing refuses a release that leaves out a variant the
+      release before it had, so the copies of that variant would get no package. That gate needs a way
+      to say in the command that a platform ends.
     - The record of what the release owes (`docs/perf/follow-up/<Thoron version>.json`, section 4.3) is
       one file for every variant, and only `prepare` writes it. Each `prepare` adds its variant to the
       record its `--repo` holds and keeps what is there, whichever platform comes first. With one
@@ -501,12 +508,12 @@ stopped without a new build:
 | The release before owes nothing (section 4.3) | `thoron-release follow-up check --repo .` (also run by `thoron-release release prepare` for the newest release tag and for every record of a version below the one it prepares) | Its record in `docs/perf/follow-up/` has no owed item and no failed item without a note |
 | The evidence is of this build, by its binary (ROADMAP **Q.16**) | `thoron-release release prepare` | Every evidence file names the SHA-256 of the build's own browser binary (`binary_sha256`); `ThoronSetup.exe` holds the version of `chrome/VERSION`; the launcher and the updater are newer than `chrome/VERSION` |
 | No file of another version | `thoron-release release prepare`, for the browser folder and the installer's `chrome.7z` | One version folder, the build's, and no `<four numbers>.manifest` of another version |
-| The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `thoron-release release prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a Windows release after the first without it. A Linux release after its variant's first is refused outright, until `prepare` reads the evidence of `thoron-qa-linux linux-browser-update-check` (step 13) |
+| The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `thoron-release release prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a Windows release after the first without it. A Linux release is refused outright when the record of an earlier version in `--repo` (`docs/perf/follow-up/`) names its variant, or the manifest before it does, until `prepare` reads the evidence of `thoron-qa-linux linux-browser-update-check` (step 13) |
 | The last release, installed, updates itself to this one (THREAT_MODEL U14) | `thoron-qa-sandbox sandbox-browser-update-check --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `thoron-release release prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; a last release with the staged take-up (from Thoron 0.1.11, ROADMAP P3.29) first waits its turn (the check gives it a share of 1: the About page says it installs by itself within 48 hours and nothing is downloaded), then Check again installs it; one without the take-up installs at once and the check says so in a NOTE (ROADMAP P3.38); `prepare` refuses a Windows release after the first without it |
 | The first release on a new Chromium major version, for Windows: the snapshot and the way back of the profile (ROADMAP **P3.40**, **P3.52**) | In Windows Sandbox, from the last release's installer to this build's: `thoron-qa-sandbox sandbox-thoron-setup-check` with `--older runs`, `--older shutdown` and `--older starts`. Then with a build of the same tree made for tests, which crashes with `--thoron-test-crash` (no release has that switch): the same check with `--way-back --crashed-starts --answer put-back` and `--answer keep`, and `thoron-qa-sandbox sandbox-profile-question-check` for a portable copy | Every run ends with its `PASSED`: an older version that runs through the daily task's install, is ended by a shutdown or starts with the marker there does not cost the snapshot, and after three crashed starts the person's answer is carried out. A new major version changes profiles in ways the older one cannot read, so a lost snapshot is a profile without a way back. The reports stay with the build's records; `prepare` does not ask for them |
-| Package contents | `thoron-release package-audit` (also run by `thoron-release release prepare`, for the Windows installer and portable package and for the list of files of a Linux `.deb`) | The Thoron program is there; no Widevine, no upstream-named file; no profile data in the portable package |
+| Package contents | `thoron-release package-audit` (also run by `thoron-release release prepare`, for the Windows installer and portable package and for the list of files of a Linux `.deb`) | The Thoron program is there; no Widevine, no upstream-named file; no profile data in the portable package; no path twice in a Linux `.deb` |
 | Processor of every program (ROADMAP **P2b.1**) | `thoron-release pe-check` and `thoron-release elf-check` (also run by `thoron-release release prepare`: on the Windows browser folder, the launcher and the updater; on the Linux `.deb` and the updater) | Every program and library is built for the variant's processor; on Linux each names its loader |
-| Nothing of the build PC in a shipped file (ROADMAP **P2.31**) | `thoron-release release prepare` | No path of the PC (the repository, the source and out folders, the home folder, the package cache, the user or computer name in a path) in the programs, the Windows browser folder, the tools, or the files of a Linux `.deb` and of its control archive; no such path in the names and link targets of the `.deb`'s members, every member owned by root, and every date of its changelog in UTC |
+| Nothing of the build PC in a shipped file (ROADMAP **P2.31**) | `thoron-release release prepare` | No path of the PC (the repository, the source and out folders, the home folder, the package cache, the user or computer name in a path) in the programs, the Windows browser folder, the tools, or the files of a Linux `.deb` and of its control archive, those installed packed (`*.gz`) read unpacked too; no such path in the names and link targets of the `.deb`'s members, every member owned by root by name and by number, and every date of its changelog in UTC |
 | A real profile survives the update (ROADMAP **Q.7**) | `thoron-qa-portable profile-rehearsal` on a copy of a real profile | The last line says the new build kept everything |
 | Signature | `thoron-release release prepare --minisign-key` (signs with the repository's own minisign code, no minisign program needed, and writes the signature only when it verifies with `docs/release/keys/minisign.pub`), then, as an independent check, `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
 | Update manifest | `thoron-release release prepare --manifest-key`, for a Windows and for a Linux release, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds and the manifest names every variant of the release; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |

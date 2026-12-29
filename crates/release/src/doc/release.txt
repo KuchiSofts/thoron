@@ -103,21 +103,26 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              thoron-<version>-<variant>-update.zip, the same version folder as the .zip the browser's updater
              takes; a Linux manifest names it as the variant's portable package and the .deb as its
              installed one (ROADMAP P3.23). prepare stops on a variant no Linux portable package is made
-             for, and on one that is not the one the build record names. It reads the .deb once, before
-             anything is packaged, for what it asks of a Windows build's folder: its list of files
-             (thoron-release package-audit), English strings that name Thoron, no file of the package and
-             no updater that holds the updater's test key, every program and library built for the
-             variant's processor (thoron-release elf-check), and an updater built after the version was
-             raised. The package is read for the build PC's paths too: its files, the files of its control
-             archive, the names and link targets of its members; a member that is not owned by root stops
-             the release, because a package made outside fakeroot carries the name of the user who built
-             it, and so does a date of the package's changelog in another time zone than UTC (build
-             with TZ=UTC). An out dir with no .deb, or with several, stops it. The portable .tar.xz and
-             the update .zip are made from that .deb, the updater and texts this tool writes, so they are
-             not read again. A Linux release after its variant's first is refused: when the manifest
-             given with --previous-manifest names the variant, copies have a release to update from, and
-             prepare cannot read the evidence of the Linux update check yet (ROADMAP P3.23). No deltas
-             are made for Linux.
+             for, on one that is not the one the build record names, and on a build record that names
+             none. Before anything is packaged it reads the .deb for what it asks of a Windows build's
+             folder: its list of files (thoron-release package-audit), English strings that name Thoron,
+             no file of the package and no updater that holds the updater's test key, every program and
+             library built for the variant's processor (thoron-release elf-check), and an updater built
+             after the version was raised. A package that holds a path twice stops it: dpkg installs the
+             last one, and the checks read the first. The package is read for the build PC's paths too:
+             its files, the files of its control archive, the names and link targets of its members, and
+             a file installed packed (*.gz) also unpacked; one that cannot be unpacked stops the release.
+             So does a member that is not owned by root, by name and by number, because a package made
+             outside fakeroot is owned by the user who built it, and a date of the package's changelog
+             in another time zone than UTC (build with TZ=UTC), or a changelog in which no date with its
+             offset can be read. An out dir with no .deb, or with several, stops it. The portable .tar.xz
+             and the update .zip are made from that .deb, the updater and texts this tool writes, so they
+             are not searched again. A Linux release after its variant's first is refused, because
+             prepare cannot read the evidence of the Linux update check yet (ROADMAP P3.23). The
+             repository says whether there was one: a record of an earlier version in --repo
+             (docs/perf/follow-up/<version>.json) that names the variant stops the release, whatever
+             manifest is given; the record of the version that is prepared does not count. A
+             --previous-manifest that names the variant is a second reason. No deltas are made for Linux.
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.

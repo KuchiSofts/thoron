@@ -50,9 +50,10 @@ then name none.
    repository, the source and out folders, the home folder, the package cache (`CARGO_HOME`), or the user
    or computer name as part of a path, with either slash, in any case, as text or UTF-16. It says how many
    places, never the path (ROADMAP P2.31). On Linux the files inside the package are read the same way, and
-   so are the files of its control archive and the names and link targets of its members. A member of the
-   package that is not owned by root stops `prepare` too: a package made outside `fakeroot` carries the
-   name of the user who built it. So does a date of the package's changelog in another time zone than UTC.
+   so are the files of its control archive and the names and link targets of its members; a file the
+   package installs packed (`*.gz`) is read unpacked as well. A member of the package that is not owned by
+   root, by name and by number, stops `prepare` too: a package made outside `fakeroot` is owned by the
+   user who built it. So does a date of the package's changelog in another time zone than UTC.
    The folders are those `prepare` is given and those of its shell (`CARGO_HOME`, `CARGO_TARGET_DIR`, the
    home folder), so run it in the shell the release was built in. It starts the programs
    only where this computer can run them (a Windows x64 release on Windows x64, a Linux x64 one on Linux

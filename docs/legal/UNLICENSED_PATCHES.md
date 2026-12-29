@@ -135,7 +135,7 @@ lines added by
 of LLVM_Optimized_AVX2, and 137 are once the tuning option, a warning switch and spacing are ignored:
 where his patch requires the AVX2 level, upstream tunes for a CPU family instead (upstream's own note
 in
-[`docs/PATCHES.md`](https://github.com/gz83/thorium/blob/efc0fffc256e7402ad4c3dc38ae1e5754221c03d/docs/PATCHES.md)).
+[`docs/PATCHES.md`](https://github.com/gz83/thorium/blob/a6b4ebfd9f69200870607b6e7d118dafb46862c3/docs/PATCHES.md)).
 The rest are the same steps reworded.
 That repository has no licence either. The script itself is Chromium's (BSD-3-Clause), and its own
 options `--pgo`, `--thinlto` and `--bolt` exist without the patch.
@@ -273,7 +273,7 @@ GPL-3.0 release, but the repository has not changed since 2024, so an answer is 
 - So without it: a user who turns a profile into a portable one, or back, loses the installed
   extensions once. A profile always used with the switches is not affected: upstream's portable
   launchers pass both
-  ([`windows-browser.cmd`](https://github.com/gz83/thorium/blob/efc0fffc256e7402ad4c3dc38ae1e5754221c03d/infra/portable/launchers/windows-browser.cmd)).
+  ([`windows-browser.cmd`](https://github.com/gz83/thorium/blob/a6b4ebfd9f69200870607b6e7d118dafb46862c3/infra/portable/launchers/windows-browser.cmd)).
   Thoron's own portable launcher, `Thoron.exe`, passes neither: it adds only `--user-data-dir`
   (`components/thoron_update/launcher/thoron_launcher_win.cc`), so no Thoron package depends on the part.
 - The part is half a solution in this tree. The other protected settings (home page, start pages,

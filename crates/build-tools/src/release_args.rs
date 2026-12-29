@@ -20,7 +20,7 @@ choices applied. Every choice that touches privacy or network contact is listed 
 its reason; `compose` writes that reason next to the value, and `check` refuses an args file that
 differs from them or carries Google API keys. The full review is in `docs/build/RELEASE_ARGS.md`.
     thoron-build release-args compose --upstream <upstream>/other/AVX2/win_AVX2_args.gn
-        --platform win --source \"gz83 efc0fff other/AVX2/win_AVX2_args.gn\" --out out/<dir>/args.gn
+        --platform win --source \"gz83 a6b4ebfd other/AVX2/win_AVX2_args.gn\" --out out/<dir>/args.gn
     thoron-build release-args check --args out/<dir>/args.gn --platform win";
 
 pub const PLATFORMS: [&str; 2] = ["win", "linux"];

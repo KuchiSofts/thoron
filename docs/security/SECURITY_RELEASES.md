@@ -207,6 +207,10 @@ Commands are run from the repository root in the build window of
    thoron-build source-tree verify --upstream <upstream clone> --source source
    ```
 
+   `<upstream commit>` is the `commit` that `source/UPSTREAM.json` names, unless the release moves to a newer
+   one. `export` writes whatever it is given into that file, so the work tree and the upstream clone have to
+   hold that commit first: fetch it into each by its id, as the build guide does.
+
    The checks of `.github/workflows/checks.yml` must pass on that change.
 
    When the new upstream commit changes `setup.py`, `export`, `verify` and `materialize` stop and name its

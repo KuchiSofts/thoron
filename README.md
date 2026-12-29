@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 92% complete
 
-`██████████████████░░` **284 of 310** tasks done · 21 in progress · updated 2026-12-29
+`██████████████████░░` **285 of 310** tasks done · 21 in progress · updated 2026-12-29
 
 #### Phases
 
@@ -233,7 +233,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 |:-:|---|---|--:|
 | ✅ | **P0** [Foundation](ROADMAP.md#p0---foundation) | `████████████████████` 100% | 11 / 11 |
 | 🔄 | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `██████████████████░░` 90% | 9 / 10 |
-| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 94% | 44 / 47 |
+| 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 96% | 45 / 47 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
 | 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 96% | 52 / 54 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
@@ -262,8 +262,8 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 #### Up next
 
 - ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names
-- ⬜ **P2.47** The upstream commit that `source/` builds on can always be fetched
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
+- ⬜ **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
 
 #### Every task
 
@@ -301,7 +301,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P2 · First release</b> · 44 / 47</summary>
+<summary>🔄 <b>P2 · First release</b> · 45 / 47</summary>
 
 - ✅ **P2.1** Branch `ks/M158`; rebase the upstream patch series from 156 to Chromium 158.0.8127.x
 - ✅ **P2.2** Audit all upstream changes since `de9a1bc6` with `tools/audit` (S.1)
@@ -349,7 +349,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.45** The icon in the tab of a new tab page is Thoron's own: it still shows Chrome's logo in grey (`IDR_NTP_FAVICON`, `chrome/app/theme/default_*_percent/common/favicon_ntp.png`), which the change of the other places in 0.1.13 left out; the What's New page and the contextual tasks page use the same picture
 - ✅ **P2.44** (bug, Windows) An extension, a browser component or a cached package that updated while Thoron ran with full administrator rights opens again when Thoron later runs as an ordinary user. With User Account Control off, or in the built-in administrator account, Chromium unpacks each update in a Windows folder only administrators may open, and a move inside one disk keeps that folder's permissions, so every extension that updated that way then fails with `ERR_FILE_NOT_FOUND` although its files are whole
 - ✅ **P2.43** The short messages ("Link copied", "Translated to English", "Thoron was updated") open in the middle of the window, half over the toolbar and half over the page, where many pages have their heading or their search box
-- ⬜ **P2.47** The upstream commit that `source/` builds on can always be fetched: `source/UPSTREAM.json` names commit `efc0fffc` of upstream's repository, and upstream has rewritten its branches since, so that commit is on none of them. GitHub still gives it to a fetch by its id (the checks and both build guides fetch it that way), but a commit no branch holds can be removed there at any time, and then nobody but us could build Thoron from `source/`
+- ✅ **P2.47** The upstream commit that `source/` builds on can always be fetched: `source/UPSTREAM.json` names commit `efc0fffc` of upstream's repository, and upstream has rewritten its branches since, so that commit is on none of them. GitHub still gives it to a fetch by its id (the checks and both build guides fetch it that way), but a commit no branch holds can be removed there at any time, and then nobody but us could build Thoron from `source/`
 
 </details>
 <details>

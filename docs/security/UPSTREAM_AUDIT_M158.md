@@ -24,7 +24,7 @@ How to read it:
 |---|---|
 | Upstream | https://github.com/gz83/thorium |
 | Last audited commit | `de9a1bc6`, the M156.0.8078.28 state that ROADMAP **P1.3** reproduced |
-| Audited up to | `efc0fffc256e7402ad4c3dc38ae1e5754221c03d`, the commit pinned in [`source/UPSTREAM.json`](../../source/UPSTREAM.json) |
+| Audited up to | `efc0fffc256e7402ad4c3dc38ae1e5754221c03d`, the commit [`source/UPSTREAM.json`](../../source/UPSTREAM.json) pinned then; the pin has moved since to a commit with the same content (section 8, point 4) |
 | Commits | 18, dated 2026-10-26 to 2026-11-08, by Ho Cheung (16) and Alexander Frick (2); no merge commit |
 | Files | 66 changed: 48 modified, 15 added, 3 deleted; 4,461 lines added, 653 removed |
 | Kind of files | All 66 are text files with mode 100644: no binary file, no executable bit, no symbolic link, no submodule |
@@ -244,8 +244,12 @@ Limits that remain, for the reviewer to cover by reading:
 3. Licences (ROADMAP **L.1**). The 18 lines this range adds to the withheld
    `thorium-build-config-and-simd.patch` are upstream's commit `e8fed38` by Alexander Frick. The
    patch's licence question is older and not changed by them.
-4. The next audit starts at `efc0fffc256e7402ad4c3dc38ae1e5754221c03d`: when the pin in
-   `source/UPSTREAM.json` moves, run the commands of section 3 from that commit to the new one.
+4. The next audit starts at `a6b4ebfd9f69200870607b6e7d118dafb46862c3`: when the pin in
+   `source/UPSTREAM.json` moves, run the commands of section 3 from that commit to the new one. The pin
+   moved to it from the audited `efc0fffc256e7402ad4c3dc38ae1e5754221c03d` on 2026-12-29 with no change of
+   content. Upstream had rewritten its `main`, which left the audited commit on no branch; `a6b4ebfd` on the new
+   `main` has the same tree (`d323051c8069920ae5a2ba26ccd20a76708d078d`), so every file this audit read is the
+   file the pin names now (ROADMAP **P2.47**).
 
 ## 9. For the release notes
 

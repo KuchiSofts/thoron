@@ -110,12 +110,13 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              raised. The package is read for the build PC's paths too: its files, the files of its control
              archive, the names and link targets of its members; a member that is not owned by root stops
              the release, because a package made outside fakeroot carries the name of the user who built
-             it. An out dir with no .deb, or with several, stops it. The portable .tar.xz and the update
-             .zip are made from that .deb, the updater and texts this tool writes, so they are not read
-             again. A Linux release after its variant's first is refused: when the manifest given with
-             --previous-manifest names the variant, copies have a release to update from, and prepare
-             cannot read the evidence of the Linux update check yet (ROADMAP P3.23). No deltas are made
-             for Linux.
+             it, and so does a date of the package's changelog in another time zone than UTC (build
+             with TZ=UTC). An out dir with no .deb, or with several, stops it. The portable .tar.xz and
+             the update .zip are made from that .deb, the updater and texts this tool writes, so they are
+             not read again. A Linux release after its variant's first is refused: when the manifest
+             given with --previous-manifest names the variant, copies have a release to update from, and
+             prepare cannot read the evidence of the Linux update check yet (ROADMAP P3.23). No deltas
+             are made for Linux.
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.

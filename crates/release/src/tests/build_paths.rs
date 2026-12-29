@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use thoron_common::tar::{self, Header};
-use thoron_common::xz;
+use thoron_common::{deflate, xz};
 
 use super::elf_check::ar_member;
 use super::portable_linux::deb_with;
@@ -239,5 +239,60 @@ fn test_the_linux_package_is_read_beyond_the_files_it_installs() {
     assert_eq!(
         rel::shipped_path_problems(&[], Some(&deb), &paths),
         [said(1, "data.tar.xz")]
+    );
+}
+
+/// The package's changelog says when the package was made. Chromium's packaging step writes that date in UTC and
+/// then runs debchange on the entry, which writes the time of the build machine's own zone when it sets the date.
+/// A date with another offset than +0000 tells where the package was built. The offset is counted, never shown.
+#[test]
+fn test_a_changelog_that_gives_the_build_pcs_time_zone_is_a_problem() {
+    let tmp = Temp::new("build-paths");
+    let deb = tmp.path().join("thoron.deb");
+    let paths = vec!["/home/someone/".to_string()]; // privacy-check: allow
+    let problems = |name: &str, bytes: &[u8]| {
+        let control = (owned("control", "root"), &b"Package: thoron-browser\n"[..]);
+        fs::write(
+            &deb,
+            deb_of(tar::Format::Gnu, &[control], &[(owned(name, "root"), bytes)]),
+        )
+        .unwrap();
+        rel::shipped_path_problems(&[], Some(&deb), &paths)
+    };
+    let entry = |offset: &str| {
+        format!(
+            "thoron-browser (160.0.8195.8002-1) stable; urgency=low\n\n  * Release Notes: none\n\n -- KuchiSofts \
+             <KuchiSofts@users.noreply.github.com>  Mon, 02 Feb 2026 {} {offset}\n",
+            ["12", "00", "00"].join(":")
+        )
+    };
+    let log = "usr/share/doc/thoron-browser/changelog.Debian.gz";
+    let said = |name: &str| {
+        format!(
+            "thoron.deb: {name} gives 1 date(s) in a time zone other than UTC, which tells where the package was \
+             built; build the package with TZ=UTC"
+        )
+    };
+    assert_eq!(
+        problems(log, &deflate::gzip(entry("+0000").as_bytes())),
+        Vec::<String>::new()
+    );
+    for offset in ["+0545", "-0930", "-0000"] {
+        let found = problems(log, &deflate::gzip(entry(offset).as_bytes()));
+        assert_eq!(found, [said(log)]);
+        assert!(!found[0].contains(offset), "{found:?}");
+    }
+    // a changelog that is not packed is read as it is
+    let plain = "usr/share/doc/thoron-browser/changelog";
+    assert_eq!(problems(plain, entry("+0545").as_bytes()), [said(plain)]);
+    // only a changelog is asked: another file may hold any date
+    assert_eq!(
+        problems("opt/kuchisofts/thoron/notes.txt", entry("+0545").as_bytes()),
+        Vec::<String>::new()
+    );
+    // a changelog that cannot be opened is a problem, not a pass
+    assert_eq!(
+        problems(log, b"\x1f\x8bgarbage"),
+        [format!("thoron.deb: {log} could not be read to look for its dates")]
     );
 }

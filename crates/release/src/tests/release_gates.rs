@@ -1959,7 +1959,11 @@ mod build_time_tests {
             file(tmp.path(), "thoron_update.exe", -540),
         );
         assert_eq!(
-            rel::stale_program_problems(&src, &[&stale, &fresh, &tmp.join("missing.exe")]),
+            rel::stale_program_problems(
+                &src,
+                &[&stale, &fresh, &tmp.join("missing.exe")],
+                rel::WINDOWS_OWN_TARGETS
+            ),
             [
                 "thoron_launcher.exe was built before the version was raised (chrome/VERSION is newer): delete the built one \
               from the out dir, then build thoron_launcher and thoron_update_cli (a build that finds nothing \
@@ -3545,11 +3549,14 @@ mod linux_manifest_tests {
         linux_build(&f, BUILD, THORON);
         // the fixture raised the version an hour ago
         set_written(&f.out.join("thoron_update"), -7200);
-        let (_, err) = not_packaged(&f, &[]);
-        assert_eq!(err.matches("release: ").count(), 1, "{err}");
-        assert!(
-            err.contains("release: programs: thoron_update was built before the version was raised"),
-            "{err}"
+        // a Linux build has no launcher to build: the line names the updater's target, as the Linux build does
+        only(
+            &f,
+            &[
+                "programs: thoron_update was built before the version was raised (chrome/VERSION is newer): delete \
+               the built one from the out dir, then build components/thoron_update:thoron_update_cli (a build \
+               that finds nothing changed leaves the old file), and take the reports again with them",
+            ],
         );
     }
 

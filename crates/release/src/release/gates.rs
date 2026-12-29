@@ -1178,6 +1178,12 @@ pub fn setup_version_problems(setup: &Path, version: &str) -> Vec<String> {
 
 // --- the times of the build's programs (a check of times, not of the binary) -------------------------------------
 
+/// The build targets of the programs a release adds to the browser's own, as a line tells a person to build them:
+/// the launcher and the updater of a Windows release.
+pub const WINDOWS_OWN_TARGETS: &str = "thoron_launcher and thoron_update_cli";
+/// The same for a Linux release, which has the updater only: its launcher is a text this tool writes.
+pub const LINUX_OWN_TARGETS: &str = "components/thoron_update:thoron_update_cli";
+
 fn written(path: &Path) -> Option<std::time::SystemTime> {
     fs::metadata(path).and_then(|m| m.modified()).ok()
 }
@@ -1185,8 +1191,9 @@ fn written(path: &Path) -> Option<std::time::SystemTime> {
 /// Why programs of the portable package are not this version's by their time: the launcher or the updater was
 /// built before chrome/VERSION last changed. They are build targets of their own, nothing builds them again when
 /// the browser is built, and they hold no version, so a build after a raise finds nothing to do and leaves the old
-/// file: at every raise they are deleted and built, and their time says they are of this tree.
-pub fn stale_program_problems(src: &Path, programs: &[&Path]) -> Vec<String> {
+/// file: at every raise they are deleted and built, and their time says they are of this tree. `targets` names
+/// what to build, as the platform's build does (`WINDOWS_OWN_TARGETS`, `LINUX_OWN_TARGETS`).
+pub fn stale_program_problems(src: &Path, programs: &[&Path], targets: &str) -> Vec<String> {
     let Some(raised) = written(&src.join("chrome").join("VERSION")) else {
         return Vec::new();
     };
@@ -1196,7 +1203,7 @@ pub fn stale_program_problems(src: &Path, programs: &[&Path]) -> Vec<String> {
         .map(|program| {
             format!(
                 "{} was built before the version was raised (chrome/VERSION is newer): delete the built one from the out dir, \
-                 then build thoron_launcher and thoron_update_cli (a build that finds nothing changed leaves the old \
+                 then build {targets} (a build that finds nothing changed leaves the old \
                  file), and take the reports again with them",
                 name_of(program)
             )

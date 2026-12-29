@@ -1400,12 +1400,12 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     );
     // the portable package's own programs are build targets of their own; a Linux package's launcher is a text
     // this tool writes, so its updater is the one
-    let own_programs: &[&Path] = if chrome_bin.is_some() {
-        &[&launcher, &updater]
+    let (own_programs, own_targets): (&[&Path], &str) = if chrome_bin.is_some() {
+        (&[&launcher, &updater], WINDOWS_OWN_TARGETS)
     } else {
-        &[&updater]
+        (&[&updater], LINUX_OWN_TARGETS)
     };
-    add("programs", stale_program_problems(&a.src, own_programs));
+    add("programs", stale_program_problems(&a.src, own_programs, own_targets));
     let (audit_doc, audit_lines) = changelog::audit_lines(&a.repo).map_err(|t| os_text(t, None))?;
     if audit_lines.is_empty() {
         add(

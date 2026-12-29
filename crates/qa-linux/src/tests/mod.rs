@@ -18,6 +18,8 @@ mod report;
 mod shown;
 mod steps;
 mod update_cases;
+mod update_from_previous;
+mod update_variant;
 
 /// A folder for one test, removed afterwards.
 pub struct Temp(pub PathBuf);

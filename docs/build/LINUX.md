@@ -223,6 +223,14 @@ once and with its Unix mode);
 the update manifest names it. `thoron-qa-linux linux-browser-update-check` updates a portable copy from its About
 page, and a per-user install from its About page or through its daily timer's own command, on a clean Ubuntu
 machine as a user without sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
+Its manifest names the package under the variant the package tells itself (its file `variant`), so an SSE4
+package is checked as an SSE4 one; a package without that file is refused. The check has not been run on an ARM64
+package: it starts the browser with its sandbox, which the emulation of the ARM64 smoke test below cannot give.
+With `--previous <the last release's portable .tar.xz>` the copy in the machine is the last release's and the offer
+is the update `.zip` of `--archive` itself, with nothing renamed and no version raised (`--deb` is then the last
+release's `.deb`, and `--archive` must be of the same variant and a higher version). After the relaunch the program
+that runs must be the package's own, by its SHA-256, and `--evidence <file>` writes the run down, a failed one too.
+`thoron-release release prepare` does not read that file yet.
 A build with the staged take-up (from Thoron 0.1.11) waits its turn first: the check gives the copy a share of 1
 in its take-up record (`Update/take-up`), so the About page says it installs by itself within 48 hours and the
 package is not asked for, and then presses Check again; the timer's run first ends by itself and installs

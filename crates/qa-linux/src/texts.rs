@@ -288,7 +288,11 @@ other name unresolvable) with a certificate made for this run and trusted by thi
 update manifest signed on this PC (the private key never enters the machine) whose `portable` entry names the next
 version's update .zip, made as a release makes it (thoron-release portable-linux update-zip). As on Windows
 (thoron-qa-mail about-updater-states-check) the next version is this build's package with its version folder named
-as the next version (and, for --crashed-starts and --profile-question, the version the program tells too). Then:
+as the next version (and, for --crashed-starts and --profile-question, the version the program tells too). The
+manifest names that package under the variant the archive tells itself, in its file `variant` (linux-x64-avx2,
+linux-x64-sse4 or linux-arm64-armv8): a copy asks for its own variant and is offered nothing under another. An
+archive without that file, or of a variant no Linux package is made for, is refused before the machine is touched.
+Then:
 
     first start  Thoron starts, makes its profile and is closed; thoron-profile-check takes its snapshot
     update       The copy is given a share of 1 (the whole 48 hours) in its take-up record (`Application/Update/
@@ -303,6 +307,26 @@ as the next version (and, for --crashed-starts and --profile-question, the versi
     relaunch     Thoron is closed and started again: `Application/current` names the next version and the
                  browser runs from its folder
     profile      thoron-profile-check finds the profile 1:1; no sudo or pkexec ran at any time
+
+With --previous, the update is the one the users of the last release get: the copy in the machine is unpacked (or
+installed for the user) from that release's portable package, and the stand-in offers it the update .zip of
+--archive itself, with nothing renamed and no version raised. --archive must be of the same variant and of a higher
+version. --deb is then the last release's .deb, whose version is held against that package's: the machine has what
+the last release's packages brought, so a library this build newly needs shows as a browser that does not start
+after the update, unless apt brought it with them. After the relaunch the SHA-256 of the program that runs (of /proc/<pid>/exe, the file and not its
+name) is brought back, and it must be that of Application/<version>/thoron in --archive. --previous goes with the
+plain run and with --per-user (with --scheduled too), not with the five runs below, which make their later releases
+of the archive itself.
+
+With --evidence (with --previous; the plain run or --per-user) the run's evidence is written to a file, for a run
+that failed too: the copy (portable or per-user), the variant, the build and the version it came from, the SHA-256
+of the program that ran after the relaunch (`binary_sha256`) and of the last release's, the name of the last
+release's package, one line for each problem and the verdict. A problem's text is kept on one line and names no
+folder of this PC: the folders the command line names are hidden in what the machine wrote before it is read, so
+this run's own FAIL lines say <hidden> for them too. The evidence of an earlier run under that name is removed once
+the command line is read, before the machine is touched, so a run that stops early leaves none; any other file of
+that name is refused and left as it is. No file the command line names may be in <work>/<machine>, which every run
+deletes before it begins. thoron-release release prepare does not read this file yet.
 
 With --badge (ROADMAP P3.33), the .deb is installed with apt instead, a copy the updater never changes: it only
 tells. Thoron starts in a window on a virtual display inside the machine (Xvfb), with UI DevTools (its toolbar and
@@ -366,10 +390,14 @@ keep the profile. Each time the browser starts again through the package's launc
 pictures of the page in the machine's out folder: <case>-drive-page.png, -warning.png and -second-warning.png. No
 process may ask for root.
 
-    thoron-qa-linux linux-browser-update-check --archive <thoron-*-linux-x64-avx2-portable.tar.xz>
+    thoron-qa-linux linux-browser-update-check --archive <thoron-*-linux-*-portable.tar.xz>
         --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
-        [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled] | --badge |
-        --two-at-once | --crashed-starts | --profile-question | --go-back]
+        --linux-tools <folder> [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled] |
+        --badge | --two-at-once | --crashed-starts | --profile-question | --go-back]
+    thoron-qa-linux linux-browser-update-check --archive <this build's portable .tar.xz>
+        --previous <the last release's portable .tar.xz> --deb <the last release's thoron-browser_*.deb>
+        --root <test machines folder> --work <scratch dir> --linux-tools <folder> [--machine thoron-test-2604]
+        [--manifest-key <file>] [--per-user [--scheduled]] [--evidence <file>]
 Exit status 0 only when every step passes.
 "#;
 
@@ -468,6 +496,8 @@ start_thoron third && echo yes > "$out/third-started"
 sleep 5
 pid=$(pgrep -u tester -o -f "$APP/.*/thoron ")
 readlink "/proc/$pid/exe" > "$out/running-exe.txt" 2>&1
+# the file the process runs, whatever its name says (with --previous it is held to the package's own program)
+sha256sum "/proc/$pid/exe" 2> /dev/null | cut -d ' ' -f 1 > "$out/running-sha256.txt"
 stop_thoron && echo yes > "$out/third-closed"
 head -n 1 "$APP/current" > "$out/current-after.txt"
 

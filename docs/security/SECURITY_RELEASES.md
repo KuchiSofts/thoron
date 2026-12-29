@@ -330,6 +330,24 @@ Commands are run from the repository root in the build window of
       portable `.tar.xz` and the update `.zip` are made
       from that `.deb`, the updater and texts the tool writes, so they are not searched a second time. An
       out folder with no `.deb`, or with several, is refused. No deltas are made for Linux.
+    - A Linux copy that updates itself: before a Linux release is published,
+      `thoron-qa-linux linux-browser-update-check` is run on the release's own packages of each variant
+      with `--manifest-key`, once plain and once with `--per-user`, and each run must end with
+      `LINUX BROWSER UPDATE CHECK: PASSED`. A release build trusts only the release key, so its copy
+      refuses a manifest the check signs with the test key. For a variant's first release this is the
+      proof that it can update itself at all, and no later update can repair a release that cannot. The
+      check's manifest names the package under the variant the package tells itself (its file
+      `variant`), so the AVX2 and the SSE4 package are each checked as themselves. It has not been
+      run on an ARM64 package: it starts the browser with its sandbox, which the emulation of the ARM64
+      smoke test cannot give, so how an ARM64 release shows that it updates itself is open (ROADMAP
+      P3.23). From the second release of a variant on, both
+      runs are given `--previous <the last release's portable .tar.xz>`, `--deb <the last release's
+      .deb>` and `--evidence <file>`, a file of its own for each run (a run first removes the
+      evidence of an earlier run of that name, and refuses any other file): the copy in the machine is
+      the last release's, the offer is the update `.zip` of this release's package itself, and the
+      program that runs after the relaunch must be this package's own, by its SHA-256. `prepare` does
+      not ask for this check: nothing but this step holds a variant's first release to it, and a later
+      one is refused outright until `prepare` can read the evidence (next point).
     - The update from the release before, on Linux: a variant's first Linux release has nothing to
       update from. A release after it is refused, because `prepare` cannot read the evidence of
       `thoron-qa-linux linux-browser-update-check` yet. Whether there was a release before is read from
@@ -677,6 +695,9 @@ and the cause becomes a roadmap task.
 [ ] Linux: thoron-release apt-repo build from the release's .deb files; its files ready for the release `apt` (docs/release/APT.md)
 [ ] Linux: prepare --platform linux with --manifest-key and the same --previous-manifest; the folder holds the .deb,
     the portable .tar.xz and the update .zip; release combine with the Windows folders: update.json names every variant
+[ ] Linux: thoron-qa-linux linux-browser-update-check PASSED on each variant's release packages with --manifest-key,
+    plain and --per-user; from a variant's second release on with --previous, the last release's .deb and --evidence
+    (prepare does not read that evidence yet)
 [ ] Linux and Windows prepared in two checkouts: the follow-up record the first prepare wrote is copied into the
     other checkout before its prepare; the record that is committed names every variant
 [ ] thoron-release release publish --version <Thoron version>: draft created

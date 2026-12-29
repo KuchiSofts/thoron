@@ -3847,8 +3847,8 @@ mod linux_update_check_gate_tests {
             f.assert_nothing_packaged(None);
         };
         let [no_portable, no_per_user] = no_evidence(before, BUILD, LINUX).map(|line| format!("update: {line}"));
-        refused(&[&portable], &[no_per_user.clone()]);
-        refused(&[&per_user], &[no_portable.clone()]);
+        refused(&[&portable], std::slice::from_ref(&no_per_user));
+        refused(&[&per_user], std::slice::from_ref(&no_portable));
         refused(&[], &[no_portable, no_per_user]);
         // the installed check is a Windows release's: given here it is refused, not passed over
         let installed = argv!["--installed-update-check", f.root().join("portable.txt")];

@@ -4083,12 +4083,27 @@ mod linux_manifest_tests {
             "linux-x64-avx512",
             &format!("the variant linux-x64-avx512 has no Linux portable package: {known}"),
         );
-        // a build record that names no variant is held to nothing, as on Windows
+        // a build record that names no variant: every Linux build's record names one, so this build is not known
+        // to be the variant's. (A Windows build's record that names none is held to nothing.)
+        let unnamed = format!(
+            "the build record names no variant, so the build is not known to be for {LINUX}: thoron-build buildinfo \
+             writes the variant of every Linux build"
+        );
         assert_eq!(
             rel::linux_variant_problems(LINUX, Some(&Value::Null)),
+            [unnamed.clone()]
+        );
+        assert_eq!(rel::linux_variant_problems(LINUX, None), [unnamed.clone()]);
+        assert_eq!(
+            rel::linux_variant_problems(LINUX, Some(&str_value(LINUX))),
             Vec::<String>::new()
         );
-        assert_eq!(rel::linux_variant_problems(LINUX, None), Vec::<String>::new());
+        f.record(vec![
+            ("variant", Value::Null),
+            ("source_tag", str_value(&format!("v{THORON}"))),
+            ("chromium_tag", str_value(&crate::version::split(BUILD).unwrap().0)),
+        ]);
+        refused(LINUX, &format!("{unnamed}\n"));
     }
 
     #[test]

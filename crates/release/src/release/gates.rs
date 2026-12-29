@@ -341,7 +341,9 @@ fn built_for_problem(variant: &str, built_for: Option<&Value>) -> Option<String>
 /// it is. Found before anything is packaged. The variant must be one the Linux portable tool makes a package for,
 /// and the build's own (`built_for`: the variant the build record names): the package's `variant` file tells the
 /// launcher which processors the build needs, and the update manifest gives the variant's package to every copy
-/// of that variant (ROADMAP P3.23).
+/// of that variant (ROADMAP P3.23). A Linux build's record always names its variant (thoron-build buildinfo), so
+/// one that names none is a problem here: the build is not known to be the variant's. A Windows build's record
+/// that names none is held to nothing, as before (`portable_problems`).
 pub fn linux_variant_problems(variant: &str, built_for: Option<&Value>) -> Vec<String> {
     let mut out = Vec::new();
     if !portable_linux::VARIANTS.iter().any(|(known, _)| *known == variant) {
@@ -349,6 +351,12 @@ pub fn linux_variant_problems(variant: &str, built_for: Option<&Value>) -> Vec<S
         out.push(format!(
             "the variant {variant} has no Linux portable package: its launcher knows {}",
             known.join(" and ")
+        ));
+    }
+    if built_for.is_none_or(|named| *named == Value::Null) {
+        out.push(format!(
+            "the build record names no variant, so the build is not known to be for {variant}: thoron-build \
+             buildinfo writes the variant of every Linux build"
         ));
     }
     out.extend(built_for_problem(variant, built_for));

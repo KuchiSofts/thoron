@@ -152,10 +152,11 @@ fn owned(name: &str, owner: &str) -> Header {
     header
 }
 
-/// A .deb of a control archive and a data archive, each given as its members: a header, and a file's bytes.
-fn deb_of(control: &[(Header, &[u8])], data: &[(Header, &[u8])]) -> Vec<u8> {
+/// A .deb of a control archive and a data archive, each given as its members: a header, and a file's bytes. The
+/// archives are tars of `format`: dpkg-deb writes GNU tars, with the owner's name in the header itself.
+fn deb_of(format: tar::Format, control: &[(Header, &[u8])], data: &[(Header, &[u8])]) -> Vec<u8> {
     let archive = |members: &[(Header, &[u8])]| {
-        let mut writer = tar::Writer::new(Vec::new(), tar::Format::Pax);
+        let mut writer = tar::Writer::new(Vec::new(), format);
         for (header, bytes) in members {
             if header.kind == tar::SYMLINK {
                 writer.add(header).unwrap();
@@ -181,7 +182,7 @@ fn test_the_linux_package_is_read_beyond_the_files_it_installs() {
     let deb = tmp.path().join("thoron.deb");
     let paths = vec!["/home/someone/".to_string()]; // privacy-check: allow
     let problems = |control: &[(Header, &[u8])], data: &[(Header, &[u8])]| {
-        fs::write(&deb, deb_of(control, data)).unwrap();
+        fs::write(&deb, deb_of(tar::Format::Gnu, control, data)).unwrap();
         rel::shipped_path_problems(&[], Some(&deb), &paths)
     };
     let program = || (owned("opt/kuchisofts/thoron/thoron", "root"), &b"ELF"[..]);
@@ -231,4 +232,12 @@ fn test_the_linux_package_is_read_beyond_the_files_it_installs() {
     };
     assert_eq!(found, [said(1, "control.tar.xz"), said(2, "data.tar.xz")]);
     assert!(found.iter().all(|line| !line.contains("someone")));
+    // a pax tar keeps a name its header has no room for in a record of its own: it is read as well
+    let long = "someone".repeat(6);
+    let member = (owned("opt/kuchisofts/thoron/thoron", &long), &b"ELF"[..]);
+    fs::write(&deb, deb_of(tar::Format::Pax, &[control()], &[member])).unwrap();
+    assert_eq!(
+        rel::shipped_path_problems(&[], Some(&deb), &paths),
+        [said(1, "data.tar.xz")]
+    );
 }

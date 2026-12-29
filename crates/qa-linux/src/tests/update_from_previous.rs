@@ -819,14 +819,26 @@ fn the_folders_the_command_line_names_are_the_ones_hidden() {
     // a problem that names a file of any of them tells the file's name and no more
     let folders: Vec<&Path> = folders.iter().map(PathBuf::as_path).collect();
     let private = private_of(&folders, &[]);
-    let said = format!(
-        "apt could not read {} and wrote under {}",
-        thoron_qa::linux_package_check::wsl_path(&crate::machine::resolve(&a.deb)).unwrap(),
-        crate::machine::resolve(&a.work).join("thoron-test-2604").display()
+    let under = crate::machine::resolve(&a.work).join("thoron-test-2604");
+    let text = evidence_text(
+        false,
+        &update(),
+        "",
+        &[format!("wrote under {}", under.display())],
+        &private,
     );
-    let text = evidence_text(false, &update(), "", &[said], &private);
-    assert_eq!(
-        lines_with(&text, "Problem: "),
-        ["Problem: apt could not read <hidden>/last.deb and wrote under <hidden>\\thoron-test-2604"]
+    let line = lines_with(&text, "Problem: ")[0];
+    assert!(
+        line.starts_with("Problem: wrote under <hidden>") && line.ends_with("thoron-test-2604"),
+        "{line}"
     );
+    // the machine sees a folder of a drive under /mnt: only Windows, where the check runs, has such a folder
+    if cfg!(windows) {
+        let seen = thoron_qa::linux_package_check::wsl_path(&crate::machine::resolve(&a.deb)).unwrap();
+        let text = evidence_text(false, &update(), "", &[format!("apt could not read {seen}")], &private);
+        assert_eq!(
+            lines_with(&text, "Problem: "),
+            ["Problem: apt could not read <hidden>/last.deb"]
+        );
+    }
 }

@@ -13,7 +13,7 @@ use regex::Regex;
 use thoron_update_manifest as mf;
 
 use super::*;
-use crate::{pe_check, portable, version};
+use crate::{pe_check, portable, portable_linux, version};
 use thoron_common::pyint::Num;
 use thoron_common::pyjson::{self, Value};
 
@@ -294,15 +294,7 @@ pub fn portable_problems(
             portable::VARIANTS.join(" and ")
         ));
     }
-    if let Some(built_for) = built_for.filter(|v| **v != Value::Null) {
-        if built_for.as_str() != Some(variant) {
-            out.push(format!(
-                "the build record says the build is for {}, and the release is for {variant}: the package would \
-                 tell its launcher the wrong processors",
-                py_str(Some(built_for))
-            ));
-        }
-    }
+    out.extend(built_for_problem(variant, built_for));
     let parts = portable::parts_problems(launcher, updater, Some(variant)).map_err(|e| Error::Release(e.0))?;
     out.extend(
         parts
@@ -330,6 +322,37 @@ pub fn portable_problems(
         Err(e) => out.push(e.0),
     }
     Ok(out)
+}
+
+/// Why a build whose record names the variant `built_for` is not released as `variant`. A record that names none
+/// is held to nothing.
+fn built_for_problem(variant: &str, built_for: Option<&Value>) -> Option<String> {
+    let built_for = built_for.filter(|v| **v != Value::Null)?;
+    (built_for.as_str() != Some(variant)).then(|| {
+        format!(
+            "the build record says the build is for {}, and the release is for {variant}: the package would tell \
+             its launcher the wrong processors",
+            py_str(Some(built_for))
+        )
+    })
+}
+
+/// Why a Linux build is not released as `variant`, as `portable_problems` says it of a Windows build; empty when
+/// it is. Found before anything is packaged. The variant must be one the Linux portable tool makes a package for,
+/// and the build's own (`built_for`: the variant the build record names): the package's `variant` file tells the
+/// launcher which processors the build needs, and the update manifest gives the variant's package to every copy
+/// of that variant (ROADMAP P3.23).
+pub fn linux_variant_problems(variant: &str, built_for: Option<&Value>) -> Vec<String> {
+    let mut out = Vec::new();
+    if !portable_linux::VARIANTS.iter().any(|(known, _)| *known == variant) {
+        let known: Vec<&str> = portable_linux::VARIANTS.iter().map(|(known, _)| *known).collect();
+        out.push(format!(
+            "the variant {variant} has no Linux portable package: its launcher knows {}",
+            known.join(" and ")
+        ));
+    }
+    out.extend(built_for_problem(variant, built_for));
+    out
 }
 
 /// Why the build's browser may not ship: its English strings do not name Thoron, or it trusts the updater's test

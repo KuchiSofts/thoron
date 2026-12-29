@@ -397,6 +397,8 @@ pub struct Prep {
     pub sandbox: Option<String>,
     pub network: Option<String>,
     pub clock: Option<i64>,
+    /// `--platform`: a Windows release when none is given.
+    pub platform: Option<&'static str>,
     /// Options of the usual command line that are left out, each with its value (`--bench`, `--soak`).
     pub without: Vec<&'static str>,
 }
@@ -659,8 +661,14 @@ impl ReleaseFixture {
 
     /// The SHA-256 of the build's browser binary, as prepare reads it (ROADMAP Q.16): the packaged chrome.dll.
     pub fn binary(&self) -> String {
+        self.binary_on("win")
+    }
+
+    /// The same for a release of `platform`: on Linux the browser inside the built .deb.
+    pub fn binary_on(&self, platform: &str) -> String {
         let built = self.built.borrow().clone();
-        rel::build_binary(&self.out, Some(&self.out.join(rel::CHROME_BIN)), &built, "win").unwrap_or_default()
+        let chrome_bin = (platform == "win").then(|| self.out.join(rel::CHROME_BIN));
+        rel::build_binary(&self.out, chrome_bin.as_deref(), &built, platform).unwrap_or_default()
     }
 
     pub fn prepare(&self, more: &[String]) -> (i32, String, String) {
@@ -675,8 +683,9 @@ impl ReleaseFixture {
     ) -> (i32, String, String) {
         let root = self.root();
         let previous = p.previous.unwrap_or_else(|| "156.0.8078.28".into());
+        let platform = p.platform.unwrap_or("win");
         // every report names the binary it ran: the build's own, as a report of a real run of it does
-        let binary = self.binary();
+        let binary = self.binary_on(platform);
         let stamp = |text: String| stamped(&text, &binary);
         let bench_file = root.join("bench.json");
         fs::write(
@@ -725,7 +734,7 @@ impl ReleaseFixture {
             "--out",
             self.out,
             "--platform",
-            "win",
+            platform,
             "--variant",
             variant,
             "--previous",

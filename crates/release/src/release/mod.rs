@@ -1107,12 +1107,6 @@ pub fn check_prepare_options(a: &PrepareArgs) -> Result<(), Error> {
 /// `prepare`: every check, then the release folder.
 pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Error> {
     check_prepare_options(a)?;
-    if a.platform == "linux" && a.manifest_key.is_some() {
-        return refuse(
-            "a Linux copy does not update itself from an update manifest yet (ROADMAP P3.23): prepare a Linux \
-             release without --manifest-key",
-        );
-    }
     let now = (hooks.now)();
     let keep_out_of: Vec<&Path> = vec![&a.repo, &a.src, &a.out, &a.dist];
     // the minisign key too, before anything is packaged (the Python script read it wherever it was)
@@ -1219,6 +1213,12 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         if !a.without_setup && setup.is_file() {
             add("programs", setup_version_problems(&setup, &version));
         }
+    } else {
+        // a Linux release has no browser folder to judge: its packages are made from the .deb
+        add(
+            "portable package",
+            linux_variant_problems(&a.variant, info.get("variant")),
+        );
     }
     let mut signer = None;
     if let Some(command_file) = &a.authenticode_command {

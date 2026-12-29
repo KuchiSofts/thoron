@@ -3339,6 +3339,406 @@ mod soak_gate_tests {
     }
 }
 
+/// ROADMAP P3.23: a Linux release has an update manifest, as a Windows release has. A portable copy and a per-user
+/// install take the variant's `portable` package, the .zip of the version folder; the .deb is its `installed`
+/// package, which APT updates.
+mod linux_manifest_tests {
+    use super::*;
+    use crate::release::follow_up as fu;
+
+    const LINUX: &str = "linux-x64-avx2";
+
+    fn deb(build: &str) -> String {
+        format!("thoron-{build}-{LINUX}.deb")
+    }
+
+    fn update_zip(build: &str) -> String {
+        format!("thoron-{build}-{LINUX}-update.zip")
+    }
+
+    fn url(thoron: &str, name: &str) -> String {
+        format!("https://github.com/{GH_REPO}/releases/download/v{thoron}/{name}")
+    }
+
+    /// The fixture's tree as the Linux build `build` of Thoron `thoron`: its .deb and its updater are in the out
+    /// folder, and the build record names the Linux variant.
+    fn linux_build(f: &ReleaseFixture, build: &str, thoron: &str) {
+        f.set_version(build, Some(thoron));
+        f.record(vec![
+            ("variant", str_value(LINUX)),
+            ("source_tag", str_value(&format!("v{thoron}"))),
+            ("chromium_tag", str_value(&crate::version::split(build).unwrap().0)),
+        ]);
+        // an out folder holds the .deb of one build
+        for old in rel::glob(&f.out, "thoron-browser_*.deb") {
+            fs::remove_file(old).unwrap();
+        }
+        fs::write(
+            f.out.join(format!("thoron-browser_{build}_AVX2.deb")),
+            deb_with(&the_deb(), build, &[], &[]),
+        )
+        .unwrap();
+        fs::write(f.out.join("thoron_update"), super::super::elf_check::elf64(62, None)).unwrap();
+    }
+
+    /// What a Linux release of `build` gives prepare for the folder `dist`: a soak of one hour, the AppArmor check's
+    /// evidence and the network report; no benchmark and no update check.
+    fn linux(dist: &Path, build: &str) -> Prep {
+        Prep {
+            platform: Some("linux"),
+            variant: Some(LINUX.into()),
+            dist: Some(dist.to_path_buf()),
+            soak: Some(SOAK_REPORT.replace(BUILD, build).replace("8.00 h", "1.00 h")),
+            sandbox: Some(format!(
+                "Sandbox on (linux/{build}) under AppArmor\nrestrict=1\n== the .deb's chrome://sandbox\nYou are \
+                 adequately sandboxed.\nLINUX SANDBOX CHECK: PASSED\n"
+            )),
+            network: Some(NETWORK_REPORT.replace(BUILD, build)),
+            without: vec!["--bench", "--update-check", "--installed-update-check"],
+            ..Prep::default()
+        }
+    }
+
+    /// The package of `kind` a verified manifest names for `variant`.
+    fn package<'m>(data: &'m Json, variant: &str, kind: &str) -> Option<&'m Json> {
+        data.get("packages")?.get(variant)?.get(kind)
+    }
+
+    /// The `full` entry a manifest holds for the file `name` of `dist`, an asset of the release `thoron`.
+    fn full(dist: &Path, thoron: &str, name: &str) -> Json {
+        let bytes = fs::read(dist.join(name)).unwrap();
+        Json::map([(
+            "full",
+            Json::map([
+                ("url", Json::from(url(thoron, name))),
+                ("size", Json::from(bytes.len() as i64)),
+                ("sha256", Json::from(sha(&bytes))),
+            ]),
+        )])
+    }
+
+    /// What a copy of an older build is told by the manifest: the outcome and the address of the whole package.
+    fn told(f: &ReleaseFixture, dist: &Path, variant: &str, kind: &str, clock: i64) -> (&'static str, Option<String>) {
+        let (raw, signature) = f.manifest(Some(dist));
+        let state = mf::CopyState::new("stable", "158.0.8127.2900", BUILD, variant, kind, clock);
+        let found = mf::check_update(&raw, &signature, &f.public, &hosts(), &state).unwrap();
+        let address = found
+            .full
+            .as_ref()
+            .and_then(|full| full.get("url"))
+            .and_then(Json::as_str)
+            .map(String::from);
+        (found.outcome, address)
+    }
+
+    #[test]
+    fn test_a_linux_release_gets_a_signed_manifest_of_its_packages() {
+        let f = ReleaseFixture::new();
+        linux_build(&f, BUILD, THORON);
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), linux(&f.dist, BUILD), |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(
+            names(&f.dist),
+            [
+                format!("BUILDINFO-{BUILD}-{LINUX}.json"),
+                "NOTES.md".into(),
+                "SHA256SUMS".into(),
+                licences(),
+                format!("thoron-{BUILD}-{LINUX}-portable.tar.xz"),
+                update_zip(BUILD),
+                deb(BUILD),
+                "update.json".into(),
+                "update.json.sig".into(),
+            ]
+        );
+        assert!(
+            out.contains("update.json is signed: Thoron 0.1.2 (build 158.0.8127.3000), channel stable"),
+            "{out}"
+        );
+        let (raw, signature) = f.manifest(None);
+        let data = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        // the one variant, with the .zip the updater opens as its portable package and the .deb as its installed one
+        let expected = Json::map([(
+            LINUX,
+            Json::map([
+                ("installed", full(&f.dist, THORON, &deb(BUILD))),
+                ("portable", full(&f.dist, THORON, &update_zip(BUILD))),
+            ]),
+        )]);
+        assert_eq!(data.get("packages"), Some(&expected));
+        assert_eq!(
+            (
+                data.get("version").and_then(Json::as_str),
+                data.get("thoron_version").and_then(Json::as_str),
+                data.get("min_updater_version").and_then(Json::as_str)
+            ),
+            (Some(BUILD), Some(THORON), Some(BUILD))
+        );
+        // both are files of the folder's list of checksums
+        let sums = read(&f.dist.join("SHA256SUMS"));
+        for name in [deb(BUILD), update_zip(BUILD)] {
+            let digest = sha(&fs::read(f.dist.join(&name)).unwrap());
+            assert!(sums.contains(&format!("{digest}  {name}\n")), "{name} in {sums}");
+        }
+        assert!(!sums.contains("update.json")); // it carries its own signature
+        let later = now() + DAY;
+        // a copy that updates itself is given the .zip; a copy of another variant or of Windows nothing
+        assert_eq!(
+            told(&f, &f.dist, LINUX, "portable", later),
+            (mf::UPDATE, Some(url(THORON, &update_zip(BUILD))))
+        );
+        assert_eq!(
+            told(&f, &f.dist, LINUX, "installed", later),
+            (mf::UPDATE, Some(url(THORON, &deb(BUILD))))
+        );
+        assert_eq!(told(&f, &f.dist, "linux-x64-sse4", "portable", later).0, mf::NO_PACKAGE);
+        assert_eq!(told(&f, &f.dist, VARIANT, "portable", later).0, mf::NO_PACKAGE);
+        f.minisign_stand_in(None);
+        assert_eq!(
+            rel::publish_problems(&f.dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_the_first_release_with_linux_follows_a_manifest_that_names_only_windows() {
+        let (before_thoron, thoron) = ("0.1.9", "0.1.10");
+        let f = ReleaseFixture::new();
+        // the release before: Windows only, and published
+        f.set_version(BUILD, Some(before_thoron));
+        *f.tags.borrow_mut() = vec!["v0.1.5".into()];
+        let (code, out, err) = f.prepare(&f.with_manifest(&[]));
+        assert_eq!(code, 0, "{out}{err}");
+        let (raw, signature) = f.manifest(None);
+        let before = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        assert!(package(&before, VARIANT, "portable").is_some());
+        assert!(before.get("packages").unwrap().get(LINUX).is_none());
+        f.tags.borrow_mut().push(format!("v{before_thoron}"));
+        // this release: the Windows variant and the Linux variant of one build, each after that manifest
+        let clock = now() + DAY;
+        let follows = f.with_manifest(&argv!["--previous-manifest", f.dist.join("update.json")]);
+        f.set_version(NEXT_BUILD, Some(thoron));
+        let windows = f.dist.with_file_name("dist-windows");
+        let (code, out, err) = f.prepare_with(
+            &follows,
+            Prep {
+                dist: Some(windows.clone()),
+                previous: Some(BUILD.into()),
+                clock: Some(clock),
+                soak: Some(SOAK_REPORT.replace(BUILD, NEXT_BUILD)),
+                sandbox: Some(SANDBOX_EVIDENCE.replace(BUILD, NEXT_BUILD)),
+                network: Some(NETWORK_REPORT.replace(BUILD, NEXT_BUILD)),
+                update: Some(UPDATE_REPORT.replace(&format!("Build: {BUILD}"), &format!("Build: {NEXT_BUILD}"))),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(Some(&windows));
+        linux_build(&f, NEXT_BUILD, thoron);
+        let linux_dist = f.dist.with_file_name("dist-linux");
+        let (code, out, err) = f.prepare_with(
+            &follows,
+            Prep {
+                previous: Some(BUILD.into()),
+                clock: Some(clock),
+                ..linux(&linux_dist, NEXT_BUILD)
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(Some(&linux_dist));
+        let (raw, signature) = f.manifest(Some(&linux_dist));
+        let of_linux = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        assert_eq!(mf::succession_problems(&of_linux, &before), Vec::<String>::new());
+        // the oldest updater that may apply the release is kept from the manifest before, for both platforms
+        assert_eq!(of_linux.get("min_updater_version"), before.get("min_updater_version"));
+        // the Linux variant owes what every variant owes once the release is out
+        let record = fu::read(&f.repo, thoron)
+            .unwrap()
+            .expect("the record of what the release owes");
+        assert_eq!(record.variants(), [LINUX, VARIANT]);
+        let owed: Vec<String> = record
+            .items
+            .iter()
+            .filter(|item| item.open() && item.variant.as_deref() == Some(LINUX))
+            .map(fu::Item::named)
+            .collect();
+        assert_eq!(
+            owed,
+            [format!("the 8 h soak of {LINUX}"), format!("the benchmark of {LINUX}")]
+        );
+        // one release of both
+        let all = f.dist.with_file_name("dist-all");
+        let args = argv![
+            "combine",
+            "--from",
+            windows,
+            "--from",
+            linux_dist,
+            "--dist",
+            all,
+            "--repo",
+            f.repo,
+            "--manifest-key",
+            f.keys.join("manifest.key"),
+            "--manifest-public-key",
+            b64(&f.public),
+        ];
+        let (code, out, err) = f.main(&args, clock, |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(out.contains(&format!("variants {LINUX}, {VARIANT}")), "{out}");
+        let (raw, signature) = f.manifest(Some(&all));
+        let data = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        assert_eq!(mf::succession_problems(&data, &before), Vec::<String>::new());
+        let installer = format!("thoron-{NEXT_BUILD}-{VARIANT}-installer.exe");
+        let portable = format!("thoron-{NEXT_BUILD}-{VARIANT}-portable.zip");
+        let expected = Json::map([
+            (
+                LINUX,
+                Json::map([
+                    ("installed", full(&all, thoron, &deb(NEXT_BUILD))),
+                    ("portable", full(&all, thoron, &update_zip(NEXT_BUILD))),
+                ]),
+            ),
+            (
+                VARIANT,
+                Json::map([
+                    ("installed", full(&all, thoron, &installer)),
+                    ("portable", full(&all, thoron, &portable)),
+                ]),
+            ),
+        ]);
+        assert_eq!(data.get("packages"), Some(&expected));
+        // each copy is given the package of its own platform
+        let later = clock + DAY;
+        for (variant, kind, name) in [
+            (LINUX, "portable", update_zip(NEXT_BUILD)),
+            (VARIANT, "portable", portable),
+            (VARIANT, "installed", installer),
+        ] {
+            assert_eq!(
+                told(&f, &all, variant, kind, later),
+                (mf::UPDATE, Some(url(thoron, &name)))
+            );
+        }
+        f.minisign_stand_in(Some(&all));
+        let calls: Calls = RefCell::new(Vec::new());
+        let (code, out, err) = f.publish_with(Some(&all), thoron, None, clock, &calls);
+        assert_eq!(code, 0, "{out}{err}");
+        let uploaded = calls.into_inner().remove(0);
+        for name in [
+            deb(NEXT_BUILD),
+            update_zip(NEXT_BUILD),
+            format!("thoron-{NEXT_BUILD}-{LINUX}-portable.tar.xz"),
+        ] {
+            assert!(
+                uploaded.contains(&rel::shown(&all.join(&name))),
+                "{name} in {uploaded:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_a_linux_release_of_a_variant_that_is_not_the_builds_is_not_packaged() {
+        let f = ReleaseFixture::new();
+        linux_build(&f, BUILD, THORON);
+        let refused = |variant: &str, says: &str| {
+            let (code, out, err) = f.prepare_with(
+                &f.with_manifest(&[]),
+                Prep {
+                    variant: Some(variant.into()),
+                    ..linux(&f.dist, BUILD)
+                },
+                |_| {},
+            );
+            assert_eq!(code, 1, "{out}{err}");
+            assert!(
+                err.contains(&format!("release: portable package: {says}")),
+                "{says} in {err}"
+            );
+            assert!(out.contains("nothing was packaged"), "{out}");
+            f.assert_nothing_packaged(None);
+        };
+        // an AVX2 build under the SSE4 name would be installed by every copy on a processor without AVX2
+        refused(
+            "linux-x64-sse4",
+            "the build record says the build is for linux-x64-avx2, and the release is for linux-x64-sse4: the \
+             package would tell its launcher the wrong processors\n",
+        );
+        let known = "its launcher knows linux-x64-avx2 and linux-x64-sse4 and linux-arm64-armv8\n";
+        // a Windows variant, which is not held by one gate of a Windows release on this platform
+        refused(
+            VARIANT,
+            &format!("the variant {VARIANT} has no Linux portable package: {known}"),
+        );
+        refused(
+            "linux-x64-avx512",
+            &format!("the variant linux-x64-avx512 has no Linux portable package: {known}"),
+        );
+        // a build record that names no variant is held to nothing, as on Windows
+        assert_eq!(
+            rel::linux_variant_problems(LINUX, Some(&Value::Null)),
+            Vec::<String>::new()
+        );
+        assert_eq!(rel::linux_variant_problems(LINUX, None), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_a_linux_folder_without_a_manifest_is_not_combined_or_published() {
+        let f = ReleaseFixture::new();
+        let windows = f.dist.with_file_name("dist-windows");
+        let (code, out, err) = f.prepare_with(
+            &f.with_manifest(&[]),
+            Prep {
+                dist: Some(windows.clone()),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(Some(&windows));
+        linux_build(&f, BUILD, THORON);
+        let (code, out, err) = f.prepare_with(&[], linux(&f.dist, BUILD), |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(
+            out.contains("no update manifest was made (no --manifest-key); publish will refuse this release"),
+            "{out}"
+        );
+        assert!(!f.dist.join("update.json").exists());
+        f.minisign_stand_in(None);
+        let found = rel::publish_problems(&f.dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap();
+        assert_eq!(
+            found,
+            ["update manifest: there is none (update.json); prepare makes it when it is given --manifest-key"]
+        );
+        let all = f.dist.with_file_name("dist-all");
+        let args = argv![
+            "combine",
+            "--from",
+            windows,
+            "--from",
+            f.dist,
+            "--dist",
+            all,
+            "--repo",
+            f.repo,
+            "--manifest-key",
+            f.keys.join("manifest.key"),
+            "--manifest-public-key",
+            b64(&f.public),
+        ];
+        let (code, out, err) = f.main(&args, now(), |_| {});
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains("release: dist: its update manifest does not verify with the public key"),
+            "{err}"
+        );
+        assert!(out.contains("nothing was combined"), "{out}");
+        assert!(!all.exists());
+    }
+}
+
 #[test]
 fn test_the_command_line_names_the_tool_and_its_commands() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -3625,18 +4025,6 @@ mod parity_tests {
         ];
         args.extend(more.iter().cloned());
         f.main(&args, now(), |_| {})
-    }
-
-    #[test]
-    fn test_a_linux_release_with_a_manifest_key_is_refused() {
-        let f = ReleaseFixture::new();
-        let (code, _, err) = prepare_on("linux", &f, &f.with_manifest(&[]));
-        assert_eq!(code, 2);
-        assert!(
-            err.contains("a Linux copy does not update itself from an update manifest yet (ROADMAP P3.23)"),
-            "{err}"
-        );
-        assert!(!f.dist.exists());
     }
 
     #[test]

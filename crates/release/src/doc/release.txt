@@ -100,7 +100,10 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              thoron-release portable-linux, the updater (--updater, default thoron_update in the out dir)
              beside the program; the .deb must be of the release's version. Beside it goes
              thoron-<version>-<variant>-update.zip, the same version folder as the .zip the browser's updater
-             takes; a Linux manifest names it as the variant's portable package (ROADMAP P3.23).
+             takes; a Linux manifest names it as the variant's portable package and the .deb as its
+             installed one (ROADMAP P3.23). prepare stops on a variant no Linux portable package is made
+             for, and on one that is not the one the build record names. The update checks, the checks of
+             the browser folder and of the programs, and the deltas are a Windows release's only.
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.

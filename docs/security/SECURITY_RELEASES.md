@@ -323,9 +323,11 @@ Commands are run from the repository root in the build window of
       names and link targets of its members are read for the PC's paths, a file installed packed (`*.gz`)
       also unpacked, and one that cannot be unpacked is refused. A member that is not owned by root, by
       name and by number (user 0, group 0), is refused, because a package made outside `fakeroot` is
-      owned by the user who built it. A date of the package's changelog in another time zone than UTC is
+      owned by the user who built it; so is a member with a pax record of its owner, which hides what
+      its header holds. A date of the package's changelog in another time zone than UTC is
       refused as well: it tells where the package was built (build with `TZ=UTC`). So is a changelog in
-      which no date with its offset can be read. The portable `.tar.xz` and the update `.zip` are made
+      which no date with its offset can be read, or an entry of it whose closing line gives none. The
+      portable `.tar.xz` and the update `.zip` are made
       from that `.deb`, the updater and texts the tool writes, so they are not searched a second time. An
       out folder with no `.deb`, or with several, is refused. No deltas are made for Linux.
     - The update from the release before, on Linux: a variant's first Linux release has nothing to
@@ -591,7 +593,8 @@ held every release back. Nothing is left out, it is only moved, and the release 
   `thoron-release follow-up record --repo . --version <Thoron version> --variant <variant> --failed soak --note "<the fix, and the release it ships in>"`.
 - Commit the record after each change. `prepare` refuses the next release while the newest release tag, or
   any record of a version below the one it prepares, still owes an item, has a failed item without a note,
-  cannot be read, or (for the tag) is missing. The records count whatever the tags say: a release that was
+  cannot be read, or (for the tag) is missing, or while the folder of the records is there and cannot be
+  listed. The records count whatever the tags say: a release that was
   published from its draft has its tag on GitHub, and in a clone only after the tags are fetched. Releases
   before 0.1.10 passed every gate before they were published and owe nothing.
 - `prepare` writes the SHA-256 of the build's binary of each variant into the record (`binaries`), and

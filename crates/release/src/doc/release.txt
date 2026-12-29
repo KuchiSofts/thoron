@@ -63,9 +63,10 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                  chrome.7z there, and build mini_installer again;
                - the newest release, or a release below this one that has a record in docs/perf/follow-up
                  of --repo, still owes one of its long measurements, has a failed one without a note, or
-                 has a record that cannot be read (thoron-release follow-up check). The records count
-                 whatever the tags say: fetch the tags, and delete by hand the record of a build that was
-                 never published.
+                 has a record that cannot be read (thoron-release follow-up check). A folder of records
+                 that is there and cannot be listed stops the release too. The records count whatever
+                 the tags say: fetch the tags, and delete by hand the record of a build that was never
+                 published.
              A release goes out before its long measurements: the full soak (8 h) and the benchmark of
              each variant, and the before-and-after speed report (--perf-report, Q.9), may follow it.
              prepare writes what the release owes into docs/perf/follow-up/<Thoron version>.json of --repo,
@@ -112,10 +113,11 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              last one, and the checks read the first. The package is read for the build PC's paths too:
              its files, the files of its control archive, the names and link targets of its members, and
              a file installed packed (*.gz) also unpacked; one that cannot be unpacked stops the release.
-             So does a member that is not owned by root, by name and by number, because a package made
-             outside fakeroot is owned by the user who built it, and a date of the package's changelog
-             in another time zone than UTC (build with TZ=UTC), or a changelog in which no date with its
-             offset can be read. An out dir with no .deb, or with several, stops it. The portable .tar.xz
+             So does a member that is not owned by root, by name and by number, or that carries a pax
+             record of its owner, because a package made outside fakeroot is owned by the user who built
+             it, and a date of the package's changelog in another time zone than UTC (build with
+             TZ=UTC), a changelog in which no date with its offset can be read, or an entry of it that
+             closes without one. An out dir with no .deb, or with several, stops it. The portable .tar.xz
              and the update .zip are made from that .deb, the updater and texts this tool writes, so they
              are not searched again. A Linux release after its variant's first is refused, because
              prepare cannot read the evidence of the Linux update check yet (ROADMAP P3.23). The

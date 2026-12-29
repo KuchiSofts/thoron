@@ -406,8 +406,9 @@ thoron-release release publish --dist <release folder> --version <Thoron version
   its variant's first needs the evidence that copies of the release before update themselves to it
   (`--update-check` and `--per-user-update-check`). The repository decides which release that was, by the
   newest record of an earlier version (`docs/perf/follow-up/`) that names the variant. A
-  `--previous-manifest` that names the variant when no record does, or that is of a later release than
-  that record, is refused, and `--first-manifest` does not get a release past the record
+  `--previous-manifest` of a later release than the newest record of an earlier version, or of another
+  build than its release's record, is refused, and so is one that names the variant when no record of that
+  release or a later one does; `--first-manifest` does not get a release past the record
   ([`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), step 13).
   `--critical` marks a security release; `--channel` and `--manifest-days` change `stable` and 30 days.
 - `--previous-manifest` is the manifest this one replaces. The first manifest of a channel is made with

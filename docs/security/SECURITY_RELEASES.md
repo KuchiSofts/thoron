@@ -356,20 +356,26 @@ Commands are run from the repository root in the build window of
       option: it is the newest record of an earlier version in `--repo`
       (`docs/perf/follow-up/<version>.json`) that names the variant, so a release in between that had no
       Linux is passed over. The record of the version that is prepared does not count, so the other
-      platform's `prepare` and a `prepare` that is repeated go by the same record. Each file must have
-      every line of the evidence once, be of the copy its option is for, of the variant and of this
-      build, start from the record's build, its program (`binaries`) and that build's portable package,
-      name this build's program (ROADMAP **Q.16**), and end with `LINUX BROWSER UPDATE CHECK: PASSED`. A
+      platform's `prepare` and a `prepare` that is repeated go by the same record. Each file must be
+      what the check writes for a run that passed and nothing else, every line once and in its order:
+      the copy its option is for, the variant and this build, the record's build, its program
+      (`binaries`) and that build's portable package, this build's program (ROADMAP **Q.16**), and last
+      `LINUX BROWSER UPDATE CHECK: PASSED`. Evidence that is given for a variant no record names is
+      refused too: the check writes it only of an update from a release before, so a record is missing. A
       record that names no programs (made before Q.16) shows nothing, so the release is refused. A record
       of an earlier version that cannot be read is refused whatever the files say, and so is a records
       folder that cannot be listed. The records are those of the checkout `prepare` runs in: run it on
       current `main`, with the tags fetched. The manifest of a Windows folder, an older manifest or
-      `--first-manifest` does not get a release past the record. A `--previous-manifest` that names the
-      variant is refused when no record does, or when it is of a later release than the newest record
-      that does: the books are then not whole, so put the missing record back. `--installed-update-check`
-      is refused on Linux, and `--per-user-update-check` on Windows. Still open beside it (ROADMAP
-      P3.23): nothing refuses a release that leaves out a variant the release before it had, so the copies of that variant would get no package. That gate needs a way
-      to say in the command that a platform ends.
+      `--first-manifest` does not get a release past the record. A `--previous-manifest` of a later
+      release than the newest record of an earlier version is refused, whatever variants it names: the
+      records of the checkout are behind, so update it and fetch the tags. So is one of another build
+      than its release's record, and one that names the variant when no record of that release or of a
+      later one does: put the missing record back. `--installed-update-check` is refused on Linux, and
+      `--per-user-update-check` on Windows. After a halt this gate asks for less than people need, and
+      may ask for what cannot be had: see "Halting a bad release" below. Still open beside it (ROADMAP
+      P3.23): nothing refuses a release that leaves out a variant the release before it had, so the
+      copies of that variant would get no package. That gate needs a way to say in the command that a
+      platform ends.
     - The record of what the release owes (`docs/perf/follow-up/<Thoron version>.json`, section 4.3) is
       one file for every variant, and only `prepare` writes it. Each `prepare` adds its variant to the
       record its `--repo` holds and keeps what is there, whichever platform comes first. With one
@@ -410,8 +416,8 @@ Commands are run from the repository root in the build window of
       installer ships a stripped copy, so the out dir's `chrome` is only the fall-back when no `.deb` is
       built). Every evidence file (`--sandbox-evidence`, `--network-report`, `--update-check`,
       `--installed-update-check`, `--per-user-update-check`, `--soak`, `--bench`) must name it;
-      a report of another binary ("taken on another build") or of none (a tool older than Q.16) is refused by name. So the evidence is taken on
-      the build as it ships, signed when it is signed: on Windows the tools start `<out>\Chrome-bin\thoron.exe`
+      a report of another binary ("taken on another build") or of none (a tool older than Q.16) is refused
+      by name. So the evidence is taken on the build as it ships, signed when it is signed: on Windows the tools start `<out>\Chrome-bin\thoron.exe`
       (or the installed `Application\thoron.exe`), never `<out>\thoron.exe`, whose `chrome.dll` is the
       unsigned copy; a report that ran it is refused with "ran the out dir's unsigned copy". A text report with
       more than one `binary_sha256:` line (the captured text of the browser or the machine above the tool's
@@ -513,6 +519,16 @@ stopped without a new build:
    update-bad.json`, which refuses any version that is not above the halted release.
 6. Record the halt in section 8. Until the fix is out, renew the halt itself (`renew update-halt.json`,
    then `sign --previous update-halt.json`), never `update-bad.json`.
+
+The fix on Linux: the newest record that names the variant is the halted release's, so `prepare` asks for the
+evidence of the update from the halted release only (step 13 of section 3).
+
+- The copies that never took the halted release are still on the last good one, and nothing asks for their
+  update. Before the fix is published, run the same `thoron-qa-linux linux-browser-update-check` by hand with
+  `--previous` and `--deb` naming the last good release's packages, plain and with `--per-user`: both must end
+  with `LINUX BROWSER UPDATE CHECK: PASSED`. That evidence is not given to `prepare`, which would refuse it.
+- When the halted release's own updater is what broke, the update from it cannot pass, so `prepare` refuses the
+  Linux folder of the fix, and no option gets it past. How such a fix is released is open (ROADMAP P3.23).
 
 ## 4. Checks
 

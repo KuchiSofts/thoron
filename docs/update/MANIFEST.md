@@ -402,7 +402,10 @@ thoron-release release publish --dist <release folder> --version <Thoron version
   A Windows release names two packages for its variant: the installer as `installed` and the portable
   `.zip` as `portable`. A Linux release (`--platform linux`) names the `.deb` as `installed` and
   `thoron-<version>-<variant>-update.zip` as `portable` (ROADMAP P3.23). `thoron-release release combine`
-  makes the one manifest of a release with several variants, Windows and Linux.
+  makes the one manifest of a release with several variants, Windows and Linux. A Linux release whose
+  `--previous-manifest` names its variant is refused for now: copies of that variant have a release to
+  update from, and `prepare` cannot read the evidence of the Linux update check yet
+  ([`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), step 13).
   `--critical` marks a security release; `--channel` and `--manifest-days` change `stable` and 30 days.
 - `--previous-manifest` is the manifest this one replaces. The first manifest of a channel is made with
   `--first-manifest --min-updater-version <build version>` instead. Later manifests keep the

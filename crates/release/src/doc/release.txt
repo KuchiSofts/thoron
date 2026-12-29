@@ -102,8 +102,20 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              thoron-<version>-<variant>-update.zip, the same version folder as the .zip the browser's updater
              takes; a Linux manifest names it as the variant's portable package and the .deb as its
              installed one (ROADMAP P3.23). prepare stops on a variant no Linux portable package is made
-             for, and on one that is not the one the build record names. The update checks, the checks of
-             the browser folder and of the programs, and the deltas are a Windows release's only.
+             for, and on one that is not the one the build record names. It reads the .deb once, before
+             anything is packaged, for what it asks of a Windows build's folder: its list of files
+             (thoron-release package-audit), English strings that name Thoron, no file of the package and
+             no updater that holds the updater's test key, every program and library built for the
+             variant's processor (thoron-release elf-check), and an updater built after the version was
+             raised. The package is read for the build PC's paths too: its files, the files of its control
+             archive, the names and link targets of its members; a member that is not owned by root stops
+             the release, because a package made outside fakeroot carries the name of the user who built
+             it. An out dir with no .deb, or with several, stops it. The portable .tar.xz and the update
+             .zip are made from that .deb, the updater and texts this tool writes, so they are not read
+             again. A Linux release after its variant's first is refused: when the manifest given with
+             --previous-manifest names the variant, copies have a release to update from, and prepare
+             cannot read the evidence of the Linux update check yet (ROADMAP P3.23). No deltas are made
+             for Linux.
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.
@@ -121,7 +133,10 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              their files, one SHA256SUMS, the notes with every file and one update manifest that names
              every variant, signed again (P2.12). Before it writes anything it reads the published minisign
              key, docs/release/keys/minisign.pub of --repo (the current folder unless given), and each
-             folder's SHA256SUMS.minisig must hold with it. A file several folders hold must be the same in
+             folder's SHA256SUMS.minisig must hold with it. The folders' notes must be the same apart from
+             what is each folder's own: its list of files, and the sizes of its packages and deltas (a
+             folder made with --delta-from), which must be those of its own files. The release's notes
+             give each variant's sizes under its name. A file several folders hold must be the same in
              each: ThoronSetup.exe (from win-x64-sse4; win-x64-avx2 uses --without-setup; win-arm64-armv8
              carries ThoronSetup-arm64.exe) and a tools archive (--tools for one variant of each processor)
              come from one variant, and combine says so when they differ.
@@ -134,7 +149,9 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              SHA256SUMS.minisig must hold with docs/release/keys/minisign.pub of --repo (the current
              folder unless given). From Thoron 0.1.10 on, docs/perf/follow-up/<version>.json of --repo
              must be the record of the folder's build and name each of its variants: a release is not
-             published without the record of what it owes afterwards.
+             published without the record of what it owes afterwards. prepare adds its variant to the
+             record its --repo holds, so a variant prepared in another checkout needs that record copied
+             there first; nothing joins two records.
 Checking the minisign signatures in combine and publish is stricter than the Python release script on purpose
 (the owner's decision, security first): the Python script only looked for the file, so a file and its line in
 SHA256SUMS could be swapped between prepare and combine or publish.

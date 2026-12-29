@@ -544,7 +544,7 @@ fn the_release_tool_s_gate_takes_the_evidence_of_the_two_runs() {
     assert_eq!(
         found,
         ["--update-check portable.txt", "--per-user-update-check per-user.txt"].map(|front| format!(
-            "{front} does not end with \"LINUX BROWSER UPDATE CHECK: PASSED\": the check did not pass"
+            "{front} is of a check that failed (\"LINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))\")"
         ))
     );
 }

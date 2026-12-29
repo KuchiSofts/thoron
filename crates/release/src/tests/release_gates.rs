@@ -3449,7 +3449,7 @@ mod linux_update_check_gate_tests {
     fn one_line(old: &str, new: &str, says: &str) {
         let repo = books();
         for found in changed(repo.path(), |text| {
-            let other = text.replace(&format!("\n{old}\n"), &format!("\n{new}\n"));
+            let other = text.replacen(&format!("{old}\n"), &format!("{new}\n"), 1);
             assert_ne!(other, text, "{old}");
             other
         }) {
@@ -3484,7 +3484,7 @@ mod linux_update_check_gate_tests {
         }) {
             assert_eq!(
                 found,
-                [format!("does not end with \"{PASSED}\": the check did not pass")]
+                ["is of a check that failed (\"LINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))\")"]
             );
         }
         for found in changed(repo.path(), |text| {
@@ -3523,6 +3523,28 @@ mod linux_update_check_gate_tests {
         // the release before was made for another variant; and there was no release at all
         assert_eq!(asked(books().path(), SSE4), Vec::<String>::new());
         assert_eq!(asked(Temp::new("no-books").path(), LINUX), Vec::<String>::new());
+    }
+
+    /// The check writes evidence only of an update from a release before. Evidence for a variant no record names
+    /// says that the record is missing here, so it is not passed over as a first release's.
+    #[test]
+    fn test_evidence_for_a_variant_no_record_names_is_refused() {
+        let tmp = Temp::new("linux-update-unasked");
+        let file = tmp.join("evidence.txt");
+        fs::write(&file, EVIDENCE[0].1).unwrap();
+        let repo = books();
+        let asked = |portable: Option<&Path>, per_user: Option<&Path>| {
+            rel::linux_update_check_problems(repo.path(), Some(NEW), SSE4, TO, portable, per_user)
+        };
+        let refused = [format!(
+            "evidence of an update is given, but no record names {SSE4}: the check writes evidence only of an update \
+             from a release before (--previous), and the records of this checkout know none. Update the checkout and \
+             fetch the tags, or leave --update-check and --per-user-update-check out of the variant's first release"
+        )];
+        assert_eq!(asked(Some(&file), None), refused);
+        assert_eq!(asked(None, Some(&file)), refused);
+        assert_eq!(asked(Some(&file), Some(&file)), refused);
+        assert_eq!(asked(None, None), Vec::<String>::new());
     }
 
     /// Good evidence does not make up for books that cannot be read: a later release may be in what is not read.
@@ -3634,13 +3656,67 @@ mod linux_update_check_gate_tests {
         }) {
             assert_eq!(found, ["has no line \"Build:\", so it is not the evidence of one run"]);
         }
+        // and a run that passed has no line of a problem
+        let problem = format!("Problem: Copy: x | From: y | Build: 1.2.3.4 | {PASSED}");
         for found in changed(repo.path(), |text| {
-            text.replace(
-                PASSED,
-                &format!("Problem: Copy: x | From: y | Build: 1.2.3.4 | {PASSED}\n{PASSED}"),
-            )
+            text.replace(PASSED, &format!("{problem}\n{PASSED}"))
         }) {
-            assert_eq!(found, Vec::<String>::new());
+            assert_eq!(
+                found,
+                [format!(
+                    "has a line the check does not write when it passes (\"{problem}\")"
+                )]
+            );
+        }
+    }
+
+    /// The gate takes what the check writes for a run that passed and nothing else: no other line, wherever it is,
+    /// no other order, no other first line, and not a file that is cut short.
+    #[test]
+    fn test_only_what_the_check_writes_for_a_pass_is_taken() {
+        let repo = books();
+        let other = |line: &str| {
+            [format!(
+                "has a line the check does not write when it passes (\"{line}\")"
+            )]
+        };
+        for found in changed(repo.path(), |text| format!("a note\n{text}")) {
+            assert_eq!(found, other("a note"));
+        }
+        for found in changed(repo.path(), |text| text.replace("From:", "\nFrom:")) {
+            assert_eq!(found, other(""));
+        }
+        for found in changed(repo.path(), |text| text.replace("Build:", " Build: 1.2.3.4\nBuild:")) {
+            assert_eq!(found, other(" Build: 1.2.3.4"));
+        }
+        let (build, from) = (format!("Build: {TO}\n"), format!("From: {FROM}\n"));
+        for found in changed(repo.path(), |text| {
+            text.replace(&format!("{build}{from}"), &format!("{from}{build}"))
+        }) {
+            assert_eq!(found, ["has its lines in another order than the check writes them"]);
+        }
+        for found in changed(repo.path(), |text| text.trim_end().to_string()) {
+            assert_eq!(
+                found,
+                ["ends in the middle of a line: it is not the whole file the check wrote"]
+            );
+        }
+        one_line(
+            "Linux update check (thoron-qa-linux linux-browser-update-check)",
+            "Linux update check (thoron-qa-linux linux-browser-update-check) of old",
+            "the check that writes it",
+        );
+    }
+
+    /// The evidence of a run that failed, whole: the refusal says that the check failed, not that a line is unknown.
+    #[test]
+    fn test_the_evidence_of_a_failed_run_is_said_to_be_one() {
+        let repo = books();
+        let failed = "LINUX BROWSER UPDATE CHECK: FAILED (2 problem(s))";
+        for found in changed(repo.path(), |text| {
+            text.replace(PASSED, &format!("Problem: one\nProblem: two\n{failed}"))
+        }) {
+            assert_eq!(found, [format!("is of a check that failed (\"{failed}\")")]);
         }
     }
 
@@ -3721,7 +3797,6 @@ mod linux_update_check_gate_tests {
         let repo = books();
         let refused = [format!("does not end with \"{PASSED}\": the check did not pass")];
         for verdict in [
-            "LINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))\n",
             "LINUX BROWSER UPDATE CHECK: PASSED (with a note)\n",
             "LINUX BROWSER UPDATE CHECK: PASSED\nmore\n",
             "LINUX BROWSER UPDATE CHECK: PASSED\n\n",
@@ -4357,15 +4432,9 @@ mod linux_manifest_tests {
         // books, and evidence from the older release is not of the update people get
         released_before(&f, thoron, &[LINUX]);
         assert_eq!(asked(LINUX, Some(&before)), Vec::<String>::new());
-        let mut later = before.clone();
-        let Json::Map(pairs) = &mut later else {
-            panic!("a manifest")
-        };
-        for (key, value) in pairs.iter_mut() {
-            if key.as_str() == Some("thoron_version") {
-                *value = "0.1.11".into();
-            }
-        }
+        let later = with(&before, "thoron_version", "0.1.11");
+        // this one has a record, which does not name the variant
+        released_before(&f, "0.1.11", &[VARIANT]);
         assert_eq!(
             asked(LINUX, Some(&later)),
             [format!(
@@ -4374,6 +4443,69 @@ mod linux_manifest_tests {
                  run is not known. Put the record of that release back from the repository's history \
                  (docs/perf/follow-up/0.1.11.json)"
             )]
+        );
+    }
+
+    /// The manifest `data` with its text `name` changed.
+    fn with(data: &Json, name: &str, text: &str) -> Json {
+        let mut other = data.clone();
+        let Json::Map(pairs) = &mut other else {
+            panic!("a manifest")
+        };
+        let (_, value) = pairs
+            .iter_mut()
+            .find(|(key, _)| key.as_str() == Some(name))
+            .expect("a text of the manifest");
+        *value = text.into();
+        other
+    }
+
+    /// The manifest of the release before tells whether this checkout's records are behind, whatever variants it
+    /// names, and whether its record is of the build that was published.
+    #[test]
+    fn test_a_manifest_the_records_do_not_match_stops_a_linux_release() {
+        let f = ReleaseFixture::new();
+        f.set_version(BUILD, Some("0.1.10"));
+        let (code, out, err) = f.prepare(&f.with_manifest(&[]));
+        assert_eq!(code, 0, "{out}{err}");
+        let (raw, signature) = f.manifest(None);
+        // of Windows only: it names no Linux variant
+        let of = |thoron: &str| {
+            let manifest = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+            with(&manifest, "thoron_version", thoron)
+        };
+        let asked = |manifest: &Json| rel::linux_update_problems(&f.repo, Some("0.1.13"), LINUX, Some(manifest));
+        let behind = |thoron: &str, newest: &str| {
+            [format!(
+                "the manifest before this one (--previous-manifest) is of Thoron {thoron}, and {newest}: the records of \
+                 this checkout are behind. Update the checkout and fetch the tags"
+            )]
+        };
+        let newest = "the newest record of an earlier version is of Thoron 0.1.10";
+        // the record of a Windows release is a record too; the version's own, and a later one's, are not earlier
+        released_before(&f, "0.1.10", &[VARIANT]);
+        released_before(&f, "0.1.13", &[VARIANT, LINUX]);
+        released_before(&f, "0.1.14", &[LINUX]);
+        assert_eq!(asked(&of("0.1.10")), Vec::<String>::new());
+        assert_eq!(asked(&of("0.1.12")), behind("0.1.12", newest));
+        // a halt: the manifest is of the good release, the newest record of the one that was halted
+        released_before(&f, "0.1.11", &[VARIANT, LINUX]);
+        assert_eq!(asked(&of("0.1.10")), Vec::<String>::new());
+        // the record of the manifest's release is of another build
+        assert_eq!(
+            asked(&with(&of("0.1.11"), "version", NEXT_BUILD)),
+            [format!(
+                "the manifest before this one (--previous-manifest) is of build {NEXT_BUILD} of Thoron 0.1.11, and \
+                 docs/perf/follow-up/0.1.11.json is the record of build {BUILD}: one of the two is not of the release \
+                 that was published"
+            )]
+        );
+        // no record at all: a release before 0.1.10 never had one, a later one has
+        fs::remove_dir_all(fu::records_folder(&f.repo)).unwrap();
+        assert_eq!(asked(&of("0.1.9")), Vec::<String>::new());
+        assert_eq!(
+            asked(&of("0.1.10")),
+            behind("0.1.10", "there is no record of an earlier version")
         );
     }
 
@@ -4586,7 +4718,12 @@ mod linux_manifest_tests {
 
     #[test]
     fn test_the_first_release_with_linux_follows_a_manifest_that_names_only_windows() {
-        let (before_thoron, thoron) = ("0.1.9", "0.1.10");
+        // without a record of the release before, as the releases before 0.1.10 are, and with one
+        windows_then_both("0.1.9", "0.1.10");
+        windows_then_both("0.1.10", "0.1.11");
+    }
+
+    fn windows_then_both(before_thoron: &str, thoron: &str) {
         let f = ReleaseFixture::new();
         // the release before: Windows only, and published
         f.set_version(BUILD, Some(before_thoron));
@@ -4598,6 +4735,9 @@ mod linux_manifest_tests {
         assert!(package(&before, VARIANT, "portable").is_some());
         assert!(before.get("packages").unwrap().get(LINUX).is_none());
         f.tags.borrow_mut().push(format!("v{before_thoron}"));
+        if fu::read(&f.repo, before_thoron).unwrap().is_some() {
+            released_before(&f, before_thoron, &[VARIANT]);
+        }
         // this release: the Windows variant and the Linux variant of one build, each after that manifest
         let clock = now() + DAY;
         let follows = f.with_manifest(&argv!["--previous-manifest", f.dist.join("update.json")]);

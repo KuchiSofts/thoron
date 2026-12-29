@@ -521,31 +521,61 @@ pub fn linux_programs_problems(files: &[(String, Vec<u8>)], variant: &str, updat
     found
 }
 
-/// Why a Linux release of `variant` may not follow the manifest `previous` (None: the channel's first manifest):
-/// the manifest names the variant, so copies of its release would be offered this one, and the repository's records
-/// do not know that release: no record of a version below `preparing` names the variant, or the newest that does is
-/// of an older release than the manifest's. The evidence of the update is held against the newest record
-/// (`linux_update_check_problems`), so it would not be of the update people get. Silent for the manifest of a
-/// Windows folder, for none, and for one that is as old as the newest record or older (a halted release is replaced
-/// by a manifest of the one before it).
+/// Why a Linux release of `variant` may not follow the manifest `previous` (None: the channel's first manifest): the
+/// repository's records do not know the release the manifest is of, and the evidence of the update is held against
+/// them (`linux_update_check_problems`).
+///
+/// Whatever variants it names, the manifest is of a later release than the newest record of a version below
+/// `preparing`: the records of this checkout are behind, and what they say of the variant is too. A release before
+/// the first that has a record is none of them. The record of the manifest's own release must be of the same build.
+/// For a manifest that names the variant, copies of its release would be offered this one, so the newest record that
+/// names the variant must be of that release or of a later one (a halted release is replaced by a manifest of the
+/// one before it).
 pub fn linux_update_problems(
     repo: &Path,
     preparing: Option<&str>,
     variant: &str,
     previous: Option<&Value>,
 ) -> Vec<String> {
-    let Some(previous) = previous.filter(|m| m.get("packages").and_then(|p| p.get(variant)).is_some()) else {
+    let Some(previous) = previous else {
         return Vec::new();
     };
-    let offered = previous
-        .get("thoron_version")
-        .and_then(Value::as_str)
-        .unwrap_or("unknown");
-    let (named, _) = follow_up::releases_before_with(repo, preparing, variant);
+    let text = |name: &str| previous.get(name).and_then(Value::as_str).unwrap_or("unknown");
+    let (offered, build) = (text("thoron_version"), text("version"));
     let key = |thoron: &str| version::thoron_key(thoron).ok();
+    let of = key(offered);
+    let newest = follow_up::newest_before(repo, preparing);
+    // a version that cannot be read is above every record
+    let has_record = of.is_none() || !follow_up::kinds_for(offered).is_empty();
+    if has_record && (of.is_none() || newest.as_deref().and_then(key) < of) {
+        return vec![format!(
+            "the manifest before this one (--previous-manifest) is of Thoron {offered}, and {}: the records of this \
+             checkout are behind. Update the checkout and fetch the tags",
+            match newest {
+                Some(newest) => format!("the newest record of an earlier version is of Thoron {newest}"),
+                None => "there is no record of an earlier version".to_string(),
+            }
+        )];
+    }
+    if let Some(record) = follow_up::read(repo, offered)
+        .ok()
+        .flatten()
+        .filter(|record| record.build != build)
+    {
+        return vec![format!(
+            "the manifest before this one (--previous-manifest) is of build {build} of Thoron {offered}, and {} is \
+             the record of build {}: one of the two is not of the release that was published",
+            follow_up::record_name(offered),
+            record.build
+        )];
+    }
+    if previous.get("packages").and_then(|p| p.get(variant)).is_none() {
+        return Vec::new();
+    }
+    let (named, _) = follow_up::releases_before_with(repo, preparing, variant);
     let books = match named.last() {
         None => "no record of an earlier version does".to_string(),
-        Some(newest) if key(offered).is_some_and(|m| Some(m) <= key(&newest.thoron)) => return Vec::new(),
+        Some(newest) if of <= key(&newest.thoron) => return Vec::new(),
         Some(newest) => format!("the newest record that does is of Thoron {}", newest.thoron),
     };
     vec![format!(
@@ -556,8 +586,8 @@ pub fn linux_update_problems(
     )]
 }
 
-/// The lines of a Linux update check's evidence, by what each starts with (`thoron-qa-linux
-/// linux-browser-update-check --evidence` writes each once).
+/// The lines of a Linux update check's evidence, by what each starts with: `thoron-qa-linux
+/// linux-browser-update-check --evidence` writes each once and in this order, and no other for a run that passed.
 const LINUX_UPDATE_HEADS: [&str; 9] = [
     "Linux update check (",
     "Copy:",
@@ -579,8 +609,9 @@ const LINUX_UPDATE_HEADS: [&str; 9] = [
 /// (`follow_up::releases_before_with`), which name the variants each was made for, its build and its programs:
 /// never from an argument, which a person may give wrongly (the manifest of the Windows folder of a release that had
 /// Linux too, an older manifest, or none). It is the newest of them that names the variant. A variant's first
-/// release has nothing to update from, and the record of `preparing` itself does not count. A record that cannot be
-/// read may be that release's, so it stops this one whatever the evidence says.
+/// release has nothing to update from, so evidence given for one says that a record is missing. The record of
+/// `preparing` itself does not count. A record that cannot be read may be that release's, so it stops this one
+/// whatever the evidence says.
 ///
 /// That the evidence ran this build's program is `evidence_binary_problems`' to say (ROADMAP Q.16).
 pub fn linux_update_check_problems(
@@ -597,6 +628,14 @@ pub fn linux_update_check_problems(
         .map(|record| format!("{record}, so whether {variant} had a release before this one is not known"))
         .collect();
     let Some(before) = named.last() else {
+        if out.is_empty() && (portable.is_some() || per_user.is_some()) {
+            out.push(format!(
+                "evidence of an update is given, but no record names {variant}: the check writes evidence only of an \
+                 update from a release before (--previous), and the records of this checkout know none. Update the \
+                 checkout and fetch the tags, or leave --update-check and --per-user-update-check out of the \
+                 variant's first release"
+            ));
+        }
         return out;
     };
     for (option, copy, flag, evidence) in [
@@ -627,8 +666,9 @@ pub fn linux_update_check_problems(
 }
 
 /// Why the text of one evidence is not that of a run that passed, for the `copy` its `option` is for, from the build
-/// of the record `before` to `version`. A head counts at the start of a line only: the text of a problem may hold
-/// one. `report_text` gives a report with Windows line ends the same lines.
+/// of the record `before` to `version`: it is what the check writes for that run and nothing else. A head counts at
+/// the start of a line only: the text of a problem may hold one. `report_text` gives a report with Windows line ends
+/// the same lines.
 fn linux_update_evidence_problems(
     text: &str,
     option: &str,
@@ -638,6 +678,7 @@ fn linux_update_evidence_problems(
     before: &follow_up::Record,
 ) -> Vec<String> {
     const PASSED: &str = "LINUX BROWSER UPDATE CHECK: PASSED";
+    const FAILED: &str = "LINUX BROWSER UPDATE CHECK: FAILED";
     let mut out = Vec::new();
     for head in LINUX_UPDATE_HEADS {
         let what = match text.lines().filter(|line| line.starts_with(head)).count() {
@@ -649,6 +690,11 @@ fn linux_update_evidence_problems(
     }
     let record = follow_up::record_name(&before.thoron);
     let mut lines = vec![
+        (
+            "Linux update check (",
+            "thoron-qa-linux linux-browser-update-check)".to_string(),
+            "the check that writes it".to_string(),
+        ),
         ("Copy: ", copy.to_string(), format!("the copy {option} is for")),
         ("Variant: ", variant.to_string(), "--variant".to_string()),
         ("Build: ", version.to_string(), "this build".to_string()),
@@ -685,7 +731,23 @@ fn linux_update_evidence_problems(
         }
     }
     if text.lines().last() != Some(PASSED) {
-        out.push(format!("does not end with \"{PASSED}\": the check did not pass"));
+        out.push(match text.lines().find(|line| line.starts_with(FAILED)) {
+            Some(line) => format!("is of a check that failed (\"{line}\")"),
+            None => format!("does not end with \"{PASSED}\": the check did not pass"),
+        });
+    }
+    // each head is there once with its value, and the verdict is the last line: what is left is what else is there
+    if out.is_empty() {
+        let head_of = |line: &str| LINUX_UPDATE_HEADS.iter().position(|head| line.starts_with(head));
+        if let Some(line) = text.lines().find(|line| head_of(line).is_none()) {
+            out.push(format!(
+                "has a line the check does not write when it passes (\"{line}\")"
+            ));
+        } else if !text.lines().map(head_of).is_sorted() {
+            out.push("has its lines in another order than the check writes them".into());
+        } else if !text.ends_with('\n') {
+            out.push("ends in the middle of a line: it is not the whole file the check wrote".into());
+        }
     }
     out
 }

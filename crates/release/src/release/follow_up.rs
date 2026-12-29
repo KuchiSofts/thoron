@@ -923,6 +923,15 @@ fn records_unlisted(repo: &Path) -> bool {
     matches!(std::fs::read_dir(records_folder(repo)), Err(error) if error.kind() != std::io::ErrorKind::NotFound)
 }
 
+/// The newest version below `preparing` the repository holds a record of, whatever the release was made for and
+/// whether the record can be read or not (`releases_before_with` says that).
+pub fn newest_before(repo: &Path, preparing: Option<&str>) -> Option<String> {
+    let (versions, _) = records_below(repo, preparing);
+    versions
+        .into_iter()
+        .max_by_key(|v| version::thoron_key(v).unwrap_or_default())
+}
+
 /// The releases before Thoron `preparing` that were made for `variant`, by the repository's own books and not by
 /// what a person gives `prepare`: the records of the versions below `preparing` that name it, lowest first.
 /// The record of `preparing` itself is not asked: the prepare of another variant may have written it, and so may

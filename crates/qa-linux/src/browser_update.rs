@@ -1389,9 +1389,9 @@ fn evidence_head() -> String {
 }
 
 /// The evidence of an update from the last release (ROADMAP P3.23), which `thoron-release release prepare` reads
-/// (`--update-check`, `--per-user-update-check`): each head once and in this order, unix line ends. `ran` is the SHA-256 of the program that ran after
-/// the relaunch as the machine brought it back; anything else there is written as unknown. Every problem is one
-/// line, without the texts of `private` ([`private_of`]). The verdict is passed only for a program that is known to
+/// (`--update-check`, `--per-user-update-check`) and takes only as it is written here for a pass: each head once and
+/// in this order, unix line ends. `ran` is the SHA-256 of the program that ran after the relaunch as the machine
+/// brought it back; anything else there is written as unknown. Every problem is one line, without the texts of `private` ([`private_of`]). The verdict is passed only for a program that is known to
 /// be the package's: with another, or with none known, that is a problem here too ([`ran_problems`]).
 pub fn evidence_text(per_user: bool, update: &Update, ran: &str, problems: &[String], private: &[String]) -> String {
     let unproven = if problems.is_empty() {

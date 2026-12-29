@@ -1543,8 +1543,8 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             manifest_problems(&plan, &version, &a.variant, &private_key, &public_key)?,
         );
         if chrome_bin.is_none() {
-            // the manifest this one follows names the variant, and the records linux_update_check_problems went
-            // by do not know that release
+            // the records linux_update_check_problems went by do not know the release of the manifest this one
+            // follows
             add(
                 "update",
                 linux_update_problems(&a.repo, thoron.as_deref(), &a.variant, plan.previous.as_ref()),

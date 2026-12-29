@@ -38,7 +38,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                - an evidence file (--sandbox-evidence, --network-report, --update-check,
                  --installed-update-check, --per-user-update-check, --soak, --bench) does not name the
                  build's own browser binary in its "binary_sha256" (a field of a JSON report, a line
-                 "binary_sha256: <hex>" of a text one), or names none: each evidence tool writes the SHA-256 of the binary it ran
+                 "binary_sha256: <hex>" of a text one), or names none: each evidence tool writes the
+                 SHA-256 of the binary it ran
                  (ROADMAP Q.16). The build's binary is chrome.dll of the browser folder that is packaged
                  (Chrome-bin/<version>/chrome.dll, the signed copy; never the out dir's) on Windows, and
                  the program the built .deb installs (opt/kuchisofts/thoron/thoron, the stripped copy that
@@ -127,14 +128,17 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              --per-user-update-check. The repository says which release that was, no option does: the
              newest record of an earlier version in --repo (docs/perf/follow-up/<version>.json) that names
              the variant; the record of the version that is prepared does not count, and a variant that no
-             record names has its first release and needs neither file. Each file must have every line of
-             the evidence once, be of the copy its option is for, of the variant and of this build, start
-             from the build, the program ("binaries") and the portable package of that record, and end with
-             "LINUX BROWSER UPDATE CHECK: PASSED". A record of an earlier version that cannot be read stops
-             the release whatever the files say. So does a --previous-manifest that names the variant when no
-             record does, or when it is of a later release than the newest record that does. The option of
-             the other platform is refused: --per-user-update-check for Windows, --installed-update-check for
-             Linux.
+             record names has its first release: neither file is asked for, and one that is given is refused,
+             because the check writes evidence only of an update from a release before. Each file must be
+             what the check writes for a run that passed and nothing else: every line once and in its order,
+             the copy its option is for, the variant and this build, the build, the program ("binaries") and
+             the portable package of that record, and last "LINUX BROWSER UPDATE CHECK: PASSED". A record of
+             an earlier version that cannot be read stops the release whatever the files say. So does a
+             --previous-manifest, whatever variants it names, that is of a later release than the newest
+             record of an earlier version (update the checkout and fetch the tags) or of another build than
+             its release's record, and one that names the variant when no record of that release or a later
+             one does. The option of the other platform is refused: --per-user-update-check for Windows,
+             --installed-update-check for Linux.
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.

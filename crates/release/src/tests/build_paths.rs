@@ -293,6 +293,92 @@ fn test_a_changelog_that_gives_the_build_pcs_time_zone_is_a_problem() {
     // a changelog that cannot be opened is a problem, not a pass
     assert_eq!(
         problems(log, b"\x1f\x8bgarbage"),
-        [format!("thoron.deb: {log} could not be read to look for its dates")]
+        [format!(
+            "thoron.deb: {log} could not be unpacked, so what it holds was not looked at"
+        )]
+    );
+    // nor is one whose dates cannot be seen to be in UTC: packed in a way that is not read, with its zone given
+    // by a name, or with a date in another form than debchange's
+    let unseen = |name: &str| {
+        format!(
+            "thoron.deb: {name} gives no date with its offset from UTC, as debchange writes it, so its dates cannot \
+             be seen to be in UTC"
+        )
+    };
+    let as_xz = "usr/share/doc/thoron-browser/changelog.Debian.xz";
+    assert_eq!(
+        problems(as_xz, &xz::compress(entry("+0545").as_bytes(), 6).unwrap()),
+        [unseen(as_xz)]
+    );
+    assert_eq!(problems(log, &deflate::gzip(entry("CET").as_bytes())), [unseen(log)]);
+    let iso = format!(
+        " -- KuchiSofts  2026-02-02T{}{}\n",
+        ["12", "00", "00"].join(":"),
+        ["+05", "45"].join(":")
+    );
+    assert_eq!(problems(log, &deflate::gzip(iso.as_bytes())), [unseen(log)]);
+    assert_eq!(problems(plain, b"thoron-browser: no entry yet\n"), [unseen(plain)]);
+}
+
+/// A file the package installs packed is read unpacked too: what gzip holds is not found in its bytes. One that
+/// cannot be unpacked is a problem, whatever it is and whichever archive holds it.
+#[test]
+fn test_a_packed_file_of_the_linux_package_is_read_unpacked() {
+    let tmp = Temp::new("build-paths");
+    let deb = tmp.path().join("thoron.deb");
+    let paths = vec!["/home/someone/".to_string()]; // privacy-check: allow
+    fn members<'a>(files: &[(&str, &'a [u8])]) -> Vec<(Header, &'a [u8])> {
+        files
+            .iter()
+            .map(|(name, bytes)| (owned(name, "root"), *bytes))
+            .collect()
+    }
+    let problems = |control: &[(&str, &[u8])], data: &[(&str, &[u8])]| {
+        fs::write(&deb, deb_of(tar::Format::Gnu, &members(control), &members(data))).unwrap();
+        rel::shipped_path_problems(&[], Some(&deb), &paths)
+    };
+    let said = |file: &str| {
+        format!(
+            "thoron.deb: {file} (unpacked) holds a path of the build PC in 1 place(s); build it with its paths \
+             remapped (docs/release/TOOLS.md)"
+        )
+    };
+    let unread = |file: &str| format!("thoron.deb: {file} could not be unpacked, so what it holds was not looked at");
+    let control: (&str, &[u8]) = ("control", b"Package: thoron-browser\n");
+    let page = "usr/share/man/man1/thoron-browser.1.gz";
+    let log = "usr/share/doc/thoron-browser/changelog.Debian.gz";
+    // a text long enough to be packed, with a folder of the build PC in it
+    let folder = "/home/someone/out"; // privacy-check: allow
+    let made_in = format!(
+        "{}made in {folder}\n",
+        ".\\\" the manual page of the browser\n".repeat(8)
+    );
+    let entry = format!(
+        "thoron-browser (160.0.8195.8002-1) stable; urgency=low\n\n  * Built in {folder}\n\n -- KuchiSofts  Mon, \
+         02 Feb 2026 {} +0000\n",
+        ["12", "00", "00"].join(":")
+    );
+    // packed files that hold nothing of the build PC
+    let clean = deflate::gzip(b".\\\" the manual page of the browser\n");
+    assert_eq!(problems(&[control], &[(page, clean.as_slice())]), Vec::<String>::new());
+    // a manual page and a changelog with a path inside: not seen in the packed bytes, found unpacked
+    let packed = deflate::gzip(made_in.as_bytes());
+    assert!(!String::from_utf8_lossy(&packed).contains("someone"));
+    assert_eq!(problems(&[control], &[(page, packed.as_slice())]), [said(page)]);
+    let packed_log = deflate::gzip(entry.as_bytes());
+    assert_eq!(problems(&[control], &[(log, packed_log.as_slice())]), [said(log)]);
+    // the control archive's files are read the same way
+    assert_eq!(
+        problems(&[control, ("notes.gz", packed.as_slice())], &[(page, clean.as_slice())]),
+        [said("control archive: notes.gz")]
+    );
+    // what is named as packed and cannot be unpacked is a problem, in either archive and whatever it is
+    let other = "opt/kuchisofts/thoron/data.GZ";
+    assert_eq!(
+        problems(
+            &[control, ("notes.gz", &b"not gzip"[..])],
+            &[(page, &b"\x1f\x8bgarbage"[..]), (other, &b"not gzip either"[..])]
+        ),
+        [unread("control archive: notes.gz"), unread(page), unread(other)]
     );
 }

@@ -9,9 +9,10 @@
 //! (also doubled, as an escaped path has it), in any case, as bytes and as UTF-16, and the user and computer names
 //! only as parts of a path. The Linux package is also read beside its files' bytes: the names, link targets and
 //! pax records of its archives for the same paths, and the owner of each member, which must be root: the one
-//! place a package holds the bare name of the user who built it. Its changelog is read for the dates it gives:
-//! one in another time zone than UTC tells where the package was built. What was found is never printed: only how
-//! many places. The check fails closed: a file it cannot read is a problem.
+//! place a package holds the bare name of the user who built it. A file the package installs packed (`*.gz`) is
+//! read unpacked as well. Its changelog is read for the dates it gives: one in another time zone than UTC tells
+//! where the package was built. What was found is never printed: only how many places. The check fails closed: a
+//! file it cannot read or unpack is a problem.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -125,30 +126,28 @@ pub fn files_under(root: &Path, folder: &Path) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// Why the file `path` of a Linux package may not ship for the dates it gives (`file`: its name in a problem). Only
-/// a changelog under usr/share/doc is asked, packed or not: it is where a package says when it was made. The
-/// packaging step writes that date in UTC, and debchange, which it runs on the entry afterwards, writes the time
-/// of the build machine's own zone when it sets the date. So every date there is in UTC (+0000), or the package
-/// tells where it was built. The offset is counted, never shown.
-fn changelog_zone_problems(file: &str, path: &str, bytes: &[u8]) -> Vec<String> {
+/// Why the file `path` of a Linux package may not ship for the dates it gives (`file`: its name in a problem;
+/// `text`: what it holds, unpacked when it is installed packed with gzip). Only a changelog under usr/share/doc is
+/// asked: it is where a package says when it was made. The packaging step writes that date in UTC, and debchange,
+/// which it runs on the entry afterwards, writes the time of the build machine's own zone when it sets the date.
+/// So every date there is in UTC (+0000), or the package tells where it was built. A changelog in which no date
+/// with its offset is found is a problem too: packed in another way, with a zone given by name or a date written
+/// in another form, its dates cannot be seen to be in UTC. The offset is counted, never shown.
+fn changelog_zone_problems(file: &str, path: &str, text: &[u8]) -> Vec<String> {
     let base = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
     if !path.starts_with("usr/share/doc/") || !base.starts_with("changelog") {
         return Vec::new();
     }
-    let unpacked;
-    let text = if base.ends_with(".gz") {
-        let read = thoron_common::py_gzip::decompress(bytes);
-        if read.stop.is_some() {
-            return vec![format!("{file} could not be read to look for its dates")];
-        }
-        unpacked = read.data;
-        unpacked.as_slice()
-    } else {
-        bytes
-    };
     static OFFSET: OnceLock<Regex> = OnceLock::new();
     let offset = OFFSET.get_or_init(|| Regex::new(r"\d{2}:\d{2}:\d{2} ([+-]\d{4})\b").expect("offset"));
-    match offset.captures_iter(text).filter(|date| &date[1] != b"+0000").count() {
+    let in_utc: Vec<bool> = offset.captures_iter(text).map(|date| &date[1] == b"+0000").collect();
+    if in_utc.is_empty() {
+        return vec![format!(
+            "{file} gives no date with its offset from UTC, as debchange writes it, so its dates cannot be seen to \
+             be in UTC"
+        )];
+    }
+    match in_utc.iter().filter(|utc| !**utc).count() {
         0 => Vec::new(),
         n => vec![format!(
             "{file} gives {n} date(s) in a time zone other than UTC, which tells where the package was built; build \
@@ -163,8 +162,9 @@ fn changelog_zone_problems(file: &str, path: &str, bytes: &[u8]) -> Vec<String> 
 /// members, the targets of its links and its pax records. A member's owner and group are names too: a package made
 /// outside fakeroot names the user who built it in every member, the one place a package holds the bare name. So
 /// every member is root's, or names nobody; this asks no one for the user's name, and so it cannot be skipped.
-/// Only how many members is said, never a name. The package's changelog is read for its dates as well
-/// (`changelog_zone_problems`).
+/// Only how many members is said, never a name. A file named `*.gz` is installed packed, and what it holds is not
+/// found in its bytes: it is read unpacked as well, and one that cannot be unpacked is a problem, whatever it is.
+/// The package's changelog is read for its dates too (`changelog_zone_problems`).
 pub fn deb_path_problems(name: &str, deb: &[u8], pattern: &Regex) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for (member, data) in elf_check::ar_members(deb).map_err(|e| e.to_string())? {
@@ -183,8 +183,25 @@ pub fn deb_path_problems(name: &str, deb: &[u8], pattern: &Regex) -> Result<Vec<
                     format!("{name}: {path}")
                 };
                 out.extend(path_problems(&file, bytes, pattern));
-                if !control {
-                    out.extend(changelog_zone_problems(&file, path, bytes));
+                let packed = path
+                    .to_ascii_lowercase()
+                    .ends_with(".gz")
+                    .then(|| thoron_common::py_gzip::decompress(bytes));
+                let text = match &packed {
+                    None => Some(bytes),
+                    Some(read) if read.stop.is_none() => {
+                        out.extend(path_problems(&format!("{file} (unpacked)"), &read.data, pattern));
+                        Some(read.data.as_slice())
+                    }
+                    Some(_) => {
+                        out.push(format!(
+                            "{file} could not be unpacked, so what it holds was not looked at"
+                        ));
+                        None
+                    }
+                };
+                if let Some(text) = text.filter(|_| !control) {
+                    out.extend(changelog_zone_problems(&file, path, text));
                 }
             }
             let mut said = [&item.name, &item.linkname]

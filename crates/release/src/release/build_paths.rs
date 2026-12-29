@@ -8,8 +8,9 @@
 //! archive, the launcher, the updater and the tools of the tools archive. A path is looked for with either slash
 //! (also doubled, as an escaped path has it), in any case, as bytes and as UTF-16, and the user and computer names
 //! only as parts of a path. The Linux package is also read beside its files' bytes: the names, link targets and
-//! pax records of its archives for the same paths, and the owner of each member, which must be root: the one
-//! place a package holds the bare name of the user who built it. A file the package installs packed (`*.gz`) is
+//! pax records of its archives for the same paths, and the owner of each member, which must be root by name and
+//! by number: the one place a package holds the bare name of the user who built it. A file the package installs
+//! packed (`*.gz`) is
 //! read unpacked as well. Its changelog is read for the dates it gives: one in another time zone than UTC tells
 //! where the package was built. What was found is never printed: only how many places. The check fails closed: a
 //! file it cannot read or unpack is a problem.
@@ -160,9 +161,10 @@ fn changelog_zone_problems(file: &str, path: &str, text: &[u8]) -> Vec<String> {
 /// with every file the package installs, and the control archive with the scripts and lists dpkg keeps. Each file
 /// is looked at for the build PC's paths, and so is what an archive says beside the bytes: the names of its
 /// members, the targets of its links and its pax records. A member's owner and group are names too: a package made
-/// outside fakeroot names the user who built it in every member, the one place a package holds the bare name. So
-/// every member is root's, or names nobody; this asks no one for the user's name, and so it cannot be skipped.
-/// Only how many members is said, never a name. A file named `*.gz` is installed packed, and what it holds is not
+/// outside fakeroot names the user who built it in every member, the one place a package holds the bare name, and
+/// gives that user's number. So every member is root's: user 0 and group 0, named root or not named. This asks no
+/// one for the user's name, and so it cannot be skipped. Only how many members is said, never a name or a number
+/// of the user. A file named `*.gz` is installed packed, and what it holds is not
 /// found in its bytes: it is read unpacked as well, and one that cannot be unpacked is a problem, whatever it is.
 /// The package's changelog is read for its dates too (`changelog_zone_problems`).
 pub fn deb_path_problems(name: &str, deb: &[u8], pattern: &Regex) -> Result<Vec<String>, String> {
@@ -210,10 +212,10 @@ pub fn deb_path_problems(name: &str, deb: &[u8], pattern: &Regex) -> Result<Vec<
             if said.any(|text| pattern.is_match(text.as_bytes())) {
                 named += 1;
             }
-            if [&item.uname, &item.gname]
+            let named = [&item.uname, &item.gname]
                 .iter()
-                .any(|owner| !owner.is_empty() && *owner != "root")
-            {
+                .any(|owner| !owner.is_empty() && *owner != "root");
+            if named || item.uid != 0 || item.gid != 0 {
                 owned += 1;
             }
         }
@@ -225,8 +227,8 @@ pub fn deb_path_problems(name: &str, deb: &[u8], pattern: &Regex) -> Result<Vec<
         }
         if owned > 0 {
             out.push(format!(
-                "{name}: {owned} member(s) of {member} are not owned by root: a package made outside fakeroot \
-                 carries the name of the user who built it"
+                "{name}: {owned} member(s) of {member} are not owned by root: a package made outside fakeroot is \
+                 owned by the user who built it, by name or by number"
             ));
         }
     }

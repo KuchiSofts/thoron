@@ -187,7 +187,8 @@ fn test_the_linux_package_is_read_beyond_the_files_it_installs() {
     };
     let program = || (owned("opt/kuchisofts/thoron/thoron", "root"), &b"ELF"[..]);
     let control = || (owned("control", "root"), &b"Package: thoron-browser\n"[..]);
-    // a package as fakeroot makes it holds nothing of the build PC; neither does a member that names no owner
+    // a package as fakeroot makes it holds nothing of the build PC; neither does a member that names no owner and
+    // has root's numbers
     let nobody = (owned("opt/kuchisofts/thoron/resources.pak", ""), &b"PAK"[..]);
     assert_eq!(problems(&[control()], &[program(), nobody]), Vec::<String>::new());
     // a script of the control archive that holds a path
@@ -226,12 +227,25 @@ fn test_the_linux_package_is_read_beyond_the_files_it_installs() {
     );
     let said = |members: usize, archive: &str| {
         format!(
-            "thoron.deb: {members} member(s) of {archive} are not owned by root: a package made outside fakeroot \
-             carries the name of the user who built it"
+            "thoron.deb: {members} member(s) of {archive} are not owned by root: a package made outside fakeroot is \
+             owned by the user who built it, by name or by number"
         )
     };
     assert_eq!(found, [said(1, "control.tar.xz"), said(2, "data.tar.xz")]);
     assert!(found.iter().all(|line| !line.contains("someone")));
+    // a number is an owner too: a member that names nobody, or root, and is another user's or group's by number
+    let mut by_number = owned("opt/kuchisofts/thoron/resources.pak", "");
+    by_number.uid = 1000;
+    let mut by_group = owned("opt/kuchisofts/thoron/libEGL.so", "root");
+    by_group.gid = 1000;
+    let mut control_by_number = owned("control", "root");
+    control_by_number.uid = 1000;
+    let found = problems(
+        &[(control_by_number, &b"Package: thoron-browser\n"[..])],
+        &[(by_number, &b"PAK"[..]), (by_group, &b"ELF"[..]), program()],
+    );
+    assert_eq!(found, [said(1, "control.tar.xz"), said(2, "data.tar.xz")]);
+    assert!(found.iter().all(|line| !line.contains("1000")));
     // a pax tar keeps a name its header has no room for in a record of its own: it is read as well
     let long = "someone".repeat(6);
     let member = (owned("opt/kuchisofts/thoron/thoron", &long), &b"ELF"[..]);
@@ -239,6 +253,46 @@ fn test_the_linux_package_is_read_beyond_the_files_it_installs() {
     assert_eq!(
         rel::shipped_path_problems(&[], Some(&deb), &paths),
         [said(1, "data.tar.xz")]
+    );
+}
+
+/// A pax tar says more of a member than its header has room for, in records of any name. Each record is read for
+/// the build PC's paths, also one that fills no field of the header, and an owner's number given in a record
+/// counts as the header's.
+#[test]
+fn test_the_records_of_a_pax_tar_are_read() {
+    let tmp = Temp::new("build-paths");
+    let deb = tmp.path().join("thoron.deb");
+    let paths = vec!["/home/someone/".to_string()]; // privacy-check: allow
+    let problems = |member: Header| {
+        let control = (owned("control", "root"), &b"Package: thoron-browser\n"[..]);
+        fs::write(&deb, deb_of(tar::Format::Pax, &[control], &[(member, &b"ELF"[..])])).unwrap();
+        rel::shipped_path_problems(&[], Some(&deb), &paths)
+    };
+    let program = || owned("opt/kuchisofts/thoron/thoron", "root");
+    assert_eq!(problems(program()), Vec::<String>::new());
+    // a record that is no field of the header: a comment
+    let folder = "/home/someone/out"; // privacy-check: allow
+    let mut noted = program();
+    noted.pax = vec![("comment".into(), format!("made in {folder}"))];
+    assert_eq!(
+        problems(noted),
+        [
+            "thoron.deb: data.tar.xz names a path of the build PC in 1 member(s): a file's name, a link's target or a \
+          pax record"
+        ]
+    );
+    // a comment that holds no path is nothing
+    let mut noted = program();
+    noted.pax = vec![("comment".into(), "made by the packaging step".into())];
+    assert_eq!(problems(noted), Vec::<String>::new());
+    // the owner's number in a record
+    let mut numbered = program();
+    numbered.pax = vec![("uid".into(), "1000".into())];
+    assert_eq!(
+        problems(numbered),
+        ["thoron.deb: 1 member(s) of data.tar.xz are not owned by root: a package made outside fakeroot is owned by \
+          the user who built it, by name or by number"]
     );
 }
 

@@ -206,15 +206,15 @@ mod smoke_tests {
         }
 
         fn run_mode_with(&self, mode: &str, sandbox_check: Check) -> SmokeResult {
-            self.run(mode, sandbox_check, None)
+            self.run(mode, sandbox_check, false)
         }
 
-        /// As `run_mode`, from a window of the given integrity level.
-        fn run_mode_at(&self, mode: &str, own_level: Option<u32>) -> SmokeResult {
-            self.run(mode, &|_, _| Ok(Vec::new()), own_level)
+        /// As `run_mode`, from an administrator window or a normal one.
+        fn run_mode_in(&self, mode: &str, elevated: bool) -> SmokeResult {
+            self.run(mode, &|_, _| Ok(Vec::new()), elevated)
         }
 
-        fn run(&self, mode: &str, sandbox_check: Check, own_level: Option<u32>) -> SmokeResult {
+        fn run(&self, mode: &str, sandbox_check: Check, elevated: bool) -> SmokeResult {
             let env: Vec<(OsString, OsString)> = vec![
                 ("FAKE_MODE".into(), mode.into()),
                 ("FAKE_ARGV_LOG".into(), self.log.clone().into_os_string()),
@@ -222,7 +222,7 @@ mod smoke_tests {
             let hooks = Hooks {
                 sandbox_check,
                 env: &env,
-                own_level,
+                elevated,
             };
             smoke::run_smoke_with(&self.shim, &self.tmp.0.join("work"), &Int::from(60i64), None, &hooks).unwrap()
         }
@@ -274,28 +274,24 @@ mod smoke_tests {
     /// started here ends well and prints nothing.
     #[test]
     fn test_an_administrator_window_is_named_when_the_browser_ends_without_a_result() {
-        const MEDIUM: u32 = 0x2000;
-        const HIGH: u32 = 0x3000;
         let t = SmokeTest::new();
         let lost = "no smoke result in browser output";
-        let high = t.run_mode_at("gone", Some(HIGH));
-        assert_eq!(high.exit_code, Some(0));
-        let said = failures(&high);
+        let elevated = t.run_mode_in("gone", true);
+        assert_eq!(elevated.exit_code, Some(0));
+        let said = failures(&elevated);
         assert_eq!(said.len(), 2, "{said:?}");
         assert_eq!(said[0], lost);
         assert!(
             said[1].contains("runs as administrator") && said[1].contains("normal window"),
             "{said:?}"
         );
-        // a normal window, and a level that could not be read: the plain failure alone
-        for level in [Some(MEDIUM), None] {
-            assert_eq!(failures(&t.run_mode_at("gone", level)), [lost], "{level:?}");
-        }
+        // a normal window: the plain failure alone
+        assert_eq!(failures(&t.run_mode_in("gone", false)), [lost]);
         // a browser that failed by itself is not explained away
-        let failed = failures(&t.run_mode_at("exit1", Some(HIGH)));
+        let failed = failures(&t.run_mode_in("exit1", true));
         assert!(!failed.iter().any(|f| f.contains("administrator")), "{failed:?}");
-        // with User Account Control off nothing restarts, and a good run passes there
-        assert!(t.run_mode_at("ok", Some(HIGH)).passed);
+        // and the line never stands alone: a run with a result passes
+        assert!(t.run_mode_in("ok", true).passed);
     }
 
     #[test]
@@ -418,7 +414,7 @@ mod smoke_tests {
         let hooks = Hooks {
             sandbox_check: &|_, _| Ok(Vec::new()),
             env: &env,
-            own_level: None,
+            elevated: false,
         };
         let work = t.tmp.0.join("work");
         smoke::run_smoke_with(&t.shim, &work, &Int::from(60i64), Some(&sample), &hooks).unwrap();
@@ -1494,7 +1490,7 @@ fn the_reports_read_as_the_python_tools_printed_them() {
         let hooks = Hooks {
             sandbox_check: &|_, _| Ok(Vec::new()),
             env: &env,
-            own_level: None,
+            elevated: false,
         };
         let result = smoke::run_smoke_with(&shim, &tmp.0.join("work"), &Int::from(60i64), None, &hooks).unwrap();
         assert_eq!(

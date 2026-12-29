@@ -68,10 +68,6 @@ To keep the system drive free, add `--installPath <folder>` to the Visual Studio
 Visual Studio 2022 can stay installed. Exit code 3010 means the install succeeded and Windows asks
 for a restart; restart before the first build.
 
-On a newly installed Windows, let Windows Update finish before the long steps: Settings, Windows Update, Check
-for updates, install what it finds and restart until it finds nothing more. A new Windows fetches its updates in
-the background and restarts for them by itself, also in the middle of a build.
-
 Check the result:
 
 ```powershell
@@ -82,6 +78,10 @@ Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.28000.0"
 
 The first command must print a version starting with `18.`, the second `True`, and the third
 10.0.26100.3323 or newer.
+
+On a newly installed Windows, let Windows Update finish before the long steps: Settings, Windows Update, Check
+for updates, install what it finds and restart until it finds nothing more. A new Windows fetches its updates in
+the background and restarts for them by itself, also in the middle of a build.
 
 ## 2. Microsoft Defender
 
@@ -166,14 +166,17 @@ run prints the `gclient` help text with exit code 0, and the last line must prin
 prints `False`, `gn` stops later with `python3_bin_reldir.txt not found`: run the last four lines again.
 
 All of this holds for that one window. In a window opened later (after a restart, or on another day), prepare it
-again with these three lines and go on where you stopped. The variables a block of commands sets (`$outDir`,
-`$started`) are gone with the old window, so start that block again from its first line:
+again with these three lines, with the same `--build-root` if you gave one, and go on where you stopped:
 
 ```powershell
 cd C:\thoron
 $env:PATH = "$PWD\target\release;$env:PATH"
 thoron-build win-env | Invoke-Expression
 ```
+
+The variables of the old window (`$upstream`, `$outDir`, `$started`) are gone with it, so set the ones the next
+command needs again. Section 8 can be run again from its first line: the build goes on from what is built, and a
+finished one compiles nothing.
 
 ## 4. Preflight
 
@@ -307,7 +310,8 @@ $finished = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   Without `-j`, the build uses one job per CPU thread, which ran out of memory on the reference
   machine. If a build stops for any reason, run the same command again; it continues where it
   stopped. After a restart, prepare a new window first (the end of section 3) and run this section's
-  commands from the top.
+  commands from the top. `$started` is then the start of that last run, so the build record of section 9
+  holds the time of that run only.
 - Time: about 2 hours 35 minutes on the reference machine, with a 12 GB output folder
   ([`BUILD_BUDGET.md`](BUILD_BUDGET.md)).
 - A reused output folder: after the version is raised, delete the `<build version>.manifest` files of older
@@ -431,7 +435,9 @@ your cookies and saved passwords.
 ## 9. Check the build
 
 Write the build record before changing the tree or updating its compilers. Give `--src` the trusted
-Chromium tree that built this variant and `--args` the `args.gn` in that build's out folder.
+Chromium tree that built this variant and `--args` the `args.gn` in that build's out folder. `$started` and
+`$finished` are the ones section 8 set; in a window opened later, run section 8's block again first (a finished
+build compiles nothing and is through in a few minutes).
 
 ```powershell
 cd C:\thoron

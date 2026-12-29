@@ -18,7 +18,7 @@
 //! On Windows, run it from a normal window. With User Account Control on, a browser started from an administrator
 //! window starts itself again without administrator rights (Chromium's `MaybeAutoDeElevate`) and the process
 //! started here ends at once with exit code 0: its output and its processes are out of reach, and the failure
-//! says so. The check does not stop that restart, because a browser running as administrator is not the one
+//! says so (the smoke test asks its own token what Chromium asks: is it an administrator's full one). The check does not stop that restart, because a browser running as administrator is not the one
 //! that ships.
 //! ```text
 //!     thoron-browser-checks smoke --browser out\thoron\chrome.exe --work C:\thoron-build\smoke\win
@@ -63,8 +63,6 @@ pub const REQUIRED: [&str; 6] = ["js", "webgl", "h264", "hevc", "av1", "jxl"];
 const PAGE_TEMPLATE: &str = include_str!("../../../tools/build/smoke_page.html");
 /// Where Chromium writes crash dumps in a profile: Windows, Linux.
 const CRASH_DIRS: [&[&str]; 2] = [&["Crashpad", "reports"], &["Crash Reports"]];
-/// The integrity level of a window that runs as administrator.
-const HIGH_INTEGRITY: u32 = 0x3000;
 /// The switch for WebGL in software, tried when it is all that is missing.
 pub const SOFTWARE_WEBGL: &str = "--enable-unsafe-swiftshader";
 pub const MEDIUM_INTEGRITY: u32 = 0x2000;
@@ -533,16 +531,66 @@ pub struct Hooks<'a> {
     pub sandbox_check: SandboxCheck<'a>,
     /// More environment for the browser (the stand-in browser of the tests reads its part there).
     pub env: &'a [(OsString, OsString)],
-    /// The integrity level this program runs at: [`integrity_rid`] of its own process when the program runs.
-    pub own_level: Option<u32>,
+    /// Whether this program runs in an administrator window: [`runs_elevated`] when the program runs.
+    pub elevated: bool,
 }
 
-/// What to add when a browser that ended well printed no result and this program runs as administrator. With User
-/// Account Control on, Chromium then starts itself again without administrator rights and the process started
-/// here ends at once with exit code 0, so its output and its processes are lost. With User Account Control off
-/// there is no such restart, which is why only this failure is explained and a good run still passes.
-fn administrator_window(exit_code: Option<i64>, own_level: Option<u32>) -> Option<Text> {
-    (exit_code == Some(0) && own_level.is_some_and(|level| level >= HIGH_INTEGRITY)).then(|| {
+/// Whether this program runs with the full token of an administrator under User Account Control, as in a window
+/// started with "Run as administrator". That is the case in which Chromium starts itself again without
+/// administrator rights (`UserAccountIsUnnecessarilyElevated`, the same question about the same kind of token).
+/// False with User Account Control off and for the built-in Administrator, whose tokens are not split ones, and
+/// when the token cannot be read.
+#[cfg(windows)]
+pub fn runs_elevated() -> bool {
+    use std::ffi::c_void;
+    type Handle = *mut c_void;
+    extern "system" {
+        fn GetCurrentProcess() -> Handle;
+        fn CloseHandle(handle: Handle) -> i32;
+    }
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(process: Handle, access: u32, token: *mut Handle) -> i32;
+        fn GetTokenInformation(token: Handle, class: u32, info: *mut c_void, length: u32, returned: *mut u32) -> i32;
+    }
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_ELEVATION_TYPE: u32 = 18;
+    const FULL: u32 = 2;
+
+    let mut token: Handle = std::ptr::null_mut();
+    // SAFETY: the handle of the current process is a constant that needs no closing; `token` lives through the call.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return false;
+    }
+    let mut kind: u32 = 0;
+    let mut size: u32 = 0;
+    // SAFETY: this class is one 32-bit number, which `kind` has room for; both live through the call.
+    let read = unsafe {
+        GetTokenInformation(
+            token,
+            TOKEN_ELEVATION_TYPE,
+            std::ptr::addr_of_mut!(kind).cast(),
+            4,
+            &mut size,
+        )
+    };
+    // SAFETY: `token` was opened above and is closed once.
+    unsafe { CloseHandle(token) };
+    read != 0 && kind == FULL
+}
+
+/// Elsewhere there is no such window.
+#[cfg(not(windows))]
+pub fn runs_elevated() -> bool {
+    false
+}
+
+/// What to add when a browser that ended well printed no result and this program runs in an administrator window.
+/// Chromium then starts itself again without administrator rights and the process started here ends at once with
+/// exit code 0, so its output and its processes are lost. Only this failure is explained: any other one is the
+/// browser's own.
+fn administrator_window(exit_code: Option<i64>, elevated: bool) -> Option<Text> {
+    (exit_code == Some(0) && elevated).then(|| {
         "this window runs as administrator: with User Account Control on, the browser starts itself again without \
          administrator rights and the smoke test loses it. Run the smoke test from a normal window"
             .into()
@@ -558,7 +606,7 @@ pub fn run_smoke(
     let hooks = Hooks {
         sandbox_check: &|browser, work_dir| check_sandbox(browser, work_dir, 5.0),
         env: &[],
-        own_level: integrity_rid(i64::from(std::process::id())),
+        elevated: runs_elevated(),
     };
     run_smoke_with(browser, work_dir, timeout_s, jxl_sample, &hooks)
 }
@@ -590,7 +638,7 @@ pub fn run_smoke_with(
         },
         None => {
             failures.push("no smoke result in browser output".into());
-            failures.extend(administrator_window(exit_code, hooks.own_level));
+            failures.extend(administrator_window(exit_code, hooks.elevated));
         }
     }
     if found.is_some() && !results.is_map() {

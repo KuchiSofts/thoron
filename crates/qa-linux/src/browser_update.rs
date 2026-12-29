@@ -1388,8 +1388,8 @@ fn evidence_head() -> String {
     format!("Linux update check ({} linux-browser-update-check)", cli::PROGRAM)
 }
 
-/// The evidence of an update from the last release (ROADMAP P3.23), for `thoron-release release prepare` to read
-/// one day: each head once and in this order, unix line ends. `ran` is the SHA-256 of the program that ran after
+/// The evidence of an update from the last release (ROADMAP P3.23), which `thoron-release release prepare` reads
+/// (`--update-check`, `--per-user-update-check`): each head once and in this order, unix line ends. `ran` is the SHA-256 of the program that ran after
 /// the relaunch as the machine brought it back; anything else there is written as unknown. Every problem is one
 /// line, without the texts of `private` ([`private_of`]). The verdict is passed only for a program that is known to
 /// be the package's: with another, or with none known, that is a problem here too ([`ran_problems`]).

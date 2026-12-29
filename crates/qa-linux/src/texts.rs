@@ -326,7 +326,9 @@ folder of this PC: the folders the command line names are hidden in what the mac
 this run's own FAIL lines say <hidden> for them too. The evidence of an earlier run under that name is removed once
 the command line is read, before the machine is touched, so a run that stops early leaves none; any other file of
 that name is refused and left as it is. No file the command line names may be in <work>/<machine>, which every run
-deletes before it begins. thoron-release release prepare does not read this file yet.
+deletes before it begins. From a variant's second Linux release on, thoron-release release prepare asks for the
+evidence of both runs, --update-check for the plain one and --per-user-update-check for the one with --per-user, and
+holds it against its record of the last release (docs/perf/follow-up).
 
 With --badge (ROADMAP P3.33), the .deb is installed with apt instead, a copy the updater never changes: it only
 tells. Thoron starts in a window on a virtual display inside the machine (Xvfb), with UI DevTools (its toolbar and

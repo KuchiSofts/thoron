@@ -853,17 +853,9 @@ pub fn previous_baseline(
             _ => true,
         })
         .collect();
-    for path in glob(&records_folder(repo), "*.json") {
-        let file = name_of(&path);
-        let Some(thoron) = file.strip_suffix(".json").filter(|v| is_plain_version(v)) else {
-            continue;
-        };
-        let below = match (limit, version::thoron_key(thoron)) {
-            (Some(limit), Ok(key)) => key < limit,
-            _ => true,
-        };
-        if below && !versions.iter().any(|v| v == thoron) {
-            versions.push(thoron.to_string());
+    for thoron in records_below(repo, preparing).0 {
+        if !versions.contains(&thoron) {
+            versions.push(thoron);
         }
     }
     versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());
@@ -901,30 +893,82 @@ pub fn previous_baseline(
     }
 }
 
+/// The versions the repository holds a record of that are below `preparing` (every one, with no version to
+/// prepare or one that cannot be read), as the folder lists them; and the files of the folder that are named for
+/// no version. The record of `preparing` itself is never among them.
+fn records_below(repo: &Path, preparing: Option<&str>) -> (Vec<String>, Vec<String>) {
+    let limit = preparing.and_then(|v| version::thoron_key(v).ok());
+    let (mut below, mut unnamed) = (Vec::new(), Vec::new());
+    for path in glob(&records_folder(repo), "*.json") {
+        let file = name_of(&path);
+        let Some(thoron) = file.strip_suffix(".json").filter(|v| is_plain_version(v)) else {
+            unnamed.push(file);
+            continue;
+        };
+        let lower = match (limit, version::thoron_key(thoron)) {
+            (Some(limit), Ok(key)) => key < limit,
+            _ => true,
+        };
+        if lower {
+            below.push(thoron.to_string());
+        }
+    }
+    (below, unnamed)
+}
+
+/// Whether the folder of the records is there and cannot be listed: a file in its place, no right to read it, a
+/// drive that went away. `glob` reads such a folder as an empty one, which is what a first release has, so the
+/// gates that count on the records ask this too. A folder that is not there holds no record.
+fn records_unlisted(repo: &Path) -> bool {
+    matches!(std::fs::read_dir(records_folder(repo)), Err(error) if error.kind() != std::io::ErrorKind::NotFound)
+}
+
+/// The releases before Thoron `preparing` that were made for `variant`, by the repository's own books and not by
+/// what a person gives `prepare`: the versions below `preparing` whose record names the variant, lowest first.
+/// The record of `preparing` itself is not asked: the prepare of another variant may have written it, and so may
+/// this one, run before. Second, a line for each record below that is no record, and one for a folder of records
+/// that cannot be listed: what they name is not known.
+pub fn releases_before_with(repo: &Path, preparing: Option<&str>, variant: &str) -> (Vec<String>, Vec<String>) {
+    let (mut versions, _) = records_below(repo, preparing);
+    versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());
+    let (mut named, mut unread) = (Vec::new(), Vec::new());
+    if records_unlisted(repo) {
+        unread.push(format!("{FOLDER} cannot be listed"));
+    }
+    for thoron in versions {
+        match read(repo, &thoron) {
+            Ok(Some(record)) if record.variants().iter().any(|v| v == variant) => named.push(thoron),
+            Ok(_) => {}
+            Err(why) => unread.push(format!("{} {why}", record_name(&thoron))),
+        }
+    }
+    (named, unread)
+}
+
 /// The gate `follow-up` of `prepare`: why Thoron `preparing` may not be released yet. The newest release among
 /// `tags` must owe nothing, and so must every record the repository holds of a version below `preparing`,
 /// whatever the tags say: a release that was published from its draft has its tag on GitHub, and here only once
 /// the tags are fetched. With no version to prepare, every record counts. A file of the folder that is named for
-/// no version is a problem too. A first release (no tag, no record) owes nothing.
+/// no version is a problem too, and so is a folder of records that is there and cannot be listed. A first release
+/// (no tag, no record) owes nothing.
 pub fn gate_problems(repo: &Path, tags: &[String], preparing: Option<&str>) -> Vec<String> {
-    let limit = preparing.and_then(|v| version::thoron_key(v).ok());
     let released = version::released(tags);
     let mut versions: Vec<String> = version::latest_thoron(tags).into_iter().collect();
-    let mut out = Vec::new();
-    for path in glob(&records_folder(repo), "*.json") {
-        let file = name_of(&path);
-        let Some(thoron) = file.strip_suffix(".json").filter(|v| is_plain_version(v)) else {
-            out.push(format!(
-                "{FOLDER}/{file} is named for no Thoron version: the folder holds the records of releases only"
-            ));
-            continue;
-        };
-        let below = match (limit, version::thoron_key(thoron)) {
-            (Some(limit), Ok(key)) => key < limit,
-            _ => true,
-        };
-        if below && !versions.iter().any(|v| v == thoron) {
-            versions.push(thoron.to_string());
+    let (below, unnamed) = records_below(repo, preparing);
+    let mut out: Vec<String> = unnamed
+        .iter()
+        .map(|file| {
+            format!("{FOLDER}/{file} is named for no Thoron version: the folder holds the records of releases only")
+        })
+        .collect();
+    if records_unlisted(repo) {
+        out.push(format!(
+            "{FOLDER} cannot be listed, so what the releases before owe is not known"
+        ));
+    }
+    for thoron in below {
+        if !versions.contains(&thoron) {
+            versions.push(thoron);
         }
     }
     versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());

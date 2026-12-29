@@ -54,7 +54,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                - the launcher or the updater is older than chrome/VERSION of --src: nothing builds them
                  again with the browser, and a build that finds nothing changed leaves the old file, so
                  after the version is raised delete both, then build thoron_launcher and thoron_update_cli,
-                 before any report is taken;
+                 before any report is taken (a Linux release has the updater only:
+                 components/thoron_update:thoron_update_cli);
                - the browser folder or the installer's chrome.7z holds files of another version: a second
                  version folder, or a <four numbers>.manifest that is not the build's. An out dir that is
                  used for one release after the other keeps each build's manifest, and the installer takes
@@ -62,9 +63,10 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                  chrome.7z there, and build mini_installer again;
                - the newest release, or a release below this one that has a record in docs/perf/follow-up
                  of --repo, still owes one of its long measurements, has a failed one without a note, or
-                 has a record that cannot be read (thoron-release follow-up check). The records count
-                 whatever the tags say: fetch the tags, and delete by hand the record of a build that was
-                 never published.
+                 has a record that cannot be read (thoron-release follow-up check). A folder of records
+                 that is there and cannot be listed stops the release too. The records count whatever
+                 the tags say: fetch the tags, and delete by hand the record of a build that was never
+                 published.
              A release goes out before its long measurements: the full soak (8 h) and the benchmark of
              each variant, and the before-and-after speed report (--perf-report, Q.9), may follow it.
              prepare writes what the release owes into docs/perf/follow-up/<Thoron version>.json of --repo,
@@ -100,7 +102,29 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              thoron-release portable-linux, the updater (--updater, default thoron_update in the out dir)
              beside the program; the .deb must be of the release's version. Beside it goes
              thoron-<version>-<variant>-update.zip, the same version folder as the .zip the browser's updater
-             takes; a Linux manifest names it as the variant's portable package (ROADMAP P3.23).
+             takes; a Linux manifest names it as the variant's portable package and the .deb as its
+             installed one (ROADMAP P3.23). prepare stops on a variant no Linux portable package is made
+             for, on one that is not the one the build record names, and on a build record that names
+             none. Before anything is packaged it reads the .deb for what it asks of a Windows build's
+             folder: its list of files (thoron-release package-audit), English strings that name Thoron,
+             no file of the package and no updater that holds the updater's test key, every program and
+             library built for the variant's processor (thoron-release elf-check), and an updater built
+             after the version was raised. A package that holds a path twice stops it: dpkg installs the
+             last one, and the checks read the first. The package is read for the build PC's paths too:
+             its files, the files of its control archive, the names and link targets of its members, and
+             a file installed packed (*.gz) also unpacked; one that cannot be unpacked stops the release.
+             So does a member that is not owned by root, by name and by number, or that carries a pax
+             record of its owner, because a package made outside fakeroot is owned by the user who built
+             it, and a date of the package's changelog in another time zone than UTC (build with
+             TZ=UTC), a changelog in which no date with its offset can be read, or an entry of it that
+             closes without one. An out dir with no .deb, or with several, stops it. The portable .tar.xz
+             and the update .zip are made from that .deb, the updater and texts this tool writes, so they
+             are not searched again. A Linux release after its variant's first is refused, because
+             prepare cannot read the evidence of the Linux update check yet (ROADMAP P3.23). The
+             repository says whether there was one: a record of an earlier version in --repo
+             (docs/perf/follow-up/<version>.json) that names the variant stops the release, whatever
+             manifest is given; the record of the version that is prepared does not count. A
+             --previous-manifest that names the variant is a second reason. No deltas are made for Linux.
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.
@@ -118,7 +142,10 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              their files, one SHA256SUMS, the notes with every file and one update manifest that names
              every variant, signed again (P2.12). Before it writes anything it reads the published minisign
              key, docs/release/keys/minisign.pub of --repo (the current folder unless given), and each
-             folder's SHA256SUMS.minisig must hold with it. A file several folders hold must be the same in
+             folder's SHA256SUMS.minisig must hold with it. The folders' notes must be the same apart from
+             what is each folder's own: its list of files, and the sizes of its packages and deltas (a
+             folder made with --delta-from), which must be those of its own files. The release's notes
+             give each variant's sizes under its name. A file several folders hold must be the same in
              each: ThoronSetup.exe (from win-x64-sse4; win-x64-avx2 uses --without-setup; win-arm64-armv8
              carries ThoronSetup-arm64.exe) and a tools archive (--tools for one variant of each processor)
              come from one variant, and combine says so when they differ.
@@ -131,7 +158,9 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              SHA256SUMS.minisig must hold with docs/release/keys/minisign.pub of --repo (the current
              folder unless given). From Thoron 0.1.10 on, docs/perf/follow-up/<version>.json of --repo
              must be the record of the folder's build and name each of its variants: a release is not
-             published without the record of what it owes afterwards.
+             published without the record of what it owes afterwards. prepare adds its variant to the
+             record its --repo holds, so a variant prepared in another checkout needs that record copied
+             there first; nothing joins two records.
 Checking the minisign signatures in combine and publish is stricter than the Python release script on purpose
 (the owner's decision, security first): the Python script only looked for the file, so a file and its line in
 SHA256SUMS could be swapped between prepare and combine or publish.

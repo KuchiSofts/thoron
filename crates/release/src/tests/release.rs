@@ -204,6 +204,19 @@ pub fn log() -> Vec<changelog::Commit> {
     }]
 }
 
+/// An older build's browser folder that a delta is made from without Chromium's zucchini. Each of `files` (with
+/// `{build}` for the version folder) is the newer build's file byte for byte, so the delta takes it as it is; a
+/// file of the newer build that is not named is stored whole. No file differs, the one case the tool is run for.
+pub fn older_browser(f: &ReleaseFixture, folder: &str, old_build: &str, files: &[&str]) -> PathBuf {
+    let built = f.built.borrow().clone();
+    let (new, old) = (f.out.join(rel::CHROME_BIN), f.root().join(folder));
+    for name in files {
+        let data = fs::read(new.join(name.replace("{build}", &built))).unwrap();
+        put(&old.join(name.replace("{build}", old_build)), &data);
+    }
+    old
+}
+
 /// A stand-in for a build's English strings: the lines that show the product is named Thoron.
 pub fn branded_pak() -> Vec<u8> {
     rel::BRANDED_STRINGS.join(&b"\0"[..])
@@ -397,6 +410,8 @@ pub struct Prep {
     pub sandbox: Option<String>,
     pub network: Option<String>,
     pub clock: Option<i64>,
+    /// `--platform`: a Windows release when none is given.
+    pub platform: Option<&'static str>,
     /// Options of the usual command line that are left out, each with its value (`--bench`, `--soak`).
     pub without: Vec<&'static str>,
 }
@@ -659,8 +674,14 @@ impl ReleaseFixture {
 
     /// The SHA-256 of the build's browser binary, as prepare reads it (ROADMAP Q.16): the packaged chrome.dll.
     pub fn binary(&self) -> String {
+        self.binary_on("win")
+    }
+
+    /// The same for a release of `platform`: on Linux the browser inside the built .deb.
+    pub fn binary_on(&self, platform: &str) -> String {
         let built = self.built.borrow().clone();
-        rel::build_binary(&self.out, Some(&self.out.join(rel::CHROME_BIN)), &built, "win").unwrap_or_default()
+        let chrome_bin = (platform == "win").then(|| self.out.join(rel::CHROME_BIN));
+        rel::build_binary(&self.out, chrome_bin.as_deref(), &built, platform).unwrap_or_default()
     }
 
     pub fn prepare(&self, more: &[String]) -> (i32, String, String) {
@@ -675,8 +696,9 @@ impl ReleaseFixture {
     ) -> (i32, String, String) {
         let root = self.root();
         let previous = p.previous.unwrap_or_else(|| "156.0.8078.28".into());
+        let platform = p.platform.unwrap_or("win");
         // every report names the binary it ran: the build's own, as a report of a real run of it does
-        let binary = self.binary();
+        let binary = self.binary_on(platform);
         let stamp = |text: String| stamped(&text, &binary);
         let bench_file = root.join("bench.json");
         fs::write(
@@ -725,7 +747,7 @@ impl ReleaseFixture {
             "--out",
             self.out,
             "--platform",
-            "win",
+            platform,
             "--variant",
             variant,
             "--previous",
@@ -2041,6 +2063,179 @@ mod combine_tests {
             rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
             Vec::<String>::new()
         );
+    }
+
+    /// ROADMAP P4.1 with P2.12: each variant has deltas of its own, and their sizes are in its notes. The sizes
+    /// of two variants are never the same, so they are no part of what the folders' notes must share: each
+    /// folder's are held against its own packages and deltas, and the release's notes say each variant's.
+    #[test]
+    fn test_folders_made_with_deltas_are_one_release_with_the_update_sizes_of_each() {
+        let f = ReleaseFixture::new();
+        let old = "158.0.8127.2900";
+        let with_delta = |folder: &str, files: &[&str]| {
+            [
+                f.with_manifest(&[]),
+                argv!["--delta-from", older_browser(&f, folder, old, files)],
+            ]
+            .concat()
+        };
+        let avx2 = f.dist.clone();
+        let (code, out, err) = f.prepare(&with_delta("older-avx2", &["thoron.exe", "{build}/Locales/en-US.pak"]));
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(Some(&avx2));
+        let sse4 = avx2.with_file_name("dist-sse4");
+        f.record(vec![("variant", str_value("win-x64-sse4"))]);
+        let (code, out, err) = f.prepare_with(
+            &with_delta("older-sse4", &["{build}/Locales/en-US.pak"]),
+            Prep {
+                dist: Some(sse4.clone()),
+                variant: Some("win-x64-sse4".into()),
+                ..Prep::default()
+            },
+            |_| {},
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(Some(&sse4));
+        // each folder's notes end with the sizes of its own delta, and the two are not the same
+        let sizes = |folder: &Path| {
+            let notes = read(&folder.join("NOTES.md"));
+            let at = notes.find("\n## Update sizes\n").expect("the update sizes");
+            notes[at..].to_string()
+        };
+        assert!(
+            sizes(&avx2).contains("(2 files the same, 0 patched, 1 whole)"),
+            "{}",
+            sizes(&avx2)
+        );
+        assert!(
+            sizes(&sse4).contains("(1 files the same, 0 patched, 2 whole)"),
+            "{}",
+            sizes(&sse4)
+        );
+        let (code, out, err, dist) = combine(&f, &[&sse4, &avx2]);
+        assert_eq!(code, 0, "{out}{err}");
+        // the release's notes: what the folders share, then each variant's sizes under its name
+        let notes = read(&dist.join("NOTES.md"));
+        assert_eq!(notes.matches("## Update sizes").count(), 1, "{notes}");
+        let lines = |folder: &Path| sizes(folder).replace("\n## Update sizes\n\n", "");
+        assert!(
+            notes.ends_with(&format!(
+                "\n## Update sizes\n\nwin-x64-avx2:\n\n{}\nwin-x64-sse4:\n\n{}",
+                lines(&avx2),
+                lines(&sse4)
+            )),
+            "{notes}"
+        );
+        // each variant's delta is a file of the release and a package of its manifest
+        let (raw, sig) = f.manifest(Some(&dist));
+        let data = verify(&raw, &sig, &f.public);
+        let sums = read(&dist.join("SHA256SUMS"));
+        for variant in ["win-x64-avx2", "win-x64-sse4"] {
+            let name = rel::delta_name(old, BUILD, variant);
+            let digest = sha(&fs::read(dist.join(&name)).unwrap());
+            assert!(sums.contains(&format!("{digest}  {name}\n")), "{name} in {sums}");
+            let delta = data
+                .get("packages")
+                .and_then(|p| p.get(variant))
+                .and_then(|p| p.get("portable"))
+                .and_then(|p| p.get("deltas"))
+                .and_then(|d| d.get(old))
+                .unwrap_or_else(|| panic!("the delta of {variant}"));
+            assert_eq!(delta.get("sha256").and_then(Json::as_str), Some(digest.as_str()));
+        }
+        f.minisign_stand_in(Some(&dist));
+        assert_eq!(
+            rel::publish_problems(&dist, THORON, GH_REPO, &f.public, &f.minisign_public, now()).unwrap(),
+            Vec::<String>::new()
+        );
+        // a folder whose notes give other sizes than its files do is refused: the section is held to the files
+        let honest = read(&sse4.join("NOTES.md"));
+        fs::write(
+            sse4.join("NOTES.md"),
+            honest.replace(
+                "(1 files the same, 0 patched, 2 whole)",
+                "(3 files the same, 0 patched, 0 whole)",
+            ),
+        )
+        .unwrap();
+        fs::remove_dir_all(&dist).unwrap();
+        let (code, _, err, dist) = combine(&f, &[&avx2, &sse4]);
+        assert_eq!(code, 1, "{err}");
+        assert!(
+            err.contains("dist-sse4: the update sizes in its notes are not those of its packages and deltas"),
+            "{err}"
+        );
+        assert!(!dist.exists());
+        // and so is one with more text in that section: it is not what its files give. One with other notes
+        // before the section has other notes than the folder beside it
+        let (sizes, notes) = (
+            "dist-sse4: the update sizes in its notes are not those of its packages and deltas",
+            "the notes differ beyond their lists of files",
+        );
+        for (changed, says, not) in [
+            (format!("{honest}- Something else.\n"), sizes, notes),
+            (
+                honest.replace("## Update sizes", "One more line.\n\n## Update sizes"),
+                notes,
+                sizes,
+            ),
+        ] {
+            assert_ne!(changed, honest);
+            fs::write(sse4.join("NOTES.md"), changed).unwrap();
+            let (code, _, err, dist) = combine(&f, &[&avx2, &sse4]);
+            assert_eq!(code, 1, "{err}");
+            assert!(err.contains(says) && !err.contains(not), "{says} in {err}");
+            assert!(!dist.exists());
+        }
+    }
+
+    /// The section is cut out wherever the notes hold it, with the empty line before its head, up to the next
+    /// section. Only a head that starts a line is one.
+    #[test]
+    fn test_the_update_sizes_are_cut_out_of_the_notes_wherever_they_are() {
+        let sizes = "## Update sizes\n\n- From 1 to 2: 3 bytes\n\n### A part of it\n\n- more\n";
+        let after = "## Downloads\n\n- a file\n";
+        let before = "# Thoron\n\nWhat changed.\n";
+        for (place, notes, rest, section) in [
+            (
+                "first",
+                format!("{sizes}\n{after}"),
+                after.to_string(),
+                format!("{sizes}\n"),
+            ),
+            (
+                "in the middle",
+                format!("{before}\n{sizes}\n{after}"),
+                format!("{before}{after}"),
+                format!("\n{sizes}\n"),
+            ),
+            (
+                "last",
+                format!("{before}\n{sizes}"),
+                before.to_string(),
+                format!("\n{sizes}"),
+            ),
+            (
+                "absent",
+                format!("{before}\n{after}"),
+                format!("{before}\n{after}"),
+                String::new(),
+            ),
+            (
+                "inside a line",
+                format!("{before}\nSee ## Update sizes\nbelow.\n\n{after}"),
+                format!("{before}\nSee ## Update sizes\nbelow.\n\n{after}"),
+                String::new(),
+            ),
+            (
+                "inside a line, and then as a section",
+                format!("See ## Update sizes\n\n{sizes}"),
+                "See ## Update sizes\n".to_string(),
+                format!("\n{sizes}"),
+            ),
+        ] {
+            assert_eq!(rel::split_update_sizes(&notes), (rest, section), "{place}");
+        }
     }
 
     #[test]

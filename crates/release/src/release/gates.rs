@@ -13,7 +13,7 @@ use regex::Regex;
 use thoron_update_manifest as mf;
 
 use super::*;
-use crate::{pe_check, portable, version};
+use crate::{pe_check, portable, portable_linux, version};
 use thoron_common::pyint::Num;
 use thoron_common::pyjson::{self, Value};
 
@@ -294,15 +294,7 @@ pub fn portable_problems(
             portable::VARIANTS.join(" and ")
         ));
     }
-    if let Some(built_for) = built_for.filter(|v| **v != Value::Null) {
-        if built_for.as_str() != Some(variant) {
-            out.push(format!(
-                "the build record says the build is for {}, and the release is for {variant}: the package would \
-                 tell its launcher the wrong processors",
-                py_str(Some(built_for))
-            ));
-        }
-    }
+    out.extend(built_for_problem(variant, built_for));
     let parts = portable::parts_problems(launcher, updater, Some(variant)).map_err(|e| Error::Release(e.0))?;
     out.extend(
         parts
@@ -332,6 +324,81 @@ pub fn portable_problems(
     Ok(out)
 }
 
+/// Why a build whose record names the variant `built_for` is not released as `variant`. A record that names none
+/// is held to nothing.
+fn built_for_problem(variant: &str, built_for: Option<&Value>) -> Option<String> {
+    let built_for = built_for.filter(|v| **v != Value::Null)?;
+    (built_for.as_str() != Some(variant)).then(|| {
+        format!(
+            "the build record says the build is for {}, and the release is for {variant}: the package would tell \
+             its launcher the wrong processors",
+            py_str(Some(built_for))
+        )
+    })
+}
+
+/// Why a Linux build is not released as `variant`, as `portable_problems` says it of a Windows build; empty when
+/// it is. Found before anything is packaged. The variant must be one the Linux portable tool makes a package for,
+/// and the build's own (`built_for`: the variant the build record names): the package's `variant` file tells the
+/// launcher which processors the build needs, and the update manifest gives the variant's package to every copy
+/// of that variant (ROADMAP P3.23). A Linux build's record always names its variant (thoron-build buildinfo), so
+/// one that names none is a problem here: the build is not known to be the variant's. A Windows build's record
+/// that names none is held to nothing, as before (`portable_problems`).
+pub fn linux_variant_problems(variant: &str, built_for: Option<&Value>) -> Vec<String> {
+    let mut out = Vec::new();
+    if !portable_linux::VARIANTS.iter().any(|(known, _)| *known == variant) {
+        let known: Vec<&str> = portable_linux::VARIANTS.iter().map(|(known, _)| *known).collect();
+        out.push(format!(
+            "the variant {variant} has no Linux portable package: its launcher knows {}",
+            known.join(" and ")
+        ));
+    }
+    if built_for.is_none_or(|named| *named == Value::Null) {
+        out.push(format!(
+            "the build record names no variant, so the build is not known to be for {variant}: thoron-build \
+             buildinfo writes the variant of every Linux build"
+        ));
+    }
+    out.extend(built_for_problem(variant, built_for));
+    out
+}
+
+/// What a build's English strings (its en-US.pak) say against the product's name: they do not name Thoron where
+/// Chromium names itself, or the About page names the wrong base. The same for a Windows and a Linux build.
+fn strings_problems(strings: &[u8]) -> Vec<String> {
+    let text = |s: &[u8]| py::repr(&String::from_utf8_lossy(s));
+    let mut out: Vec<String> = BRANDED_STRINGS
+        .iter()
+        .filter(|s| !contains(strings, s))
+        .map(|s| {
+            format!(
+                "en-US.pak lacks {}: the product is not named Thoron (run upstream's string step and \
+                 thoron-identity)",
+                text(s)
+            )
+        })
+        .collect();
+    out.extend(MISNAMED_BASE.iter().filter(|s| contains(strings, s)).map(|s| {
+        format!(
+            "en-US.pak holds {}: the About page must say 'Based on Chromium'",
+            text(s)
+        )
+    }));
+    out.extend(
+        UNBRANDED_STRINGS
+            .iter()
+            .filter(|s| contains(strings, s))
+            .map(|s| format!("en-US.pak holds {}: the product is still named Chromium", text(s))),
+    );
+    out
+}
+
+/// Why the file `name` of a build may not ship: it holds the public half of the updater's published test key,
+/// which only a build for tests trusts. Anyone can sign an update for such a build.
+fn test_key_problem(name: &str, data: &[u8]) -> Option<String> {
+    contains(data, TEST_UPDATE_KEY).then(|| format!("{name} trusts the updater's test key: it is a build for tests"))
+}
+
 /// Why the build's browser may not ship: its English strings do not name Thoron, or it trusts the updater's test
 /// key (a browser built for tests).
 pub fn browser_problems(chrome_bin: &Path, version: &str) -> Vec<String> {
@@ -345,28 +412,7 @@ pub fn browser_problems(chrome_bin: &Path, version: &str) -> Vec<String> {
         Err(_) => out.push(format!(
             "{version}/Locales/en-US.pak cannot be read, so its product name cannot be checked"
         )),
-        Ok(strings) => {
-            let text = |s: &[u8]| py::repr(&String::from_utf8_lossy(s));
-            out.extend(BRANDED_STRINGS.iter().filter(|s| !contains(&strings, s)).map(|s| {
-                format!(
-                    "en-US.pak lacks {}: the product is not named Thoron (run upstream's string step and \
-                             thoron-identity)",
-                    text(s)
-                )
-            }));
-            out.extend(MISNAMED_BASE.iter().filter(|s| contains(&strings, s)).map(|s| {
-                format!(
-                    "en-US.pak holds {}: the About page must say 'Based on Chromium'",
-                    text(s)
-                )
-            }));
-            out.extend(
-                UNBRANDED_STRINGS
-                    .iter()
-                    .filter(|s| contains(&strings, s))
-                    .map(|s| format!("en-US.pak holds {}: the product is still named Chromium", text(s))),
-            );
-        }
+        Ok(strings) => out.extend(strings_problems(&strings)),
     }
     for name in ["chrome.dll", "thoron.exe"] {
         let path = if name == "chrome.dll" {
@@ -375,15 +421,164 @@ pub fn browser_problems(chrome_bin: &Path, version: &str) -> Vec<String> {
             chrome_bin.join(name)
         };
         match fs::read(&path) {
-            Ok(data) => {
-                if contains(&data, TEST_UPDATE_KEY) {
-                    out.push(format!("{name} trusts the updater's test key: it is a build for tests"));
-                }
-            }
+            Ok(data) => out.extend(test_key_problem(name, &data)),
             Err(_) => out.push(format!("{name} cannot be read")),
         }
     }
     out
+}
+
+// --- the package of a Linux build ----------------------------------------------------------------------------------
+//
+// A Linux release ships the .deb the build wrote, and the portable .tar.xz and the update .zip that `prepare` makes
+// from it (package.rs, add_linux_portable): the files the .deb installs under /opt/kuchisofts/thoron, the updater
+// given to `prepare`, and texts this tool writes. So the checks below read the .deb and that updater, and what is
+// made from them is not judged a second time.
+
+/// Where a Linux package keeps the browser's English strings.
+pub const LINUX_STRINGS: &str = "opt/kuchisofts/thoron/locales/en-US.pak";
+
+/// Every file the .deb in the Linux build's out folder installs, with its bytes, for the checks of a Linux
+/// release. The error is a line of the release's problems: a build with no package, with several, or with one
+/// that cannot be read is never judged by what is left in the out folder. Neither is a package whose data archive
+/// holds a path twice (directories aside): dpkg installs the last member of a path, a file or a link, and the
+/// checks would read the first file.
+pub fn linux_package_files(out: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let deb = match built_installer(out, "linux") {
+        Ok(Some(deb)) => deb,
+        Ok(None) => return Err("a Linux build has a .deb, and none is known for it".into()),
+        Err(error) => return Err(error.text()),
+    };
+    let members = crate::elf_check::deb_members(&deb).map_err(|e| format!("{} cannot be read ({e})", name_of(&deb)))?;
+    let path_of = |item: &thoron_common::tar::Header| crate::elf_check::lstrip_dot_slash(&item.name).to_string();
+    // one path however the archive writes it: "./a//b" and "a/./b" are the file a/b
+    let place_of = |item: &thoron_common::tar::Header| {
+        let parts: Vec<&str> = item
+            .name
+            .split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect();
+        parts.join("/")
+    };
+    let mut seen = BTreeSet::new();
+    let twice: BTreeSet<String> = members
+        .iter()
+        .filter(|(item, _)| !item.is_dir())
+        .map(|(item, _)| place_of(item))
+        .filter(|path| !seen.insert(path.clone()))
+        .collect();
+    if let Some(first) = twice.first() {
+        return Err(format!(
+            "{} holds {} path(s) more than once (the first: {first}): dpkg installs the last member of a path, and \
+             the checks read the first",
+            name_of(&deb),
+            twice.len()
+        ));
+    }
+    Ok(members
+        .into_iter()
+        .filter(|(item, _)| item.is_file())
+        .map(|(item, bytes)| (path_of(&item), bytes))
+        .collect())
+}
+
+/// Why a Linux build's browser may not ship, as `browser_problems` says it of a Windows build: the package's
+/// English strings do not name Thoron, or a file the package installs, or the updater the portable package adds
+/// beside the program, trusts the updater's test key. Every file is looked at, not a list of programs.
+pub fn linux_browser_problems(files: &[(String, Vec<u8>)], updater: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    match files.iter().find(|(name, _)| name == LINUX_STRINGS) {
+        Some((_, strings)) => out.extend(strings_problems(strings)),
+        None => out.push(format!(
+            "{LINUX_STRINGS} is not in the package, so its product name cannot be checked"
+        )),
+    }
+    out.extend(files.iter().filter_map(|(name, data)| test_key_problem(name, data)));
+    match fs::read(updater) {
+        Ok(data) => out.extend(test_key_problem(&name_of(updater), &data)),
+        Err(_) => out.push(format!("{} cannot be read", name_of(updater))),
+    }
+    out
+}
+
+/// ROADMAP P2b.1 for a Linux build, as `programs_problems` is for a Windows build: every program and library the
+/// package installs, and the updater the portable package adds, is built for the variant's processor and names
+/// its loader (thoron-release elf-check). An updater that cannot be read is `linux_browser_problems`' to say.
+pub fn linux_programs_problems(files: &[(String, Vec<u8>)], variant: &str, updater: &Path) -> Vec<String> {
+    // the two x64 variants are one kind of program: they differ in the instructions, not in the file
+    let kind = crate::elf_check::VARIANTS
+        .iter()
+        .map(|known| known.0)
+        .find(|kind| variant.strip_prefix(kind).is_some_and(|rest| rest.starts_with('-')));
+    let Some(kind) = kind else {
+        return vec![format!("{variant} is no variant whose Linux programs can be checked")];
+    };
+    let (mut found, _) =
+        crate::elf_check::check(files.iter().map(|(name, data)| (name.as_str(), data.as_slice())), kind);
+    if let Ok(data) = fs::read(updater) {
+        found.extend(crate::elf_check::problems_of(&name_of(updater), &data, kind));
+    }
+    found
+}
+
+/// Why a Linux release of `variant` may not follow the manifest `previous` (None: the channel's first manifest):
+/// the manifest names the variant, so copies of the release before would be offered this one. A second reason
+/// for the refusal of `linux_release_before_problems`, which reads the repository and decides: this one judges
+/// only the manifest a person gave, and is silent for the manifest of a Windows folder or for none.
+pub fn linux_update_problems(variant: &str, previous: Option<&Value>) -> Vec<String> {
+    let named = previous
+        .and_then(|before| before.get("packages"))
+        .and_then(|packages| packages.get(variant))
+        .is_some();
+    if !named {
+        return Vec::new();
+    }
+    vec![format!(
+        "the manifest before this one (--previous-manifest) names {variant}: copies of the release before would be \
+         offered this one, and prepare cannot read the evidence of the Linux update check yet. A Linux release \
+         after the variant's first is refused until it can (ROADMAP P3.23)"
+    )]
+}
+
+/// Why a Linux release of `variant` may not be Thoron `preparing`, by the repository's own books: a release before
+/// it was made for the variant, so copies of the variant have a release to update from. A Windows release after
+/// the first gives the evidence of that update (`update_check_problems`); `prepare` cannot read the Linux update
+/// check's evidence yet, and a gate that cannot be asked is not passed. Whether there was such a release is read
+/// from the records of what the releases before owe (`follow_up::releases_before_with`), which name the variants
+/// each was made for: never from an argument, which a person may give wrongly (the manifest of the Windows folder
+/// of a release that had Linux too, an older manifest, or none). A variant's first release has nothing to update
+/// from, and the record of `preparing` itself does not count.
+pub fn linux_release_before_problems(repo: &Path, preparing: Option<&str>, variant: &str) -> Vec<String> {
+    let (named, unread) = follow_up::releases_before_with(repo, preparing, variant);
+    let mut out: Vec<String> = unread
+        .iter()
+        .map(|record| format!("{record}, so whether {variant} had a release before this one is not known"))
+        .collect();
+    if let Some(newest) = named.last() {
+        out.push(format!(
+            "{} names {variant}: Thoron {newest} was made for it, so copies of it have a release to update from, \
+             and prepare cannot read the evidence of the Linux update check yet. A Linux release after the \
+             variant's first is refused until it can (ROADMAP P3.23)",
+            follow_up::record_name(newest)
+        ));
+    }
+    out
+}
+
+/// The checks of a Linux build's package before anything is made from it, each problem with the gate it is of,
+/// as a Windows build's are named: the list of files (`package`, the audit `preflight` runs on a Windows
+/// installer's archive), the product's name and the test key (`browser`), the processor (`programs`).
+pub fn linux_build_problems(out: &Path, variant: &str, updater: &Path) -> Vec<(&'static str, String)> {
+    let files = match linux_package_files(out) {
+        Ok(files) => files,
+        Err(line) => return vec![("package", line)],
+    };
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    let of = |gate: &'static str, found: Vec<String>| found.into_iter().map(move |problem| (gate, problem));
+    of("package", package_audit::audit(&names, "linux"))
+        .chain(of("browser", linux_browser_problems(&files, updater)))
+        .chain(of("programs", linux_programs_problems(&files, variant, updater)))
+        .collect()
 }
 
 /// ROADMAP P2b.1: every program and library of the browser folder, and the launcher and updater the portable
@@ -992,6 +1187,12 @@ pub fn setup_version_problems(setup: &Path, version: &str) -> Vec<String> {
 
 // --- the times of the build's programs (a check of times, not of the binary) -------------------------------------
 
+/// The build targets of the programs a release adds to the browser's own, as a line tells a person to build them:
+/// the launcher and the updater of a Windows release.
+pub const WINDOWS_OWN_TARGETS: &str = "thoron_launcher and thoron_update_cli";
+/// The same for a Linux release, which has the updater only: its launcher is a text this tool writes.
+pub const LINUX_OWN_TARGETS: &str = "components/thoron_update:thoron_update_cli";
+
 fn written(path: &Path) -> Option<std::time::SystemTime> {
     fs::metadata(path).and_then(|m| m.modified()).ok()
 }
@@ -999,8 +1200,9 @@ fn written(path: &Path) -> Option<std::time::SystemTime> {
 /// Why programs of the portable package are not this version's by their time: the launcher or the updater was
 /// built before chrome/VERSION last changed. They are build targets of their own, nothing builds them again when
 /// the browser is built, and they hold no version, so a build after a raise finds nothing to do and leaves the old
-/// file: at every raise they are deleted and built, and their time says they are of this tree.
-pub fn stale_program_problems(src: &Path, programs: &[&Path]) -> Vec<String> {
+/// file: at every raise they are deleted and built, and their time says they are of this tree. `targets` names
+/// what to build, as the platform's build does (`WINDOWS_OWN_TARGETS`, `LINUX_OWN_TARGETS`).
+pub fn stale_program_problems(src: &Path, programs: &[&Path], targets: &str) -> Vec<String> {
     let Some(raised) = written(&src.join("chrome").join("VERSION")) else {
         return Vec::new();
     };
@@ -1010,7 +1212,7 @@ pub fn stale_program_problems(src: &Path, programs: &[&Path]) -> Vec<String> {
         .map(|program| {
             format!(
                 "{} was built before the version was raised (chrome/VERSION is newer): delete the built one from the out dir, \
-                 then build thoron_launcher and thoron_update_cli (a build that finds nothing changed leaves the old \
+                 then build {targets} (a build that finds nothing changed leaves the old \
                  file), and take the reports again with them",
                 name_of(program)
             )

@@ -563,6 +563,38 @@ pub fn without_downloads(notes: &str) -> String {
     }
 }
 
+/// A folder's notes without their "Update sizes" section, and that section ("" when there is none). The sizes of
+/// a variant's packages and deltas are the folder's own, as its list of files is (P4.1): never the same for two
+/// variants, and a Linux folder has none. The section is cut out as `prepare` adds it (`update_sizes`), with the
+/// empty line before its head, so that what is left is the text every folder of the release must share.
+pub fn split_update_sizes(notes: &str) -> (String, String) {
+    let head = format!("{UPDATE_SIZES_HEAD}\n");
+    let at_line_start = |at: usize| at == 0 || notes.as_bytes()[at - 1] == b'\n';
+    let found = notes.match_indices(&head).map(|(i, _)| i).find(|&i| at_line_start(i));
+    let Some(start) = found else {
+        return (notes.to_string(), String::new());
+    };
+    let end = (start + head.len()..notes.len())
+        .find(|&i| notes.is_char_boundary(i) && at_line_start(i) && notes[i..].starts_with("## "))
+        .unwrap_or(notes.len());
+    let start = if notes[..start].ends_with("\n\n") {
+        start - 1
+    } else {
+        start
+    };
+    (
+        format!("{}{}", &notes[..start], &notes[end..]),
+        notes[start..end].to_string(),
+    )
+}
+
+/// The "Update sizes" section the files of the single-variant release folder `folder` give: what its notes must
+/// say of them, to the byte.
+fn own_update_sizes(folder: &Path, version: &str, variant: &str) -> Result<String, Error> {
+    let reports = folder_delta_reports(folder, version, variant)?;
+    Ok(folder_update_sizes(folder, version, variant, &reports))
+}
+
 /// The notes' "Downloads" section for these sums.
 pub fn downloads(sums: &str) -> String {
     let mut lines: Vec<String> = vec![
@@ -607,8 +639,9 @@ fn one_carries_it(file: &str) -> &'static str {
 
 /// Why these single-variant release folders do not make one release: each must be whole (its files as its
 /// SHA256SUMS lists them, its manifest signed by the release key), all of one build from one commit, each of
-/// another variant, with the same notes apart from their file lists, the same manifest apart from its packages,
-/// and the files they share (the licence bundle; ThoronSetup.exe and a tools archive, which one variant should
+/// another variant, with the same notes apart from what is each folder's own (its list of files, and the sizes
+/// of its packages and deltas, which must be those of its files), the same manifest apart from its packages, and
+/// the files they share (the licence bundle; ThoronSetup.exe and a tools archive, which one variant should
 /// carry) the same.
 ///
 /// Stricter than the Python release script on purpose: each part's SHA256SUMS.minisig must hold with the published
@@ -648,9 +681,9 @@ pub fn combine_problems(
             continue;
         };
         if !versions.contains(&version) {
-            versions.push(version);
+            versions.push(version.clone());
         }
-        variants.push(variant);
+        variants.push(variant.clone());
         if folder.join("SHA256SUMS").is_file() {
             out.extend(checksum_problems(folder)?.into_iter().map(|p| format!("{name}: {p}")));
             out.extend(
@@ -670,7 +703,15 @@ pub fn combine_problems(
             Err(error) => out.push(format!("{name}: {}", error.text())),
         }
         if folder.join("NOTES.md").is_file() {
-            let text = without_downloads(&read_text(&folder.join("NOTES.md"), false)?);
+            let (text, sizes) = split_update_sizes(&without_downloads(&read_text(&folder.join("NOTES.md"), false)?));
+            // a folder's sizes are compared with no other folder's: they are held against its own files
+            match own_update_sizes(folder, &version, &variant) {
+                Ok(own) if own == sizes => {}
+                Ok(_) => out.push(format!(
+                    "{name}: the update sizes in its notes are not those of its packages and deltas"
+                )),
+                Err(error) => out.push(format!("{name}: {}", error.text())),
+            }
             if !notes.contains(&text) {
                 notes.push(text);
             }
@@ -809,13 +850,33 @@ pub fn combine(
         let sums = sums_of(&listed)?;
         write_lf(&dist.join("SHA256SUMS"), &sums)?;
         let first = sources.first().map(|s| s.join("NOTES.md")).unwrap_or_default();
-        let notes = without_downloads(&read_text(&first, false)?);
+        let (notes, _) = split_update_sizes(&without_downloads(&read_text(&first, false)?));
         let marker = "## Source and licences";
-        let notes = if notes.contains(marker) {
+        let mut notes = if notes.contains(marker) {
             notes.replacen(marker, &(downloads(&sums) + marker), 1)
         } else {
             format!("{}\n\n{}", notes.trim_end_matches('\n'), downloads(&sums))
         };
+        // what every folder says, then the sizes of each variant's own packages and deltas under its name
+        // (combine_problems held each folder's against its files)
+        let section = format!("\n{UPDATE_SIZES_HEAD}\n\n");
+        let mut sizes: Vec<(String, String)> = Vec::new();
+        for folder in sources {
+            let Some((version, variant)) = variant_of(folder) else {
+                continue;
+            };
+            let own = own_update_sizes(folder, &version, &variant)?;
+            if let Some(lines) = own.strip_prefix(&section) {
+                sizes.push((variant, lines.to_string()));
+            }
+        }
+        sizes.sort();
+        if !sizes.is_empty() {
+            notes += &format!("\n{UPDATE_SIZES_HEAD}\n");
+            for (variant, lines) in &sizes {
+                notes += &format!("\n{variant}:\n\n{lines}");
+            }
+        }
         write_lf(&dist.join("NOTES.md"), &notes)?;
         let mut whole = data.unwrap_or(Json::Null);
         whole.set("packages", packages);

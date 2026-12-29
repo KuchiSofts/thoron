@@ -1107,12 +1107,6 @@ pub fn check_prepare_options(a: &PrepareArgs) -> Result<(), Error> {
 /// `prepare`: every check, then the release folder.
 pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Error> {
     check_prepare_options(a)?;
-    if a.platform == "linux" && a.manifest_key.is_some() {
-        return refuse(
-            "a Linux copy does not update itself from an update manifest yet (ROADMAP P3.23): prepare a Linux \
-             release without --manifest-key",
-        );
-    }
     let now = (hooks.now)();
     let keep_out_of: Vec<&Path> = vec![&a.repo, &a.src, &a.out, &a.dist];
     // the minisign key too, before anything is packaged (the Python script read it wherever it was)
@@ -1219,6 +1213,16 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         if !a.without_setup && setup.is_file() {
             add("programs", setup_version_problems(&setup, &version));
         }
+    } else {
+        // a Linux release has no browser folder to judge: its packages are made from the .deb, which is read here
+        // for what a Windows build's folder is asked (gates.rs, the package of a Linux build)
+        add(
+            "portable package",
+            linux_variant_problems(&a.variant, info.get("variant")),
+        );
+        for (gate, problem) in linux_build_problems(&a.out, &a.variant, &updater) {
+            add(gate, vec![problem]);
+        }
     }
     let mut signer = None;
     if let Some(command_file) = &a.authenticode_command {
@@ -1306,6 +1310,13 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 &a.platform,
             )?,
         );
+    } else {
+        // the update from the release before, which a Windows release shows with the two checks above. Whether
+        // there is a release before is the repository's to say: asked with or without a manifest key
+        add(
+            "update",
+            linux_release_before_problems(&a.repo, thoron.as_deref(), &a.variant),
+        );
     }
     // the build's shipped programs of the out folder (and below, every file the release ships)
     let mut programs = if a.platform == "win" {
@@ -1387,10 +1398,14 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             Err(line) => vec![line.clone()],
         },
     );
-    if chrome_bin.is_some() {
-        // the portable package's own programs are build targets of their own
-        add("programs", stale_program_problems(&a.src, &[&launcher, &updater]));
-    }
+    // the portable package's own programs are build targets of their own; a Linux package's launcher is a text
+    // this tool writes, so its updater is the one
+    let (own_programs, own_targets): (&[&Path], &str) = if chrome_bin.is_some() {
+        (&[&launcher, &updater], WINDOWS_OWN_TARGETS)
+    } else {
+        (&[&updater], LINUX_OWN_TARGETS)
+    };
+    add("programs", stale_program_problems(&a.src, own_programs, own_targets));
     let (audit_doc, audit_lines) = changelog::audit_lines(&a.repo).map_err(|t| os_text(t, None))?;
     if audit_lines.is_empty() {
         add(
@@ -1493,6 +1508,11 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             "update manifest",
             manifest_problems(&plan, &version, &a.variant, &private_key, &public_key)?,
         );
+        if chrome_bin.is_none() {
+            // a second reason for the refusal of linux_release_before_problems above: the manifest this one
+            // follows names the variant
+            add("update", linux_update_problems(&a.variant, plan.previous.as_ref()));
+        }
         manifest = Some((plan, private_key, public_key));
     }
     if !problems.is_empty() {
@@ -1661,18 +1681,12 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             ..changelog::Release::default()
         };
         let mut notes = changelog::render_with(&release, &*hooks.log).map_err(|e| Error::Release(e.to_string()))?;
-        let portable_zip = a.dist.join(portable_name(&version, &a.variant));
-        let installer_file = a.dist.join(installer_name(&version, &a.variant));
+        // the sizes of this variant's packages and deltas: the one part of the notes, with the list of files, that
+        // is the folder's own (combine holds it against the folder's files, publish.rs)
         let reports = &assembly.delta_reports;
-        if !reports.is_empty() && (portable_zip.is_file() || installer_file.is_file()) {
-            let size = |p: &Path| {
-                if p.is_file() {
-                    fs::metadata(p).map(|m| m.len()).unwrap_or(0)
-                } else {
-                    0
-                }
-            };
-            notes += &update_sizes(reports, size(&portable_zip), size(&installer_file));
+        let sizes = folder_update_sizes(&a.dist, &version, &a.variant, reports);
+        if !sizes.is_empty() {
+            notes += &sizes;
             for r in reports {
                 let _ = writeln!(
                     out,

@@ -438,16 +438,39 @@ pub fn browser_problems(chrome_bin: &Path, version: &str) -> Vec<String> {
 /// Where a Linux package keeps the browser's English strings.
 pub const LINUX_STRINGS: &str = "opt/kuchisofts/thoron/locales/en-US.pak";
 
-/// Every file the .deb in the Linux build's out folder installs, with its bytes: read once for the checks of a
-/// Linux release. The error is a line of the release's problems: a build with no package, with several, or with
-/// one that cannot be read is never judged by what is left in the out folder.
+/// Every file the .deb in the Linux build's out folder installs, with its bytes, for the checks of a Linux
+/// release. The error is a line of the release's problems: a build with no package, with several, or with one
+/// that cannot be read is never judged by what is left in the out folder. Neither is a package whose data archive
+/// holds a path twice (directories aside): dpkg installs the last member of a path, a file or a link, and the
+/// checks would read the first file.
 pub fn linux_package_files(out: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     let deb = match built_installer(out, "linux") {
         Ok(Some(deb)) => deb,
         Ok(None) => return Err("a Linux build has a .deb, and none is known for it".into()),
         Err(error) => return Err(error.text()),
     };
-    crate::elf_check::deb_files(&deb).map_err(|e| format!("{} cannot be read ({e})", name_of(&deb)))
+    let members = crate::elf_check::deb_members(&deb).map_err(|e| format!("{} cannot be read ({e})", name_of(&deb)))?;
+    let path_of = |item: &thoron_common::tar::Header| crate::elf_check::lstrip_dot_slash(&item.name).to_string();
+    let mut seen = BTreeSet::new();
+    let twice: BTreeSet<String> = members
+        .iter()
+        .filter(|(item, _)| !item.is_dir())
+        .map(|(item, _)| path_of(item))
+        .filter(|path| !seen.insert(path.clone()))
+        .collect();
+    if let Some(first) = twice.first() {
+        return Err(format!(
+            "{} holds {} path(s) more than once (the first: {first}): dpkg installs the last member of a path, and \
+             the checks read the first",
+            name_of(&deb),
+            twice.len()
+        ));
+    }
+    Ok(members
+        .into_iter()
+        .filter(|(item, _)| item.is_file())
+        .map(|(item, bytes)| (path_of(&item), bytes))
+        .collect())
 }
 
 /// Why a Linux build's browser may not ship, as `browser_problems` says it of a Windows build: the package's

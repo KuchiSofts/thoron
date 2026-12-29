@@ -3788,6 +3788,31 @@ mod linux_manifest_tests {
         );
     }
 
+    /// dpkg installs the last member of a path, a file or a link, and the checks read the first file: a package
+    /// that holds a path twice is judged by neither.
+    #[test]
+    fn test_a_linux_package_that_holds_a_path_twice_is_not_packaged() {
+        let f = ReleaseFixture::new();
+        linux_build(&f, BUILD, THORON);
+        let deb = format!("thoron-browser_{BUILD}_AVX2.deb");
+        let said = |paths: usize, first: &str| {
+            format!(
+                "package: {deb} holds {paths} path(s) more than once (the first: {first}): dpkg installs the last \
+                 member of a path, and the checks read the first"
+            )
+        };
+        // English strings that name Thoron, and after them the ones dpkg would install
+        let mut files = package_files();
+        files.push((STRINGS.to_string(), b"PAK".to_vec()));
+        write_deb(&f, BUILD, &files);
+        only(&f, &[&said(1, STRINGS)]);
+        // a link in the place of the program the checks read, and a second library
+        files.push((LIBRARY.to_string(), elf64(183, None)));
+        let link = (PROGRAM.to_string(), "/bin/sh".to_string());
+        fs::write(f.out.join(&deb), deb_with(&files, BUILD, &[link], &[])).unwrap();
+        only(&f, &[&said(3, LIBRARY)]);
+    }
+
     /// What a Linux release of `build` gives prepare for the folder `dist`: a soak of one hour, the AppArmor check's
     /// evidence and the network report; no benchmark and no update check.
     fn linux(dist: &Path, build: &str) -> Prep {

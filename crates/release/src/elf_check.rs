@@ -375,8 +375,8 @@ pub fn lstrip_dot_slash(name: &str) -> &str {
     name.trim_start_matches(['.', '/'])
 }
 
-/// (path, bytes) of every regular file in a .deb's data.tar.*.
-pub fn deb_files(deb: &Path) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
+/// Every member of a .deb's data.tar.*, with its bytes, in the archive's order.
+pub fn deb_members(deb: &Path) -> Result<Vec<(tar::Header, Vec<u8>)>, ElfError> {
     let data = fs::read(deb).map_err(|e| ElfError::Elf(py::open_error(&e, deb)))?;
     for found in ArMembers::new(&data) {
         let (name, member) = found?;
@@ -387,14 +387,23 @@ pub fn deb_files(deb: &Path) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
                 ));
             }
             let raw = untar(&name, &member)?;
-            let mut out = Vec::new();
-            for (item, bytes) in tar_members(&raw)?.iter().filter(|(m, _)| m.is_file()) {
-                out.push((lstrip_dot_slash(&item.name).to_string(), bytes.to_vec()));
-            }
-            return Ok(out);
+            let members = tar_members(&raw)?;
+            return Ok(members
+                .into_iter()
+                .map(|(item, bytes)| (item, bytes.to_vec()))
+                .collect());
         }
     }
     Err(ElfError::Elf("the .deb has no data.tar".into()))
+}
+
+/// (path, bytes) of every regular file in a .deb's data.tar.*.
+pub fn deb_files(deb: &Path) -> Result<Vec<(String, Vec<u8>)>, ElfError> {
+    Ok(deb_members(deb)?
+        .into_iter()
+        .filter(|(item, _)| item.is_file())
+        .map(|(item, bytes)| (lstrip_dot_slash(&item.name).to_string(), bytes))
+        .collect())
 }
 
 /// Every path below `root`, in the order Python 3.12's `Path.rglob("*")` gives them (thoron-common's).

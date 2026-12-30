@@ -3138,6 +3138,48 @@ mod network_gate_tests {
         let unknown = report(vec![("runs", runs(&[("tracker.example.net", 1)]))]);
         assert_eq!(problems(Some(&unknown), doc).len(), 1);
     }
+
+    #[test]
+    fn test_a_star_stands_for_one_label() {
+        let doc = "| a `*.cache.example.com` server | x |\n";
+        let of = |host: &str, doc: &str| problems(Some(&report(vec![("runs", runs(&[(host, 1)]))])), doc);
+        assert_eq!(of("rr4---sn-abc.cache.example.com", doc), Vec::<String>::new());
+        for host in [
+            "cache.example.com",
+            ".cache.example.com",
+            "a.b.cache.example.com",
+            "*.cache.example.com",
+            "xcache.example.com",
+            "a.cache.example.com.example.net",
+            "a.example.com",
+        ] {
+            assert_eq!(
+                of(host, doc),
+                [format!("contacted, but not in docs/security/NETWORK.md: {host}")]
+            );
+        }
+        // a star is read from backquotes only, before a whole domain, and a named host is still that host alone
+        for doc in [
+            "*.cache.example.com\n",
+            "`*.com`\n",
+            "`*`\n",
+            "`a*.cache.example.com`\n",
+            "`cache.example.com`\n",
+        ] {
+            assert_eq!(of("a.cache.example.com", doc).len(), 1, "{doc}");
+        }
+        assert_eq!(of("a.com", "`*.com`\n").len(), 1);
+    }
+
+    #[test]
+    fn test_the_spelling_dictionary_of_linux_is_documented() {
+        let doc = include_str!("../../../../docs/security/NETWORK.md");
+        let hosts = runs(&[("redirector.gvt1.com", 1), ("rr1---sn-example.gvt1.com", 1)]);
+        assert_eq!(
+            problems(Some(&report(vec![("runs", hosts)])), doc),
+            Vec::<String>::new()
+        );
+    }
 }
 
 /// ROADMAP Q.4: a release needs a passing 8-hour soak test of its own build.

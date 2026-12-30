@@ -113,7 +113,7 @@ sign-in check, no Google AI or search contact, no time service, no optimization 
 
 | Host | In runs (of 2) | Requests | First at | Asked by | Asked for | Answers |
 |---|---|---|---|---|---|---|
-| redirector.gvt1.com | 2 | 1 | 0.2 | `spellcheck_hunspell_dictionary` (2) | `GET /edgedl/chrome/dict/en-us-10-2.bdic` (2) | `302` (2) |
+| `redirector.gvt1.com` | 2 | 1 | 0.2 | `spellcheck_hunspell_dictionary` (2) | `GET /edgedl/chrome/dict/en-us-10-2.bdic` (2) | `302` (2) |
 | a `*.gvt1.com` cache server (its name depends on the network) | 2 | 1 | 0.4 to 0.5 | `spellcheck_hunspell_dictionary` (2) | `GET /edgedl/chrome/dict/en-us-10-2.bdic` (2) | `200` (2) |
 | update.googleapis.com | 2 | 18 | 60.2 | `update_client` (36) | `POST /service/update2/json` (36) | `200` (36) |
 | edgedl.me.gvt1.com | 2 | 17 | 60.4 | `update_client` (34) | `GET /edgedl/diffgen-puffin/<id>/<...>` (14), the components' files | `200` (34) |

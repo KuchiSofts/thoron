@@ -1327,8 +1327,11 @@ pub fn build_of(browser: &Path) -> String {
     if !own.is_empty() {
         return own;
     }
-    parent
-        .file_name()
+    // the file that runs, not a link to it, and a full path: `./thoron` has no folder name of its own
+    let program = std::fs::canonicalize(browser).unwrap_or_else(|_| browser.to_path_buf());
+    program
+        .parent()
+        .and_then(Path::file_name)
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| version.is_match(name))
         .unwrap_or_default()

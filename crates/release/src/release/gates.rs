@@ -997,8 +997,8 @@ pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&s
 /// The benchmark gate of one build (ROADMAP Q.3): `performance_problems`, and the result must be of this build.
 /// `thoron-qa bench` writes the build it measured into `version`, read from the browser's own folder or from its
 /// program's file version. A result of another build, or one that names none (its `browser` is a label a person
-/// gives, not a build), is not evidence of this one. A result that names no build (a benchmark made on Linux, whose
-/// browser holds no file version) is this build's when it names `binary`, the build's own binary (ROADMAP Q.16);
+/// gives, not a build), is not evidence of this one. A result that names no build (a benchmark made on Linux of an
+/// installed `.deb` or an out folder) is this build's when it names `binary`, the build's own binary (ROADMAP Q.16);
 /// a result whose binary is another one is refused by `evidence_binary_problems`, not here.
 pub fn benchmark_problems(
     repo: &Path,

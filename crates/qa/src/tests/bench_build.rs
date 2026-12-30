@@ -61,6 +61,12 @@ fn test_a_program_inside_its_version_folder_names_that_build() {
     let folder = tmp.0.join("Application").join("160.0.8195.8002");
     fs::create_dir_all(folder.join("locales")).unwrap();
     assert_eq!(build_of(&folder.join("thoron")), "160.0.8195.8002");
+    // a path that goes out of the folder and back is the same file
+    fs::write(folder.join("thoron"), "").unwrap();
+    assert_eq!(
+        build_of(&folder.join("locales").join("..").join("thoron")),
+        "160.0.8195.8002"
+    );
     let other = tmp.0.join("Application").join("160.0.8195");
     fs::create_dir_all(&other).unwrap();
     assert_eq!(build_of(&other.join("thoron")), "");

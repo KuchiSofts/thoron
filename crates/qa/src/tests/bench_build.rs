@@ -54,6 +54,18 @@ fn test_the_result_names_the_build_it_measured_whatever_the_label_says() {
     assert_eq!(build_of(&folder.join("thoron.exe")), "");
 }
 
+/// On Linux the browser of a portable copy is inside its version folder, not beside it (ROADMAP P3.23).
+#[test]
+fn test_a_program_inside_its_version_folder_names_that_build() {
+    let tmp = Temp::new("bench-inside");
+    let folder = tmp.0.join("Application").join("160.0.8195.8002");
+    fs::create_dir_all(folder.join("locales")).unwrap();
+    assert_eq!(build_of(&folder.join("thoron")), "160.0.8195.8002");
+    let other = tmp.0.join("Application").join("160.0.8195");
+    fs::create_dir_all(&other).unwrap();
+    assert_eq!(build_of(&other.join("thoron")), "");
+}
+
 /// ROADMAP Q.16: the result names the binary it measured, by its SHA-256, on Windows and on Linux alike.
 #[test]
 fn test_the_result_names_the_binary_it_measured() {

@@ -3071,15 +3071,19 @@ mod network_gate_tests {
     use super::*;
 
     fn problems(report: Option<&str>, doc: &str) -> Vec<String> {
+        problems_on("win", report, doc)
+    }
+
+    fn problems_on(platform: &str, report: Option<&str>, doc: &str) -> Vec<String> {
         let tmp = Temp::new("release-network");
         let repo = tmp.path();
         put(&repo.join("docs/security/NETWORK.md"), doc.as_bytes());
         let Some(report) = report else {
-            return rel::network_report_problems(None, BUILD, repo).unwrap();
+            return rel::network_report_problems(None, BUILD, platform, repo).unwrap();
         };
         let path = repo.join("network.json");
         fs::write(&path, report).unwrap();
-        rel::network_report_problems(Some(&path), BUILD, repo).unwrap()
+        rel::network_report_problems(Some(&path), BUILD, platform, repo).unwrap()
     }
 
     fn report(changes: Vec<(&str, Value)>) -> String {
@@ -3139,11 +3143,20 @@ mod network_gate_tests {
         assert_eq!(problems(Some(&unknown), doc).len(), 1);
     }
 
+    fn of(platform: &str, host: &str, doc: &str) -> Vec<String> {
+        problems_on(platform, Some(&report(vec![("runs", runs(&[(host, 1)]))])), doc)
+    }
+
+    fn unknown(host: &str) -> [String; 1] {
+        [format!("contacted, but not in docs/security/NETWORK.md: {host}")]
+    }
+
     #[test]
-    fn test_a_star_stands_for_one_label() {
+    fn test_a_star_stands_for_one_label_on_linux() {
         let doc = "| a `*.cache.example.com` server | x |\n";
-        let of = |host: &str, doc: &str| problems(Some(&report(vec![("runs", runs(&[(host, 1)]))])), doc);
-        assert_eq!(of("rr4---sn-abc.cache.example.com", doc), Vec::<String>::new());
+        let server = "rr4---sn-abc.cache.example.com";
+        assert_eq!(of("linux", server, doc), Vec::<String>::new());
+        assert_eq!(of("win", server, doc), unknown(server));
         for host in [
             "cache.example.com",
             ".cache.example.com",
@@ -3152,33 +3165,35 @@ mod network_gate_tests {
             "xcache.example.com",
             "a.cache.example.com.example.net",
             "a.example.com",
+            "intranet/x.cache.example.com",
+            "intranet:80.cache.example.com",
+            "a b.cache.example.com",
         ] {
-            assert_eq!(
-                of(host, doc),
-                [format!("contacted, but not in docs/security/NETWORK.md: {host}")]
-            );
+            assert_eq!(of("linux", host, doc), unknown(host));
         }
         // a star is read from backquotes only, before a whole domain, and a named host is still that host alone
         for doc in [
             "*.cache.example.com\n",
-            "`*.com`\n",
             "`*`\n",
             "`a*.cache.example.com`\n",
             "`cache.example.com`\n",
         ] {
-            assert_eq!(of("a.cache.example.com", doc).len(), 1, "{doc}");
+            assert_eq!(
+                of("linux", "a.cache.example.com", doc),
+                unknown("a.cache.example.com"),
+                "{doc}"
+            );
         }
-        assert_eq!(of("a.com", "`*.com`\n").len(), 1);
+        assert_eq!(of("linux", "a.com", "`*.com`\n"), unknown("a.com"));
     }
 
     #[test]
-    fn test_the_spelling_dictionary_of_linux_is_documented() {
+    fn test_the_spelling_dictionary_is_documented_for_linux_only() {
         let doc = include_str!("../../../../docs/security/NETWORK.md");
-        let hosts = runs(&[("redirector.gvt1.com", 1), ("rr1---sn-example.gvt1.com", 1)]);
-        assert_eq!(
-            problems(Some(&report(vec![("runs", hosts)])), doc),
-            Vec::<String>::new()
-        );
+        for host in ["redirector.gvt1.com", "rr1---sn-example.gvt1.com"] {
+            assert_eq!(of("linux", host, doc), Vec::<String>::new());
+            assert_eq!(of("win", host, doc), unknown(host));
+        }
     }
 }
 
@@ -5394,7 +5409,7 @@ mod parity_tests {
             ("docs/security/NETWORK.md", b"`a.example.com`\n"),
             ("net.json", report.as_bytes()),
         ]);
-        rel::network_report_problems(Some(&tmp.join("net.json")), BUILD, tmp.path())
+        rel::network_report_problems(Some(&tmp.join("net.json")), BUILD, "win", tmp.path())
     }
 
     #[test]

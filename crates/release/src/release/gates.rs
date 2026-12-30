@@ -1706,23 +1706,33 @@ fn doc_hosts(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Whether NETWORK.md lists `host`: by its name, or by `*.` and all of it after its first label. The star is one
-/// label and never more, and a report that holds a name with a star in it is not covered by it.
-fn is_documented(host: &str, documented: &BTreeSet<String>) -> bool {
-    if host.contains('*') {
-        return false;
-    }
+/// Whether NETWORK.md lists `host`: by its name or, for a Linux build, by `*.` and all of it after its first label.
+/// The star is one label and never more. It does not count for Windows, which has a spelling checker of its own: a
+/// Windows build that fetches the dictionary is refused.
+fn is_documented(host: &str, documented: &BTreeSet<String>, platform: &str) -> bool {
+    let is_label = |label: &str| {
+        !label.is_empty()
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
     documented.contains(host)
-        || host
-            .split_once('.')
-            .is_some_and(|(label, rest)| !label.is_empty() && documented.contains(&format!("*.{rest}")))
+        || platform == "linux"
+            && host
+                .split_once('.')
+                .is_some_and(|(label, rest)| is_label(label) && documented.contains(&format!("*.{rest}")))
 }
 
 /// Why the release's network measurement forbids it (ROADMAP S.10): there is none, it is of another build, or a
 /// fresh profile of this build contacted a host that docs/security/NETWORK.md does not list (the page must say what
 /// reaches out, and why, before a release ships). The report is `thoron-qa-linux netlog-hosts --json` of this
 /// build, with its defaults (no switch, no preference, the local page).
-pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path) -> Result<Vec<String>, Error> {
+pub fn network_report_problems(
+    report: Option<&Path>,
+    version: &str,
+    platform: &str,
+    repo: &Path,
+) -> Result<Vec<String>, Error> {
     let Some(report) = report else {
         return Ok(vec![
             "no network measurement of this build: run thoron-qa-linux netlog-hosts --seconds 240 --json <file> on \
@@ -1783,7 +1793,7 @@ pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path
             }
         }
     }
-    seen.retain(|h| !h.as_str().is_some_and(|h| is_documented(h, &documented)));
+    seen.retain(|h| !h.as_str().is_some_and(|h| is_documented(h, &documented, platform)));
     if !seen.is_empty() {
         out.push(format!(
             "contacted, but not in docs/security/NETWORK.md: {}",

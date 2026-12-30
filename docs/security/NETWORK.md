@@ -15,7 +15,8 @@ measured again before the first release.
 **Every release is checked against this page.** `thoron-release release prepare --network-report` takes the measurement of
 the release's own build (`thoron-qa-linux netlog-hosts --seconds 240 --json`, as a person starts it: no switch, no
 preference, the local page) and refuses the release when its fresh profile contacted a host this page does not
-name. Measured on 2026-11-21 on build 158.0.8127.6505 (one run of 240 s): `update.googleapis.com`,
+name. Only names in backquotes count. `*.gvt1.com` (section 2.1) stands for one label before that name, and for
+Linux builds only: Windows does not fetch the dictionary, so a Windows build that does is refused. Measured on 2026-11-21 on build 158.0.8127.6505 (one run of 240 s): `update.googleapis.com`,
 `edgedl.me.gvt1.com`, `clients2.google.com`, `clients2.googleusercontent.com`,
 `chromewebstore.googleapis.com` (extensions other programs registered on that PC), `ublockorigin.github.io`,
 `malware-filter.gitlab.io` and `safebrowsing.googleapis.com`: 8 hosts, all of them below.
@@ -113,7 +114,7 @@ sign-in check, no Google AI or search contact, no time service, no optimization 
 
 | Host | In runs (of 2) | Requests | First at | Asked by | Asked for | Answers |
 |---|---|---|---|---|---|---|
-| `redirector.gvt1.com` | 2 | 1 | 0.2 | `spellcheck_hunspell_dictionary` (2) | `GET /edgedl/chrome/dict/en-us-10-2.bdic` (2) | `302` (2) |
+| redirector.gvt1.com | 2 | 1 | 0.2 | `spellcheck_hunspell_dictionary` (2) | `GET /edgedl/chrome/dict/en-us-10-2.bdic` (2) | `302` (2) |
 | a `*.gvt1.com` cache server (its name depends on the network) | 2 | 1 | 0.4 to 0.5 | `spellcheck_hunspell_dictionary` (2) | `GET /edgedl/chrome/dict/en-us-10-2.bdic` (2) | `200` (2) |
 | update.googleapis.com | 2 | 18 | 60.2 | `update_client` (36) | `POST /service/update2/json` (36) | `200` (36) |
 | edgedl.me.gvt1.com | 2 | 17 | 60.4 | `update_client` (34) | `GET /edgedl/diffgen-puffin/<id>/<...>` (14), the components' files | `200` (34) |

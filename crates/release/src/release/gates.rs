@@ -1696,20 +1696,43 @@ pub fn sandbox_evidence_problems(evidence: Option<&Path>, version: &str, platfor
     Ok(out)
 }
 
-/// A host as NETWORK.md writes one in backquotes, or the one name Windows' proxy detection looks up.
+/// A host as NETWORK.md writes one in backquotes, or the one name Windows' proxy detection looks up. `*.gvt1.com`
+/// stands for the servers whose first label depends on the network (Google's download caches).
 fn doc_hosts(text: &str) -> BTreeSet<String> {
     static HOST: OnceLock<Regex> = OnceLock::new();
-    HOST.get_or_init(|| Regex::new(r"`((?:[a-z0-9-]+\.)+[a-z]{2,}|wpad)`").expect("a valid pattern"))
+    HOST.get_or_init(|| Regex::new(r"`((?:\*\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}|wpad)`").expect("a valid pattern"))
         .captures_iter(text)
         .map(|c| c[1].to_string())
         .collect()
+}
+
+/// Whether NETWORK.md lists `host`: by its name or, for a Linux build, by `*.` and all of it after its first label.
+/// The star is one label and never more, and no name in a report. It does not count for Windows, which has a
+/// spelling checker of its own: a Windows build that fetches the dictionary is refused.
+fn is_documented(host: &str, documented: &BTreeSet<String>, platform: &str) -> bool {
+    let is_label = |label: &str| {
+        !label.is_empty()
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    !host.contains('*') && documented.contains(host)
+        || platform == "linux"
+            && host
+                .split_once('.')
+                .is_some_and(|(label, rest)| is_label(label) && documented.contains(&format!("*.{rest}")))
 }
 
 /// Why the release's network measurement forbids it (ROADMAP S.10): there is none, it is of another build, or a
 /// fresh profile of this build contacted a host that docs/security/NETWORK.md does not list (the page must say what
 /// reaches out, and why, before a release ships). The report is `thoron-qa-linux netlog-hosts --json` of this
 /// build, with its defaults (no switch, no preference, the local page).
-pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path) -> Result<Vec<String>, Error> {
+pub fn network_report_problems(
+    report: Option<&Path>,
+    version: &str,
+    platform: &str,
+    repo: &Path,
+) -> Result<Vec<String>, Error> {
     let Some(report) = report else {
         return Ok(vec![
             "no network measurement of this build: run thoron-qa-linux netlog-hosts --seconds 240 --json <file> on \
@@ -1770,7 +1793,7 @@ pub fn network_report_problems(report: Option<&Path>, version: &str, repo: &Path
             }
         }
     }
-    seen.retain(|h| !h.as_str().is_some_and(|h| documented.contains(h)));
+    seen.retain(|h| !h.as_str().is_some_and(|h| is_documented(h, &documented, platform)));
     if !seen.is_empty() {
         out.push(format!(
             "contacted, but not in docs/security/NETWORK.md: {}",

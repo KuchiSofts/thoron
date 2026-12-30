@@ -1300,7 +1300,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     );
     add(
         "network",
-        network_report_problems(a.network_report.as_deref(), &version, &a.repo)?,
+        network_report_problems(a.network_report.as_deref(), &version, &a.platform, &a.repo)?,
     );
     if chrome_bin.is_some() {
         let first = version::latest_thoron(&tags).is_none();

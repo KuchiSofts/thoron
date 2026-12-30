@@ -15,7 +15,8 @@ measured again before the first release.
 **Every release is checked against this page.** `thoron-release release prepare --network-report` takes the measurement of
 the release's own build (`thoron-qa-linux netlog-hosts --seconds 240 --json`, as a person starts it: no switch, no
 preference, the local page) and refuses the release when its fresh profile contacted a host this page does not
-name. Measured on 2026-11-21 on build 158.0.8127.6505 (one run of 240 s): `update.googleapis.com`,
+name. Only names in backquotes count. `*.gvt1.com` (section 2.1) stands for one label before that name, and for
+Linux builds only: Windows does not fetch the dictionary, so a Windows build that does is refused. Measured on 2026-11-21 on build 158.0.8127.6505 (one run of 240 s): `update.googleapis.com`,
 `edgedl.me.gvt1.com`, `clients2.google.com`, `clients2.googleusercontent.com`,
 `chromewebstore.googleapis.com` (extensions other programs registered on that PC), `ublockorigin.github.io`,
 `malware-filter.gitlab.io` and `safebrowsing.googleapis.com`: 8 hosts, all of them below.

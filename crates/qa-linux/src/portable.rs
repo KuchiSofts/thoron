@@ -70,6 +70,35 @@ pub fn problems(out: &Path) -> Steps {
             "after the move the browser did not open on the package's own profile",
         );
     }
+    if !r("moved-version.json").contains("\"Browser\"") {
+        push(
+            &mut found,
+            "moved",
+            format!(
+                "DevTools did not answer after the move: {}",
+                repr(head(&r("moved-version.json"), 200))
+            ),
+        );
+    }
+    // the launcher ends with the browser's own exit code: 128 and the signal when a crash ended it
+    for (file, step) in [("first-exit", "starts"), ("moved-exit", "moved")] {
+        if ["132", "133", "134", "135", "136", "139"].contains(&r(file).as_str()) {
+            push(
+                &mut found,
+                step,
+                format!("the browser crashed while it closed (exit code {})", r(file)),
+            );
+        }
+    }
+    for (file, step) in [("first-stayed", "starts"), ("moved-stayed", "moved")] {
+        if !r(file).is_empty() {
+            push(
+                &mut found,
+                step,
+                format!("the browser was asked to close and {}", r(file)),
+            );
+        }
+    }
     machine::extend(&mut found, "sandbox", sandbox_on(&r("sandbox.txt")));
     let update = r("update.json");
     if update.is_empty() && !r("update.txt").is_empty() {

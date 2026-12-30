@@ -490,6 +490,12 @@ mod portable {
     #[test]
     fn test_each_failure_is_named() {
         assert!(!issues(&found(&[("first-ran", None)]), "starts").is_empty());
+        for (file, step) in [("first-stayed", "starts"), ("moved-stayed", "moved")] {
+            assert_eq!(
+                issues(&found(&[(file, Some("did not close within 60 s"))]), step),
+                ["the browser was asked to close and did not close within 60 s"]
+            );
+        }
         assert!(!issues(&found(&[("config-thoron", Some("yes"))]), "starts").is_empty());
         assert!(!issues(&found(&[("moved-profile", None)]), "moved").is_empty());
         assert!(!issues(&found(&[("sandbox.txt", Some(""))]), "sandbox").is_empty());

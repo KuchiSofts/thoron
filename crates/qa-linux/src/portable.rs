@@ -70,6 +70,15 @@ pub fn problems(out: &Path) -> Steps {
             "after the move the browser did not open on the package's own profile",
         );
     }
+    for (file, step) in [("first-stayed", "starts"), ("moved-stayed", "moved")] {
+        if !r(file).is_empty() {
+            push(
+                &mut found,
+                step,
+                format!("the browser was asked to close and {}", r(file)),
+            );
+        }
+    }
     machine::extend(&mut found, "sandbox", sandbox_on(&r("sandbox.txt")));
     let update = r("update.json");
     if update.is_empty() && !r("update.txt").is_empty() {

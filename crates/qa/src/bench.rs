@@ -1296,7 +1296,8 @@ pub fn run_busy_tabs_with(
 }
 
 /// The build version of a browser folder (Chrome-bin): the one folder beside the program named like
-/// 158.0.8127.3010; empty when there is not exactly one.
+/// 158.0.8127.3010; empty when there is more than one. With none beside it, the program's own file version
+/// (Windows), else the version folder the program itself is in (Linux: a portable copy and a per-user install).
 pub fn build_of(browser: &Path) -> String {
     static VERSION: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let version = VERSION.get_or_init(|| regex::Regex::new(r"^\d+\.\d+\.\d+\.\d+$").expect("a valid pattern"));
@@ -1319,11 +1320,21 @@ pub fn build_of(browser: &Path) -> String {
         return found.remove(0);
     }
     // a build's out folder has no version folder: on Windows the program names its own build in its file version
-    if found.is_empty() {
-        file_version(browser)
-    } else {
-        String::new()
+    if !found.is_empty() {
+        return String::new();
     }
+    let own = file_version(browser);
+    if !own.is_empty() {
+        return own;
+    }
+    // the file that runs, not a link to it, and a full path: `./thoron` has no folder name of its own
+    let program = std::fs::canonicalize(browser).unwrap_or_else(|_| browser.to_path_buf());
+    program
+        .parent()
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| version.is_match(name))
+        .unwrap_or_default()
 }
 
 /// The file version of a Windows program (158.0.8127.3010); empty elsewhere or when it has none.

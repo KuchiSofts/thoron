@@ -1707,8 +1707,8 @@ fn doc_hosts(text: &str) -> BTreeSet<String> {
 }
 
 /// Whether NETWORK.md lists `host`: by its name or, for a Linux build, by `*.` and all of it after its first label.
-/// The star is one label and never more. It does not count for Windows, which has a spelling checker of its own: a
-/// Windows build that fetches the dictionary is refused.
+/// The star is one label and never more, and no name in a report. It does not count for Windows, which has a
+/// spelling checker of its own: a Windows build that fetches the dictionary is refused.
 fn is_documented(host: &str, documented: &BTreeSet<String>, platform: &str) -> bool {
     let is_label = |label: &str| {
         !label.is_empty()
@@ -1716,7 +1716,7 @@ fn is_documented(host: &str, documented: &BTreeSet<String>, platform: &str) -> b
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     };
-    documented.contains(host)
+    !host.contains('*') && documented.contains(host)
         || platform == "linux"
             && host
                 .split_once('.')

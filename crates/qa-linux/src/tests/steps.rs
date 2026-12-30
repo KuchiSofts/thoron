@@ -463,7 +463,10 @@ mod portable {
             ("first-ran", Some("running")),
             ("first-version.json", Some("{\"Browser\": \"Chrome/158.0.8127.65\"}")),
             ("profile-made", Some("yes")),
+            ("first-exit", Some("0")),
             ("moved-ran", Some("running")),
+            ("moved-version.json", Some("{\"Browser\": \"Chrome/158.0.8127.65\"}")),
+            ("moved-exit", Some("0")),
             ("moved-profile", Some("yes")),
             ("sandbox.txt", Some(SANDBOX)),
         ]
@@ -490,6 +493,14 @@ mod portable {
     #[test]
     fn test_each_failure_is_named() {
         assert!(!issues(&found(&[("first-ran", None)]), "starts").is_empty());
+        assert!(issues(&found(&[("moved-version.json", None)]), "moved")[0].contains("did not answer after the move"));
+        for (file, step) in [("first-exit", "starts"), ("moved-exit", "moved")] {
+            assert_eq!(
+                issues(&found(&[(file, Some("139"))]), step),
+                ["the browser crashed while it closed (exit code 139)"]
+            );
+            assert!(issues(&found(&[(file, Some("143"))]), step).is_empty());
+        }
         for (file, step) in [("first-stayed", "starts"), ("moved-stayed", "moved")] {
             assert_eq!(
                 issues(&found(&[(file, Some("did not close within 60 s"))]), step),

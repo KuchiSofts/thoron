@@ -1390,11 +1390,12 @@ start() {  # $1 package folder, $2 name: the launcher with DevTools on 127.0.0.1
   # asked to close and the launcher ends after it. A browser left running keeps the profile for the next start.
   as_tester bash -c "cd \"\$1\" || exit 1; ./thoron --no-first-run --no-default-browser-check --headless=new --remote-debugging-port=9445 \
     about:blank > '$out/$2-run.txt' 2>&1 & p=\$!; \
-    for i in \$(seq 60); do sleep 1; curl -s http://127.0.0.1:9445/json/version > '$out/$2-version.json' && \
+    for i in \$(seq 60); do sleep 1; curl -s -m 2 http://127.0.0.1:9445/json/version > '$out/$2-version.json' && \
       [ -s '$out/$2-version.json' ] && break; done; sleep 10; \
     if kill -0 \$p 2>/dev/null; then echo running > '$out/$2-ran'; pkill -TERM -P \$p; \
       for i in \$(seq 60); do kill -0 \$p 2>/dev/null || break; sleep 1; done; \
-      if kill -0 \$p 2>/dev/null; then echo 'did not close within 60 s' > '$out/$2-stayed'; pkill -KILL -P \$p; kill -KILL \$p; fi; fi; true" _ "$1"
+      if kill -0 \$p 2>/dev/null; then echo 'did not close within 60 s' > '$out/$2-stayed'; pkill -KILL -P \$p; kill -KILL \$p; \
+      else wait \$p; echo \$? > '$out/$2-exit'; fi; fi; true" _ "$1"
 }
 apt-get install -y -qq curl > /dev/null 2>&1
 start "$pkg" first

@@ -142,9 +142,9 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              record of an earlier version (update the checkout and fetch the tags), of an earlier one
              (the halt of that release, which --halted shows, or a manifest that is not the channel's
              current one) or of another build than its release's record, and one that names the variant
-             when the newest record up to its release that names it is of an earlier one. The option of
-             the other platform is refused: --per-user-update-check for Windows, --installed-update-check
-             for Linux.
+             when no record up to its release names it, or the newest that does is of an earlier one.
+             The option of the other platform is refused: --per-user-update-check for Windows,
+             --installed-update-check for Linux.
              The fix after a halt (ROADMAP P3.29) is prepared with the halt as --previous-manifest and
              with --halted <the manifest the halt replaced>, the halted release's. A halt has the content
              of the release it went back to, so only the manifest it replaced shows it to be one: the

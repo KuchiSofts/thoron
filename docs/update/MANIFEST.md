@@ -24,7 +24,9 @@ Background: [design, section 7](../design/2026-11-07-thoron-design.md) and the
 Both are assets of the GitHub release and are fetched from the newest one:
 `https://github.com/KuchiSofts/thoron/releases/latest/download/update.json` (and `.sig`).
 That address is the `stable` channel's. Thoron has no other channel yet; one that is added gets an
-address of its own, because "the newest release" can only be one channel's.
+address of its own, because "the newest release" can only be one channel's. The records of the releases
+(`docs/perf/follow-up/`) name no channel either, and `thoron-release release prepare` holds a Linux
+release's manifest against the newest of them: a second channel needs them to name theirs.
 
 - One manifest describes **one release of one channel**, with every variant that release ships.
 - The signature is detached, so the manifest stays a plain file a person can read before publishing.
@@ -409,8 +411,8 @@ thoron-release release publish --dist <release folder> --version <Thoron version
   `--previous-manifest` of a later release than the newest record of an earlier version, or of another
   build than its release's record, is refused. So is one of an earlier release, which is a halt or not the
   channel's current manifest, unless `--halted <the manifest the halt replaced>` shows it to be the halt,
-  and one that names the variant when the newest record up to its release that names it is of an earlier
-  one; `--first-manifest` does not get a release past the record
+  and one that names the variant when no record up to its release names it, or the newest that does is of
+  an earlier one; `--first-manifest` does not get a release past the record
   ([`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), step 13).
   `--critical` marks a security release; `--channel` and `--manifest-days` change `stable` and 30 days.
 - `--previous-manifest` is the manifest this one replaces. The first manifest of a channel is made with

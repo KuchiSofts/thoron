@@ -374,8 +374,8 @@ Commands are run from the repository root in the build window of
       records of the checkout are behind, so update it and fetch the tags. One of an earlier release is
       refused too: it is the halt of the newest release, which `--halted` shows, or it is not the
       channel's current manifest. So is one of another build than its release's record, and one that
-      names the variant when the newest record up to its release that names it is of an earlier one: put
-      the missing record back. `--installed-update-check` is refused on Linux, and
+      names the variant when no record up to its release names it, or the newest that does is of an
+      earlier one: put the missing record back. `--installed-update-check` is refused on Linux, and
       `--per-user-update-check` on Windows. After a halt two releases have copies out and the gate asks
       for the update from each; it may still ask for what cannot be had: see "Halting a bad release"
       below. A release that leaves out a variant an earlier release had is `publish`'s to refuse (step 14).
@@ -587,8 +587,14 @@ mistake. `--halted` shows it to be a halt: `prepare` refuses a `--previous-manif
 that is not above the halted release, whose copies read anything lower as a downgrade and never take it.
 On Windows this is checked when `--halted` is given. On Linux the records show that a release was published
 after the one the halt names, so `prepare` refuses the halt without `--halted`, and a `--halted` that is not
-of the newest record of an earlier version and of that record's build. A manifest signed by hand takes the
-same two options (`thoron-update-manifest sign --previous update-halt.json --halted update-bad.json`).
+of the newest record of an earlier version and of that record's build.
+
+A manifest signed by hand takes the same two options:
+`thoron-update-manifest sign --previous update-halt.json --halted update-bad.json`. They hold the fix above
+the halted release and to the halt as the manifest before it. `sign` does not check that the manifest before
+is a halt of the halted one, and it reads no records. So a fix prepared without `--manifest-key` is asked for
+the halted release's update only, as any release is for the one before it: run the check from the last good
+release by hand as well.
 
 The fix on Linux: two releases have copies out, and `prepare` asks for the update from each, for a portable
 copy and for a per-user install (step 13 of section 3).
@@ -618,7 +624,7 @@ with `--without`, and the release after is asked for it again.
 The fix waits for what the halted release owes, as every release waits for the one before it (section 4.3):
 `prepare` refuses it while an item of the halted release's record is still owed. Measure them, and record
 one that fails as failed with its note. A halt does not take that away, so a fix cannot go out faster than
-the halted release's long measurements end (ROADMAP P3.23).
+the halted release's long measurements end (ROADMAP P3.55).
 
 ## 4. Checks
 

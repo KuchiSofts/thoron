@@ -4434,8 +4434,32 @@ mod linux_update_check_gate_tests {
             )
         };
         assert_eq!(asked(&halted), Vec::<String>::new());
-        // the build, the program and the package of each file are another release's
-        assert_eq!(asked(&good).len(), 6);
+        // the build, the package and the program of each file are another release's
+        let another = |option: &str, file: &str| {
+            [
+                format!(
+                    "says \"From: {FROM}\", not \"From: {TO}\" (the build of Thoron {NEW}, \
+                     docs/perf/follow-up/{NEW}.json)"
+                ),
+                format!(
+                    "says \"Previous package: thoron-{FROM}-{LINUX}-portable.tar.xz\", not \"Previous package: \
+                     thoron-{TO}-{LINUX}-portable.tar.xz\" (the portable package of Thoron {NEW})"
+                ),
+                format!(
+                    "says \"previous_binary_sha256: {FROM_BINARY}\", not \"previous_binary_sha256: \
+                     {HALTED_BINARY}\" (the program of Thoron {NEW}, docs/perf/follow-up/{NEW}.json)"
+                ),
+            ]
+            .map(|said| format!("{option} {file} {said}"))
+        };
+        assert_eq!(
+            asked(&good),
+            [
+                another("--update-check", "portable.txt"),
+                another("--per-user-update-check", "per-user.txt")
+            ]
+            .concat()
+        );
     }
 
     /// Which release an evidence is of is read from the evidence, not from the option it is given with: the run
@@ -4782,17 +4806,35 @@ mod linux_update_check_gate_tests {
         refused(&[&follows_halt], &plain, std::slice::from_ref(&older), 1);
         // the halt with its proof, and the evidence of a release that follows one that was not halted: that is the
         // update of the halted release's copies, given where the good release's is asked
+        let of_the_halted = |option: &str| {
+            [
+                format!(
+                    "says \"From: {NEXT_BUILD}\", not \"From: {BUILD}\" (the build of Thoron {good}, \
+                     docs/perf/follow-up/{good}.json)"
+                ),
+                format!(
+                    "says \"Previous package: thoron-{NEXT_BUILD}-{LINUX}-portable.tar.xz\", not \"Previous \
+                     package: thoron-{BUILD}-{LINUX}-portable.tar.xz\" (the portable package of Thoron {good})"
+                ),
+                format!(
+                    "says \"previous_binary_sha256: {halted_program}\", not \"previous_binary_sha256: \
+                     {good_program}\" (the program of Thoron {good}, docs/perf/follow-up/{good}.json)"
+                ),
+            ]
+            .map(|said| format!("update: {option} {}-from-{NEXT_BUILD}.txt {said}\n", &option[2..]))
+        };
         refused(
             &[&follows_halt, &was_halted],
             &plain,
             &[
-                format!(
-                    "update: --update-check update-check-from-{NEXT_BUILD}.txt says \"From: {NEXT_BUILD}\", not \
-                     \"From: {BUILD}\" (the build of Thoron {good}, docs/perf/follow-up/{good}.json)\n"
-                ),
-                format!("update: no --halted-update-check for Thoron {halted}: "),
-                format!("update: no --halted-per-user-update-check for Thoron {halted}: "),
-            ],
+                of_the_halted("--update-check").as_slice(),
+                of_the_halted("--per-user-update-check").as_slice(),
+                &[
+                    format!("update: no --halted-update-check for Thoron {halted}: "),
+                    format!("update: no --halted-per-user-update-check for Thoron {halted}: "),
+                ],
+            ]
+            .concat(),
             8,
         );
         // the update from the good release alone: the copies that took the halted release are asked for too
@@ -4841,6 +4883,33 @@ mod linux_update_check_gate_tests {
                 data.get("thoron_version").and_then(Json::as_str)
             ),
             (Some(fix_build), Some(fix))
+        );
+        // the .deb of the fix is made again under its number: none of the four files is of the program that would
+        // ship, those of the halted release no more than the other two (ROADMAP Q.16)
+        let mut files = package_files();
+        let mut again = files.iter().find(|(name, _)| name == PROGRAM).unwrap().1.clone();
+        again.extend(b"made again");
+        set(&mut files, PROGRAM, Some(again));
+        write_deb(&f, fix_build, &files);
+        assert_ne!(f.binary_on("linux"), fix_program);
+        let another = |option: &str, from: &str| {
+            format!(
+                "evidence: {option} {}-from-{from}.txt was taken on another build (its binary_sha256 is not this \
+                 build's): run it again on this build (on Windows, on the Chrome-bin copy that ships, not the out \
+                 dir's)\n",
+                &option[2..]
+            )
+        };
+        refused(
+            &[&follows_halt, &was_halted],
+            &all,
+            &[
+                another("--update-check", BUILD),
+                another("--per-user-update-check", BUILD),
+                another("--halted-update-check", NEXT_BUILD),
+                another("--halted-per-user-update-check", NEXT_BUILD),
+            ],
+            4,
         );
     }
 

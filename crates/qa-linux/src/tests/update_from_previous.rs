@@ -536,7 +536,15 @@ fn the_release_tool_s_gate_takes_the_evidence_of_the_two_runs() {
             )
             .unwrap();
         }
-        linux_update_check_problems(tmp.path(), Some(next), SSE4, THIS, Some(&files[0]), Some(&files[1]))
+        linux_update_check_problems(
+            tmp.path(),
+            Some(next),
+            SSE4,
+            THIS,
+            Some(&files[0]),
+            Some(&files[1]),
+            None,
+        )
     };
     assert_eq!(gate(&[]), Vec::<String>::new());
     // a problem whose text holds the verdict and heads, on lines of their own before they are joined

@@ -398,7 +398,12 @@ Commands are run from the repository root in the build window of
       number from the browser it measured and writes it into the result (`version`), and a result of
       another build is refused. A result that names no build (a benchmark made on Linux, whose browser holds
       no file version) is this build's only by its binary (the next note). It is compared with `docs/perf/baseline.json` as
-      before, and a regression that `docs/perf/EXPLAINED.md` does not explain stops `prepare`. A `--soak`
+      before, and a regression that `docs/perf/EXPLAINED.md` does not explain stops `prepare`. A Linux
+      build's is compared with `docs/perf/baseline-linux.json`, a result measured on Linux: the two systems
+      start a process and count its memory in different ways, so a result of one says nothing of the other.
+      Its regression is explained under the measure's Linux name (`- 0.1.14 linux_startup_ms: ...`), so a
+      line written for Windows does not cover it. Until the first Linux build's benchmark is kept under that
+      name, a Linux benchmark is refused with the words that say how the baseline is made. A `--soak`
       report of 8 hours or more settles the full soak at once.
     - Evidence is held against the binary it ran (ROADMAP **Q.16**). One build number serves a release, so a
       build that is made again after a fix keeps its number, and a report of the build before names it too.
@@ -590,7 +595,7 @@ held every release back. Nothing is left out, it is only moved, and the release 
 | Item | Tool | Passes when |
 |---|---|---|
 | `soak`: the full soak, for each variant (ROADMAP **Q.4**) | `thoron-qa-browser soak` on the release's build, 8 hours | `SOAK: PASSED`, of the release's build, at least 8 hours, without a setting under test (`--setting`) |
-| `bench`: the benchmark, for each variant (ROADMAP **Q.3**) | `thoron-qa bench --series 3` on the release's build | The result names the release's build (`version`) and was made without a setting under test (`--setting`, `--browser-arg`); no measure regressed against `docs/perf/baseline.json`, or `docs/perf/EXPLAINED.md` explains it for the version |
+| `bench`: the benchmark, for each variant (ROADMAP **Q.3**) | `thoron-qa bench --series 3` on the release's build | The result names the release's build (`version`) and was made without a setting under test (`--setting`, `--browser-arg`); no measure regressed against `docs/perf/baseline.json` (a Linux variant: against `docs/perf/baseline-linux.json`), or `docs/perf/EXPLAINED.md` explains it for the version (a Linux variant's measure by its Linux name, `linux_startup_ms`) |
 | `perf-report`: the before-and-after speed report, once for the release (ROADMAP **Q.9**) | `thoron-qa-browser update-perf run --after-label "Thoron <version>"` (it takes no setting or extra switch, refuses a result file measured with a setting, and refuses to start while either browser would read a `thoron-flags.conf`) | A `.md` report in `docs/perf/` whose title names the release, committed with its charts |
 | `page-load`: the page loads, once for the release, from 0.1.11 on (ROADMAP **Q.11**) | `thoron-qa-browser page-load run --archive <recording> --json` on the release's build, the release's own browser first | The run names the release's build, its first browser ran without a setting under test (`--setting`), it is replayed from the recording with every other host name unreachable (`"network": "blocked"`), loaded each page at least as often as the kept run (`docs/perf/page-load-baseline.json`) and measured every page of it; the kept run is of the newest release before whose page loads stand and was measured with the same network setting (a run without the `network` field counts as not blocked; if it differs, run the previous release again with the same tools); the median largest contentful paint of cold loads is not more than 5 % slower, or `docs/perf/EXPLAINED.md` explains `page_load_cold_lcp` for the version |
 

@@ -965,14 +965,29 @@ pub fn licence_record_problems(repo: &Path) -> Vec<String> {
 // --- the QA checks' evidence (ROADMAP Q.3, Q.4, S.5, S.10, THREAT_MODEL U14) --------------------------------------
 
 /// Why the release's benchmark forbids it (ROADMAP Q.3): it is missing, or a measure regressed against the
-/// baseline and docs/perf/EXPLAINED.md does not explain it for this version.
-pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&str>) -> Result<Vec<String>, Error> {
+/// baseline of the build's system and docs/perf/EXPLAINED.md does not explain it for this version. A Linux build
+/// is compared with a baseline measured on Linux; until the first Linux build's benchmark is kept as that
+/// baseline there is nothing to compare with, and the problem says how it is made.
+pub fn performance_problems(
+    repo: &Path,
+    bench: Option<&Path>,
+    thoron: Option<&str>,
+    system: crate::perf_gate::System,
+) -> Result<Vec<String>, Error> {
     use crate::perf_gate;
     let Some(bench) = bench else {
         return Ok(vec![
             "no benchmark of this build: run thoron-qa bench --series 3 on it and give --bench".into(),
         ]);
     };
+    let kept = system.baseline();
+    if system == perf_gate::System::Linux && !repo.join(kept).exists() {
+        return Ok(vec![format!(
+            "{kept} is not there: no Linux build has a baseline yet. Keep the first Linux build's benchmark \
+             (thoron-qa bench --series 3, measured on Linux) under that name; this one and the ones after it \
+             are then compared with it"
+        )]);
+    }
     let load = |path: &Path| -> Result<Value, &'static str> {
         let text = crate::py::read_text(path, false).map_err(|e| match e {
             crate::py::ReadError::Os(text) => class_of(&text),
@@ -980,17 +995,13 @@ pub fn performance_problems(repo: &Path, bench: Option<&Path>, thoron: Option<&s
         })?;
         pyjson::loads(&text).map_err(|_| "JSONDecodeError")
     };
-    let loaded = load(&repo.join(PERF_BASELINE)).and_then(|baseline| load(bench).map(|results| (baseline, results)));
+    let loaded = load(&repo.join(kept)).and_then(|baseline| load(bench).map(|results| (baseline, results)));
     let (baseline, results) = match loaded {
         Ok(loaded) => loaded,
-        Err(class) => {
-            return Ok(vec![format!(
-                "the benchmark or {PERF_BASELINE} could not be read ({class})"
-            )])
-        }
+        Err(class) => return Ok(vec![format!("the benchmark or {kept} could not be read ({class})")]),
     };
     let explained = repo_text(&repo.join(perf_gate::EXPLAINED))?.unwrap_or_default();
-    perf_gate::problems(&baseline, &results, thoron.unwrap_or("None"), &explained).map_err(Error::Crash)
+    perf_gate::problems(&baseline, &results, thoron.unwrap_or("None"), &explained, system).map_err(Error::Crash)
     // a traceback in Python
 }
 
@@ -1006,8 +1017,9 @@ pub fn benchmark_problems(
     thoron: Option<&str>,
     build: &str,
     binary: Option<&str>,
+    system: crate::perf_gate::System,
 ) -> Result<Vec<String>, Error> {
-    let mut out = performance_problems(repo, Some(bench), thoron)?;
+    let mut out = performance_problems(repo, Some(bench), thoron, system)?;
     // a result that cannot be read is said above
     let results = crate::py::read_text(bench, false)
         .ok()

@@ -56,6 +56,9 @@ pub struct Release<'a> {
     /// The SHA-256 of the build's browser binary for the variant whose evidence is checked (ROADMAP Q.16): a soak or
     /// a benchmark must name it. None for a record made before Q.16, which holds none: nothing is held against it.
     pub binary: Option<&'a str>,
+    /// The variant whose evidence is checked (`linux-x64-avx2`); None for evidence of the release as a whole. A
+    /// benchmark is compared with the baseline of the variant's system.
+    pub variant: Option<&'a str>,
 }
 
 /// An item's evidence, checked: the short summary the record keeps, or why it is refused.
@@ -103,7 +106,8 @@ pub const KINDS: &[Kind] = &[
         since: FOLLOW_UP_SINCE,
         option: "--bench",
         help: "thoron-qa bench --series 3's result for the release's build, which its \"version\" names; it is \
-               compared with docs/perf/baseline.json (ROADMAP Q.3)",
+               compared with docs/perf/baseline.json, a Linux variant's with docs/perf/baseline-linux.json \
+               (ROADMAP Q.3)",
         check: bench_evidence,
         kept: None,
     },
@@ -196,12 +200,23 @@ fn soak_evidence(release: &Release, report: &Path) -> Result<Checked, Error> {
 }
 
 fn bench_evidence(release: &Release, bench: &Path) -> Result<Checked, Error> {
-    let problems = benchmark_problems(release.repo, bench, Some(release.thoron), release.build, release.binary)?;
+    let system = release
+        .variant
+        .map_or(perf_gate::System::Windows, perf_gate::System::of_variant);
+    let problems = benchmark_problems(
+        release.repo,
+        bench,
+        Some(release.thoron),
+        release.build,
+        release.binary,
+        system,
+    )?;
     if !problems.is_empty() {
         return Ok(Err(problems));
     }
     Ok(Ok(format!(
-        "no regression against {PERF_BASELINE} that {} does not explain",
+        "no regression against {} that {} does not explain",
+        system.baseline(),
         perf_gate::EXPLAINED
     )))
 }
@@ -440,6 +455,7 @@ impl Record {
             thoron: &thoron,
             build: &build,
             binary: binary.as_deref(),
+            variant: Some(variant),
         };
         let mut said = Vec::new();
         for kind in kinds_for(release.thoron) {
@@ -1273,6 +1289,7 @@ fn record_command(a: &Namespace, out: &mut dyn Write, err: &mut dyn Write) -> Re
         thoron,
         build: &build,
         binary: binary.as_deref(),
+        variant,
     };
     let mut problems = Vec::new();
     let mut said = Vec::new();

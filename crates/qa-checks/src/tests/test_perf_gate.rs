@@ -112,17 +112,17 @@ fn test_a_release_measured_in_single_runs_against_a_baseline_in_series_is_refuse
     // 30 single starts spread 190 %: as noise that would hide a 57 % slower start-up
     let single = with(&base_series, "startup_ms", run(470.0, 190.0));
     assert_eq!(pg::regressions(&base_series, &single).unwrap(), []);
-    let found = pg::problems(&base_series, &single, "0.1.2", "").unwrap();
+    let found = pg::problems(&base_series, &single, "0.1.2", "", pg::System::Windows).unwrap();
     assert_eq!(found.len(), 1);
     assert!(found[0].contains("startup_ms was measured in single runs and the baseline in series"));
     assert!(found[0].contains("thoron-qa bench --series 3"));
     // both in series, or both in single runs: compared as before
     assert_eq!(
-        pg::problems(&base_series, &base_series, "0.1.2", "").unwrap(),
+        pg::problems(&base_series, &base_series, "0.1.2", "", pg::System::Windows).unwrap(),
         Vec::<String>::new()
     );
     assert_eq!(
-        pg::problems(&base(), &base(), "0.1.2", "").unwrap(),
+        pg::problems(&base(), &base(), "0.1.2", "", pg::System::Windows).unwrap(),
         Vec::<String>::new()
     );
 }
@@ -132,7 +132,7 @@ fn test_a_benchmark_with_a_setting_under_test_is_refused() {
     // thoron-qa bench --setting or --browser-arg: not the build as it ships, whatever its numbers
     let setting = crate::dict! {"name" => "memory-saver", "switches" => Value::List(Vec::new())};
     let measured = with(&base(), "setting", setting);
-    let found = pg::problems(&base(), &measured, "0.1.12", "").unwrap();
+    let found = pg::problems(&base(), &measured, "0.1.12", "", pg::System::Windows).unwrap();
     assert_eq!(
         found,
         vec![
@@ -141,7 +141,7 @@ fn test_a_benchmark_with_a_setting_under_test_is_refused() {
                 .to_string()
         ]
     );
-    let found = pg::problems(&measured, &base(), "0.1.12", "").unwrap();
+    let found = pg::problems(&measured, &base(), "0.1.12", "", pg::System::Windows).unwrap();
     assert!(
         found[0].starts_with("the baseline was measured with the setting under test memory-saver"),
         "{found:?}"
@@ -160,7 +160,8 @@ fn test_a_baseline_of_zero_still_has_a_limit() {
     let found = pg::regressions(&base, &busy).unwrap();
     let pairs: Vec<(&str, Option<f64>)> = found.iter().map(|r| (r.measure, r.rise_pct)).collect();
     assert_eq!(pairs, [("idle_cpu_pct", None)]);
-    assert!(pg::problems(&base, &busy, "0.1.2", "").unwrap()[0].contains("idle_cpu_pct rose from 0 (0.0 to 5.0)"));
+    assert!(pg::problems(&base, &busy, "0.1.2", "", pg::System::Windows).unwrap()[0]
+        .contains("idle_cpu_pct rose from 0 (0.0 to 5.0)"));
     // a rise under the amount (0.5 points) is not one
     let calm = with(&base, "idle_cpu_pct", in_series(run(0.3, 2.0), 2.0, &[0.3; 3]));
     assert_eq!(pg::regressions(&base, &calm).unwrap(), []);
@@ -170,7 +171,7 @@ fn test_a_baseline_of_zero_still_has_a_limit() {
 fn test_a_measure_not_measured_is_a_problem() {
     let mut without = base();
     without.remove("idle_cpu_pct");
-    let found = pg::problems(&base(), &without, "0.1.2", "").unwrap();
+    let found = pg::problems(&base(), &without, "0.1.2", "", pg::System::Windows).unwrap();
     assert_eq!(found, ["idle_cpu_pct was not measured for this release"]);
     // a measure the baseline lacks is not asked for
     let only = crate::dict! {"startup_ms" => run(400.0, 1.0)};
@@ -183,7 +184,7 @@ fn slower() -> Value {
 
 #[test]
 fn test_unexplained_blocks() {
-    let found = pg::problems(&base(), &slower(), "0.1.2", "").unwrap();
+    let found = pg::problems(&base(), &slower(), "0.1.2", "", pg::System::Windows).unwrap();
     assert_eq!(found.len(), 1);
     assert!(found[0].contains("startup_ms rose 20.0 %"));
     assert_eq!(
@@ -196,7 +197,7 @@ fn test_unexplained_blocks() {
 fn test_an_explanation_for_the_version_and_the_measure_lets_it_pass() {
     let md = "# Explained\n\n- 0.1.2 startup_ms: the ad blocker loads its lists at start; 80 ms, accepted.\n";
     assert_eq!(
-        pg::problems(&base(), &slower(), "0.1.2", md).unwrap(),
+        pg::problems(&base(), &slower(), "0.1.2", md, pg::System::Windows).unwrap(),
         Vec::<String>::new()
     );
 }
@@ -209,7 +210,51 @@ fn test_an_explanation_of_another_version_or_measure_or_without_a_reason_does_no
         "- 0.1.2 startup_ms: ok\n",
         "0.1.2 startup_ms: not written as a list item, so not read.\n",
     ] {
-        assert_eq!(pg::problems(&base(), &slower(), "0.1.2", md).unwrap().len(), 1, "{md}");
+        assert_eq!(
+            pg::problems(&base(), &slower(), "0.1.2", md, pg::System::Windows)
+                .unwrap()
+                .len(),
+            1,
+            "{md}"
+        );
+    }
+}
+
+#[test]
+fn test_a_linux_regression_is_named_and_explained_as_linux() {
+    let found = pg::problems(&base(), &slower(), "0.1.2", "", pg::System::Linux).unwrap();
+    assert_eq!(
+        found,
+        ["linux_startup_ms rose 20.0 % (400.0 to 480.0) and is not explained in docs/perf/EXPLAINED.md for 0.1.2"]
+    );
+    // a line written for Windows does not cover Linux, and a line written for Linux does not cover Windows
+    let windows = "- 0.1.2 startup_ms: the ad blocker loads its lists at start; 80 ms, accepted.\n";
+    let linux = "- 0.1.2 linux_startup_ms: the ad blocker loads its lists at start; 80 ms, accepted.\n";
+    let left = |md: &str, system: pg::System| pg::problems(&base(), &slower(), "0.1.2", md, system).unwrap().len();
+    assert_eq!(left(windows, pg::System::Linux), 1);
+    assert_eq!(left(linux, pg::System::Windows), 1);
+    assert_eq!(left(linux, pg::System::Linux), 0);
+    assert_eq!(left(windows, pg::System::Windows), 0);
+    // what was not measured is named as the result names it
+    let mut without = base();
+    without.remove("startup_ms");
+    assert_eq!(
+        pg::problems(&base(), &without, "0.1.2", "", pg::System::Linux).unwrap(),
+        ["startup_ms was not measured for this release"]
+    );
+}
+
+#[test]
+fn test_a_variant_names_its_system_and_the_system_its_baseline() {
+    for (variant, system, baseline) in [
+        ("win-x64-avx2", pg::System::Windows, "docs/perf/baseline.json"),
+        ("win-x64-sse4", pg::System::Windows, "docs/perf/baseline.json"),
+        ("win-arm64", pg::System::Windows, "docs/perf/baseline.json"),
+        ("linux-x64-avx2", pg::System::Linux, "docs/perf/baseline-linux.json"),
+        ("linux-x64-sse4", pg::System::Linux, "docs/perf/baseline-linux.json"),
+    ] {
+        assert_eq!(pg::System::of_variant(variant), system, "{variant}");
+        assert_eq!(system.baseline(), baseline, "{variant}");
     }
 }
 
@@ -249,6 +294,16 @@ fn the_program_reads_its_files_and_says_what_it_found() {
     .unwrap();
     let (code, out, _) = call(args(&explained.display().to_string()));
     assert_eq!((code, out.as_str()), (0, "perf gate: 1 regression(s), 0 unexplained\n"));
+    // --linux: the same rise is a Linux build's, which the line written for Windows does not explain
+    let mut linux = args(&explained.display().to_string());
+    linux.push("--linux".into());
+    let (code, out, err) = call(linux);
+    assert_eq!(code, 1, "{err}");
+    assert_eq!(
+        out,
+        "perf_gate: linux_startup_ms rose 20.0 % (400.0 to 480.0) and is not explained in \
+         docs/perf/EXPLAINED.md for 0.1.2\nperf gate: 1 regression(s), 1 unexplained\n"
+    );
     // a broken file: Python's words, exit status 1
     fs::write(&results, "{\"startup_ms\": }").unwrap();
     let (code, out, err) = call(args(&explained.display().to_string()));

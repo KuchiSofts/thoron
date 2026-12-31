@@ -16,6 +16,11 @@
 //! - 0.1.2 memory_20_tabs_mb: the new tab strip keeps its previews; 30 MB more, accepted.
 //! ```
 //!
+//! Windows and Linux start a process and count its memory in different ways, so a result of one says nothing of
+//! the other. A Linux build's benchmark is compared with a baseline measured on Linux
+//! (`docs/perf/baseline-linux.json`), and its regression is explained under a name of its own
+//! (`linux_memory_20_tabs_mb`), so that a line written for Windows does not cover it ([`System`]).
+//!
 //! An error is the last line of the traceback Python's tool ended with (`TypeError: ...`).
 
 use std::collections::BTreeSet;
@@ -33,6 +38,44 @@ pub const LIMITS: [(&str, f64, f64); 4] = [
     ("idle_cpu_pct", 50.0, 0.5),
 ];
 pub const EXPLAINED: &str = "docs/perf/EXPLAINED.md";
+/// The baseline of a Windows build, and the one of a Linux build.
+pub const BASELINE: &str = "docs/perf/baseline.json";
+pub const BASELINE_LINUX: &str = "docs/perf/baseline-linux.json";
+
+/// The system a build runs on, which is the system its benchmark was measured on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum System {
+    Windows,
+    Linux,
+}
+
+impl System {
+    /// The system of a release variant (`linux-x64-avx2`). What names no Linux variant is Windows.
+    pub fn of_variant(variant: &str) -> Self {
+        if variant.starts_with("linux-") {
+            Self::Linux
+        } else {
+            Self::Windows
+        }
+    }
+
+    /// The baseline a benchmark of this system is compared with.
+    pub fn baseline(self) -> &'static str {
+        match self {
+            Self::Windows => BASELINE,
+            Self::Linux => BASELINE_LINUX,
+        }
+    }
+
+    /// A measure as a problem and a line of `docs/perf/EXPLAINED.md` name it: `startup_ms` on Windows,
+    /// `linux_startup_ms` on Linux.
+    pub fn measure(self, name: &str) -> String {
+        match self {
+            Self::Windows => name.to_string(),
+            Self::Linux => format!("linux_{name}"),
+        }
+    }
+}
 
 static LINE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^- (\d+\.\d+\.\d+) ([a-z0-9_]+): ([^\s\x1c-\x1f].*)$").expect("the explanation line's pattern")
@@ -189,21 +232,28 @@ pub fn explanations(markdown: &str) -> BTreeSet<(String, String)> {
     found
 }
 
-/// Every regression or measure taken another way that is not explained for `version`.
-pub fn problems(baseline: &Value, results: &Value, version: &str, explained_md: &str) -> Result<Vec<String>, String> {
+/// Every regression or measure taken another way that is not explained for `version`. `baseline` and `results`
+/// are both of `system`, which also names the measures.
+pub fn problems(
+    baseline: &Value,
+    results: &Value,
+    version: &str,
+    explained_md: &str,
+    system: System,
+) -> Result<Vec<String>, String> {
     let known = explanations(explained_md);
     let mut out = unlike(baseline, results)?;
     for r in regressions(baseline, results)? {
+        let measure = system.measure(r.measure);
         if r.missing {
             out.push(format!("{} was not measured for this release", r.measure));
-        } else if !known.contains(&(version.to_string(), r.measure.to_string())) {
+        } else if !known.contains(&(version.to_string(), measure.clone())) {
             let rose = match r.rise_pct {
                 Some(pct) => format!("{} %", python::float_repr(pct)),
                 None => "from 0".to_string(),
             };
             out.push(format!(
-                "{} rose {rose} ({} to {}) and is not explained in {EXPLAINED} for {version}",
-                r.measure,
+                "{measure} rose {rose} ({} to {}) and is not explained in {EXPLAINED} for {version}",
                 python::float_repr(r.before),
                 python::float_repr(r.after)
             ));

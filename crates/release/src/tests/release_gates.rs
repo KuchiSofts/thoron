@@ -2192,12 +2192,13 @@ mod credits_tests {
             "\"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}",
             "\"startup_ms\": {\"median\": 480.0, \"spread_pct\": 1.0}",
         );
-        let found = rel::performance_problems(&f.repo, None, Some(THORON)).unwrap();
+        let found = rel::performance_problems(&f.repo, None, Some(THORON), crate::perf_gate::System::Windows).unwrap();
         assert_eq!(found.len(), 1);
         assert!(found[0].contains("no benchmark"));
         let bench = f.root().join("slower.json");
         fs::write(&bench, slower).unwrap();
-        let found = rel::performance_problems(&f.repo, Some(&bench), Some(THORON)).unwrap();
+        let found =
+            rel::performance_problems(&f.repo, Some(&bench), Some(THORON), crate::perf_gate::System::Windows).unwrap();
         assert_eq!(found.len(), 1);
         assert!(found[0].contains("startup_ms rose 20.0 %"), "{found:?}");
         f.repo_file(
@@ -2205,8 +2206,59 @@ mod credits_tests {
             &format!("# Explained\n\n- {THORON} startup_ms: the lists load at start; 80 ms, accepted.\n"),
         );
         assert_eq!(
-            rel::performance_problems(&f.repo, Some(&bench), Some(THORON)).unwrap(),
+            rel::performance_problems(&f.repo, Some(&bench), Some(THORON), crate::perf_gate::System::Windows).unwrap(),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn test_a_linux_build_is_compared_with_the_linux_baseline_and_explained_as_linux() {
+        use crate::perf_gate::System;
+        let f = ReleaseFixture::new();
+        let bench = f.root().join("linux.json");
+        fs::write(&bench, BENCH).unwrap();
+        let problems = |system: System| rel::performance_problems(&f.repo, Some(&bench), Some(THORON), system).unwrap();
+        // no Linux build was measured yet: the Windows baseline is not what a Linux build is compared with
+        let found = problems(System::Linux);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].starts_with(
+                "docs/perf/baseline-linux.json is not there: no Linux build has a baseline yet. Keep the first Linux \
+                 build's benchmark (thoron-qa bench --series 3, measured on Linux) under that name"
+            ),
+            "{found:?}"
+        );
+        // the first Linux build's benchmark is kept as the baseline: it is compared with itself
+        f.repo_file("docs/perf/baseline-linux.json", BENCH);
+        assert_eq!(problems(System::Linux), Vec::<String>::new());
+        // a slower Linux build is held under its own name, which a line written for Windows does not explain
+        let slower = BENCH.replace(
+            "\"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}",
+            "\"startup_ms\": {\"median\": 480.0, \"spread_pct\": 1.0}",
+        );
+        fs::write(&bench, slower).unwrap();
+        let explained = |measure: &str| {
+            f.repo_file(
+                "docs/perf/EXPLAINED.md",
+                &format!("# Explained\n\n- {THORON} {measure}: the lists load at start; 80 ms, accepted.\n"),
+            );
+        };
+        explained("startup_ms");
+        let found = problems(System::Linux);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("linux_startup_ms rose 20.0 %"), "{found:?}");
+        assert_eq!(problems(System::Windows), Vec::<String>::new());
+        explained("linux_startup_ms");
+        assert_eq!(problems(System::Linux), Vec::<String>::new());
+        // and the line written for Linux does not explain the Windows build
+        let found = problems(System::Windows);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].starts_with("startup_ms rose 20.0 %"), "{found:?}");
+        // a Linux baseline that cannot be read is said by its name
+        f.repo_file("docs/perf/baseline-linux.json", "{");
+        assert_eq!(
+            problems(System::Linux),
+            ["the benchmark or docs/perf/baseline-linux.json could not be read (JSONDecodeError)"]
         );
     }
 
@@ -5508,7 +5560,13 @@ mod parity_tests {
     fn test_a_benchmark_that_is_not_an_object_stops_with_a_traceback() {
         let tmp = tree(&[("docs/perf/baseline.json", b"{}"), ("bench.json", b"[]")]);
         assert_eq!(
-            rel::performance_problems(tmp.path(), Some(&tmp.join("bench.json")), Some("0.1.2")).unwrap_err(),
+            rel::performance_problems(
+                tmp.path(),
+                Some(&tmp.join("bench.json")),
+                Some("0.1.2"),
+                crate::perf_gate::System::Windows
+            )
+            .unwrap_err(),
             Error::Crash("AttributeError: 'list' object has no attribute 'get'".into())
         );
     }

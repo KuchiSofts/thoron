@@ -5753,7 +5753,8 @@ mod left_out_variant_tests {
         format!(
             "Thoron {thoron} is published, and docs/perf/follow-up/{thoron}.json is not in the repository: this \
              checkout is behind the releases, so what the releases before this one were made for and owe is not \
-             known. Bring main up to date and run publish again"
+             known. Bring main up to date. A folder that was prepared with this checkout is prepared again, \
+             since the gates of prepare read the same records. Then run publish again"
         )
     }
 
@@ -5812,6 +5813,58 @@ mod left_out_variant_tests {
         assert_eq!(
             fu::behind_problems(books(&[]).path(), &listed, "next"),
             Vec::<String>::new()
+        );
+    }
+
+    /// The question that is put to GitHub and the reading of its answer. Drafts are left out and the limit is
+    /// given, since gh lists 30 releases unless it is told. An answer of as many tags as were asked for may have
+    /// been cut short. A gh that fails is quoted, so that the person reads why: not logged in, no network.
+    #[test]
+    fn test_the_question_to_github_and_the_reading_of_its_answer() {
+        use crate::version as v;
+        assert_eq!(
+            v::published_command("KuchiSofts/thoron"),
+            tags(&[
+                "gh",
+                "release",
+                "list",
+                "--repo",
+                "KuchiSofts/thoron",
+                "--exclude-drafts",
+                "--limit",
+                "1000",
+                "--json",
+                "tagName",
+                "--jq",
+                ".[].tagName",
+            ])
+        );
+        assert_eq!(
+            v::published_answer("v0.1.13\nv0.1.12\nadblock-resources\n"),
+            Ok(tags(&["v0.1.13", "v0.1.12", "adblock-resources"]))
+        );
+        assert_eq!(v::published_answer(""), Ok(Vec::new()));
+        assert_eq!(
+            v::published_answer(&"v0.1.1\n".repeat(999)).map(|tags| tags.len()),
+            Ok(999)
+        );
+        assert_eq!(
+            v::published_answer(&"v0.1.1\n".repeat(1000)),
+            Err("gh listed 1000 releases, as many as it was asked for: the list may have been cut short".to_string())
+        );
+        assert_eq!(
+            v::published_failure(4, "\nTo get started with GitHub CLI, please run:  gh auth login\n\n"),
+            "gh ended with status 4: To get started with GitHub CLI, please run:  gh auth login"
+        );
+        assert_eq!(v::published_failure(1, " \n"), "gh ended with status 1");
+        // another program's line on its way to the terminal: cut, and without its control characters
+        let said = v::published_failure(1, &format!("first line\n\u{1b}[31merror: {}\u{7}", "x".repeat(400)));
+        assert_eq!(
+            said,
+            format!(
+                "gh ended with status 1: [31merror: {}",
+                "x".repeat(200 - "[31merror: ".len())
+            )
         );
     }
 

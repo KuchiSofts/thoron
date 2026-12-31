@@ -115,11 +115,11 @@ pub fn release_tags(repo: &Path) -> Result<Vec<String>, String> {
 /// How many releases `published_tags` asks GitHub for. An answer of that many may have been cut short.
 const PUBLISHED_LIMIT: usize = 1000;
 
-/// The tags of the releases GitHub lists as published for `gh_repo` (gh, read only), drafts left out. The tags of
-/// a checkout cannot stand in for them: a checkout that is behind the releases has the tags it had then.
-pub fn published_tags(gh_repo: &str) -> Result<Vec<String>, String> {
+/// The command that asks GitHub for the tags of the releases it lists as published for `gh_repo`. Drafts are left
+/// out, and the limit is given: gh lists 30 releases unless it is told, and a list cut short would hide a release.
+pub fn published_command(gh_repo: &str) -> Vec<String> {
     let limit = PUBLISHED_LIMIT.to_string();
-    let command: Vec<String> = [
+    [
         "gh",
         "release",
         "list",
@@ -135,9 +135,13 @@ pub fn published_tags(gh_repo: &str) -> Result<Vec<String>, String> {
     ]
     .iter()
     .map(|s| s.to_string())
-    .collect();
-    let out = run::checked(&command)?;
-    let tags: Vec<String> = py::split(&out).into_iter().map(String::from).collect();
+    .collect()
+}
+
+/// The tags in gh's answer to `published_command`, one a line. An answer of as many tags as were asked for may
+/// have been cut short, and is no answer.
+pub fn published_answer(out: &str) -> Result<Vec<String>, String> {
+    let tags: Vec<String> = py::split(out).into_iter().map(String::from).collect();
     if tags.len() >= PUBLISHED_LIMIT {
         return Err(format!(
             "gh listed {} releases, as many as it was asked for: the list may have been cut short",
@@ -145,6 +149,31 @@ pub fn published_tags(gh_repo: &str) -> Result<Vec<String>, String> {
         ));
     }
     Ok(tags)
+}
+
+/// Why gh gave no list: its status, and the last line it wrote to its error output, which says what went wrong
+/// (not logged in, no network, no such repository). The line is cut to 200 characters and loses its control
+/// characters: it is another program's text on its way to the terminal.
+pub fn published_failure(returncode: i64, stderr: &str) -> String {
+    let said = stderr.lines().map(str::trim).rfind(|line| !line.is_empty());
+    match said {
+        Some(line) => {
+            let line: String = line.chars().filter(|c| !c.is_control()).take(200).collect();
+            format!("gh ended with status {returncode}: {line}")
+        }
+        None => format!("gh ended with status {returncode}"),
+    }
+}
+
+/// The tags of the releases GitHub lists as published for `gh_repo` (gh, read only), drafts left out. The tags of
+/// a checkout cannot stand in for them: a checkout that is behind the releases has the tags it had then.
+pub fn published_tags(gh_repo: &str) -> Result<Vec<String>, String> {
+    let done =
+        run::output(&published_command(gh_repo), None).map_err(|why| format!("gh could not be started: {why}"))?;
+    if !done.ok() {
+        return Err(published_failure(done.returncode(), &run::text(&done.stderr)));
+    }
+    published_answer(&py::universal_newlines(&run::text(&done.stdout)))
 }
 
 fn release_tag(tag: &str) -> Option<&str> {

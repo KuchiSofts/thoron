@@ -1019,7 +1019,8 @@ pub fn gate_problems(repo: &Path, tags: &[String], preparing: Option<&str>) -> V
 /// did not ask what it owes. The repository's own tags cannot say this, since a checkout whose records are behind
 /// has the tags it had then. `published` is GitHub's answer, read as what anyone may have written: only a tag that
 /// is `v` and a version of three plain numbers names a record that is looked for. Whether those releases still
-/// owe an item is for `prepare`'s gate to say, and a record that cannot be read is `left_out_problems`' to say.
+/// owe an item is for `prepare`'s gate to say, which is why a folder that was prepared with such a checkout is
+/// prepared again; a record that cannot be read is `left_out_problems`' to say.
 pub fn behind_problems(repo: &Path, published: &[String], thoron: &str) -> Vec<String> {
     let Ok(this) = version::thoron_key(thoron) else {
         return Vec::new();
@@ -1040,7 +1041,8 @@ pub fn behind_problems(repo: &Path, published: &[String], thoron: &str) -> Vec<S
             format!(
                 "Thoron {version} is published, and {} is not in the repository: this checkout is behind the \
                  releases, so what the releases before this one were made for and owe is not known. Bring main \
-                 up to date and run publish again",
+                 up to date. A folder that was prepared with this checkout is prepared again, since the gates \
+                 of prepare read the same records. Then run publish again",
                 record_name(version)
             )
         })

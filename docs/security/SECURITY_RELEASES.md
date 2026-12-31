@@ -505,11 +505,12 @@ Commands are run from the repository root in the build window of
     releases. Once everything it can read on the PC has passed, and before the draft is made, it asks
     GitHub which releases are published (`gh release list`, read only, drafts left out). A published
     release from Thoron 0.1.10 on, below the version that is published, with no record in `--repo` stops
-    the draft: bring `main` up to date and run `publish` again. The tags of the checkout are not used for
-    this, since a checkout that is behind has the tags it had then. A list that cannot be read stops the
-    draft too, and a folder that is refused for another reason is never taken to GitHub. Whether those
-    releases still owe an item is for the gate `follow-up` of `prepare` to say, so prepare with a
-    checkout that has `main` and the tags fetched.
+    the draft. Bring `main` up to date first. Then prepare the folder again if it was prepared with that
+    checkout: the gates of `prepare` read the same records (what the releases before still owe, and the
+    release a paired soak is held against), and `publish` does not run them again. Then run `publish`
+    again. The tags of the checkout are not used for this, since a checkout that is behind has the tags
+    it had then. A list that cannot be read stops the draft too, with what `gh` said, and a folder that
+    is refused for another reason is never taken to GitHub.
 
     One thing `publish` does not check yet (ROADMAP P3.23): that each delta the manifest names is listed
     under the variant and kind it was made for. The check of the manifest reads the full packages.

@@ -188,7 +188,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              for that variant again. Once all of that holds, publish asks GitHub (gh, read only) which
              releases are published: one from Thoron 0.1.10 on, below this version, that --repo holds no
              record of stops the draft. The checkout is then behind the releases, and what they were
-             made for and owe is not known.
+             made for and owe is not known: bring main up to date, prepare again a folder that was
+             prepared with that checkout, and run publish again.
 Checking the minisign signatures in combine and publish is stricter than the Python release script on purpose
 (the owner's decision, security first): the Python script only looked for the file, so a file and its line in
 SHA256SUMS could be swapped between prepare and combine or publish.

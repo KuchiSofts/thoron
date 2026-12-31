@@ -75,13 +75,6 @@ fn soak(hours: &str) -> String {
     SOAK_REPORT.replace("8.00 h", &format!("{hours} h"))
 }
 
-fn slower_bench() -> String {
-    BENCH.replace(
-        "\"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}",
-        "\"startup_ms\": {\"median\": 480.0, \"spread_pct\": 1.0}",
-    )
-}
-
 /// A build that is Thoron `thoron`, in a repository whose releases are `tags`.
 fn fixture_of(thoron: &str, tags: &[&str]) -> ReleaseFixture {
     let f = ReleaseFixture::new();
@@ -2318,6 +2311,7 @@ mod binary_tests {
     use super::*;
 
     const OTHER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const LINUX: &str = "linux-x64-avx2";
 
     #[test]
     fn test_prepare_names_the_binary_of_each_variant() {
@@ -2385,18 +2379,62 @@ mod binary_tests {
     #[test]
     fn test_a_benchmark_made_on_linux_is_the_build_s_by_its_binary() {
         let f = owing();
+        // the record as `prepare --platform linux` writes it, and the baseline of the Linux builds
+        f.repo_file(RECORD, &owed(&f).replace(VARIANT, LINUX));
+        f.repo_file("docs/perf/baseline-linux.json", BENCH);
         // it names no build: the browser of a Linux build holds no file version
         let unnamed = BENCH.replace(&format!("\"version\": \"{BUILD}\", "), "");
+        assert_ne!(unnamed, BENCH);
         let out = recorded(
             &f,
             &argv![
                 "--variant",
-                VARIANT,
+                LINUX,
                 "--bench",
                 evidence(&f, "linux-bench.json", &unnamed)
             ],
         );
-        assert!(out.contains("the benchmark of win-x64-avx2 passed"), "{out}");
+        assert!(out.contains("the benchmark of linux-x64-avx2 passed"), "{out}");
+    }
+
+    #[test]
+    fn test_a_linux_variant_s_benchmark_is_compared_with_the_linux_baseline() {
+        let f = owing();
+        // the record as `prepare --platform linux` writes it: the same build, for a Linux variant
+        f.repo_file(RECORD, &owed(&f).replace(VARIANT, LINUX));
+        let bench = evidence(&f, "linux-bench.json", BENCH);
+        // no Linux build was measured yet: the baseline of the Windows builds is not what it is compared with
+        not_recorded(
+            &f,
+            &argv!["--variant", LINUX, "--bench", bench.clone()],
+            "the benchmark of linux-x64-avx2: docs/perf/baseline-linux.json is not there: no Linux build has a \
+             baseline yet.",
+        );
+        // the first Linux build's benchmark is kept as the baseline, and is compared with it like the ones after
+        f.repo_file("docs/perf/baseline-linux.json", BENCH);
+        let out = recorded(&f, &argv!["--variant", LINUX, "--bench", bench]);
+        assert!(out.contains("the benchmark of linux-x64-avx2 passed"), "{out}");
+        assert!(
+            record_text(&f).contains(
+                "no regression against docs/perf/baseline-linux.json that docs/perf/EXPLAINED.md does not explain"
+            ),
+            "{}",
+            record_text(&f)
+        );
+        // a slower one is held under the Linux name of the measure
+        let g = owing();
+        g.repo_file(RECORD, &owed(&g).replace(VARIANT, LINUX));
+        g.repo_file("docs/perf/baseline-linux.json", BENCH);
+        not_recorded(
+            &g,
+            &argv![
+                "--variant",
+                LINUX,
+                "--bench",
+                evidence(&g, "slower.json", &slower_bench())
+            ],
+            "the benchmark of linux-x64-avx2: linux_startup_ms rose 20.0 %",
+        );
     }
 
     #[test]

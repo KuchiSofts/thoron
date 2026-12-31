@@ -59,10 +59,23 @@ pub const INSTALLED_REPORT: &str = "Installed update check (thoron-qa-sandbox sa
                                     158.0.8127.3000\nFrom: 156.0.8078.28\nPrevious installer: \
                                     thoron_156.0.8078.28_AVX2_mini_installer.exe\nRoute: direct\n\
                                     SANDBOX BROWSER UPDATE CHECK: PASSED\n";
-pub const BENCH: &str = "{\"browser\": \"Thoron\", \"version\": \"158.0.8127.3000\", \"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}, \
-                         \"memory_1_tab_mb\": {\"median\": 180.0, \"spread_pct\": 1.0}, \"memory_20_tabs_mb\": \
-                         {\"median\": 900.0, \"spread_pct\": 1.0}, \"idle_cpu_pct\": {\"median\": 0.4, \"spread_pct\": \
-                         20.0}}";
+/// A whole result of `thoron-qa bench --series`: every measure of the gate, each with the spread of its series,
+/// as a baseline must hold them.
+pub const BENCH: &str = "{\"browser\": \"Thoron\", \"version\": \"158.0.8127.3000\", \
+                         \"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0, \"series_spread_pct\": 1.0}, \
+                         \"memory_1_tab_mb\": {\"median\": 180.0, \"spread_pct\": 1.0, \"series_spread_pct\": 1.0}, \
+                         \"memory_20_tabs_mb\": {\"median\": 900.0, \"spread_pct\": 1.0, \"series_spread_pct\": 1.0}, \
+                         \"idle_cpu_pct\": {\"median\": 0.4, \"spread_pct\": 20.0, \"series_spread_pct\": 20.0}}";
+
+/// [`BENCH`] of a build that starts 20 % slower.
+pub fn slower_bench() -> String {
+    let slower = BENCH.replace(
+        "\"startup_ms\": {\"median\": 400.0,",
+        "\"startup_ms\": {\"median\": 480.0,",
+    );
+    assert_ne!(slower, BENCH);
+    slower
+}
 pub const DAY: i64 = 86400;
 pub const SECURITY: &str = "[{\"cve\": \"CVE-2026-0002\", \"severity\": \"Medium\", \"title\": \"Out of bounds read in \
                             Skia\"}, {\"cve\": \"CVE-2026-0001\", \"severity\": \"High\", \"title\": \"Use after free in \

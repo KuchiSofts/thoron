@@ -16,6 +16,15 @@
 //! - 0.1.2 memory_20_tabs_mb: the new tab strip keeps its previews; 30 MB more, accepted.
 //! ```
 //!
+//! Windows and Linux start a process and count its memory in different ways, so a result of one says nothing of
+//! the other. A Linux build's benchmark is compared with a baseline measured on Linux
+//! (`docs/perf/baseline-linux.json`), and its regression is explained under a name of its own
+//! (`linux_memory_20_tabs_mb`), so that a line written for Windows does not cover it ([`System`]).
+//!
+//! A baseline must be able to judge every measure: one it does not hold is never compared, and one it holds in
+//! single runs hides a regression in the spread of its runs. The release program refuses such a baseline
+//! ([`baseline_problems`]).
+//!
 //! An error is the last line of the traceback Python's tool ended with (`TypeError: ...`).
 
 use std::collections::BTreeSet;
@@ -33,6 +42,44 @@ pub const LIMITS: [(&str, f64, f64); 4] = [
     ("idle_cpu_pct", 50.0, 0.5),
 ];
 pub const EXPLAINED: &str = "docs/perf/EXPLAINED.md";
+/// The baseline of a Windows build, and the one of a Linux build.
+pub const BASELINE: &str = "docs/perf/baseline.json";
+pub const BASELINE_LINUX: &str = "docs/perf/baseline-linux.json";
+
+/// The system a build runs on, which is the system its benchmark was measured on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum System {
+    Windows,
+    Linux,
+}
+
+impl System {
+    /// The system of a release variant (`linux-x64-avx2`). What names no Linux variant is Windows.
+    pub fn of_variant(variant: &str) -> Self {
+        if variant.starts_with("linux-") {
+            Self::Linux
+        } else {
+            Self::Windows
+        }
+    }
+
+    /// The baseline a benchmark of this system is compared with.
+    pub fn baseline(self) -> &'static str {
+        match self {
+            Self::Windows => BASELINE,
+            Self::Linux => BASELINE_LINUX,
+        }
+    }
+
+    /// A measure as its regression and the line of `docs/perf/EXPLAINED.md` that explains it name it:
+    /// `startup_ms` on Windows, `linux_startup_ms` on Linux.
+    pub fn measure(self, name: &str) -> String {
+        match self {
+            Self::Windows => name.to_string(),
+            Self::Linux => format!("linux_{name}"),
+        }
+    }
+}
 
 static LINE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^- (\d+\.\d+\.\d+) ([a-z0-9_]+): ([^\s\x1c-\x1f].*)$").expect("the explanation line's pattern")
@@ -176,6 +223,36 @@ pub fn unlike(baseline: &Value, results: &Value) -> Result<Vec<String>, String> 
     Ok(out)
 }
 
+/// What the baseline `kept` (its path, for the words) cannot judge: a measure it does not hold is never compared,
+/// so every build would pass for it, and one it holds in single runs sets the noise by the spread of its runs,
+/// which hides a regression (see [`unlike`]). A baseline is a whole result of `thoron-qa bench --series`.
+pub fn baseline_problems(baseline: &Value, kept: &str) -> Result<Vec<String>, String> {
+    let (mut absent, mut single) = (Vec::new(), Vec::new());
+    for (name, _, _) in LIMITS {
+        match measured(get(baseline, name)?) {
+            None => absent.push(name),
+            Some(measure) if measure.get("series_spread_pct").is_none() => single.push(name),
+            Some(_) => {}
+        }
+    }
+    let mut out = Vec::new();
+    if !absent.is_empty() {
+        out.push(format!(
+            "{kept} does not hold {}: a measure the baseline does not hold is never compared. Keep a whole result \
+             of thoron-qa bench --series 3 as the baseline",
+            absent.join(", ")
+        ));
+    }
+    if !single.is_empty() {
+        out.push(format!(
+            "{kept} holds {} in single runs: the spread of single runs hides a regression as noise. Keep a result \
+             of thoron-qa bench --series 3 as the baseline",
+            single.join(", ")
+        ));
+    }
+    Ok(out)
+}
+
 /// (version, measure) of every explanation line.
 pub fn explanations(markdown: &str) -> BTreeSet<(String, String)> {
     let mut found = BTreeSet::new();
@@ -189,21 +266,29 @@ pub fn explanations(markdown: &str) -> BTreeSet<(String, String)> {
     found
 }
 
-/// Every regression or measure taken another way that is not explained for `version`.
-pub fn problems(baseline: &Value, results: &Value, version: &str, explained_md: &str) -> Result<Vec<String>, String> {
+/// Every regression that is not explained for `version`, every measure the release did not take, and every
+/// measure taken another way than the baseline ([`unlike`]); only a regression can be explained. `baseline` and
+/// `results` are both of `system`, which names a regression's measure.
+pub fn problems(
+    baseline: &Value,
+    results: &Value,
+    version: &str,
+    explained_md: &str,
+    system: System,
+) -> Result<Vec<String>, String> {
     let known = explanations(explained_md);
     let mut out = unlike(baseline, results)?;
     for r in regressions(baseline, results)? {
+        let measure = system.measure(r.measure);
         if r.missing {
             out.push(format!("{} was not measured for this release", r.measure));
-        } else if !known.contains(&(version.to_string(), r.measure.to_string())) {
+        } else if !known.contains(&(version.to_string(), measure.clone())) {
             let rose = match r.rise_pct {
                 Some(pct) => format!("{} %", python::float_repr(pct)),
                 None => "from 0".to_string(),
             };
             out.push(format!(
-                "{} rose {rose} ({} to {}) and is not explained in {EXPLAINED} for {version}",
-                r.measure,
+                "{measure} rose {rose} ({} to {}) and is not explained in {EXPLAINED} for {version}",
                 python::float_repr(r.before),
                 python::float_repr(r.after)
             ));

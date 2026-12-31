@@ -23,8 +23,15 @@
 //! - 0.1.2 memory_20_tabs_mb: the new tab strip keeps its previews; 30 MB more, accepted.
 //! ```
 //!
+//! A Linux build is compared with a baseline measured on Linux (`docs/perf/baseline-linux.json`), and with
+//! `--linux` its regression is explained under a name of its own, `linux_memory_20_tabs_mb`: Windows and Linux
+//! start a process and count its memory in different ways, so a line written for one does not cover the other.
+//! `--linux` names the measures only; the baseline is the file `--baseline` gives.
+//!
 //! ```text
 //! thoron-perf-gate --baseline docs/perf/baseline.json --results <bench.json> --version 0.1.2
+//!     [--explained docs/perf/EXPLAINED.md]
+//! thoron-perf-gate --baseline docs/perf/baseline-linux.json --results <bench.json> --version 0.1.2 --linux
 //!     [--explained docs/perf/EXPLAINED.md]
 //! ```
 //!
@@ -58,13 +65,20 @@ A regression is explained by a line of `docs/perf/EXPLAINED.md` that names the T
 
     - 0.1.2 memory_20_tabs_mb: the new tab strip keeps its previews; 30 MB more, accepted.
 
+A Linux build is compared with a baseline measured on Linux (`docs/perf/baseline-linux.json`), and with --linux
+its regression is explained under a name of its own, `linux_memory_20_tabs_mb`: Windows and Linux start a process
+and count its memory in different ways, so a line written for one does not cover the other. --linux names the
+measures only; the baseline is the file --baseline gives.
+
     thoron-perf-gate --baseline docs/perf/baseline.json --results <bench.json> --version 0.1.2
+        [--explained docs/perf/EXPLAINED.md]
+    thoron-perf-gate --baseline docs/perf/baseline-linux.json --results <bench.json> --version 0.1.2 --linux
         [--explained docs/perf/EXPLAINED.md]
 Exit status 0 when nothing regressed or every regression is explained.
 ";
 
 pub use thoron_release::perf_gate::{
-    explanations, float, problems, regressions, unlike, Regression, EXPLAINED, LIMITS,
+    explanations, float, problems, regressions, unlike, Regression, System, EXPLAINED, LIMITS,
 };
 
 fn load(path: &Path) -> Result<Value, String> {
@@ -84,6 +98,9 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                 .required()
                 .help("the Thoron version of the release, such as 0.1.2"),
             Opt::value("--explained"),
+            Opt::flag("--linux").help(
+                "the benchmark and the baseline are of a Linux build: a regression is explained as linux_<measure>",
+            ),
         ],
     );
     let a = match parser.parse(argv) {
@@ -109,7 +126,12 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         String::new()
     };
     let version = a.get("version").unwrap_or_default();
-    let verdict = problems(&baseline, &results, version, &explained)
+    let system = if a.flag("linux") {
+        System::Linux
+    } else {
+        System::Windows
+    };
+    let verdict = problems(&baseline, &results, version, &explained, system)
         .and_then(|found| Ok((found, regressions(&baseline, &results)?.len())))
         .map_err(Crash);
     let (found, regressed) = match verdict {

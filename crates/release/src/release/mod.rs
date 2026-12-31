@@ -116,7 +116,6 @@ pub const REMADE: [&str; 5] = [
 ];
 pub const RELEASE_BANNER: &str = "branding/thoron/social/thoron-release-banner.png";
 pub const MINISIGN_PUBLIC: &str = "docs/release/keys/minisign.pub";
-pub const PERF_BASELINE: &str = "docs/perf/baseline.json";
 /// The full soak test of a release (ROADMAP Q.4). It follows the release: the release's follow-up record owes it,
 /// and the next release waits for it.
 pub const SOAK_HOURS: f64 = 8.0;
@@ -776,8 +775,8 @@ fn prepare_parser() -> Parser {
             ),
             Opt::value("--bench").help(
                 "thoron-qa bench --series 3's result for this build, which its \"version\" names; it is compared \
-                 with docs/perf/baseline.json (ROADMAP Q.3); without it the release owes the benchmark afterwards \
-                 (thoron-release follow-up)",
+                 with docs/perf/baseline.json, a Linux build's with docs/perf/baseline-linux.json (ROADMAP Q.3); \
+                 without it the release owes the benchmark afterwards (thoron-release follow-up)",
             ),
             Opt::value("--manifest-key").help("the private key file that signs the update manifest"),
             Opt::value("--manifest-public-key").help("the public key copies of Thoron hold, base64 of 32 bytes"),
@@ -1277,7 +1276,14 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     if let Some(bench) = &a.bench {
         add(
             "performance",
-            benchmark_problems(&a.repo, bench, thoron.as_deref(), &version, binary.as_deref().ok())?,
+            benchmark_problems(
+                &a.repo,
+                bench,
+                thoron.as_deref(),
+                &version,
+                binary.as_deref().ok(),
+                crate::perf_gate::System::of_variant(&a.variant),
+            )?,
         );
     }
     if let (Some(report), Some(thoron)) = (&a.perf_report, thoron.as_deref()) {

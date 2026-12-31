@@ -40,3 +40,21 @@ after 15 quiet minutes: three series, 30 starts and 5 runs of each other measure
 (`2026-11-27-baseline-thoron.json`, the same file). Start-up 317.9 ms (series 272.3, 329.5, 323.0), memory with 1 tab
 299.8 MB and with 20 tabs 661.0 MB (series within 0.9 % and 0.7 %), idle CPU 0.0 %. The gate now takes the spread of
 the series' medians as the noise of a measure measured in series (`thoron-perf-gate`).
+
+**2026-12-31: a Linux build has a baseline of its own, `baseline-linux.json`.** Windows and Linux start a process
+and count its memory in different ways (private bytes there, `Private_Clean` and `Private_Dirty` of `smaps_rollup`
+here), so a Linux build compared with `baseline.json` would pass or fail for no reason of its own. The release gate
+now compares a Linux variant with `baseline-linux.json`, and a regression there is explained in `EXPLAINED.md`
+under the measure's Linux name (`linux_startup_ms`), so a line written for Windows does not cover it
+(`thoron-perf-gate --linux`). The file is not there yet: it is the benchmark of the first Linux release's AVX2
+package, `thoron-qa bench --series 3` on Linux, kept under that name in the change that records it. That change
+says where and how it was measured: the result itself does not name its system. Both x64 Linux variants are
+compared with it, as both Windows variants are with `baseline.json`, and it is replaced only on purpose, with this
+page updated.
+
+A baseline holds all four measures of the gate, each measured in series. The release gate refuses one that does
+not, for either system: a measure the baseline does not hold is never compared, so every build would pass for it,
+and the spread of single runs hides a regression as noise.
+
+Not done: a Linux ARM64 build, when one is released, needs a baseline measured on its own processor. Until then
+it would be compared with this x64 one, as a Windows ARM64 build is with `baseline.json`.

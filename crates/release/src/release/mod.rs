@@ -580,6 +580,8 @@ pub struct Hooks<'a> {
     pub release_tags: Tags<'a>,
     /// Upstream's contributors as GitHub lists them (gh, read only); the error is the Python exception's class.
     pub fetch_contributors: Contributors<'a>,
+    /// The tags of the releases GitHub lists as published for a repository (gh, read only), drafts left out.
+    pub published_tags: Published<'a>,
     /// The docs linter's list of private strings.
     pub private_strings_file: Box<dyn Fn() -> PathBuf + 'a>,
     /// What an archive holds, listed with 7-Zip: (archive, 7-Zip).
@@ -611,6 +613,7 @@ pub type GitLog<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<changelog::Commit>, 
 pub type PatchDiff<'a> = Box<dyn Fn(&Path, &str) -> Result<[(String, Vec<String>); 3], String> + 'a>;
 pub type Tags<'a> = Box<dyn Fn(&Path) -> Result<Vec<String>, String> + 'a>;
 pub type Contributors<'a> = Box<dyn Fn(&str) -> Result<Vec<Value>, String> + 'a>;
+pub type Published<'a> = Box<dyn Fn(&str) -> Result<Vec<String>, String> + 'a>;
 pub type ArchiveList<'a> = Box<dyn Fn(&Path, &str) -> Result<Vec<String>, String> + 'a>;
 pub type ArgsCheck<'a> = Box<dyn Fn(&str, &str) -> Result<Vec<String>, String> + 'a>;
 pub type Gh<'a> = Box<dyn Fn(&[String]) -> Result<(), Error> + 'a>;
@@ -666,6 +669,7 @@ impl Default for Hooks<'_> {
             patches: Box::new(changelog::overlay_changes),
             release_tags: Box::new(version::release_tags),
             fetch_contributors: Box::new(fetch_contributors),
+            published_tags: Box::new(version::published_tags),
             private_strings_file: Box::new(thoron_docs::check::private_strings_file),
             list_archive: Box::new(package_audit::list_archive),
             check_args: Box::new(|text, platform| {
@@ -1904,6 +1908,21 @@ pub fn publish_command(a: &PublishArgs, hooks: &Hooks, out: &mut dyn Write, err:
     );
     if !problems.is_empty() {
         return Ok(report_problems(&problems, "published", out, err));
+    }
+    // Everything that can be read here passed. The records of --repo are now held against the releases GitHub
+    // lists as published: a checkout that is behind them has the tags it had then, so only GitHub can say it
+    // (P3.23). A folder that is refused above is never taken to GitHub.
+    let behind = match (hooks.published_tags)(&a.gh_repo) {
+        Ok(tags) => follow_up::behind_problems(&a.repo, &tags, &a.version),
+        Err(why) => vec![format!(
+            "the published releases of {} cannot be listed ({why}), so whether the records of --repo are behind \
+             them is not known",
+            a.gh_repo
+        )],
+    };
+    if !behind.is_empty() {
+        let behind: Vec<String> = behind.into_iter().map(|p| format!("follow-up: {p}")).collect();
+        return Ok(report_problems(&behind, "published", out, err));
     }
     publish(&a.dist, &a.version, &a.gh_repo, &*hooks.gh)?;
     let _ = writeln!(

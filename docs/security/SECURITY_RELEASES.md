@@ -372,17 +372,18 @@ Commands are run from the repository root in the build window of
       than its release's record, and one that names the variant when no record of that release or of a
       later one does: put the missing record back. `--installed-update-check` is refused on Linux, and
       `--per-user-update-check` on Windows. After a halt this gate asks for less than people need, and
-      may ask for what cannot be had: see "Halting a bad release" below. Still open beside it (ROADMAP
-      P3.23): nothing refuses a release that leaves out a variant the release before it had, so the
-      copies of that variant would get no package. That gate needs a way to say in the command that a
-      platform ends.
+      may ask for what cannot be had: see "Halting a bad release" below. A release that leaves out a
+      variant the release before it had is `publish`'s to refuse (step 14).
     - The record of what the release owes (`docs/perf/follow-up/<Thoron version>.json`, section 4.3) is
       one file for every variant, and only `prepare` writes it. Each `prepare` adds its variant to the
       record its `--repo` holds and keeps what is there, whichever platform comes first. With one
       checkout for Windows and one for Linux, copy the record the first `prepare` wrote into the other
       checkout before `prepare` runs there, and commit the record that names every variant. Nothing
       joins two records, and `publish` refuses a folder whose variant its `--repo`'s record does not
-      name.
+      name, and a folder that lacks a variant the record names: a release goes out with every variant it
+      was prepared for, or it would owe the measurements of a build nobody has. For a release without one
+      of them, delete the record by hand while the release is not published, and prepare the other
+      variants again.
     - Leave `--highlights` out when there is nothing to say by hand, `--perf-report` out when the report
       is not made yet (the release then owes it, section 4.3), and `--critical` out for class C
       and D. A `security.json` that is not a list of fixes stops `prepare` before anything is packaged.
@@ -473,9 +474,20 @@ Commands are run from the repository root in the build window of
     the record of the folder's build and variants. The draft's tag is put on the
     commit the build record names, so that commit must be on GitHub.
 
+    It also refuses a folder without a variant the release before was made for (ROADMAP P3.23): copies
+    of that variant would be offered nothing from this release on, and nobody would have decided it. The
+    release before is the newest one `--repo` holds a record of, a halted release too, since copies of it
+    are out; a record of it that cannot be read stops the release. When a variant is left out on purpose,
+    for good or for one release, say so with `--ends <variant>`, once for each, and say it in the draft's
+    notes: those copies read "Thoron `<version>` is available, but not yet for this type of computer"
+    until a release names the variant again. `--ends` with a name the release before was not made for,
+    or one the folder holds, is refused, so a name written wrongly does not pass. The release after is
+    held to the variants this one was made for.
+
     ```powershell
     thoron-release release publish --dist <release folder> --version <Thoron version> `
-        --gh-repo KuchiSofts/thoron --manifest-public-key <public key> [--repo <repository>]
+        --gh-repo KuchiSofts/thoron --manifest-public-key <public key> [--repo <repository>] `
+        [--ends <variant>]
     ```
 
     `<Thoron version>` is the `0.MINOR.PATCH` of step 8, as `prepare` printed it: the draft's tag is
@@ -529,6 +541,9 @@ stopped without a new build:
 
 The fix on Linux: the newest record that names the variant is the halted release's, so `prepare` asks for the
 evidence of the update from the halted release only (step 13 of section 3).
+
+The fix holds every variant the halted release was made for: `publish` reads them from the halted release's
+record (step 14 of section 3).
 
 - The copies that never took the halted release are still on the last good one, and nothing asks for their
   update. Before the fix is published, run the same `thoron-qa-linux linux-browser-update-check` by hand with

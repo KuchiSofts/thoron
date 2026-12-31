@@ -856,7 +856,18 @@ impl ReleaseFixture {
         clock: i64,
         calls: &RefCell<Vec<Vec<String>>>,
     ) -> (i32, String, String) {
-        self.main(&self.publish_args(dist, version, public), clock, |h| {
+        self.publish_told(&self.publish_args(dist, version, public), clock, calls)
+    }
+
+    /// publish with the arguments `args` (`publish_args` and what a test adds to them), the gh command taken by
+    /// `calls` and never run.
+    pub fn publish_told(
+        &self,
+        args: &[String],
+        clock: i64,
+        calls: &RefCell<Vec<Vec<String>>>,
+    ) -> (i32, String, String) {
+        self.main(args, clock, |h| {
             h.gh = Box::new(move |cmd: &[String]| {
                 calls.borrow_mut().push(cmd.to_vec());
                 Ok(())

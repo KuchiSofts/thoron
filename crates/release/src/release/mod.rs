@@ -835,6 +835,10 @@ fn publish_parser() -> Parser {
                 "the repository whose docs/release/keys/minisign.pub SHA256SUMS.minisig must hold with; default: \
                  the current folder",
             ),
+            Opt::append("--ends").metavar("VARIANT").help(
+                "a variant the release before was made for and this one leaves out on purpose, once for each: its \
+                 copies are offered nothing until a release names it again",
+            ),
         ],
     )
 }
@@ -983,6 +987,8 @@ pub struct PublishArgs {
     pub version: String,
     pub gh_repo: String,
     pub manifest_public_key: String,
+    /// The variants of the release before that this one leaves out on purpose (`--ends`).
+    pub ends: Vec<String>,
 }
 
 /// The program, as the Python tool's `main`: the exit status.
@@ -1029,6 +1035,7 @@ pub fn main_with(hooks: &Hooks, argv: &[String], out: &mut dyn Write, err: &mut 
                 version: a.get("--version").unwrap_or_default().to_string(),
                 gh_repo: a.get("--gh-repo").unwrap_or_default().to_string(),
                 manifest_public_key: a.get("--manifest-public-key").unwrap_or_default().to_string(),
+                ends: a.list("--ends"),
             };
             publish_command(&a, hooks, out, err)
         }
@@ -1866,6 +1873,12 @@ pub fn publish_command(a: &PublishArgs, hooks: &Hooks, out: &mut dyn Write, err:
             .into_iter()
             .map(|p| format!("follow-up: {p}")),
     );
+    // nor without a variant the release before was made for, unless --ends says that it is meant (P3.23)
+    problems.extend(
+        follow_up::left_out_problems(&a.repo, &a.dist, &a.version, &a.ends)
+            .into_iter()
+            .map(|p| format!("variants: {p}")),
+    );
     if !problems.is_empty() {
         return Ok(report_problems(&problems, "published", out, err));
     }
@@ -1876,6 +1889,15 @@ pub fn publish_command(a: &PublishArgs, hooks: &Hooks, out: &mut dyn Write, err:
          gh release edit v{0} --repo {1} --draft=false --latest --discussion-category Announcements",
         a.version, a.gh_repo
     );
+    for variant in &a.ends {
+        let _ = writeln!(
+            out,
+            "release: the draft has no package of {variant}: its copies read that Thoron {} is available, but not \
+             yet for this type of computer, until a release names {variant} again. Say in the draft's notes that \
+             it is left out",
+            a.version
+        );
+    }
     if a.dist.join(ADBLOCK_BUNDLE).is_file() {
         let _ = writeln!(
             out,

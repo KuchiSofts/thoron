@@ -5399,12 +5399,21 @@ mod linux_manifest_tests {
             fu::publish_problems(&alone.repo, &windows_dist, OWING),
             Vec::<String>::new()
         );
+        let found = fu::publish_problems(&alone.repo, &linux_dist, OWING);
+        assert_eq!(found.len(), 2, "{found:?}");
         assert_eq!(
-            fu::publish_problems(&alone.repo, &linux_dist, OWING),
-            [format!(
+            found[0],
+            format!(
                 "docs/perf/follow-up/{OWING}.json does not name {LINUX}, which the folder holds: prepare each \
                  variant with this repository"
-            )]
+            )
+        );
+        // and the variant that record does name is not in this folder
+        assert!(
+            found[1].starts_with(&format!(
+                "docs/perf/follow-up/{OWING}.json names {VARIANT}, and the folder holds no build of it: "
+            )),
+            "{found:?}"
         );
         // carried before the second prepare: one record of both, with what the first checkout recorded
         let on_windows = checkout();
@@ -5418,12 +5427,262 @@ mod linux_manifest_tests {
             assert!(record.items.contains(item), "{item:?} in {record:?}");
         }
         assert_eq!(record.binaries.get(LINUX), owed(&on_linux).binaries.get(LINUX));
-        for dist in [&windows_dist, &linux_dist] {
-            assert_eq!(
-                fu::publish_problems(&on_windows.repo, dist, OWING),
-                Vec::<String>::new()
+        // the record names both, so the release goes out as one folder of both, and neither folder alone
+        let name = fu::record_name(OWING);
+        for (dist, other) in [(&windows_dist, LINUX), (&linux_dist, VARIANT)] {
+            let found = fu::publish_problems(&on_windows.repo, dist, OWING);
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(
+                found[0].starts_with(&format!("{name} names {other}, and the folder holds no build of it: ")),
+                "{found:?}"
             );
         }
+        let both = on_windows.dist.with_file_name("dist-both");
+        fs::create_dir_all(&both).unwrap();
+        for dist in [&windows_dist, &linux_dist] {
+            for entry in fs::read_dir(dist).unwrap() {
+                let file = entry.unwrap().file_name();
+                if file.to_string_lossy().starts_with("BUILDINFO-") {
+                    fs::copy(dist.join(&file), both.join(&file)).unwrap();
+                }
+            }
+        }
+        assert_eq!(
+            fu::publish_problems(&on_windows.repo, &both, OWING),
+            Vec::<String>::new()
+        );
+    }
+}
+
+/// ROADMAP P3.23: no variant is left without a release by an oversight. `publish` holds the folder against the
+/// repository's records: the variants the release before was made for, and the ones this release was prepared
+/// for.
+mod left_out_variant_tests {
+    use super::linux_manifest_tests::{released_with, LINUX};
+    use super::*;
+    use crate::release::follow_up as fu;
+
+    const WIN_SSE4: &str = "win-x64-sse4";
+    const LINUX_SSE4: &str = "linux-x64-sse4";
+    const OLDER: &str = "0.1.12";
+    const BEFORE: &str = "0.1.13";
+    const NEW: &str = "0.1.14";
+    const AFTER: &str = "0.1.15";
+    /// The build of the releases before the one that is published, which is `BUILD`.
+    const FROM: &str = "160.0.8195.8001";
+
+    /// The record of Thoron `thoron` in `repo`, made for `variants` and owing nothing.
+    fn released(repo: &Path, thoron: &str, variants: &[&str]) {
+        let hash = "ab".repeat(32);
+        let binaries: Vec<(&str, &str)> = variants.iter().map(|v| (*v, hash.as_str())).collect();
+        let build = if thoron == NEW { BUILD } else { FROM };
+        released_with(repo, thoron, build, variants, &binaries);
+    }
+
+    /// A repository with the record of each of `releases`: its version and the variants it was made for.
+    fn books(releases: &[(&str, &[&str])]) -> Temp {
+        let repo = Temp::new("left-out-books");
+        for (thoron, variants) in releases {
+            released(repo.path(), thoron, variants);
+        }
+        repo
+    }
+
+    /// A folder with the build record of each of `variants`, which is what these gates read of a release folder.
+    fn folder(variants: &[&str]) -> Temp {
+        let dist = Temp::new("left-out-dist");
+        for variant in variants {
+            fs::write(dist.join(&format!("BUILDINFO-{BUILD}-{variant}.json")), "{}").unwrap();
+        }
+        dist
+    }
+
+    /// What the gate says of Thoron 0.1.14 in a folder of `held`, with `--ends` given for each of `ends`.
+    fn left_out(repo: &Temp, held: &[&str], ends: &[&str]) -> Vec<String> {
+        let ends: Vec<String> = ends.iter().map(|v| v.to_string()).collect();
+        fu::left_out_problems(repo.path(), folder(held).path(), NEW, &ends)
+    }
+
+    fn says(before: &str, variant: &str) -> String {
+        format!(
+            "Thoron {before}, the release before, was made for {variant}, and the folder holds no build of it: copies \
+             of {variant} would be offered nothing from this release on. Prepare it and combine it in, or give --ends \
+             {variant} when it is left out on purpose"
+        )
+    }
+
+    /// The first Linux release: Thoron 0.1.13 was made for the two Windows variants, so 0.1.14 goes out with
+    /// Linux beside them or without it. A first release has none before it.
+    #[test]
+    fn test_a_release_with_every_variant_of_the_one_before_is_published_whatever_it_adds() {
+        let repo = books(&[(BEFORE, &[VARIANT, WIN_SSE4])]);
+        for held in [&[VARIANT, WIN_SSE4][..], &[VARIANT, WIN_SSE4, LINUX, LINUX_SSE4]] {
+            assert_eq!(left_out(&repo, held, &[]), Vec::<String>::new(), "{held:?}");
+        }
+        assert_eq!(left_out(&books(&[]), &[VARIANT], &[]), Vec::<String>::new());
+    }
+
+    /// The release before is the newest one the repository holds a record of, a halted one too: copies of it are
+    /// out. An older release that was made for less excuses nothing, and the record of the release that is
+    /// published is not one before it.
+    #[test]
+    fn test_a_release_without_a_variant_of_the_one_before_is_refused() {
+        let repo = books(&[
+            (OLDER, &[VARIANT, WIN_SSE4]),
+            (BEFORE, &[VARIANT, WIN_SSE4, LINUX, LINUX_SSE4]),
+        ]);
+        assert_eq!(
+            left_out(&repo, &[VARIANT, WIN_SSE4], &[]),
+            [says(BEFORE, LINUX), says(BEFORE, LINUX_SSE4)]
+        );
+        // a folder of one variant that was never combined is held to the same
+        assert_eq!(
+            left_out(&repo, &[LINUX], &[]),
+            [says(BEFORE, LINUX_SSE4), says(BEFORE, VARIANT), says(BEFORE, WIN_SSE4)]
+        );
+        let own = books(&[(BEFORE, &[VARIANT]), (NEW, &[VARIANT, LINUX])]);
+        assert_eq!(left_out(&own, &[VARIANT], &[]), Vec::<String>::new());
+        // a later record is none before either: an older release prepared again is held to the one before it
+        let later = books(&[(BEFORE, &[VARIANT]), (AFTER, &[VARIANT, LINUX])]);
+        assert_eq!(left_out(&later, &[VARIANT], &[]), Vec::<String>::new());
+    }
+
+    /// `--ends` says that a variant is left out on purpose. A name that is no variant of the release before, or
+    /// one the folder holds, is a mistake and is not passed over. The release after is held to what that release
+    /// was made for, so the variant is not asked for again.
+    #[test]
+    fn test_ends_names_what_is_left_out_on_purpose() {
+        let repo = books(&[(BEFORE, &[VARIANT, WIN_SSE4, LINUX, LINUX_SSE4])]);
+        assert_eq!(
+            left_out(&repo, &[VARIANT, WIN_SSE4], &[LINUX, LINUX_SSE4]),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            left_out(&repo, &[VARIANT, WIN_SSE4], &[LINUX]),
+            [says(BEFORE, LINUX_SSE4)]
+        );
+        assert_eq!(
+            left_out(&repo, &[VARIANT, WIN_SSE4, LINUX], &[LINUX, "linux-x64-sse"]),
+            [
+                says(BEFORE, LINUX_SSE4),
+                format!("--ends {LINUX}: the folder holds a build of it"),
+                format!("--ends linux-x64-sse: Thoron {BEFORE}, the release before, was not made for it"),
+            ]
+        );
+        assert_eq!(
+            left_out(&books(&[]), &[VARIANT], &[LINUX]),
+            [format!(
+                "--ends {LINUX}: the repository holds no record of a release before Thoron {NEW}"
+            )]
+        );
+        let ended = books(&[(BEFORE, &[VARIANT, LINUX]), (NEW, &[VARIANT])]);
+        assert_eq!(
+            fu::left_out_problems(ended.path(), folder(&[VARIANT]).path(), AFTER, &[]),
+            Vec::<String>::new()
+        );
+    }
+
+    /// What the release before was made for must be known: a record of it that cannot be read stops the release,
+    /// whatever --ends says, and so does a folder of records that cannot be listed.
+    #[test]
+    fn test_a_release_before_that_cannot_be_read_stops_the_release() {
+        let repo = books(&[(OLDER, &[VARIANT]), (BEFORE, &[VARIANT])]);
+        fs::write(fu::record_path(repo.path(), BEFORE), "{}").unwrap();
+        let found = left_out(&repo, &[VARIANT], &[]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].starts_with(&format!("docs/perf/follow-up/{BEFORE}.json ")),
+            "{found:?}"
+        );
+        assert!(
+            found[0].ends_with(", so the variants of the release before are not known"),
+            "{found:?}"
+        );
+        assert_eq!(left_out(&repo, &[VARIANT], &[LINUX]), found);
+        // a file where the folder of the records should be is not a repository without records
+        let none = Temp::new("left-out-no-books");
+        put(&none.join(fu::FOLDER), b"");
+        assert_eq!(
+            fu::left_out_problems(none.path(), folder(&[VARIANT]).path(), NEW, &[]),
+            ["docs/perf/follow-up cannot be listed, so the variants of the release before are not known"]
+        );
+    }
+
+    /// A release goes out with every variant it was prepared for: its record names them, and each owes its own
+    /// measurements. A folder without one of them is refused while the record can still be made again.
+    #[test]
+    fn test_a_folder_without_a_variant_its_own_record_names_is_not_published() {
+        let repo = books(&[(NEW, &[VARIANT, LINUX])]);
+        let name = fu::record_name(NEW);
+        assert_eq!(
+            fu::publish_problems(repo.path(), folder(&[VARIANT, LINUX]).path(), NEW),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            fu::publish_problems(repo.path(), folder(&[VARIANT]).path(), NEW),
+            [format!(
+                "{name} names {LINUX}, and the folder holds no build of it: combine the folder of every variant \
+                 that was prepared. For a release without {LINUX}, delete {name} by hand (the release is not \
+                 published yet) and prepare the other variants again"
+            )]
+        );
+        // a folder with no build record says that, and not once more for each variant
+        let empty = Temp::new("left-out-empty");
+        let found = fu::publish_problems(repo.path(), empty.path(), NEW);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].starts_with("the folder holds no build record"), "{found:?}");
+        assert_eq!(
+            fu::left_out_problems(repo.path(), empty.path(), NEW, &[LINUX.to_string()]),
+            Vec::<String>::new()
+        );
+    }
+
+    /// The whole command: the folder of one variant is refused when the release before was made for another,
+    /// `--ends` lets it through, and the person who makes the draft is told what those copies will read.
+    #[test]
+    fn test_publish_takes_ends_and_says_what_those_copies_read() {
+        let f = ReleaseFixture::new();
+        f.set_version(BUILD, Some(NEW));
+        *f.tags.borrow_mut() = vec!["v0.1.5".into(), "v0.1.9".into(), format!("v{BEFORE}")];
+        released(&f.repo, BEFORE, &[VARIANT, LINUX]);
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), Prep::default(), |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(None);
+        let publish = |more: &[String]| {
+            let calls = RefCell::new(Vec::new());
+            let mut args = f.publish_args(None, NEW, None);
+            args.extend_from_slice(more);
+            let (code, out, err) = f.publish_told(&args, now(), &calls);
+            let asked = calls.borrow().len();
+            (code, out, err, asked)
+        };
+        let (code, out, err, asked) = publish(&[]);
+        assert_eq!((code, asked), (1, 0), "{out}{err}");
+        assert!(
+            err.contains(&format!("release: variants: {}", says(BEFORE, LINUX))),
+            "{err}"
+        );
+        assert!(out.contains("nothing was published"), "{out}");
+        let (code, out, err, asked) = publish(&argv!["--ends", LINUX]);
+        assert_eq!((code, asked), (0, 1), "{out}{err}");
+        assert!(out.contains(&format!("draft release v{NEW} created")), "{out}");
+        assert!(
+            out.contains(&format!(
+                "release: the draft has no package of {LINUX}: its copies read that Thoron {NEW} is available, but \
+                 not yet for this type of computer, until a release names {LINUX} again. Say in the draft's notes \
+                 that it is left out"
+            )),
+            "{out}"
+        );
+        // a name written wrongly is refused, and nothing is asked of GitHub
+        let (code, out, err, asked) = publish(&argv!["--ends", LINUX, "--ends", "linux-x64-avx"]);
+        assert_eq!((code, asked), (1, 0), "{out}{err}");
+        assert!(
+            err.contains(&format!(
+                "release: variants: --ends linux-x64-avx: Thoron {BEFORE}, the release before, was not made for it"
+            )),
+            "{err}"
+        );
     }
 }
 

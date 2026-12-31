@@ -1013,10 +1013,25 @@ pub fn gate_problems(repo: &Path, tags: &[String], preparing: Option<&str>) -> V
     out
 }
 
+/// The variants a release folder holds a build of: the ones its build records (BUILDINFO-<build>-<variant>.json)
+/// name.
+fn held_variants(dist: &Path) -> Vec<String> {
+    glob(dist, "BUILDINFO-*.json")
+        .iter()
+        .filter_map(|path| {
+            buildinfo_name_re()
+                .captures(&name_of(path))
+                .map(|found| found[2].to_string())
+        })
+        .collect()
+}
+
 /// Why a release folder may not become the draft of Thoron `thoron` yet: the repository holds no record of what
-/// the release owes afterwards, or the record is not of the folder's build or does not name one of its variants
-/// (the folder's build records name them). A release is not published without its books. A version that is not
-/// one is a problem too: what cannot be read as a version is never read as a release that owes nothing.
+/// the release owes afterwards, the record is not of the folder's build, or the record and the folder (its build
+/// records) do not name the same variants. A release is not published without its books, and its books are of
+/// what goes out: a variant the record names and the folder lacks would owe the measurements of a build nobody
+/// has. A version that is not one is a problem too: what cannot be read as a version is never read as a release
+/// that owes nothing.
 pub fn publish_problems(repo: &Path, dist: &Path, thoron: &str) -> Vec<String> {
     if !is_plain_version(thoron) {
         return vec![format!(
@@ -1065,6 +1080,68 @@ pub fn publish_problems(repo: &Path, dist: &Path, thoron: &str) -> Vec<String> {
             out.push(format!(
                 "{name} does not name {variant}, which the folder holds: prepare each variant with this repository"
             ));
+        }
+    }
+    // and the other way round: what the record names was prepared with this repository
+    let held = held_variants(dist);
+    if !held.is_empty() {
+        out.extend(variants.iter().filter(|v| !held.contains(v)).map(|variant| {
+            format!(
+                "{name} names {variant}, and the folder holds no build of it: combine the folder of every variant \
+                 that was prepared. For a release without {variant}, delete {name} by hand (the release is not \
+                 published yet) and prepare the other variants again"
+            )
+        }));
+    }
+    out
+}
+
+/// Why the folder would leave copies of a variant without a release (ROADMAP P3.23): the newest release before
+/// Thoron `thoron` that the repository holds a record of was made for a variant the folder holds no build of, so
+/// copies of that variant would be offered nothing from this release on, and nothing says that it is meant.
+/// `ends` names the variants that are left out on purpose (`publish --ends`); each must be one the release before
+/// was made for and the folder does not hold, so that a name written wrongly is not passed over.
+///
+/// The release before is read from the repository's records, as `linux_update_check_problems` reads it, and not
+/// from a manifest a person gives. The record of a halted release counts: copies of it are out and wait for the
+/// fix. A record that cannot be read stops the release, and so does a folder of records that cannot be listed:
+/// what the release before was made for is not known. A folder without a build record and a version that is none
+/// are `publish_problems`' to say.
+pub fn left_out_problems(repo: &Path, dist: &Path, thoron: &str, ends: &[String]) -> Vec<String> {
+    let held = held_variants(dist);
+    if held.is_empty() || !is_plain_version(thoron) {
+        return Vec::new();
+    }
+    let unknown = "so the variants of the release before are not known";
+    if records_unlisted(repo) {
+        return vec![format!("{FOLDER} cannot be listed, {unknown}")];
+    }
+    let before = newest_before(repo, Some(thoron));
+    let had = match before.as_deref().map(|version| (version, read(repo, version))) {
+        Some((version, Err(why))) => return vec![format!("{} {why}, {unknown}", record_name(version))],
+        Some((_, Ok(Some(record)))) => record.variants(),
+        _ => Vec::new(),
+    };
+    let mut out: Vec<String> = had
+        .iter()
+        .filter(|v| !held.contains(v) && !ends.contains(v))
+        .map(|variant| {
+            format!(
+                "Thoron {}, the release before, was made for {variant}, and the folder holds no build of it: copies \
+                 of {variant} would be offered nothing from this release on. Prepare it and combine it in, or give \
+                 --ends {variant} when it is left out on purpose",
+                before.as_deref().unwrap_or_default()
+            )
+        })
+        .collect();
+    for variant in ends {
+        if held.contains(variant) {
+            out.push(format!("--ends {variant}: the folder holds a build of it"));
+        } else if !had.contains(variant) {
+            out.push(match &before {
+                Some(before) => format!("--ends {variant}: Thoron {before}, the release before, was not made for it"),
+                None => format!("--ends {variant}: the repository holds no record of a release before Thoron {thoron}"),
+            });
         }
     }
     out

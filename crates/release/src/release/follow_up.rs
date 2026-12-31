@@ -1013,19 +1013,6 @@ pub fn gate_problems(repo: &Path, tags: &[String], preparing: Option<&str>) -> V
     out
 }
 
-/// The variants a release folder holds a build of: the ones its build records (BUILDINFO-<build>-<variant>.json)
-/// name.
-fn held_variants(dist: &Path) -> Vec<String> {
-    glob(dist, "BUILDINFO-*.json")
-        .iter()
-        .filter_map(|path| {
-            buildinfo_name_re()
-                .captures(&name_of(path))
-                .map(|found| found[2].to_string())
-        })
-        .collect()
-}
-
 /// Why a release folder may not become the draft of Thoron `thoron` yet: the repository holds no record of what
 /// the release owes afterwards, the record is not of the folder's build, or the record and the folder (its build
 /// records) do not name the same variants. A release is not published without its books, and its books are of

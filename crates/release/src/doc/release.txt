@@ -159,7 +159,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              their files, one SHA256SUMS, the notes with every file and one update manifest that names
              every variant, signed again (P2.12). Before it writes anything it reads the published minisign
              key, docs/release/keys/minisign.pub of --repo (the current folder unless given), and each
-             folder's SHA256SUMS.minisig must hold with it. The folders' notes must be the same apart from
+             folder's SHA256SUMS.minisig must hold with it. Each folder's update manifest must name that
+             folder's variant and no other. The folders' notes must be the same apart from
              what is each folder's own: its list of files, and the sizes of its packages and deltas (a
              folder made with --delta-from), which must be those of its own files. The release's notes
              give each variant's sizes under its name. A file several folders hold must be the same in
@@ -169,7 +170,9 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
     publish  creates the GitHub release, always as a draft, and only when SHA256SUMS is signed, the folder
              holds exactly the files SHA256SUMS lists, the build record names the draft's tag as its
              source tag, the licence bundle holds the GPL text, and the update manifest verifies with the
-             public key and names those files at the draft's addresses. The draft's tag is put on the
+             public key, names those files at the draft's addresses, and offers each variant the folder
+             holds a build record of its own packages (each kind the folder holds a package of, at that
+             variant's file) and no other variant. The draft's tag is put on the
              commit the build record names. A person reviews and publishes it (design: releases stay
              drafts). The wiki is never published from here: publish prints the commands that do it.
              SHA256SUMS.minisig must hold with docs/release/keys/minisign.pub of --repo (the current

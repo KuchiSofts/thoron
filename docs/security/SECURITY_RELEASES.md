@@ -298,7 +298,8 @@ Commands are run from the repository root in the build window of
       [--repo <repository>]`. It refuses folders whose `SHA256SUMS.minisig` does not hold with
       `docs/release/keys/minisign.pub` of `--repo` (the current folder unless given), folders of
       different builds or commits, of the same variant, with notes or manifests that differ
-      beyond their files, or with a file that is not what their `SHA256SUMS` lists; it makes one
+      beyond their files, with an update manifest that names another variant than the folder's own,
+      or with a file that is not what their `SHA256SUMS` lists; it makes one
       `SHA256SUMS`, one set of notes listing every file, and one update manifest naming every variant,
       signed, and `publish` then takes that folder. A folder made with `--delta-from` ends its notes
       with the sizes of its own packages and deltas ("Update sizes"). They are the folder's own, as its
@@ -472,7 +473,8 @@ Commands are run from the repository root in the build window of
 14. Create the draft. It refuses a release without a signed `SHA256SUMS`, with a file that
     `SHA256SUMS` does not list, with a build record whose source tag is not the draft's tag, without
     the licence bundle and its GPL text, or with an update manifest that is missing, unsigned, does not
-    verify with the public key, or names other files than the folder's. From Thoron 0.1.10 on it also
+    verify with the public key, names other files than the folder's, or does not offer each variant the
+    folder holds a build record of its own packages. From Thoron 0.1.10 on it also
     refuses a release whose `docs/perf/follow-up/<Thoron version>.json` in `--repo` is missing or is not
     the record of the folder's build and variants. The draft's tag is put on the
     commit the build record names, so that commit must be on GitHub.
@@ -489,10 +491,21 @@ Commands are run from the repository root in the build window of
     variant that is left out once is not dropped for good by an oversight. A variant Thoron is no longer
     made for at all is named on every release.
 
-    Two things `publish` does not check yet (ROADMAP P3.23). That the signed manifest names a package for
-    every variant the folder holds a build of: `prepare` and `combine` see to it, a manifest replaced by
-    hand does not, so look at the `packages` of `update.json` (section 4.1). And that the records of
-    `--repo` are not behind the releases: use a checkout with `main` and the tags fetched.
+    Copies are offered what the signed manifest names, and these gates read the folder's build records,
+    so `publish` holds the two against each other. Each variant the folder holds a build record of must
+    have its packages in the manifest: every kind the folder holds a package of (installed, portable),
+    at the address of that variant's own file. A manifest that leaves a variant or one of its packages
+    out, gives a variant the package of another, or names a variant the folder holds no build record of
+    is refused. `prepare` writes the manifest and the build record for one variant, and `combine` joins
+    the manifests of its parts once each part's manifest names that part's variant and no other. A
+    refusal here means the manifest in the folder is not the one those commands wrote for it: it was
+    copied from one part, or changed by hand and signed again.
+
+    Two things `publish` does not check yet (ROADMAP P3.23). That the records of `--repo` are not behind
+    the releases: use a checkout with `main` and the tags fetched. And that each delta the manifest names
+    is listed under the variant and kind it was made for: the check above reads the full packages.
+    `prepare` and `combine` list a variant's deltas under that variant, and a copy that is given a delta
+    which does not fit its files takes the full package.
 
     ```powershell
     thoron-release release publish --dist <release folder> --version <Thoron version> `
@@ -597,7 +610,7 @@ with `--without`, and the release after is asked for it again.
 | Nothing of the build PC in a shipped file (ROADMAP **P2.31**) | `thoron-release release prepare` | No path of the PC (the repository, the source and out folders, the home folder, the package cache, the user or computer name in a path) in the programs, the Windows browser folder, the tools, or the files of a Linux `.deb` and of its control archive, those installed packed (`*.gz`) read unpacked too; no such path in the names and link targets of the `.deb`'s members, every member owned by root by name and by number, with no pax record of its owner, and every date of its changelog in UTC |
 | A real profile survives the update (ROADMAP **Q.7**) | `thoron-qa-portable profile-rehearsal` on a copy of a real profile | The last line says the new build kept everything |
 | Signature | `thoron-release release prepare --minisign-key` (signs with the repository's own minisign code, no minisign program needed, and writes the signature only when it verifies with `docs/release/keys/minisign.pub`), then, as an independent check, `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
-| Update manifest | `thoron-release release prepare --manifest-key`, for a Windows and for a Linux release, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds and the manifest names every variant of the release; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |
+| Update manifest | `thoron-release release prepare --manifest-key`, for a Windows and for a Linux release, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds and the manifest names every variant of the release; `publish` refuses a release whose manifest is missing, unsigned, does not verify, names other files, or does not offer each variant the folder holds a build record of its own packages |
 | A person publishes | The draft on GitHub | The owner has read the notes and the file list |
 
 A check that fails stops the release. A fix exploited in the wild does not change that: an update that

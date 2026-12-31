@@ -199,17 +199,22 @@ fn buildinfo_name_re() -> &'static Regex {
     regex(&R, r"^BUILDINFO-([0-9.]+)-([a-z0-9-]+)\.json\n?\z")
 }
 
-/// The variants a release folder holds a build of: the ones its build records (BUILDINFO-<build>-<variant>.json)
-/// name.
-fn held_variants(dist: &Path) -> Vec<String> {
+/// The builds a release folder holds, by its build records (BUILDINFO-<build>-<variant>.json): the build and the
+/// variant each names.
+fn held_builds(dist: &Path) -> Vec<(String, String)> {
     glob(dist, "BUILDINFO-*.json")
         .iter()
         .filter_map(|path| {
             buildinfo_name_re()
                 .captures(&name_of(path))
-                .map(|found| found[2].to_string())
+                .map(|found| (found[1].to_string(), found[2].to_string()))
         })
         .collect()
+}
+
+/// The variants a release folder holds a build of.
+fn held_variants(dist: &Path) -> Vec<String> {
+    held_builds(dist).into_iter().map(|(_, variant)| variant).collect()
 }
 
 /// Whether `variant` looks like win-x64-avx2 (the release's own check, which the manifest's tests share).

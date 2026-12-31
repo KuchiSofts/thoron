@@ -321,19 +321,9 @@ pub fn manifest_file_problems(data: &Json, dist: &Path, gh_repo: &str, tag: &str
     Ok(out)
 }
 
-/// Why the manifest and the folder's build records do not name the same variants. Copies are offered what the
-/// manifest's `packages` name, and the gates of `publish` that ask which variants a release is made for read the
-/// build records. `prepare` and `combine` write both for the same variants; a manifest that was renewed, signed
-/// again or copied from one part by hand may name fewer, and the copies of a variant it leaves out would be
-/// offered nothing while every other gate passes. A folder without a build record is `source_tag_problems`' to
-/// say.
-pub fn manifest_variant_problems(data: &Json, dist: &Path) -> Vec<String> {
-    let held = held_variants(dist);
-    if held.is_empty() {
-        return Vec::new();
-    }
-    let named: Vec<String> = data
-        .get("packages")
+/// The variants a manifest names packages of.
+fn manifest_variants(data: &Json) -> Vec<String> {
+    data.get("packages")
         .and_then(Json::as_map)
         .map(|pairs| {
             pairs
@@ -341,23 +331,61 @@ pub fn manifest_variant_problems(data: &Json, dist: &Path) -> Vec<String> {
                 .map(|(variant, _)| variant.as_str().unwrap_or("").to_string())
                 .collect()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// Why the manifest does not offer each variant of the folder its own packages. Copies are offered what the
+/// manifest's `packages` name, and the gates of `publish` that ask which variants a release is made for read the
+/// build records, so the two are held against each other: every variant the folder holds a build record of has
+/// its packages in the manifest, each kind at the address of that variant's own file, and the manifest names no
+/// other variant. `prepare` writes both for one variant and `combine` joins the manifests of its parts. The
+/// manifest of one part in the folder of several, or one changed by hand and signed again, leaves copies with
+/// nothing, or with another variant's package, while every other gate passes: each file it names is in the
+/// folder, and its signature holds. That an entry is of its file's size and SHA-256 is `manifest_file_problems`'
+/// to say. With no build record that names a variant there is nothing to hold the manifest against, and
+/// `follow_up::publish_problems` refuses such a folder (from Thoron 0.1.10 on, when a release owes a record).
+pub fn manifest_variant_problems(data: &Json, dist: &Path, gh_repo: &str, tag: &str) -> Vec<String> {
+    let held = held_builds(dist);
+    if held.is_empty() {
+        return Vec::new();
+    }
     let manifest = mf::MANIFEST_NAME;
-    let mut out: Vec<String> = held
-        .iter()
-        .filter(|variant| !named.contains(variant))
-        .map(|variant| {
-            format!(
+    let mut out = Vec::new();
+    for (build, variant) in &held {
+        let Some(kinds) = data.get("packages").and_then(|packages| packages.get(variant.as_str())) else {
+            out.push(format!(
                 "{manifest} names no package of {variant}, which the folder holds a build of: copies of {variant} \
-                 would be offered nothing by this release. Keep the manifest that prepare or combine wrote for \
-                 this folder"
-            )
-        })
-        .collect();
+                 would be offered nothing by this release. A release folder keeps the manifest that prepare or \
+                 combine wrote for it"
+            ));
+            continue;
+        };
+        for (kind, name) in package_names(build, variant) {
+            let named = kinds
+                .get(kind)
+                .and_then(|package| package.get("full"))
+                .and_then(|full| full.get("url"))
+                .and_then(Json::as_str);
+            match named {
+                None if dist.join(&name).is_file() => out.push(format!(
+                    "{manifest} names no {kind} package of {variant}, and the folder holds {name}: those copies \
+                     would be offered nothing by this release"
+                )),
+                Some(url) if url != download_url(gh_repo, tag, &name) => out.push(format!(
+                    "{manifest} gives the {kind} copies of {variant} {}, and their package is {name}",
+                    url.rsplit('/').next().unwrap_or(url)
+                )),
+                _ => {}
+            }
+        }
+    }
     out.extend(
-        named.iter().filter(|variant| !held.contains(variant)).map(|variant| {
-            format!("{manifest} names packages of {variant}, and the folder holds no build record of it")
-        }),
+        manifest_variants(data)
+            .iter()
+            .filter(|variant| !held.iter().any(|(_, held)| held == *variant))
+            .map(|variant| {
+                format!("{manifest} names packages of {variant}, and the folder holds no build record of it")
+            }),
     );
     out
 }
@@ -405,7 +433,7 @@ pub fn signed_manifest_problems(
     let stale = mf::freshness(&data, &channel, 0, now, mf::CLOCK_SKEW_SECONDS)?;
     let mut out: Vec<String> = stale.into_iter().map(|(_, text)| text).collect();
     out.extend(manifest_file_problems(&data, dist, gh_repo, tag)?);
-    out.extend(manifest_variant_problems(&data, dist));
+    out.extend(manifest_variant_problems(&data, dist, gh_repo, tag));
     Ok(out)
 }
 
@@ -566,16 +594,7 @@ pub fn publish(
 
 /// The version and the variant of a single-variant release folder (its one build record), or None.
 pub fn variant_of(folder: &Path) -> Option<(String, String)> {
-    let found: Vec<(String, String)> = glob(folder, "BUILDINFO-*.json")
-        .iter()
-        .filter_map(|p| {
-            let name = name_of(p);
-            buildinfo_name_re()
-                .captures(&name)
-                .map(|m| (m[1].to_string(), m[2].to_string()))
-        })
-        .collect();
-    match found.as_slice() {
+    match held_builds(folder).as_slice() {
         [one] => Some(one.clone()),
         _ => None,
     }
@@ -766,7 +785,22 @@ pub fn combine_problems(
         });
         let verified = read.and_then(|(raw, sig)| mf::verify(&raw, &sig, public_key, &hosts).map_err(Error::from));
         match verified {
-            Ok(data) => manifests.push(data),
+            Ok(data) => {
+                // the manifest of another part verifies too, and its packages would be joined in for this one
+                let named = manifest_variants(&data);
+                if named != [variant.clone()] {
+                    out.push(format!(
+                        "{name}: its update manifest names {}, and the folder is of {variant}: it is not the \
+                         manifest prepare wrote for this folder",
+                        if named.is_empty() {
+                            "no variant".to_string()
+                        } else {
+                            named.join(", ")
+                        }
+                    ));
+                }
+                manifests.push(data)
+            }
             Err(error) => out.push(format!(
                 "{name}: its update manifest does not verify with the public key ({})",
                 class_name(&error)

@@ -2362,10 +2362,9 @@ mod combine_tests {
     }
 
     /// Copies are offered what the signed manifest names, and the gates of publish read the folder's build
-    /// records. A combined folder with the manifest of one part (renewed, signed again or copied by hand) holds a
-    /// build its copies would not be offered: every file the manifest names is there and its signature holds, so
-    /// nothing else refuses it. The other way round, a manifest that names a variant the folder holds no build
-    /// record of is refused too.
+    /// records. A combined folder with the manifest of one of its parts holds a build its copies would not be
+    /// offered: every file the manifest names is there and its signature holds, so nothing else refuses it. The
+    /// other way round, a manifest that names a variant the folder holds no build record of is refused too.
     #[test]
     fn test_a_folder_whose_manifest_names_other_variants_than_its_builds_is_not_published() {
         let f = ReleaseFixture::new();
@@ -2399,8 +2398,8 @@ mod combine_tests {
             problems,
             [
                 "release: update manifest: update.json names no package of win-x64-sse4, which the folder holds a \
-              build of: copies of win-x64-sse4 would be offered nothing by this release. Keep the manifest that \
-              prepare or combine wrote for this folder"
+              build of: copies of win-x64-sse4 would be offered nothing by this release. A release folder keeps the \
+              manifest that prepare or combine wrote for it"
             ],
             "{err}"
         );
@@ -2415,6 +2414,134 @@ mod combine_tests {
                  build record of it"
             ),
             "{err}"
+        );
+    }
+
+    /// A part that holds the manifest of another part is refused: that manifest verifies too, and combine would
+    /// join its packages in for this part, so the release's manifest would leave this part's variant out.
+    #[test]
+    fn test_a_part_with_the_manifest_of_another_part_is_not_combined() {
+        let f = ReleaseFixture::new();
+        let (avx2, sse4) = two(&f);
+        for name in [mf::MANIFEST_NAME, mf::SIGNATURE_NAME] {
+            fs::copy(avx2.join(name), sse4.join(name)).unwrap();
+        }
+        let (code, out, err) = combine_with(&f, &[&avx2, &sse4], &argv!["--repo", f.repo], now());
+        assert_eq!(code, 1, "{out}{err}");
+        let problems: Vec<&str> = err.lines().filter(|line| line.starts_with("release: ")).collect();
+        assert_eq!(
+            problems,
+            [
+                "release: dist-sse4: its update manifest names win-x64-avx2, and the folder is of win-x64-sse4: it is \
+              not the manifest prepare wrote for this folder"
+            ],
+            "{err}"
+        );
+        assert!(!f.dist.with_file_name("dist-all").exists());
+    }
+
+    /// The manifest offers each variant of the folder its own packages: each kind the folder holds a package of,
+    /// at the address of that variant's own file, and no variant the folder holds no build record of. A manifest
+    /// changed by hand and signed again passes the signature and has every file it names in the folder.
+    #[test]
+    fn test_the_manifest_offers_each_variant_of_the_folder_its_own_packages() {
+        fn own(variant: &str) -> Vec<(&str, &'static str, String)> {
+            rel::package_names(BUILD, variant)
+                .into_iter()
+                .map(|(kind, name)| (variant, kind, name))
+                .collect()
+        }
+        let (repo, tag) = ("KuchiSofts/thoron", "v0.1.2");
+        let (avx2, sse4, linux) = ("win-x64-avx2", "win-x64-sse4", "linux-x64-avx2");
+        let dist = Temp::new("manifest-variants");
+        for variant in [avx2, sse4, linux] {
+            put(&dist.join(&format!("BUILDINFO-{BUILD}-{variant}.json")), b"{}");
+            for (_, _, name) in own(variant) {
+                put(&dist.join(&name), b"package");
+            }
+        }
+        // a manifest with the packages given: the variant, the kind and the file of each
+        let manifest = |entries: &[(&str, &str, String)]| {
+            let mut packages: Vec<(&str, Vec<String>)> = Vec::new();
+            for (variant, kind, name) in entries {
+                let entry = format!(
+                    r#""{kind}": {{"full": {{"url": "{}"}}}}"#,
+                    rel::download_url(repo, tag, name)
+                );
+                match packages.iter_mut().find(|(named, _)| named == variant) {
+                    Some((_, kinds)) => kinds.push(entry),
+                    None => packages.push((variant, vec![entry])),
+                }
+            }
+            let packages: Vec<String> = packages
+                .iter()
+                .map(|(variant, kinds)| format!(r#""{variant}": {{{}}}"#, kinds.join(", ")))
+                .collect();
+            pyjson::loads(&format!(r#"{{"packages": {{{}}}}}"#, packages.join(", "))).unwrap()
+        };
+        let problems = |entries: &[(&str, &str, String)]| {
+            rel::manifest_variant_problems(&manifest(entries), dist.path(), repo, tag)
+        };
+        let all: Vec<(&str, &str, String)> = [avx2, sse4, linux].into_iter().flat_map(own).collect();
+        assert_eq!(problems(&all), Vec::<String>::new());
+        let name_of = |variant: &str, kind: &str| {
+            own(variant)
+                .into_iter()
+                .find(|(_, k, _)| *k == kind)
+                .map(|(_, _, name)| name)
+                .unwrap()
+        };
+        // one kind of one variant is left out, and its package is in the folder
+        let no_portable: Vec<(&str, &str, String)> = all
+            .iter()
+            .filter(|(variant, kind, _)| !(*variant == sse4 && *kind == "portable"))
+            .cloned()
+            .collect();
+        let portable = name_of(sse4, "portable");
+        assert_eq!(
+            problems(&no_portable),
+            [format!(
+                "update.json names no portable package of {sse4}, and the folder holds {portable}: those copies \
+                 would be offered nothing by this release"
+            )]
+        );
+        // a release made without that kind of package names none
+        fs::remove_file(dist.join(&portable)).unwrap();
+        assert_eq!(problems(&no_portable), Vec::<String>::new());
+        put(&dist.join(&portable), b"package");
+        // one kind of one variant is given the package of another variant
+        let theirs = name_of(avx2, "installed");
+        let crossed: Vec<(&str, &str, String)> = all
+            .iter()
+            .map(|(variant, kind, name)| {
+                let name = if *variant == sse4 && *kind == "installed" {
+                    theirs.clone()
+                } else {
+                    name.clone()
+                };
+                (*variant, *kind, name)
+            })
+            .collect();
+        assert_eq!(
+            problems(&crossed),
+            [format!(
+                "update.json gives the installed copies of {sse4} {theirs}, and their package is {}",
+                name_of(sse4, "installed")
+            )]
+        );
+        // a variant the folder holds no build record of
+        fs::remove_file(dist.join(&format!("BUILDINFO-{BUILD}-{linux}.json"))).unwrap();
+        assert_eq!(
+            problems(&all),
+            [format!(
+                "update.json names packages of {linux}, and the folder holds no build record of it"
+            )]
+        );
+        // with no build record at all there is nothing to hold the manifest against; other gates refuse that
+        let bare = Temp::new("manifest-variants-bare");
+        assert_eq!(
+            rel::manifest_variant_problems(&manifest(&all), bare.path(), repo, tag),
+            Vec::<String>::new()
         );
     }
 

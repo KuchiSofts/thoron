@@ -1088,60 +1088,73 @@ pub fn publish_problems(repo: &Path, dist: &Path, thoron: &str) -> Vec<String> {
         out.extend(variants.iter().filter(|v| !held.contains(v)).map(|variant| {
             format!(
                 "{name} names {variant}, and the folder holds no build of it: combine the folder of every variant \
-                 that was prepared. For a release without {variant}, delete {name} by hand (the release is not \
-                 published yet) and prepare the other variants again"
+                 that was prepared. For a release without {variant}, delete {name} by hand in every checkout (the \
+                 release is not published yet), prepare the other variants again, and give publish --without \
+                 {variant} when an earlier release was made for it"
             )
         }));
     }
     out
 }
 
-/// Why the folder would leave copies of a variant without a release (ROADMAP P3.23): the newest release before
-/// Thoron `thoron` that the repository holds a record of was made for a variant the folder holds no build of, so
-/// copies of that variant would be offered nothing from this release on, and nothing says that it is meant.
-/// `ends` names the variants that are left out on purpose (`publish --ends`); each must be one the release before
-/// was made for and the folder does not hold, so that a name written wrongly is not passed over.
+/// Why the folder would leave copies of a variant without a release (ROADMAP P3.23): a release before Thoron
+/// `thoron` was made for a variant the folder holds no build of, so copies of that variant would be offered
+/// nothing by this release, and nothing says that it is meant. `without` names the variants that are left out on
+/// purpose (`publish --without`); each must be one an earlier release was made for and the folder does not hold,
+/// so that a name written wrongly is not passed over.
 ///
-/// The release before is read from the repository's records, as `linux_update_check_problems` reads it, and not
-/// from a manifest a person gives. The record of a halted release counts: copies of it are out and wait for the
-/// fix. A record that cannot be read stops the release, and so does a folder of records that cannot be listed:
-/// what the release before was made for is not known. A folder without a build record and a version that is none
-/// are `publish_problems`' to say.
-pub fn left_out_problems(repo: &Path, dist: &Path, thoron: &str, ends: &[String]) -> Vec<String> {
+/// Every earlier release counts, not the newest alone, and nothing remembers a `--without`: a variant that was
+/// left out of one release (an urgent release whose other variants follow, a fix while one platform's package
+/// cannot be made) is asked for again by the next. Held to the newest release alone, the release after such a
+/// one would drop the variant for good without anybody deciding it.
+///
+/// What the earlier releases were made for is read from the repository's records, as `releases_before_with`
+/// reads it for one variant, and not from a manifest a person gives. The record of a halted release counts:
+/// copies of it are out and wait for the fix. A record that cannot be read stops the release, and so does a
+/// folder of records that cannot be listed: what the earlier releases were made for is not known. A folder
+/// without a build record and a version that is none are `publish_problems`' to say.
+pub fn left_out_problems(repo: &Path, dist: &Path, thoron: &str, without: &[String]) -> Vec<String> {
     let held = held_variants(dist);
     if held.is_empty() || !is_plain_version(thoron) {
         return Vec::new();
     }
-    let unknown = "so the variants of the release before are not known";
+    let unknown = "so what the releases before were made for is not known";
     if records_unlisted(repo) {
         return vec![format!("{FOLDER} cannot be listed, {unknown}")];
     }
-    let before = newest_before(repo, Some(thoron));
-    let had = match before.as_deref().map(|version| (version, read(repo, version))) {
-        Some((version, Err(why))) => return vec![format!("{} {why}, {unknown}", record_name(version))],
-        Some((_, Ok(Some(record)))) => record.variants(),
-        _ => Vec::new(),
-    };
-    let mut out: Vec<String> = had
+    let (mut versions, _) = records_below(repo, Some(thoron));
+    versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());
+    // each variant a release before was made for, with the newest such release
+    let mut newest: BTreeMap<String, String> = BTreeMap::new();
+    let mut unread = Vec::new();
+    for version in versions {
+        match read(repo, &version) {
+            Ok(Some(record)) => newest.extend(record.variants().into_iter().map(|v| (v, version.clone()))),
+            Ok(None) => {}
+            Err(why) => unread.push(format!("{} {why}, {unknown}", record_name(&version))),
+        }
+    }
+    if !unread.is_empty() {
+        return unread;
+    }
+    let mut out: Vec<String> = newest
         .iter()
-        .filter(|v| !held.contains(v) && !ends.contains(v))
-        .map(|variant| {
+        .filter(|(variant, _)| !held.contains(variant) && !without.contains(variant))
+        .map(|(variant, version)| {
             format!(
-                "Thoron {}, the release before, was made for {variant}, and the folder holds no build of it: copies \
-                 of {variant} would be offered nothing from this release on. Prepare it and combine it in, or give \
-                 --ends {variant} when it is left out on purpose",
-                before.as_deref().unwrap_or_default()
+                "Thoron {version} is the newest release made for {variant}, and the folder holds no build of it: \
+                 copies of {variant} would be offered nothing by this release. Prepare it and combine it in, or \
+                 give --without {variant} when it is left out on purpose"
             )
         })
         .collect();
-    for variant in ends {
+    for variant in without {
         if held.contains(variant) {
-            out.push(format!("--ends {variant}: the folder holds a build of it"));
-        } else if !had.contains(variant) {
-            out.push(match &before {
-                Some(before) => format!("--ends {variant}: Thoron {before}, the release before, was not made for it"),
-                None => format!("--ends {variant}: the repository holds no record of a release before Thoron {thoron}"),
-            });
+            out.push(format!("--without {variant}: the folder holds a build of it"));
+        } else if !newest.contains_key(variant) {
+            out.push(format!(
+                "--without {variant}: no release before Thoron {thoron} was made for it"
+            ));
         }
     }
     out

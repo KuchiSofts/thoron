@@ -373,7 +373,7 @@ Commands are run from the repository root in the build window of
       later one does: put the missing record back. `--installed-update-check` is refused on Linux, and
       `--per-user-update-check` on Windows. After a halt this gate asks for less than people need, and
       may ask for what cannot be had: see "Halting a bad release" below. A release that leaves out a
-      variant the release before it had is `publish`'s to refuse (step 14).
+      variant an earlier release had is `publish`'s to refuse (step 14).
     - The record of what the release owes (`docs/perf/follow-up/<Thoron version>.json`, section 4.3) is
       one file for every variant, and only `prepare` writes it. Each `prepare` adds its variant to the
       record its `--repo` holds and keeps what is there, whichever platform comes first. With one
@@ -382,8 +382,9 @@ Commands are run from the repository root in the build window of
       joins two records, and `publish` refuses a folder whose variant its `--repo`'s record does not
       name, and a folder that lacks a variant the record names: a release goes out with every variant it
       was prepared for, or it would owe the measurements of a build nobody has. For a release without one
-      of them, delete the record by hand while the release is not published, and prepare the other
-      variants again.
+      of them, delete the record by hand in every checkout while the release is not published, prepare
+      the other variants again, and give `publish` `--without <variant>` when an earlier release was made
+      for it (step 14).
     - Leave `--highlights` out when there is nothing to say by hand, `--perf-report` out when the report
       is not made yet (the release then owes it, section 4.3), and `--critical` out for class C
       and D. A `security.json` that is not a list of fixes stops `prepare` before anything is packaged.
@@ -474,20 +475,26 @@ Commands are run from the repository root in the build window of
     the record of the folder's build and variants. The draft's tag is put on the
     commit the build record names, so that commit must be on GitHub.
 
-    It also refuses a folder without a variant the release before was made for (ROADMAP P3.23): copies
-    of that variant would be offered nothing from this release on, and nobody would have decided it. The
-    release before is the newest one `--repo` holds a record of, a halted release too, since copies of it
-    are out; a record of it that cannot be read stops the release. When a variant is left out on purpose,
-    for good or for one release, say so with `--ends <variant>`, once for each, and say it in the draft's
-    notes: those copies read "Thoron `<version>` is available, but not yet for this type of computer"
-    until a release names the variant again. `--ends` with a name the release before was not made for,
-    or one the folder holds, is refused, so a name written wrongly does not pass. The release after is
-    held to the variants this one was made for.
+    It also refuses a folder without a variant an earlier release was made for (ROADMAP P3.23): copies
+    of that variant would be offered nothing by this release, and nobody would have decided it. What the
+    earlier releases were made for is read from the records `--repo` holds, of every version below this
+    one and of a halted release too, since copies of it are out; a record that cannot be read stops the
+    release. When a variant is left out on purpose, say so with `--without <variant>`, once for each, and
+    say it in the draft's notes: those copies read "Thoron `<version>` is available, but not yet for this
+    type of computer". `--without` with a name no earlier release was made for, or one the folder holds,
+    is refused, so a name written wrongly does not pass. Nothing remembers it: the release after is asked
+    for the variant again, so a variant that is left out once is not dropped for good by an oversight. A
+    variant Thoron is no longer made for at all is named on every release.
+
+    Two things `publish` does not check yet (ROADMAP P3.23). That the signed manifest names a package for
+    every variant the folder holds a build of: `prepare` and `combine` see to it, a manifest replaced by
+    hand does not, so look at the `packages` of `update.json` (section 4.1). And that the records of
+    `--repo` are not behind the releases: use a checkout with `main` and the tags fetched.
 
     ```powershell
     thoron-release release publish --dist <release folder> --version <Thoron version> `
         --gh-repo KuchiSofts/thoron --manifest-public-key <public key> [--repo <repository>] `
-        [--ends <variant>]
+        [--without <variant>]
     ```
 
     `<Thoron version>` is the `0.MINOR.PATCH` of step 8, as `prepare` printed it: the draft's tag is
@@ -542,8 +549,9 @@ stopped without a new build:
 The fix on Linux: the newest record that names the variant is the halted release's, so `prepare` asks for the
 evidence of the update from the halted release only (step 13 of section 3).
 
-The fix holds every variant the halted release was made for: `publish` reads them from the halted release's
-record (step 14 of section 3).
+The fix holds every variant an earlier release was made for, the halted release among them: `publish` reads
+them from the records (step 14 of section 3). A variant whose package cannot be made for the fix is named
+with `--without`, and the release after is asked for it again.
 
 - The copies that never took the halted release are still on the last good one, and nothing asks for their
   update. Before the fix is published, run the same `thoron-qa-linux linux-browser-update-check` by hand with
@@ -599,6 +607,8 @@ damages a profile or ships without its sandbox is worse than a late one.
 - The long verification of features the update did not touch. What it finds becomes a known issue or
   the next release.
 - The SSE4, Linux and ARM64 variants: they follow the first variant as they pass the same checks.
+  `publish` is told of each with `--without <variant>` (step 14 of section 3), and asks for it again at
+  the release after.
 - Wiki pages other than the version.
 
 Each thing left out is named in the tracking issue and done within 14 days.

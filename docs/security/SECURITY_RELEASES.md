@@ -262,7 +262,9 @@ Commands are run from the repository root in the build window of
     new build on the difference beyond the noise of both while never passing a solo leak unless the baseline
     fails solo too, ROADMAP Q.17; `prepare --soak` checks `Baseline build` and `baseline_binary_sha256` against
     the newest earlier follow-up record's `build` and `binaries[<variant>]`, still accepts a solo report when no
-    previous release exists, and keeps the 8 hour follow-up soak as a solo run without `--baseline`), and it stops while the release before, or any release below this
+    previous release exists or the newest one was not made for the variant (a new variant, or one that comes
+    back after a release without it: give a solo report then, as a paired one cannot be held against that
+    record), and keeps the 8 hour follow-up soak as a solo run without `--baseline`), and it stops while the release before, or any release below this
     one that has a record in `docs/perf/follow-up/`, still owes one of its long measurements (section 4.3).
     It also refuses evidence that did not run the build's own browser binary, a launcher or an updater that
     is older than the version, a `ThoronSetup.exe` of another version, and an installer or a browser folder
@@ -478,13 +480,14 @@ Commands are run from the repository root in the build window of
     It also refuses a folder without a variant an earlier release was made for (ROADMAP P3.23): copies
     of that variant would be offered nothing by this release, and nobody would have decided it. What the
     earlier releases were made for is read from the records `--repo` holds, of every version below this
-    one and of a halted release too, since copies of it are out; a record that cannot be read stops the
-    release. When a variant is left out on purpose, say so with `--without <variant>`, once for each, and
-    say it in the draft's notes: those copies read "Thoron `<version>` is available, but not yet for this
-    type of computer". `--without` with a name no earlier release was made for, or one the folder holds,
-    is refused, so a name written wrongly does not pass. Nothing remembers it: the release after is asked
-    for the variant again, so a variant that is left out once is not dropped for good by an oversight. A
-    variant Thoron is no longer made for at all is named on every release.
+    one and of a halted release too, since copies of it are out; a record that cannot be read, or a file
+    of that folder that is named for no version, stops the release. When a variant is left out on
+    purpose, say so with `--without <variant>`, once for each, and say it in the draft's notes: those
+    copies read "Thoron `<version>` is available, but not yet for this type of computer". `--without`
+    with a name no earlier release was made for, or one the folder holds, is refused, so a name written
+    wrongly does not pass. Nothing remembers it: the release after is asked for the variant again, so a
+    variant that is left out once is not dropped for good by an oversight. A variant Thoron is no longer
+    made for at all is named on every release.
 
     Two things `publish` does not check yet (ROADMAP P3.23). That the signed manifest names a package for
     every variant the folder holds a build of: `prepare` and `combine` see to it, a manifest replaced by
@@ -607,8 +610,8 @@ damages a profile or ships without its sandbox is worse than a late one.
 - The long verification of features the update did not touch. What it finds becomes a known issue or
   the next release.
 - The SSE4, Linux and ARM64 variants: they follow the first variant as they pass the same checks.
-  `publish` is told of each with `--without <variant>` (step 14 of section 3), and asks for it again at
-  the release after.
+  `publish` is told of each one an earlier release was made for with `--without <variant>` (step 14 of
+  section 3), and asks for it again at the release after. A variant that was never released needs no word.
 - Wiki pages other than the version.
 
 Each thing left out is named in the tracking issue and done within 14 days.
@@ -737,7 +740,7 @@ and the cause becomes a roadmap task.
 [ ] thoron-qa-portable profile-rehearsal on a copy of a real profile: everything kept
 [ ] thoron-release follow-up check --repo .: the release before owes nothing
 [ ] Every report given to prepare was taken after the build was last made (a build made again: run them again)
-[ ] thoron-qa-browser soak on this build, 1 h or more (--duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>; solo still accepted when no previous release exists): SOAK: PASSED, given to prepare --soak
+[ ] thoron-qa-browser soak on this build, 1 h or more (--duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>; solo still accepted when no previous release exists or the newest one was not made for the variant): SOAK: PASSED, given to prepare --soak
 [ ] thoron-qa bench (offline) compared with the last release, given to prepare --bench, or owed afterwards
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
 [ ] Windows, the first release on a new Chromium major version: sandbox-thoron-setup-check --older runs, shutdown

@@ -5619,8 +5619,8 @@ mod left_out_variant_tests {
     }
 
     /// What the releases before were made for must be known: a record of one that cannot be read stops the
-    /// release, the newest and an older one alike and whatever --without says, and so does a folder of records
-    /// that cannot be listed.
+    /// release, the newest and an older one alike and whatever --without says, and so do a record under a name
+    /// that is no version and a folder of records that cannot be listed.
     #[test]
     fn test_a_release_before_that_cannot_be_read_stops_the_release() {
         let unknown = ", so what the releases before were made for is not known";
@@ -5636,10 +5636,27 @@ mod left_out_variant_tests {
                     line.starts_with(&format!("docs/perf/follow-up/{thoron}.json ")),
                     "{found:?}"
                 );
-                assert!(line.ends_with(unknown), "{found:?}");
+                assert!(
+                    line.ends_with(&format!("{unknown}: put it right from the repository's history")),
+                    "{found:?}"
+                );
             }
             assert_eq!(left_out(&repo, &[VARIANT], &[LINUX]), found);
         }
+        // a record copied under a name that is no version is not read as one, and is not passed over either
+        let misnamed = books(&[(OLDER, &[VARIANT]), (BEFORE, &[VARIANT, LINUX])]);
+        fs::rename(
+            fu::record_path(misnamed.path(), BEFORE),
+            misnamed.join(fu::FOLDER).join("v0.1.13.json"),
+        )
+        .unwrap();
+        assert_eq!(
+            left_out(&misnamed, &[VARIANT], &[]),
+            [format!(
+                "docs/perf/follow-up/v0.1.13.json is named for no Thoron version{unknown}: the folder holds the \
+                 records of releases only"
+            )]
+        );
         // a file where the folder of the records should be is not a repository without records
         let none = Temp::new("left-out-no-books");
         put(&none.join(fu::FOLDER), b"");

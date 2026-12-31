@@ -1110,7 +1110,8 @@ pub fn publish_problems(repo: &Path, dist: &Path, thoron: &str) -> Vec<String> {
 ///
 /// What the earlier releases were made for is read from the repository's records, as `releases_before_with`
 /// reads it for one variant, and not from a manifest a person gives. The record of a halted release counts:
-/// copies of it are out and wait for the fix. A record that cannot be read stops the release, and so does a
+/// copies of it are out and wait for the fix. A record that cannot be read stops the release, and so do a file
+/// of the folder that is named for no version (a record copied under another name would be passed over) and a
 /// folder of records that cannot be listed: what the earlier releases were made for is not known. A folder
 /// without a build record and a version that is none are `publish_problems`' to say.
 pub fn left_out_problems(repo: &Path, dist: &Path, thoron: &str, without: &[String]) -> Vec<String> {
@@ -1122,16 +1123,27 @@ pub fn left_out_problems(repo: &Path, dist: &Path, thoron: &str, without: &[Stri
     if records_unlisted(repo) {
         return vec![format!("{FOLDER} cannot be listed, {unknown}")];
     }
-    let (mut versions, _) = records_below(repo, Some(thoron));
+    let (mut versions, unnamed) = records_below(repo, Some(thoron));
     versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());
     // each variant a release before was made for, with the newest such release
     let mut newest: BTreeMap<String, String> = BTreeMap::new();
-    let mut unread = Vec::new();
+    let mut unread: Vec<String> = unnamed
+        .iter()
+        .map(|file| {
+            format!(
+                "{FOLDER}/{file} is named for no Thoron version, {unknown}: the folder holds the records of releases \
+                 only"
+            )
+        })
+        .collect();
     for version in versions {
         match read(repo, &version) {
             Ok(Some(record)) => newest.extend(record.variants().into_iter().map(|v| (v, version.clone()))),
             Ok(None) => {}
-            Err(why) => unread.push(format!("{} {why}, {unknown}", record_name(&version))),
+            Err(why) => unread.push(format!(
+                "{} {why}, {unknown}: put it right from the repository's history",
+                record_name(&version)
+            )),
         }
     }
     if !unread.is_empty() {

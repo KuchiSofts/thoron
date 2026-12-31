@@ -407,8 +407,10 @@ thoron-release release publish --dist <release folder> --version <Thoron version
   (`--update-check` and `--per-user-update-check`). The repository decides which release that was, by the
   newest record of an earlier version (`docs/perf/follow-up/`) that names the variant. A
   `--previous-manifest` of a later release than the newest record of an earlier version, or of another
-  build than its release's record, is refused, and so is one that names the variant when no record of that
-  release or a later one does; `--first-manifest` does not get a release past the record
+  build than its release's record, is refused. So is one of an earlier release, which is a halt or not the
+  channel's current manifest, unless `--halted <the manifest the halt replaced>` shows it to be the halt,
+  and one that names the variant when the newest record up to its release that names it is of an earlier
+  one; `--first-manifest` does not get a release past the record
   ([`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), step 13).
   `--critical` marks a security release; `--channel` and `--manifest-days` change `stable` and 30 days.
 - `--previous-manifest` is the manifest this one replaces. The first manifest of a channel is made with
@@ -473,7 +475,10 @@ thoron-update-manifest example --out example.json
   copy that already took the bad release reads a lower version, which is `downgrade`, and is never sent
   back (threat model U3, U11). The halt names only the good release, so the first release after it is
   signed with `--halted <the bad release's manifest>` as well: its build and Thoron versions must be above
-  the halted release's, or the copies on that release would never take it. The procedure is in
+  the halted release's, or the copies on that release would never take it. `thoron-release release prepare`
+  takes the same option beside `--previous-manifest <the halt>`, and also refuses a manifest before it that
+  is not a halt of the one `--halted` names; a Linux fix is asked for the update from the good release and
+  from each halted one (`--halted-update-check`, `--halted-per-user-update-check`). The procedure is in
   [`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), section 3. From Thoron 0.1.11 the About page
   of a copy on the halted release says that its version is newer than the release Thoron offers now (for
   example because it was halted) and that the fix or the next release comes through updates, and such a

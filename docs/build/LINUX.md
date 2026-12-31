@@ -232,6 +232,9 @@ release's `.deb`, and `--archive` must be of the same variant and a higher versi
 that runs must be the package's own, by its SHA-256, and `--evidence <file>` writes the run down, a failed one too.
 From a variant's second release on, `thoron-release release prepare` asks for that file of both runs: `--update-check`
 takes the plain one, `--per-user-update-check` the one with `--per-user` (`docs/security/SECURITY_RELEASES.md`, step 13).
+The fix after a halted release is asked for both runs twice: from the last good release with these two options, and
+from the halted release with `--halted-update-check` and `--halted-per-user-update-check` (the same file, "Halting a
+bad release").
 A build with the staged take-up (from Thoron 0.1.11) waits its turn first: the check gives the copy a share of 1
 in its take-up record (`Update/take-up`), so the About page says it installs by itself within 48 hours and the
 package is not asked for, and then presses Check again; the timer's run first ends by itself and installs

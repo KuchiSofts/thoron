@@ -371,12 +371,14 @@ Commands are run from the repository root in the build window of
       current `main`, with the tags fetched. The manifest of a Windows folder, an older manifest or
       `--first-manifest` does not get a release past the record. A `--previous-manifest` of a later
       release than the newest record of an earlier version is refused, whatever variants it names: the
-      records of the checkout are behind, so update it and fetch the tags. So is one of another build
-      than its release's record, and one that names the variant when no record of that release or of a
-      later one does: put the missing record back. `--installed-update-check` is refused on Linux, and
-      `--per-user-update-check` on Windows. After a halt this gate asks for less than people need, and
-      may ask for what cannot be had: see "Halting a bad release" below. A release that leaves out a
-      variant an earlier release had is `publish`'s to refuse (step 14).
+      records of the checkout are behind, so update it and fetch the tags. One of an earlier release is
+      refused too: it is the halt of the newest release, which `--halted` shows, or it is not the
+      channel's current manifest. So is one of another build than its release's record, and one that
+      names the variant when the newest record up to its release that names it is of an earlier one: put
+      the missing record back. `--installed-update-check` is refused on Linux, and
+      `--per-user-update-check` on Windows. After a halt two releases have copies out and the gate asks
+      for the update from each; it may still ask for what cannot be had: see "Halting a bad release"
+      below. A release that leaves out a variant an earlier release had is `publish`'s to refuse (step 14).
     - The record of what the release owes (`docs/perf/follow-up/<Thoron version>.json`, section 4.3) is
       one file for every variant, and only `prepare` writes it. Each `prepare` adds its variant to the
       record its `--repo` holds and keeps what is there, whichever platform comes first. With one
@@ -427,7 +429,8 @@ Commands are run from the repository root in the build window of
       signed; never the out dir's, and a build without it ties no evidence) on Windows, and on Linux the program the built `.deb` installs (`opt/kuchisofts/thoron/thoron`: the
       installer ships a stripped copy, so the out dir's `chrome` is only the fall-back when no `.deb` is
       built). Every evidence file (`--sandbox-evidence`, `--network-report`, `--update-check`,
-      `--installed-update-check`, `--per-user-update-check`, `--soak`, `--bench`) must name it;
+      `--installed-update-check`, `--per-user-update-check`, `--halted-update-check`,
+      `--halted-per-user-update-check`, `--soak`, `--bench`) must name it;
       a report of another binary ("taken on another build") or of none (a tool older than Q.16) is refused
       by name. So the evidence is taken on the build as it ships, signed when it is signed: on Windows the tools start `<out>\Chrome-bin\thoron.exe`
       (or the installed `Application\thoron.exe`), never `<out>\thoron.exe`, whose `chrome.dll` is the
@@ -567,24 +570,55 @@ stopped without a new build:
    release comes through updates. Copies take a new
    release in turns over up to 48 hours (ROADMAP P3.29), so a halt within that time still reaches the
    copies that wait their turn, the daily task of an installed copy included. The fix is the next release,
-   and it must be above the bad one: it is signed with `--previous update-halt.json --halted
-   update-bad.json`, which refuses any version that is not above the halted release.
+   and it must be above the bad one (below). Keep `update-bad.json`: the fix is prepared with it.
 6. Record the halt in section 8. Until the fix is out, renew the halt itself (`renew update-halt.json`,
    then `sign --previous update-halt.json`), never `update-bad.json`.
 
-The fix on Linux: the newest record that names the variant is the halted release's, so `prepare` asks for the
-evidence of the update from the halted release only (step 13 of section 3).
+The fix is prepared with the halt as the manifest before it, and with the manifest the halt replaced, on
+every platform (the halt as it is on the channel then, so a renewed one when it was renewed):
+
+```powershell
+thoron-release release prepare <the release's options> --manifest-key <private key file> --manifest-public-key <public key> --gh-repo KuchiSofts/thoron --previous-manifest update-halt.json --halted update-bad.json
+```
+
+A halt has the content of the good release, so by itself it reads as that release's own manifest, given by
+mistake. `--halted` shows it to be a halt: `prepare` refuses a `--previous-manifest` that is not a halt of
+`update-bad.json` (the same channel, a higher serial, a date not before it, an earlier release), and a fix
+that is not above the halted release, whose copies read anything lower as a downgrade and never take it.
+On Windows this is checked when `--halted` is given. On Linux the records show that a release was published
+after the one the halt names, so `prepare` refuses the halt without `--halted`, and a `--halted` that is not
+of the newest record of an earlier version and of that record's build. A manifest signed by hand takes the
+same two options (`thoron-update-manifest sign --previous update-halt.json --halted update-bad.json`).
+
+The fix on Linux: two releases have copies out, and `prepare` asks for the update from each, for a portable
+copy and for a per-user install (step 13 of section 3).
+
+- The copies that never took the halted release are on the last good one, which the channel offers again.
+  Run `thoron-qa-linux linux-browser-update-check` with `--previous` and `--deb` naming the last good
+  release's packages, plain and with `--per-user`, and give the two files with `--update-check` and
+  `--per-user-update-check`. Which release that is comes from the records: the newest one, up to the release
+  the halt names, that was made for the variant.
+- The copies that took the halted release stay on it until the fix. Run the same check with `--previous` and
+  `--deb` naming the halted release's packages, plain and with `--per-user`, and give the two files with
+  `--halted-update-check` and `--halted-per-user-update-check`. A file is of the release whose build its
+  line `From:` names. When a fix was halted too, each halted release that was made for the variant needs
+  its two files, so both options are given once for each of them.
+- A halted release that was not made for the variant asks for nothing. When the release the halt went back to
+  had no copy of the variant, only the halted releases' files are asked for, and the other two are refused.
+- When the halted release's own updater is what broke, the update from it cannot pass, so `prepare` refuses the
+  Linux folder of the fix, and no option gets it past. How such a fix is released is open (ROADMAP P3.23).
+- A fix that went out without the variant (`--without`) is no halt, so the release after it follows that fix's
+  manifest and is asked for the update from the newest release that had the variant, the halted one. The
+  copies still on the last good release are then checked by hand, with the same check, before it is published.
 
 The fix holds every variant an earlier release was made for, the halted release among them: `publish` reads
 them from the records (step 14 of section 3). A variant whose package cannot be made for the fix is named
 with `--without`, and the release after is asked for it again.
 
-- The copies that never took the halted release are still on the last good one, and nothing asks for their
-  update. Before the fix is published, run the same `thoron-qa-linux linux-browser-update-check` by hand with
-  `--previous` and `--deb` naming the last good release's packages, plain and with `--per-user`: both must end
-  with `LINUX BROWSER UPDATE CHECK: PASSED`. That evidence is not given to `prepare`, which would refuse it.
-- When the halted release's own updater is what broke, the update from it cannot pass, so `prepare` refuses the
-  Linux folder of the fix, and no option gets it past. How such a fix is released is open (ROADMAP P3.23).
+The fix waits for what the halted release owes, as every release waits for the one before it (section 4.3):
+`prepare` refuses it while an item of the halted release's record is still owed. Measure them, and record
+one that fails as failed with its note. A halt does not take that away, so a fix cannot go out faster than
+the halted release's long measurements end (ROADMAP P3.23).
 
 ## 4. Checks
 
@@ -612,7 +646,7 @@ with `--without`, and the release after is asked for it again.
 | The evidence is of this build, by its binary (ROADMAP **Q.16**) | `thoron-release release prepare` | Every evidence file names the SHA-256 of the build's own browser binary (`binary_sha256`); `ThoronSetup.exe` holds the version of `chrome/VERSION`; the launcher and the updater are newer than `chrome/VERSION` |
 | No file of another version | `thoron-release release prepare`, for the browser folder and the installer's `chrome.7z` | One version folder, the build's, and no `<four numbers>.manifest` of another version |
 | The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `thoron-release release prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a Windows release after the first without it. |
-| Linux: the last release's portable copy and its per-user install update themselves to this one (THREAT_MODEL U14, ROADMAP **P3.23**) | `thoron-qa-linux linux-browser-update-check --previous <the last release's portable .tar.xz> --deb <the last release's .deb> --manifest-key <key file> --evidence <file>`, plain and with `--per-user`, given to `thoron-release release prepare --platform linux` with `--update-check` and `--per-user-update-check` | `LINUX BROWSER UPDATE CHECK: PASSED` in both, from the build and the program the newest record of an earlier version (`docs/perf/follow-up/`) names for the variant, to this build; `prepare` refuses a variant's second Linux release and every later one without them (step 13). For a variant's first release the check is run without `--previous`, and `prepare` does not ask for it |
+| Linux: the last release's portable copy and its per-user install update themselves to this one (THREAT_MODEL U14, ROADMAP **P3.23**) | `thoron-qa-linux linux-browser-update-check --previous <the last release's portable .tar.xz> --deb <the last release's .deb> --manifest-key <key file> --evidence <file>`, plain and with `--per-user`, given to `thoron-release release prepare --platform linux` with `--update-check` and `--per-user-update-check` | `LINUX BROWSER UPDATE CHECK: PASSED` in both, from the build and the program the newest record of an earlier version (`docs/perf/follow-up/`) names for the variant, to this build; `prepare` refuses a variant's second Linux release and every later one without them (step 13). For a variant's first release the check is run without `--previous`, and `prepare` does not ask for it. The fix after a halt needs both runs from the release the halt went back to, and both from each halted release that had the variant (`--halted-update-check`, `--halted-per-user-update-check`; "Halting a bad release") |
 | The last release, installed, updates itself to this one (THREAT_MODEL U14) | `thoron-qa-sandbox sandbox-browser-update-check --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `thoron-release release prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; a last release with the staged take-up (from Thoron 0.1.11, ROADMAP P3.29) first waits its turn (the check gives it a share of 1: the About page says it installs by itself within 48 hours and nothing is downloaded), then Check again installs it; one without the take-up installs at once and the check says so in a NOTE (ROADMAP P3.38); `prepare` refuses a Windows release after the first without it |
 | The first release on a new Chromium major version, for Windows: the snapshot and the way back of the profile (ROADMAP **P3.40**, **P3.52**) | In Windows Sandbox, from the last release's installer to this build's: `thoron-qa-sandbox sandbox-thoron-setup-check` with `--older runs`, `--older shutdown` and `--older starts`. Then with a build of the same tree made for tests, which crashes with `--thoron-test-crash` (no release has that switch): the same check with `--way-back --crashed-starts --answer put-back` and `--answer keep`, and `thoron-qa-sandbox sandbox-profile-question-check` for a portable copy | Every run ends with its `PASSED`: an older version that runs through the daily task's install, is ended by a shutdown or starts with the marker there does not cost the snapshot, and after three crashed starts the person's answer is carried out. A new major version changes profiles in ways the older one cannot read, so a lost snapshot is a profile without a way back. The reports stay with the build's records; `prepare` does not ask for them |
 | Package contents | `thoron-release package-audit` (also run by `thoron-release release prepare`, for the Windows installer and portable package and for the list of files of a Linux `.deb`) | The Thoron program is there; no Widevine, no upstream-named file; no profile data in the portable package. `prepare` alone also refuses a Linux `.deb` that holds a path twice |
@@ -785,6 +819,9 @@ and the cause becomes a roadmap task.
 [ ] Linux: thoron-qa-linux linux-browser-update-check PASSED on each variant's release packages with --manifest-key,
     plain and --per-user; from a variant's second release on with --previous, the last release's .deb and --evidence,
     given to prepare --update-check (plain) and --per-user-update-check (--per-user)
+[ ] The fix after a halt: prepare --previous-manifest <the halt> --halted <the manifest it replaced>; on Linux the two
+    runs above from the last good release, and two more from each halted release, given to prepare
+    --halted-update-check (plain) and --halted-per-user-update-check (--per-user)
 [ ] Linux and Windows prepared in two checkouts: the follow-up record the first prepare wrote is copied into the
     other checkout before its prepare; the record that is committed names every variant
 [ ] thoron-release release publish --version <Thoron version>: draft created

@@ -28,6 +28,8 @@ pub struct ManifestPlan {
     pub min_updater_version: String,
     /// The content of the manifest this one replaces on the channel.
     pub previous: Option<Json>,
+    /// The fix after a halt: the content of the manifest the halt replaced, the halted release's (`--halted`).
+    pub halted: Option<Json>,
     pub gh_repo: String,
     /// The clock, in seconds since 1970.
     pub published: i64,
@@ -38,6 +40,13 @@ impl ManifestPlan {
     pub fn tag(&self) -> String {
         release_tag(&self.thoron_version)
     }
+
+    /// The Thoron version of the release a halt went back to, which the channel offers now, when this release is
+    /// the fix after a halt: the manifest before this one is the halt, and it names that release as it is.
+    pub fn back_to(&self) -> Option<&str> {
+        self.halted.as_ref()?;
+        self.previous.as_ref()?.get("thoron_version")?.as_str()
+    }
 }
 
 /// What a manifest is planned from, besides the build tree.
@@ -47,9 +56,20 @@ pub struct PlanOptions<'a> {
     pub critical: bool,
     pub min_updater_version: Option<&'a str>,
     pub previous_manifest: Option<&'a Path>,
+    pub halted_manifest: Option<&'a Path>,
     pub gh_repo: &'a str,
     pub published: i64,
     pub valid_days: i64,
+}
+
+/// The content of a manifest a person gives with `option`.
+fn given_manifest(path: &Path, option: &str) -> Result<Json, Error> {
+    let raw = read_at_most(path, mf::MAX_MANIFEST_BYTES + 1)?;
+    match mf::parse(&raw, &manifest_hosts()) {
+        Ok(data) => Ok(data),
+        Err(mf::Error::Manifest(problems)) => refuse(format!("{option} is not a manifest: {}", problems.join("; "))),
+        Err(other) => Err(other.into()),
+    }
 }
 
 /// The plan of a release's manifest, from the build tree and the manifest before it. The oldest updater allowed is
@@ -67,22 +87,14 @@ pub fn manifest_plan(src: &Path, o: &PlanOptions) -> Result<ManifestPlan, Error>
             py::repr(o.gh_repo)
         ));
     }
-    let previous = match o.previous_manifest {
-        Some(path) => {
-            let raw = read_at_most(path, mf::MAX_MANIFEST_BYTES + 1)?;
-            match mf::parse(&raw, &manifest_hosts()) {
-                Ok(data) => Some(data),
-                Err(mf::Error::Manifest(problems)) => {
-                    return refuse(format!(
-                        "--previous-manifest is not a manifest: {}",
-                        problems.join("; ")
-                    ))
-                }
-                Err(other) => return Err(other.into()),
-            }
-        }
-        None => None,
-    };
+    let previous = o
+        .previous_manifest
+        .map(|path| given_manifest(path, "--previous-manifest"))
+        .transpose()?;
+    let halted = o
+        .halted_manifest
+        .map(|path| given_manifest(path, "--halted"))
+        .transpose()?;
     let min_updater_version = match (o.min_updater_version, &previous) {
         (Some(given), _) => given.to_string(),
         (None, None) => {
@@ -103,6 +115,7 @@ pub fn manifest_plan(src: &Path, o: &PlanOptions) -> Result<ManifestPlan, Error>
         critical: o.critical,
         min_updater_version,
         previous,
+        halted,
         gh_repo: o.gh_repo.to_string(),
         published: o.published,
         valid_days: o.valid_days,
@@ -191,6 +204,34 @@ pub fn build_manifest(plan: &ManifestPlan, version: &str, packages: Json) -> Res
     )
 }
 
+/// Why this release is not shown to be the fix after a halt, when the plan holds the manifest of the release that
+/// was halted (ROADMAP P3.29). A halt has the content of the release it went back to, so by itself it reads as that
+/// release's own manifest, given by mistake: the manifest it replaced is what shows it to be a halt, with a serial
+/// above that one's. And the fix (`new`, this release's manifest when it could be built) is above the release that
+/// was halted, or the copies that took it would read the fix as a downgrade and never take it.
+fn after_halt_problems(plan: &ManifestPlan, new: Option<&Json>) -> Vec<String> {
+    let (Some(halted), Some(previous)) = (&plan.halted, &plan.previous) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = mf::halt_problems(previous, halted)
+        .into_iter()
+        .map(|problem| {
+            format!(
+                "the manifest before this one (--previous-manifest) is not a halt of the one --halted names: \
+                 {problem}"
+            )
+        })
+        .collect();
+    if let Some(new) = new {
+        out.extend(
+            mf::after_halt_problems(new, halted)
+                .into_iter()
+                .map(|problem| format!("after the halt of the release --halted names: {problem}")),
+        );
+    }
+    out
+}
+
 /// Why no manifest could be signed for this release. Found before anything is packaged: the manifest is built once
 /// with a stand-in for each package, so that only the packages themselves are still missing.
 pub fn manifest_problems(
@@ -222,11 +263,15 @@ pub fn manifest_problems(
         ]);
         (kind, Json::map([("full", entry)]))
     }));
-    match build_manifest(plan, version, Json::map([(variant, stand_ins)])) {
-        Ok(_) => {}
-        Err(mf::Error::Manifest(problems)) => out.extend(problems),
+    let built = match build_manifest(plan, version, Json::map([(variant, stand_ins)])) {
+        Ok(raw) => Some(mf::parse(&raw, &manifest_hosts())?),
+        Err(mf::Error::Manifest(problems)) => {
+            out.extend(problems);
+            None
+        }
         Err(other) => return Err(other.into()),
-    }
+    };
+    out.extend(after_halt_problems(plan, built.as_ref()));
     Ok(out)
 }
 

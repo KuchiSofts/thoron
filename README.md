@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 92% complete
 
-`██████████████████░░` **286 of 310** tasks done · 20 in progress · updated 2026-12-31
+`██████████████████░░` **286 of 311** tasks done · 20 in progress · updated 2026-12-31
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | ✅ | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `████████████████████` 100% | 10 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 96% | 45 / 47 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 96% | 52 / 54 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 95% | 52 / 55 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `███████████████████░` 95% | 86 / 91 |
 
@@ -263,7 +263,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 - ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
-- ⬜ **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
+- ⬜ **P3.55** What a halted release still owes
 
 #### Every task
 
@@ -363,7 +363,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 52 / 54</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 52 / 55</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -419,6 +419,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **P3.52** After three crashed starts of a new Chromium major version the person decides about the profile before the copy goes back: the older version would open profiles the newer one may have changed, erase some of their databases and be unable to read others (design doc 7.6a, call 7; split from P3.30)
 - ✅ **P3.53** The snapshot of a database that keeps a write-ahead log: SQLite holds its newest changes in a file beside the database (`-wal`), and the snapshot copies the database alone. No database it holds uses one in Chromium 160 (the features for History and Web Data are off), and a restore removes one it finds (P3.52)
 - ✅ **P3.54** The daily update task of a copy that was once installed with administrator rights: Windows gives such a task to the administrators, so a later update without those rights may not change it. The task keeps naming the version folder of before, which the update deletes, and the daily look ends there; the browser's own looks go on while it runs. The install writes the refusal only into the installer's log
+- ⬜ **P3.55** What a halted release still owes: the fix after a halt (P3.29) is refused until every long measurement of the halted release is on record (the soak and the benchmark of each variant, the speed report and the page loads), so a fix cannot go out faster than the measurements of a release that is offered to nobody any more
 
 </details>
 <details>

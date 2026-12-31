@@ -795,6 +795,15 @@ fn prepare_parser() -> Parser {
                  last release, installed for one user, updated itself to this build (THREAT_MODEL U14); Linux \
                  releases only, from a variant's second release on",
             ),
+            Opt::append("--halted-update-check").help(
+                "the fix after a halt (--halted), Linux releases only: thoron-qa-linux linux-browser-update-check's \
+                 --evidence of the update from a release that was halted, once for each of them that had the \
+                 variant. --update-check is then of the update from the release the halt went back to",
+            ),
+            Opt::append("--halted-per-user-update-check").help(
+                "the same for a per-user install: the evidence of the run with --per-user from a release that was \
+                 halted, once for each of them that had the variant",
+            ),
             Opt::value("--bench").help(
                 "thoron-qa bench --series 3's result for this build, which its \"version\" names; it is compared \
                  with docs/perf/baseline.json, a Linux build's with docs/perf/baseline-linux.json (ROADMAP Q.3); \
@@ -805,6 +814,11 @@ fn prepare_parser() -> Parser {
             Opt::value("--gh-repo").help("the repository the draft is made in: its release serves the packages"),
             Opt::value("--previous-manifest").help("the manifest this one replaces on the channel"),
             Opt::flag("--first-manifest").help("the channel has no manifest yet"),
+            Opt::value("--halted").help(
+                "the fix after a halt (ROADMAP P3.29): the manifest the halt replaced on the channel, the halted \
+                 release's. The manifest before this one (--previous-manifest) must be its halt, and this release \
+                 must be above the halted one",
+            ),
             Opt::value("--min-updater-version").help(
                 "the oldest updater (build version) that may apply the release; default: as in the manifest before",
             ),
@@ -908,12 +922,15 @@ pub struct PrepareArgs {
     pub update_check: Option<PathBuf>,
     pub installed_update_check: Option<PathBuf>,
     pub per_user_update_check: Option<PathBuf>,
+    pub halted_update_check: Vec<PathBuf>,
+    pub halted_per_user_update_check: Vec<PathBuf>,
     pub bench: Option<PathBuf>,
     pub manifest_key: Option<PathBuf>,
     pub manifest_public_key: Option<String>,
     pub gh_repo: Option<String>,
     pub previous_manifest: Option<PathBuf>,
     pub first_manifest: bool,
+    pub halted: Option<PathBuf>,
     pub min_updater_version: Option<String>,
     pub critical: bool,
     pub channel: Option<String>,
@@ -961,12 +978,15 @@ impl PrepareArgs {
             update_check: path("--update-check"),
             installed_update_check: path("--installed-update-check"),
             per_user_update_check: path("--per-user-update-check"),
+            halted_update_check: paths("--halted-update-check"),
+            halted_per_user_update_check: paths("--halted-per-user-update-check"),
             bench: path("--bench"),
             manifest_key: path("--manifest-key"),
             manifest_public_key: text("--manifest-public-key"),
             gh_repo: text("--gh-repo"),
             previous_manifest: path("--previous-manifest"),
             first_manifest: a.flag("--first-manifest"),
+            halted: path("--halted"),
             min_updater_version: text("--min-updater-version"),
             critical: a.flag("--critical"),
             channel: text("--channel"),
@@ -1092,11 +1112,12 @@ fn report_problems(problems: &[String], what: &str, out: &mut dyn Write, err: &m
 
 /// The options of one step are given together, and none is given that would be ignored.
 pub fn check_prepare_options(a: &PrepareArgs) -> Result<(), Error> {
-    let manifest: [(&str, bool); 8] = [
+    let manifest: [(&str, bool); 9] = [
         ("--manifest-public-key", a.manifest_public_key.is_some()),
         ("--gh-repo", a.gh_repo.is_some()),
         ("--previous-manifest", a.previous_manifest.is_some()),
         ("--first-manifest", a.first_manifest),
+        ("--halted", a.halted.is_some()),
         ("--min-updater-version", a.min_updater_version.is_some()),
         ("--critical", a.critical),
         ("--channel", a.channel.is_some()),
@@ -1141,6 +1162,29 @@ pub fn check_prepare_options(a: &PrepareArgs) -> Result<(), Error> {
             "--manifest-key needs --previous-manifest <the last update.json>, or --first-manifest when the channel \
              has no manifest yet",
         );
+    }
+    if a.halted.is_some() && a.previous_manifest.is_none() {
+        return refuse(
+            "--halted needs --previous-manifest <the halt>: the fix after a halt follows the halt, and a channel's \
+             first manifest follows none",
+        );
+    }
+    let of_halted: Vec<&str> = [
+        ("--halted-update-check", a.halted_update_check.is_empty()),
+        (
+            "--halted-per-user-update-check",
+            a.halted_per_user_update_check.is_empty(),
+        ),
+    ]
+    .iter()
+    .filter(|(_, none)| !none)
+    .map(|(option, _)| *option)
+    .collect();
+    if a.halted.is_none() && !of_halted.is_empty() {
+        return refuse(format!(
+            "{}: only with --halted, the manifest of the release that was halted",
+            of_halted.join(", ")
+        ));
     }
     Ok(())
 }
@@ -1342,6 +1386,24 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         "network",
         network_report_problems(a.network_report.as_deref(), &version, &a.platform, &a.repo)?,
     );
+    // the plan of the update manifest, before the gates of the update: after a halt they ask it which release the
+    // channel offers now
+    let plan = match &a.manifest_key {
+        Some(_) => Some(manifest_plan(
+            &a.src,
+            &PlanOptions {
+                channel: a.channel.as_deref().filter(|c| !c.is_empty()).unwrap_or("stable"),
+                critical: a.critical,
+                min_updater_version: a.min_updater_version.as_deref(),
+                previous_manifest: a.previous_manifest.as_deref(),
+                halted_manifest: a.halted.as_deref(),
+                gh_repo: a.gh_repo.as_deref().unwrap_or(""),
+                published: now,
+                valid_days: a.manifest_days.unwrap_or(mf::DEFAULT_VALID_DAYS),
+            },
+        )?),
+        None => None,
+    };
     if chrome_bin.is_some() {
         let first = version::latest_thoron(&tags).is_none();
         add(
@@ -1367,9 +1429,28 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 ],
             );
         }
+        for (option, files) in [
+            ("--halted-update-check", &a.halted_update_check),
+            ("--halted-per-user-update-check", &a.halted_per_user_update_check),
+        ] {
+            if !files.is_empty() {
+                add(
+                    "update",
+                    vec![format!(
+                        "{option} is for a Linux release; a Windows one is asked for the update from --previous only"
+                    )],
+                );
+            }
+        }
     } else {
         // the update from the release before, as the two checks above show it of a Windows release. Which release
-        // that was is the repository's to say: asked with or without a manifest key
+        // that was is the repository's to say: asked with or without a manifest key. After a halt there is the
+        // release the halt went back to, and each one that was halted
+        let halt = plan.as_ref().and_then(ManifestPlan::back_to).map(|back_to| AfterHalt {
+            back_to,
+            portable: &a.halted_update_check,
+            per_user: &a.halted_per_user_update_check,
+        });
         add(
             "update",
             linux_update_check_problems(
@@ -1379,6 +1460,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 &version,
                 a.update_check.as_deref(),
                 a.per_user_update_check.as_deref(),
+                halt.as_ref(),
             ),
         );
         if a.installed_update_check.is_some() {
@@ -1452,6 +1534,20 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     );
     // one build number serves a release, so a build made again after a fix keeps its number: every evidence file
     // must name the SHA-256 of the binary it ran, and that must be this build's (ROADMAP Q.16)
+    let mut evidence = vec![
+        ("--sandbox-evidence", a.sandbox_evidence.as_deref()),
+        ("--network-report", a.network_report.as_deref()),
+        ("--update-check", a.update_check.as_deref()),
+        ("--installed-update-check", a.installed_update_check.as_deref()),
+        ("--per-user-update-check", a.per_user_update_check.as_deref()),
+    ];
+    for (option, files) in [
+        ("--halted-update-check", &a.halted_update_check),
+        ("--halted-per-user-update-check", &a.halted_per_user_update_check),
+    ] {
+        evidence.extend(files.iter().map(|file| (option, Some(file.as_path()))));
+    }
+    evidence.extend([("--soak", a.soak.as_deref()), ("--bench", a.bench.as_deref())]);
     add(
         "evidence",
         match &binary {
@@ -1459,15 +1555,7 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 binary,
                 // on Windows the out dir's chrome.dll is the unsigned copy, to say so of evidence that ran it
                 chrome_bin.as_ref().and(out_dir_binary(&a.out)).as_deref(),
-                &[
-                    ("--sandbox-evidence", a.sandbox_evidence.as_deref()),
-                    ("--network-report", a.network_report.as_deref()),
-                    ("--update-check", a.update_check.as_deref()),
-                    ("--installed-update-check", a.installed_update_check.as_deref()),
-                    ("--per-user-update-check", a.per_user_update_check.as_deref()),
-                    ("--soak", a.soak.as_deref()),
-                    ("--bench", a.bench.as_deref()),
-                ],
+                &evidence,
             ),
             Err(line) => vec![line.clone()],
         },
@@ -1563,21 +1651,9 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         }
     }
     let mut manifest = None;
-    if let Some(manifest_key) = &a.manifest_key {
+    if let (Some(manifest_key), Some(plan)) = (&a.manifest_key, plan) {
         let private_key = read_signing_key(manifest_key, "--manifest-key", &keep_out_of, hooks)?;
         let public_key = public_key_from(a.manifest_public_key.as_deref().unwrap_or(""), "--manifest-public-key")?;
-        let plan = manifest_plan(
-            &a.src,
-            &PlanOptions {
-                channel: a.channel.as_deref().filter(|c| !c.is_empty()).unwrap_or("stable"),
-                critical: a.critical,
-                min_updater_version: a.min_updater_version.as_deref(),
-                previous_manifest: a.previous_manifest.as_deref(),
-                gh_repo: a.gh_repo.as_deref().unwrap_or(""),
-                published: now,
-                valid_days: a.manifest_days.unwrap_or(mf::DEFAULT_VALID_DAYS),
-            },
-        )?;
         add(
             "update manifest",
             manifest_problems(&plan, &version, &a.variant, &private_key, &public_key)?,
@@ -1587,7 +1663,13 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
             // follows
             add(
                 "update",
-                linux_update_problems(&a.repo, thoron.as_deref(), &a.variant, plan.previous.as_ref()),
+                linux_update_problems(
+                    &a.repo,
+                    thoron.as_deref(),
+                    &a.variant,
+                    plan.previous.as_ref(),
+                    plan.halted.as_ref(),
+                ),
             );
         }
         manifest = Some((plan, private_key, public_key));

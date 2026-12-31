@@ -39,7 +39,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                  report with "# <after label> against <before label>", so run it with --after-label
                  "Thoron <version>";
                - an evidence file (--sandbox-evidence, --network-report, --update-check,
-                 --installed-update-check, --per-user-update-check, --soak, --bench) does not name the
+                 --installed-update-check, --per-user-update-check, --halted-update-check,
+                 --halted-per-user-update-check, --soak, --bench) does not name the
                  build's own browser binary in its "binary_sha256" (a field of a JSON report, a line
                  "binary_sha256: <hex>" of a text one), or names none: each evidence tool writes the
                  SHA-256 of the binary it ran
@@ -138,10 +139,29 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              the portable package of that record, and last "LINUX BROWSER UPDATE CHECK: PASSED". A record of
              an earlier version that cannot be read stops the release whatever the files say. So does a
              --previous-manifest, whatever variants it names, that is of a later release than the newest
-             record of an earlier version (update the checkout and fetch the tags) or of another build than
-             its release's record, and one that names the variant when no record of that release or a later
-             one does. The option of the other platform is refused: --per-user-update-check for Windows,
-             --installed-update-check for Linux.
+             record of an earlier version (update the checkout and fetch the tags), of an earlier one
+             (the halt of that release, which --halted shows, or a manifest that is not the channel's
+             current one) or of another build than its release's record, and one that names the variant
+             when the newest record up to its release that names it is of an earlier one. The option of
+             the other platform is refused: --per-user-update-check for Windows, --installed-update-check
+             for Linux.
+             The fix after a halt (ROADMAP P3.29) is prepared with the halt as --previous-manifest and
+             with --halted <the manifest the halt replaced>, the halted release's. A halt has the content
+             of the release it went back to, so only the manifest it replaced shows it to be one: the
+             halt must be a halt of it (the same channel, a higher serial, a date not before it, an
+             earlier release), and this release above the halted one, whose copies read anything lower
+             as a downgrade and never take it. On Windows this is checked when --halted is given. On
+             Linux the records show that a release was published after the one the halt names, so the
+             halt is refused without --halted, and --halted must be of the newest record of an earlier
+             version and of that record's build. Two releases then have copies out. --update-check and
+             --per-user-update-check are the evidence of the update from the release the halt went back
+             to (the newest record up to it that names the variant). Each record above it that names the
+             variant is a release that was halted, and needs --halted-update-check and
+             --halted-per-user-update-check, the same check run from that release's packages; both are
+             given once for each such release, and a file is of the release whose build its line "From:"
+             names. A file of no halted release, or a second one for the same release, is refused. A
+             halted release that was not made for the variant asks for nothing, and when the release the
+             halt went back to had no copy of the variant, only the halted releases' files are asked for.
              The notes take Thoron's changes from CHANGELOG.md: the section of the version when there is
              one, else what waits under [Unreleased]. They name the source tag, its commit and the
              Chromium tag, and say where the licence texts are.
@@ -206,11 +226,12 @@ signature, and a manifest is signed again, with new dates, while its release is 
         [--tools <the folder of the tools' programs>] [--without-setup]
         [--contributors <saved list>]
         [--update-check <report>] [--installed-update-check <report>] [--per-user-update-check <report>]
+        [--halted-update-check <report>] [--halted-per-user-update-check <report>]
         [--minisign-key <key file>] [--security security.json] [--highlights highlights.md]
         --soak <soak report of 1 h or more> [--bench <bench.json>] [--perf-report docs/perf/<report>.md]
         [--manifest-key <key file> --manifest-public-key <base64> --gh-repo KuchiSofts/thoron
          (--previous-manifest <last update.json> | --first-manifest --min-updater-version <build version>)
-         [--critical] [--channel stable] [--manifest-days 30]]
+         [--halted <the manifest a halt replaced>] [--critical] [--channel stable] [--manifest-days 30]]
         [--adblock-key <key file> --adblock-public-key <base64> --adblock-serial <YYYYMMDDNN>
          [--adblock-resources <json>]]
     thoron-release release combine --from <release folder> --from <release folder> --dist <folder>

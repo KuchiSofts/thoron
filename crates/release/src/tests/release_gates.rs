@@ -5744,6 +5744,130 @@ mod left_out_variant_tests {
             "{err}"
         );
     }
+
+    fn tags(list: &[&str]) -> Vec<String> {
+        list.iter().map(|tag| tag.to_string()).collect()
+    }
+
+    fn behind(thoron: &str) -> String {
+        format!(
+            "Thoron {thoron} is published, and docs/perf/follow-up/{thoron}.json is not in the repository: this \
+             checkout is behind the releases, so what the releases before this one were made for and owe is not \
+             known. Bring main up to date and run publish again"
+        )
+    }
+
+    /// What GitHub lists as published is held against the repository's records: a release from Thoron 0.1.10 on,
+    /// below the one that is published, without a record here means that the checkout is behind the releases, and
+    /// the gates that read the earlier records would pass over it. A tag that is no release tag, a release from
+    /// before the records, the release itself and a later one name no record that must be here.
+    #[test]
+    fn test_a_checkout_whose_records_are_behind_the_published_releases_is_refused() {
+        let win: &[&str] = &[VARIANT, WIN_SSE4];
+        // GitHub's list of the day this check was written, with the records main held then
+        let listed = tags(&[
+            "v0.1.13",
+            "v0.1.12",
+            "v0.1.11",
+            "v0.1.10",
+            "adblock-resources",
+            "v0.1.9",
+            "v0.1.5",
+        ]);
+        let repo = books(&[("0.1.10", win), ("0.1.11", win), (OLDER, win), (BEFORE, win)]);
+        assert_eq!(fu::behind_problems(repo.path(), &listed, NEW), Vec::<String>::new());
+        // the record of the newest release is not here; then two are not, and each is named, the lowest first
+        let repo = books(&[("0.1.10", win), ("0.1.11", win), (OLDER, win)]);
+        assert_eq!(fu::behind_problems(repo.path(), &listed, NEW), [behind(BEFORE)]);
+        let repo = books(&[("0.1.10", win), (OLDER, win)]);
+        assert_eq!(
+            fu::behind_problems(repo.path(), &listed, NEW),
+            [behind("0.1.11"), behind(BEFORE)]
+        );
+        // a tag that is listed twice is one release
+        let twice = tags(&["v0.1.13", "v0.1.13", "v0.1.12"]);
+        assert_eq!(
+            fu::behind_problems(books(&[(OLDER, win)]).path(), &twice, NEW),
+            [behind(BEFORE)]
+        );
+        // the release that is published and a later one are not before it
+        let repo = books(&[("0.1.10", win), ("0.1.11", win), (OLDER, win), (BEFORE, win)]);
+        let later = tags(&["v0.1.15", "v0.1.14", "v0.1.13", "v0.1.12", "v0.1.11", "v0.1.10"]);
+        assert_eq!(fu::behind_problems(repo.path(), &later, NEW), Vec::<String>::new());
+        // what is no release tag names no record, and nothing of such a name is looked for
+        let odd = tags(&[
+            "v0.1.13/../../x",
+            "0.1.13",
+            "V0.1.13",
+            "v0.1",
+            "v0.1.13.1",
+            "v0.1.13-rc1",
+            "v00.1.13",
+            "v0.01.13",
+            "",
+        ]);
+        assert_eq!(fu::behind_problems(books(&[]).path(), &odd, NEW), Vec::<String>::new());
+        // nothing is published yet, and a version that is none is left to the gates that say so
+        assert_eq!(fu::behind_problems(books(&[]).path(), &[], NEW), Vec::<String>::new());
+        assert_eq!(
+            fu::behind_problems(books(&[]).path(), &listed, "next"),
+            Vec::<String>::new()
+        );
+    }
+
+    /// The whole command: GitHub is asked for its releases once everything read here passed, and before the draft
+    /// is made. A published release without a record here stops the draft, and so does a list that cannot be
+    /// read. A folder that is refused for another reason is never taken to GitHub.
+    #[test]
+    fn test_publish_asks_github_for_its_releases_before_the_draft() {
+        let f = ReleaseFixture::new();
+        f.set_version(BUILD, Some(NEW));
+        *f.tags.borrow_mut() = vec!["v0.1.5".into(), "v0.1.9".into(), format!("v{BEFORE}")];
+        released(&f.repo, BEFORE, &[VARIANT]);
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), Prep::default(), |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+        f.minisign_stand_in(None);
+        let publish = |more: &[String]| {
+            let calls = RefCell::new(Vec::new());
+            f.published_asks.borrow_mut().clear();
+            let mut args = f.publish_args(None, NEW, None);
+            args.extend_from_slice(more);
+            let (code, out, err) = f.publish_told(&args, now(), &calls);
+            let drafts = calls.borrow().len();
+            (code, out, err, drafts, f.published_asks.borrow().clone())
+        };
+        let asked_once = vec!["KuchiSofts/thoron".to_string()];
+        // the records hold every release GitHub lists: the draft is made, after one question
+        *f.published.borrow_mut() = Ok(tags(&[&format!("v{BEFORE}"), "adblock-resources", "v0.1.9", "v0.1.5"]));
+        let (code, out, err, drafts, asked) = publish(&[]);
+        assert_eq!((code, drafts), (0, 1), "{out}{err}");
+        assert_eq!(asked, asked_once);
+        // a release is published that this checkout holds no record of
+        *f.published.borrow_mut() = Ok(tags(&[&format!("v{BEFORE}"), &format!("v{OLDER}")]));
+        let (code, out, err, drafts, asked) = publish(&[]);
+        assert_eq!((code, drafts), (1, 0), "{out}{err}");
+        assert_eq!(asked, asked_once);
+        let problems: Vec<&str> = err.lines().filter(|line| line.starts_with("release: ")).collect();
+        assert_eq!(problems, [format!("release: follow-up: {}", behind(OLDER))], "{err}");
+        assert!(out.contains("nothing was published"), "{out}");
+        // the list cannot be read
+        *f.published.borrow_mut() = Err("gh: no answer".into());
+        let (code, out, err, drafts, asked) = publish(&[]);
+        assert_eq!((code, drafts), (1, 0), "{out}{err}");
+        assert_eq!(asked, asked_once);
+        assert!(
+            err.contains(
+                "release: follow-up: the published releases of KuchiSofts/thoron cannot be listed (gh: no answer), \
+                 so whether the records of --repo are behind them is not known"
+            ),
+            "{err}"
+        );
+        // a folder that is refused here is not taken to GitHub at all
+        *f.published.borrow_mut() = Ok(Vec::new());
+        let (code, out, err, drafts, asked) = publish(&argv!["--without", LINUX]);
+        assert_eq!((code, drafts), (1, 0), "{out}{err}");
+        assert_eq!(asked, Vec::<String>::new());
+    }
 }
 
 #[test]

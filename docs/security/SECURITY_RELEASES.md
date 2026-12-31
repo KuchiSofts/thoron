@@ -501,9 +501,18 @@ Commands are run from the repository root in the build window of
     refusal here means the manifest in the folder is not the one those commands wrote for it: it was
     copied from one part, or changed by hand and signed again.
 
-    Two things `publish` does not check yet (ROADMAP P3.23). That the records of `--repo` are not behind
-    the releases: use a checkout with `main` and the tags fetched. And that each delta the manifest names
-    is listed under the variant and kind it was made for: the check above reads the full packages.
+    These gates read the records of `--repo`, so `publish` also asks whether that checkout is behind the
+    releases. Once everything it can read on the PC has passed, and before the draft is made, it asks
+    GitHub which releases are published (`gh release list`, read only, drafts left out). A published
+    release from Thoron 0.1.10 on, below the version that is published, with no record in `--repo` stops
+    the draft: bring `main` up to date and run `publish` again. The tags of the checkout are not used for
+    this, since a checkout that is behind has the tags it had then. A list that cannot be read stops the
+    draft too, and a folder that is refused for another reason is never taken to GitHub. Whether those
+    releases still owe an item is for the gate `follow-up` of `prepare` to say, so prepare with a
+    checkout that has `main` and the tags fetched.
+
+    One thing `publish` does not check yet (ROADMAP P3.23): that each delta the manifest names is listed
+    under the variant and kind it was made for. The check of the manifest reads the full packages.
     `prepare` and `combine` list a variant's deltas under that variant, and a copy that is given a delta
     which does not fit its files takes the full package.
 

@@ -112,6 +112,41 @@ pub fn release_tags(repo: &Path) -> Result<Vec<String>, String> {
     Ok(py::split(&out).into_iter().map(String::from).collect())
 }
 
+/// How many releases `published_tags` asks GitHub for. An answer of that many may have been cut short.
+const PUBLISHED_LIMIT: usize = 1000;
+
+/// The tags of the releases GitHub lists as published for `gh_repo` (gh, read only), drafts left out. The tags of
+/// a checkout cannot stand in for them: a checkout that is behind the releases has the tags it had then.
+pub fn published_tags(gh_repo: &str) -> Result<Vec<String>, String> {
+    let limit = PUBLISHED_LIMIT.to_string();
+    let command: Vec<String> = [
+        "gh",
+        "release",
+        "list",
+        "--repo",
+        gh_repo,
+        "--exclude-drafts",
+        "--limit",
+        &limit,
+        "--json",
+        "tagName",
+        "--jq",
+        ".[].tagName",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    let out = run::checked(&command)?;
+    let tags: Vec<String> = py::split(&out).into_iter().map(String::from).collect();
+    if tags.len() >= PUBLISHED_LIMIT {
+        return Err(format!(
+            "gh listed {} releases, as many as it was asked for: the list may have been cut short",
+            tags.len()
+        ));
+    }
+    Ok(tags)
+}
+
 fn release_tag(tag: &str) -> Option<&str> {
     let version = tag.strip_prefix('v')?;
     numbers(version, 3, 4).map(|_| version.strip_suffix('\n').unwrap_or(version))

@@ -450,6 +450,9 @@ pub struct ReleaseFixture {
     pub people: RefCell<Result<Vec<pyjson::Value>, String>>,
     pub fetches: RefCell<Vec<String>>,
     pub tag_asks: RefCell<Vec<PathBuf>>,
+    /// What GitHub lists as the published releases' tags, and each repository it was asked of.
+    pub published: RefCell<Result<Vec<String>, String>>,
+    pub published_asks: RefCell<Vec<String>>,
     pub key_reads: RefCell<Vec<PathBuf>>,
     pub private: [u8; 32],
     pub public: [u8; 32],
@@ -496,6 +499,8 @@ impl ReleaseFixture {
             people: RefCell::new(Ok(people())),
             fetches: RefCell::new(Vec::new()),
             tag_asks: RefCell::new(Vec::new()),
+            published: RefCell::new(Ok(Vec::new())),
+            published_asks: RefCell::new(Vec::new()),
             key_reads: RefCell::new(Vec::new()),
             private,
             public,
@@ -663,6 +668,10 @@ impl ReleaseFixture {
             fetch_contributors: Box::new(|repo: &str| {
                 self.fetches.borrow_mut().push(repo.to_string());
                 self.people.borrow().clone()
+            }),
+            published_tags: Box::new(|repo: &str| {
+                self.published_asks.borrow_mut().push(repo.to_string());
+                self.published.borrow().clone()
             }),
             private_strings_file: Box::new(|| self.repo.join("no-such-list")),
             list_archive: Box::new(|_: &Path, _: &str| {

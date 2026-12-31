@@ -185,7 +185,10 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              an earlier release was made for (by the records of the versions below, a halted release's
              too), or its copies would be offered nothing by this release; --without <variant>, once for
              each, says that one is left out on purpose. Nothing remembers it: the next release is asked
-             for that variant again.
+             for that variant again. Once all of that holds, publish asks GitHub (gh, read only) which
+             releases are published: one from Thoron 0.1.10 on, below this version, that --repo holds no
+             record of stops the draft. The checkout is then behind the releases, and what they were
+             made for and owe is not known.
 Checking the minisign signatures in combine and publish is stricter than the Python release script on purpose
 (the owner's decision, security first): the Python script only looked for the file, so a file and its line in
 SHA256SUMS could be swapped between prepare and combine or publish.

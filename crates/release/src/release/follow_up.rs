@@ -1013,6 +1013,40 @@ pub fn gate_problems(repo: &Path, tags: &[String], preparing: Option<&str>) -> V
     out
 }
 
+/// Why the records of `repo` are behind the releases: a release that GitHub lists as published, of a version below
+/// `thoron` that owes a record (Thoron 0.1.10 on), has none here. The gates that read the earlier records then pass
+/// over that release: `left_out_problems` does not ask for its variants, and the gate `follow-up` of `prepare`
+/// did not ask what it owes. The repository's own tags cannot say this, since a checkout whose records are behind
+/// has the tags it had then. `published` is GitHub's answer, read as what anyone may have written: only a tag that
+/// is `v` and a version of three plain numbers names a record that is looked for. Whether those releases still
+/// owe an item is for `prepare`'s gate to say, and a record that cannot be read is `left_out_problems`' to say.
+pub fn behind_problems(repo: &Path, published: &[String], thoron: &str) -> Vec<String> {
+    let Ok(this) = version::thoron_key(thoron) else {
+        return Vec::new();
+    };
+    let mut before: Vec<([u32; 3], &str)> = published
+        .iter()
+        .filter_map(|tag| tag.strip_prefix('v'))
+        .filter(|version| is_plain_version(version) && !kinds_for(version).is_empty())
+        .filter_map(|version| version::thoron_key(version).ok().map(|key| (key, version)))
+        .filter(|(key, _)| *key < this)
+        .collect();
+    before.sort();
+    before.dedup();
+    before
+        .into_iter()
+        .filter(|(_, version)| matches!(read(repo, version), Ok(None)))
+        .map(|(_, version)| {
+            format!(
+                "Thoron {version} is published, and {} is not in the repository: this checkout is behind the \
+                 releases, so what the releases before this one were made for and owe is not known. Bring main \
+                 up to date and run publish again",
+                record_name(version)
+            )
+        })
+        .collect()
+}
+
 /// Why a release folder may not become the draft of Thoron `thoron` yet: the repository holds no record of what
 /// the release owes afterwards, the record is not of the folder's build, or the record and the folder (its build
 /// records) do not name the same variants. A release is not published without its books, and its books are of

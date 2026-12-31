@@ -177,7 +177,12 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              must be the record of the folder's build and name each of its variants: a release is not
              published without the record of what it owes afterwards. prepare adds its variant to the
              record its --repo holds, so a variant prepared in another checkout needs that record copied
-             there first; nothing joins two records.
+             there first; nothing joins two records. The record and the folder name the same variants: a
+             release goes out with every variant it was prepared for. And the folder holds every variant
+             an earlier release was made for (by the records of the versions below, a halted release's
+             too), or its copies would be offered nothing by this release; --without <variant>, once for
+             each, says that one is left out on purpose. Nothing remembers it: the next release is asked
+             for that variant again.
 Checking the minisign signatures in combine and publish is stricter than the Python release script on purpose
 (the owner's decision, security first): the Python script only looked for the file, so a file and its line in
 SHA256SUMS could be swapped between prepare and combine or publish.
@@ -205,7 +210,7 @@ signature, and a manifest is signed again, with new dates, while its release is 
         --manifest-key <key file> --manifest-public-key <base64> [--minisign-key <key file>]
         [--repo <repository>]
     thoron-release release publish --dist <folder> --version <version> --gh-repo KuchiSofts/thoron
-        --manifest-public-key <base64> [--repo <repository>]
+        --manifest-public-key <base64> [--repo <repository>] [--without <variant>]
 
 The draft's tag is v<version>. A manifest gives its packages the addresses of the tag v<Thoron version>
 (v0.1.2), so a release with a manifest is published with --version <Thoron version>.

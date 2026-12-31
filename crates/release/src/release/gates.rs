@@ -967,7 +967,8 @@ pub fn licence_record_problems(repo: &Path) -> Vec<String> {
 /// Why the release's benchmark forbids it (ROADMAP Q.3): it is missing, or a measure regressed against the
 /// baseline of the build's system and docs/perf/EXPLAINED.md does not explain it for this version. A Linux build
 /// is compared with a baseline measured on Linux; until the first Linux build's benchmark is kept as that
-/// baseline there is nothing to compare with, and the problem says how it is made.
+/// baseline there is nothing to compare with, and the problem says how it is made. A baseline that cannot judge
+/// every measure (`perf_gate::baseline_problems`) forbids it too.
 pub fn performance_problems(
     repo: &Path,
     bench: Option<&Path>,
@@ -1001,8 +1002,13 @@ pub fn performance_problems(
         Err(class) => return Ok(vec![format!("the benchmark or {kept} could not be read ({class})")]),
     };
     let explained = repo_text(&repo.join(perf_gate::EXPLAINED))?.unwrap_or_default();
-    perf_gate::problems(&baseline, &results, thoron.unwrap_or("None"), &explained, system).map_err(Error::Crash)
     // a traceback in Python
+    let found =
+        perf_gate::problems(&baseline, &results, thoron.unwrap_or("None"), &explained, system).map_err(Error::Crash)?;
+    // what the baseline cannot judge is said first: the rest was compared with it
+    let mut out = perf_gate::baseline_problems(&baseline, kept).map_err(Error::Crash)?;
+    out.extend(found);
+    Ok(out)
 }
 
 /// The benchmark gate of one build (ROADMAP Q.3): `performance_problems`, and the result must be of this build.

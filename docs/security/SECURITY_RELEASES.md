@@ -403,7 +403,9 @@ Commands are run from the repository root in the build window of
       start a process and count its memory in different ways, so a result of one says nothing of the other.
       Its regression is explained under the measure's Linux name (`- 0.1.14 linux_startup_ms: ...`), so a
       line written for Windows does not cover it. Until the first Linux build's benchmark is kept under that
-      name, a Linux benchmark is refused with the words that say how the baseline is made. A `--soak`
+      name, a Linux benchmark is refused with the words that say how the baseline is made. A baseline of
+      either system that lacks a measure of the gate, or holds one in single runs, is refused: a measure it
+      does not hold is never compared, and the spread of single runs hides a regression as noise. A `--soak`
       report of 8 hours or more settles the full soak at once.
     - Evidence is held against the binary it ran (ROADMAP **Q.16**). One build number serves a release, so a
       build that is made again after a fix keeps its number, and a report of the build before names it too.

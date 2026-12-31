@@ -26,10 +26,13 @@
 //! A Linux build is compared with a baseline measured on Linux (`docs/perf/baseline-linux.json`), and with
 //! `--linux` its regression is explained under a name of its own, `linux_memory_20_tabs_mb`: Windows and Linux
 //! start a process and count its memory in different ways, so a line written for one does not cover the other.
+//! `--linux` names the measures only; the baseline is the file `--baseline` gives.
 //!
 //! ```text
 //! thoron-perf-gate --baseline docs/perf/baseline.json --results <bench.json> --version 0.1.2
-//!     [--explained docs/perf/EXPLAINED.md] [--linux]
+//!     [--explained docs/perf/EXPLAINED.md]
+//! thoron-perf-gate --baseline docs/perf/baseline-linux.json --results <bench.json> --version 0.1.2 --linux
+//!     [--explained docs/perf/EXPLAINED.md]
 //! ```
 //!
 //! Exit status 0 when nothing regressed or every regression is explained. This is `thoron-perf-gate`, the Rust program
@@ -64,10 +67,13 @@ A regression is explained by a line of `docs/perf/EXPLAINED.md` that names the T
 
 A Linux build is compared with a baseline measured on Linux (`docs/perf/baseline-linux.json`), and with --linux
 its regression is explained under a name of its own, `linux_memory_20_tabs_mb`: Windows and Linux start a process
-and count its memory in different ways, so a line written for one does not cover the other.
+and count its memory in different ways, so a line written for one does not cover the other. --linux names the
+measures only; the baseline is the file --baseline gives.
 
     thoron-perf-gate --baseline docs/perf/baseline.json --results <bench.json> --version 0.1.2
-        [--explained docs/perf/EXPLAINED.md] [--linux]
+        [--explained docs/perf/EXPLAINED.md]
+    thoron-perf-gate --baseline docs/perf/baseline-linux.json --results <bench.json> --version 0.1.2 --linux
+        [--explained docs/perf/EXPLAINED.md]
 Exit status 0 when nothing regressed or every regression is explained.
 ";
 

@@ -4,8 +4,8 @@ A release goes out before its long measurements. Before it is published it needs
 `thoron-release release prepare` checks, with a short soak of the build (1 h). These follow it, and what they
 find is fixed in the next update:
     soak         the full soak of the build, 8 h (thoron-qa-browser soak), for each variant
-    bench        the benchmark of the build, compared with docs/perf/baseline.json (thoron-qa bench
-                 --series 3), for each variant
+    bench        the benchmark of the build, compared with docs/perf/baseline.json, a Linux variant's
+                 with docs/perf/baseline-linux.json (thoron-qa bench --series 3), for each variant
     perf-report  the before-and-after speed report in docs/perf/ (thoron-qa-browser update-perf), once
                  for the release; the comparison.json beside it must list the three online suites
                  (Speedometer 3.0, JetStream 2.1, MotionMark 1.3.1)

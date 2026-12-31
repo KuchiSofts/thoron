@@ -56,8 +56,9 @@ pub struct Release<'a> {
     /// The SHA-256 of the build's browser binary for the variant whose evidence is checked (ROADMAP Q.16): a soak or
     /// a benchmark must name it. None for a record made before Q.16, which holds none: nothing is held against it.
     pub binary: Option<&'a str>,
-    /// The variant whose evidence is checked (`linux-x64-avx2`); None for evidence of the release as a whole. A
-    /// benchmark is compared with the baseline of the variant's system.
+    /// The variant the evidence is given for (`linux-x64-avx2`): the one that is prepared, or the one `record` is
+    /// told; None when `record` is told none. A benchmark, which is always a variant's, is compared with the
+    /// baseline of that variant's system.
     pub variant: Option<&'a str>,
 }
 

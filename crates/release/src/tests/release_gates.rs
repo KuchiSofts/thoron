@@ -2188,10 +2188,7 @@ mod credits_tests {
     #[test]
     fn test_an_injected_regression_blocks_a_dry_run_release_until_it_is_explained() {
         let f = ReleaseFixture::new();
-        let slower = BENCH.replace(
-            "\"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}",
-            "\"startup_ms\": {\"median\": 480.0, \"spread_pct\": 1.0}",
-        );
+        let slower = slower_bench();
         let found = rel::performance_problems(&f.repo, None, Some(THORON), crate::perf_gate::System::Windows).unwrap();
         assert_eq!(found.len(), 1);
         assert!(found[0].contains("no benchmark"));
@@ -2232,10 +2229,7 @@ mod credits_tests {
         f.repo_file("docs/perf/baseline-linux.json", BENCH);
         assert_eq!(problems(System::Linux), Vec::<String>::new());
         // a slower Linux build is held under its own name, which a line written for Windows does not explain
-        let slower = BENCH.replace(
-            "\"startup_ms\": {\"median\": 400.0, \"spread_pct\": 1.0}",
-            "\"startup_ms\": {\"median\": 480.0, \"spread_pct\": 1.0}",
-        );
+        let slower = slower_bench();
         fs::write(&bench, slower).unwrap();
         let explained = |measure: &str| {
             f.repo_file(
@@ -2260,6 +2254,76 @@ mod credits_tests {
             problems(System::Linux),
             ["the benchmark or docs/perf/baseline-linux.json could not be read (JSONDecodeError)"]
         );
+    }
+
+    /// The baselines the repository keeps, read as the gate reads them: a weak one fails here, not on the day of a
+    /// release.
+    #[test]
+    fn test_the_repository_s_own_baselines_can_judge_every_measure() {
+        use crate::perf_gate::{self, System};
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for system in [System::Windows, System::Linux] {
+            let kept = system.baseline();
+            let file = repo.join(kept);
+            // the one of the Linux builds is kept from the first Linux release on
+            if system == System::Linux && !file.exists() {
+                continue;
+            }
+            let text = fs::read_to_string(&file).unwrap_or_else(|e| panic!("{kept}: {e}"));
+            let baseline = thoron_common::pyjson::loads(&text).unwrap_or_else(|_| panic!("{kept} is not JSON"));
+            assert_eq!(perf_gate::baseline_problems(&baseline, kept), Ok(Vec::new()), "{kept}");
+        }
+    }
+
+    #[test]
+    fn test_a_baseline_that_cannot_judge_a_measure_stops_a_release() {
+        use crate::perf_gate::System;
+        let f = ReleaseFixture::new();
+        let bench = f.root().join("bench.json");
+        fs::write(&bench, BENCH).unwrap();
+        for system in [System::Windows, System::Linux] {
+            let kept = system.baseline();
+            let problems = || rel::performance_problems(&f.repo, Some(&bench), Some(THORON), system).unwrap();
+            f.repo_file(kept, BENCH);
+            assert_eq!(problems(), Vec::<String>::new(), "{kept}");
+            // a measure the baseline does not hold is never compared: every build would pass for it
+            let without = BENCH.replace(
+                ", \"idle_cpu_pct\": {\"median\": 0.4, \"spread_pct\": 20.0, \"series_spread_pct\": 20.0}",
+                "",
+            );
+            assert_ne!(without, BENCH);
+            f.repo_file(kept, &without);
+            assert_eq!(
+                problems(),
+                [format!(
+                    "{kept} does not hold idle_cpu_pct: a measure the baseline does not hold is never compared. Keep \
+                     a whole result of thoron-qa bench --series 3 as the baseline"
+                )]
+            );
+            // and the spread of single runs would hide a regression as noise
+            let single = BENCH.replace(", \"series_spread_pct\": 1.0", "");
+            assert_ne!(single, BENCH);
+            f.repo_file(kept, &single);
+            assert_eq!(
+                problems(),
+                [format!(
+                    "{kept} holds startup_ms, memory_1_tab_mb, memory_20_tabs_mb in single runs: the spread of single \
+                     runs hides a regression as noise. Keep a result of thoron-qa bench --series 3 as the baseline"
+                )]
+            );
+            // both are said before what was compared with such a baseline
+            f.repo_file(
+                kept,
+                &single.replace(
+                    "\"startup_ms\": {\"median\": 400.0,",
+                    "\"startup_ms\": {\"median\": 300.0,",
+                ),
+            );
+            let found = problems();
+            assert_eq!(found.len(), 2, "{found:?}");
+            assert!(found[0].starts_with(&format!("{kept} holds startup_ms,")), "{found:?}");
+            assert!(found[1].contains("startup_ms rose 33.3 %"), "{found:?}");
+        }
     }
 
     #[test]
@@ -4754,6 +4818,29 @@ mod linux_manifest_tests {
             .and_then(Json::as_str)
             .map(String::from);
         (found.outcome, address)
+    }
+
+    #[test]
+    fn test_a_linux_release_s_benchmark_is_compared_with_the_linux_baseline() {
+        let f = ReleaseFixture::new();
+        linux_build(&f, BUILD, THORON);
+        let with_bench = || Prep {
+            without: vec!["--update-check", "--installed-update-check"],
+            ..linux(&f.dist, BUILD)
+        };
+        // the repository holds the baseline of the Windows builds only: a Linux build is not compared with it
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), with_bench(), |_| {});
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            err.contains("release: performance: docs/perf/baseline-linux.json is not there"),
+            "{err}"
+        );
+        assert!(out.contains("nothing was packaged"), "{out}");
+        f.assert_nothing_packaged(None);
+        // with the first Linux build's benchmark kept as the baseline, it is compared with that
+        f.repo_file("docs/perf/baseline-linux.json", BENCH);
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), with_bench(), |_| {});
+        assert_eq!(code, 0, "{out}{err}");
     }
 
     #[test]

@@ -472,7 +472,8 @@ Commands are run from the repository root in the build window of
 14. Create the draft. It refuses a release without a signed `SHA256SUMS`, with a file that
     `SHA256SUMS` does not list, with a build record whose source tag is not the draft's tag, without
     the licence bundle and its GPL text, or with an update manifest that is missing, unsigned, does not
-    verify with the public key, or names other files than the folder's. From Thoron 0.1.10 on it also
+    verify with the public key, names other files than the folder's, or names other variants than the
+    folder holds a build record of. From Thoron 0.1.10 on it also
     refuses a release whose `docs/perf/follow-up/<Thoron version>.json` in `--repo` is missing or is not
     the record of the folder's build and variants. The draft's tag is put on the
     commit the build record names, so that commit must be on GitHub.
@@ -489,10 +490,14 @@ Commands are run from the repository root in the build window of
     variant that is left out once is not dropped for good by an oversight. A variant Thoron is no longer
     made for at all is named on every release.
 
-    Two things `publish` does not check yet (ROADMAP P3.23). That the signed manifest names a package for
-    every variant the folder holds a build of: `prepare` and `combine` see to it, a manifest replaced by
-    hand does not, so look at the `packages` of `update.json` (section 4.1). And that the records of
-    `--repo` are not behind the releases: use a checkout with `main` and the tags fetched.
+    Copies are offered what the signed manifest names, and these gates read the folder's build records,
+    so `publish` holds the two against each other: a manifest that names no package of a variant the
+    folder holds a build record of, or packages of one it holds none of, is refused. `prepare` and
+    `combine` write both for the same variants; a manifest renewed, signed again or copied from one part
+    by hand may not.
+
+    One thing `publish` does not check yet (ROADMAP P3.23): that the records of `--repo` are not behind
+    the releases. Use a checkout with `main` and the tags fetched.
 
     ```powershell
     thoron-release release publish --dist <release folder> --version <Thoron version> `
@@ -597,7 +602,7 @@ with `--without`, and the release after is asked for it again.
 | Nothing of the build PC in a shipped file (ROADMAP **P2.31**) | `thoron-release release prepare` | No path of the PC (the repository, the source and out folders, the home folder, the package cache, the user or computer name in a path) in the programs, the Windows browser folder, the tools, or the files of a Linux `.deb` and of its control archive, those installed packed (`*.gz`) read unpacked too; no such path in the names and link targets of the `.deb`'s members, every member owned by root by name and by number, with no pax record of its owner, and every date of its changelog in UTC |
 | A real profile survives the update (ROADMAP **Q.7**) | `thoron-qa-portable profile-rehearsal` on a copy of a real profile | The last line says the new build kept everything |
 | Signature | `thoron-release release prepare --minisign-key` (signs with the repository's own minisign code, no minisign program needed, and writes the signature only when it verifies with `docs/release/keys/minisign.pub`), then, as an independent check, `minisign -Vm SHA256SUMS -P <public key>` | The signature verifies; `publish` refuses a release without one |
-| Update manifest | `thoron-release release prepare --manifest-key`, for a Windows and for a Linux release, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds and the manifest names every variant of the release; `publish` refuses a release whose manifest is missing, unsigned, does not verify or names other files |
+| Update manifest | `thoron-release release prepare --manifest-key`, for a Windows and for a Linux release, then `thoron-update-manifest verify update.json --public-key <public key>` | The signature holds and the manifest names every variant of the release; `publish` refuses a release whose manifest is missing, unsigned, does not verify, names other files, or names other variants than the folder holds a build record of |
 | A person publishes | The draft on GitHub | The owner has read the notes and the file list |
 
 A check that fails stops the release. A fix exploited in the wild does not change that: an update that

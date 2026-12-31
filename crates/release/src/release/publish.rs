@@ -321,8 +321,50 @@ pub fn manifest_file_problems(data: &Json, dist: &Path, gh_repo: &str, tag: &str
     Ok(out)
 }
 
+/// Why the manifest and the folder's build records do not name the same variants. Copies are offered what the
+/// manifest's `packages` name, and the gates of `publish` that ask which variants a release is made for read the
+/// build records. `prepare` and `combine` write both for the same variants; a manifest that was renewed, signed
+/// again or copied from one part by hand may name fewer, and the copies of a variant it leaves out would be
+/// offered nothing while every other gate passes. A folder without a build record is `source_tag_problems`' to
+/// say.
+pub fn manifest_variant_problems(data: &Json, dist: &Path) -> Vec<String> {
+    let held = held_variants(dist);
+    if held.is_empty() {
+        return Vec::new();
+    }
+    let named: Vec<String> = data
+        .get("packages")
+        .and_then(Json::as_map)
+        .map(|pairs| {
+            pairs
+                .iter()
+                .map(|(variant, _)| variant.as_str().unwrap_or("").to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    let manifest = mf::MANIFEST_NAME;
+    let mut out: Vec<String> = held
+        .iter()
+        .filter(|variant| !named.contains(variant))
+        .map(|variant| {
+            format!(
+                "{manifest} names no package of {variant}, which the folder holds a build of: copies of {variant} \
+                 would be offered nothing by this release. Keep the manifest that prepare or combine wrote for \
+                 this folder"
+            )
+        })
+        .collect();
+    out.extend(
+        named.iter().filter(|variant| !held.contains(variant)).map(|variant| {
+            format!("{manifest} names packages of {variant}, and the folder holds no build record of it")
+        }),
+    );
+    out
+}
+
 /// Why the manifest of a release folder may not be published: it is missing, unsigned, does not verify with the
-/// public key, would be refused by a copy of Thoron today, or names other files than the folder's.
+/// public key, would be refused by a copy of Thoron today, names other files than the folder's, or names other
+/// variants than the folder holds a build of.
 pub fn signed_manifest_problems(
     dist: &Path,
     gh_repo: &str,
@@ -363,6 +405,7 @@ pub fn signed_manifest_problems(
     let stale = mf::freshness(&data, &channel, 0, now, mf::CLOCK_SKEW_SECONDS)?;
     let mut out: Vec<String> = stale.into_iter().map(|(_, text)| text).collect();
     out.extend(manifest_file_problems(&data, dist, gh_repo, tag)?);
+    out.extend(manifest_variant_problems(&data, dist));
     Ok(out)
 }
 

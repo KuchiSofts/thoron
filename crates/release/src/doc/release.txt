@@ -169,7 +169,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
     publish  creates the GitHub release, always as a draft, and only when SHA256SUMS is signed, the folder
              holds exactly the files SHA256SUMS lists, the build record names the draft's tag as its
              source tag, the licence bundle holds the GPL text, and the update manifest verifies with the
-             public key and names those files at the draft's addresses. The draft's tag is put on the
+             public key, names those files at the draft's addresses, and names a package of each variant
+             the folder holds a build record of and of no other. The draft's tag is put on the
              commit the build record names. A person reviews and publishes it (design: releases stay
              drafts). The wiki is never published from here: publish prints the commands that do it.
              SHA256SUMS.minisig must hold with docs/release/keys/minisign.pub of --repo (the current

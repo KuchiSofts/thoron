@@ -2361,6 +2361,63 @@ mod combine_tests {
         assert_eq!(code, 0, "{out}{err}");
     }
 
+    /// Copies are offered what the signed manifest names, and the gates of publish read the folder's build
+    /// records. A combined folder with the manifest of one part (renewed, signed again or copied by hand) holds a
+    /// build its copies would not be offered: every file the manifest names is there and its signature holds, so
+    /// nothing else refuses it. The other way round, a manifest that names a variant the folder holds no build
+    /// record of is refused too.
+    #[test]
+    fn test_a_folder_whose_manifest_names_other_variants_than_its_builds_is_not_published() {
+        let f = ReleaseFixture::new();
+        let (avx2, sse4) = two(&f);
+        let key = f.root().join("minisign.key");
+        fs::write(&key, &f.minisign_secret).unwrap();
+        let (code, out, err) = combine_with(
+            &f,
+            &[&avx2, &sse4],
+            &argv!["--repo", f.repo, "--minisign-key", key],
+            now(),
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        let dist = f.dist.with_file_name("dist-all");
+        let publish = |folder: &Path| {
+            let calls = RefCell::new(Vec::new());
+            let (code, out, err) = f.publish_with(Some(folder), THORON, None, now(), &calls);
+            let asked = calls.borrow().len();
+            (code, out, err, asked)
+        };
+        // the manifest of both variants, in the folder of one
+        let both = [mf::MANIFEST_NAME, mf::SIGNATURE_NAME].map(|name| fs::read(dist.join(name)).unwrap());
+        // the manifest of one part, in the folder of both
+        for name in [mf::MANIFEST_NAME, mf::SIGNATURE_NAME] {
+            fs::copy(avx2.join(name), dist.join(name)).unwrap();
+        }
+        let (code, out, err, asked) = publish(&dist);
+        assert_eq!((code, asked), (1, 0), "{out}{err}");
+        let problems: Vec<&str> = err.lines().filter(|line| line.starts_with("release: ")).collect();
+        assert_eq!(
+            problems,
+            [
+                "release: update manifest: update.json names no package of win-x64-sse4, which the folder holds a \
+              build of: copies of win-x64-sse4 would be offered nothing by this release. Keep the manifest that \
+              prepare or combine wrote for this folder"
+            ],
+            "{err}"
+        );
+        for (name, bytes) in [mf::MANIFEST_NAME, mf::SIGNATURE_NAME].iter().zip(&both) {
+            fs::write(avx2.join(name), bytes).unwrap();
+        }
+        let (code, out, err, asked) = publish(&avx2);
+        assert_eq!((code, asked), (1, 0), "{out}{err}");
+        assert!(
+            err.contains(
+                "release: update manifest: update.json names packages of win-x64-sse4, and the folder holds no \
+                 build record of it"
+            ),
+            "{err}"
+        );
+    }
+
     #[test]
     fn test_a_repository_without_the_published_key_is_refused_before_anything_is_written() {
         let f = ReleaseFixture::new();

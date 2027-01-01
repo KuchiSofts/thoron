@@ -448,7 +448,11 @@ briefly).
    fresh key), or add a dedicated "new key" action during passphrase change as part of **P4.9**?
 8. **Who performs the independent security review:** this threat model (**S.2**) and portable
    passphrase encryption (**P4.9**) both require review by someone who did not write the code. Who
-   will do that review?
+   will do that review? [Issue #128](https://github.com/KuchiSofts/thoron/issues/128) has asked for
+   it in public since 2026-12-13, starting with the passphrase lock (section 6): it lists the lock's
+   own files and the main places where Chromium's code calls them, and shows how to take the files
+   that are new in the patch out of it without a Chromium checkout. On 2027-01-01 no review has
+   been posted there.
 
 ## 10. Review record
 

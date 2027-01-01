@@ -7,7 +7,8 @@ On Windows and on Linux; Linux works a little differently (section 5).
 **Status:** built and tested on test copies, and on a second PC (a copy locked on one PC opened on a clean
 Windows with its passphrase and its sign-ins intact), and on Linux end to end on a clean Ubuntu with
 GNOME's keyring (lock, unlock, recovery key, remember, change, removal). It is in the Windows releases since
-0.1.5. Its own security review by someone other than its author is still to come, so read section 4 for
+0.1.5. Its own security review by someone other than its author is still to come
+([issue #128](https://github.com/KuchiSofts/thoron/issues/128) asks for one), so read section 4 for
 what it covers before you rely on it. An internal review of 2026-12-24 found weaknesses that someone who
 could change files on the drive, without the passphrase, could have used. Thoron 0.1.13 fixes them: use
 0.1.13 or later with a locked copy ([changelog](../../CHANGELOG.md), under Security).

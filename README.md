@@ -9,7 +9,7 @@ Ad blocking and a mail notifier are part of the browser, and every update is sig
 
 [![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-92%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
 
-[Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki)
+[Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki) · [Get help](SUPPORT.md)
 
 <br>
 
@@ -690,8 +690,7 @@ issue. [`SECURITY.md`](SECURITY.md) has the details and what to expect.
 
 Contributions are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) covers the commit style, the definition of
 done, copyright and attribution, the content standards, and how ideas and changes from outside are handled.
-Ideas and questions go to [Discussions](https://github.com/KuchiSofts/thoron/discussions), bugs to
-[Issues](https://github.com/KuchiSofts/thoron/issues).
+For questions, ideas and bug reports, [find the right form](SUPPORT.md).
 
 ## Credits
 

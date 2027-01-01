@@ -1,11 +1,14 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Suggest an idea
-    url: https://github.com/KuchiSofts/thoron/discussions/new?category=ideas
-    about: Ideas live in Discussions, where others can vote and add their own case.
-  - name: Ask a question
-    url: https://github.com/KuchiSofts/thoron/discussions/new?category=q-a
-    about: Using or building Thoron. The wiki answers the common questions.
-  - name: Report a security vulnerability
+  - name: Report a vulnerability privately
     url: https://github.com/KuchiSofts/thoron/security/advisories/new
-    about: Please report security problems privately, never in a public issue.
+    about: Use private reporting if a problem could expose data or affect security, even if you are unsure.
+  - name: Ask for help
+    url: https://github.com/KuchiSofts/thoron/discussions/new?category=q-a
+    about: Ask about installing, using or building Thoron in Q&A.
+  - name: Suggest a change
+    url: https://github.com/KuchiSofts/thoron/discussions/new?category=ideas
+    about: Describe the problem you want to solve. Others can vote or add their own examples in Ideas.
+  - name: Read the user guides
+    url: https://github.com/KuchiSofts/thoron/wiki
+    about: Find installation steps, update instructions and troubleshooting guides.

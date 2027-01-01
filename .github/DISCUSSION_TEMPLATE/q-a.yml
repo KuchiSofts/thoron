@@ -2,23 +2,25 @@ body:
   - type: markdown
     attributes:
       value: |
-        Ask anything about using or building Thoron. If something is broken, a [bug report](https://github.com/KuchiSofts/thoron/issues/new/choose) is the better place.
+        For help using or building Thoron, [search Q&A](https://github.com/KuchiSofts/thoron/discussions/categories/q-a)
+        or check the [wiki](https://github.com/KuchiSofts/thoron/wiki) before asking.
 
-        - A security problem does not belong here. Report it privately: https://github.com/KuchiSofts/thoron/security/advisories/new
-        - Attach no crash dump, log or file from your profile. They can hold passwords, cookies and history.
-        - Write nothing personal here: no names, account names, e-mail addresses or PC names.
+        - [Report a security problem privately](https://github.com/KuchiSofts/thoron/security/advisories/new).
+        - If a feature is broken, [file a bug report](https://github.com/KuchiSofts/thoron/issues/new?template=bug-report.yml).
+
+        This discussion is public. Leave out personal details, logs, crash dumps and profile files.
   - type: textarea
     id: question
     attributes:
       label: Your question
-      description: What you are trying to do, and what happens instead.
+      description: What are you trying to do? Where do you get stuck?
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Thoron version
-      description: From the About page (menu, Help, About Thoron), for example "Version 0.1.9 ... Based on Chromium 160.0.8195.19".
+      description: Open the menu, choose Help, then About Thoron. Copy only the version number.
   - type: dropdown
     id: platform
     attributes:
@@ -33,5 +35,5 @@ body:
   - type: textarea
     id: tried
     attributes:
-      label: What you tried already
-      description: Settings you changed, pages of the wiki you read. A screenshot as PNG or JPEG is welcome. Quote an error message in a line or two, not a whole log.
+      label: What have you tried?
+      description: Mention any settings you changed or instructions you followed and what happened.

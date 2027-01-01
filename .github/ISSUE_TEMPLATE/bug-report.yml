@@ -1,73 +1,82 @@
 # Bug report. The form asks for nothing personal: no names, accounts, e-mail addresses or files from a profile.
 name: Bug report
-description: Something in Thoron does not work as it should
+description: Report a crash or something that does not work as expected in Thoron.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for taking the time to report this.
+        **This report is public.** [Report a security problem privately](https://github.com/KuchiSofts/thoron/security/advisories/new).
 
-        - A security problem does not belong here. Report it privately: https://github.com/KuchiSofts/thoron/security/advisories/new
-        - Attach no crash dump (`.dmp`), log or file from your profile. They can hold passwords, cookies and history. Describe a crash in words ([how](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/CRASH_TRIAGE.md)).
-        - Write nothing personal here: no names, account names, e-mail addresses or PC names.
+        Leave out personal details, private links and file paths. Do not paste or attach logs,
+        [crash dumps](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/CRASH_TRIAGE.md) or profile files.
   - type: textarea
     id: what
     attributes:
-      label: What happened
-      description: What went wrong, and what you expected instead.
+      label: What did you expect, and what happened instead?
+      description: Say how often this happens. For a crash, tell us whether one tab or the whole browser closed.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
+      description: List the shortest sequence you know. If it happened once, describe the last action you took.
       placeholder: |
-        1. Open ...
-        2. Click ...
-        3. See ...
+        1. Open two tabs.
+        2. Pin the first tab.
+        3. Close and reopen Thoron.
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Thoron version
-      description: From the About page (menu, Help, About Thoron), for example "Version 0.1.5 ... Based on Chromium 159.0.8154.34".
+      description: |
+        Copy the version number from Help > About Thoron. If Thoron will not start,
+        use the version in the package name or enter "Unknown".
     validations:
       required: true
   - type: dropdown
     id: system
     attributes:
-      label: System
+      label: Operating system and architecture
       options:
         - Windows 11 x64
         - Windows 11 ARM64
         - Windows 10 x64
-        - Ubuntu 24.04
-        - Ubuntu 26.04
-        - Other (say which below)
+        - Ubuntu 24.04 x64
+        - Ubuntu 24.04 ARM64
+        - Ubuntu 26.04 x64
+        - Ubuntu 26.04 ARM64
+        - Other or unsure
     validations:
       required: true
   - type: dropdown
     id: kind
     attributes:
-      label: Installed or portable
+      label: Which package did you use?
       options:
-        - Installed
-        - Portable
+        - Windows online installer
+        - Windows full installer
+        - Windows portable .zip
+        - Ubuntu .deb
+        - Ubuntu portable .tar.xz
+        - Built from source
+        - Other or unsure
     validations:
       required: true
   - type: dropdown
     id: new-profile
     attributes:
-      label: Does it also happen on a new profile?
-      description: Start Thoron with `--user-data-dir=<an empty folder>` and try again.
+      label: Does it also happen with a fresh profile?
+      description: If you tried a separate, empty profile, tell us the result. Keep your usual profile intact.
       options:
         - "Yes"
         - "No, only on my profile"
-        - I did not try
+        - I did not try or could not start Thoron
   - type: textarea
     id: more
     attributes:
-      label: Anything else
-      description: Does it happen in Chromium or in Thorium of the same version? A screenshot of the problem (without personal details) helps.
+      label: Additional details
+      description: If this used to work, which Thoron version last worked? If you chose Other, add the system or package here.

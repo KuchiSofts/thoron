@@ -2,44 +2,45 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for taking the time. Before you write, look at the [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md) and search the ideas that are already here: adding your case to one of them helps it more than a second post.
+        [Search Ideas](https://github.com/KuchiSofts/thoron/discussions/categories/ideas) and check the
+        [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md).
+        If someone has suggested the same change, add your example to that discussion.
 
-        - A security problem does not belong here. Report it privately: https://github.com/KuchiSofts/thoron/security/advisories/new
-        - Attach no crash dump, log or file from your profile. They can hold passwords, cookies and history.
-        - Write nothing personal here: no names, account names, e-mail addresses or PC names.
+        - [Report a security problem privately](https://github.com/KuchiSofts/thoron/security/advisories/new).
+        - If a feature is broken, [file a bug report](https://github.com/KuchiSofts/thoron/issues/new?template=bug-report.yml).
+
+        This discussion is public. Leave out personal details, logs, crash dumps and profile files.
   - type: textarea
     id: problem
     attributes:
-      label: What problem would it solve?
-      description: The situation where you miss this, in your own words.
+      label: What gets in your way?
+      description: Give one example of a task that is difficult in Thoron today.
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
       label: What would you like Thoron to do?
-      description: What you would see or do differently. A sketch or a screenshot (PNG or JPEG) is welcome.
+      description: Describe how you would do that task with the change.
     validations:
       required: true
   - type: textarea
     id: other
     attributes:
-      label: Other ways you thought of
-      description: A browser that does it well, an extension you use for it today, a setting that almost does it. If you point to a patch or a project, please name its licence.
+      label: What do you use now?
+      description: Mention any workaround and its limits. If you link to a patch or project, include its licence.
   - type: dropdown
     id: platform
     attributes:
-      label: Where does it matter?
+      label: Which systems would benefit?
       options:
         - Windows
         - Linux
         - Both
-    validations:
-      required: true
   - type: checkboxes
     id: searched
     attributes:
       label: Before posting
       options:
-        - label: I looked at the roadmap and searched the existing ideas
+        - label: I checked the roadmap and searched Ideas.
           required: true

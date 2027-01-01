@@ -1,5 +1,8 @@
 # Updates and rollback
 
+This guide covers Windows 11. Linux development is paused. References to Linux describe earlier
+[test builds](INSTALL_LINUX.md) only. No Linux update has been published.
+
 ## 1. In short
 
 - Thoron updates itself. Every build since 159.0.8154.1300 holds Thoron's release key (made on
@@ -324,7 +327,8 @@ The file `Application\current` names both. The version before is kept when Thoro
 update in place (section 5, with Thoron's updater); an update by copying the files keeps no version
 before.
 
-From Thoron 0.1.13 the About page goes back, in a portable copy and in a Thoron installed for you on Linux:
+From Thoron 0.1.13 a portable copy can go back to the preceding version from the About page.
+The same steps were tested on a per-user Linux installation.
 
 1. Open the About page (`thoron://settings/help`). The line "Go back to Thoron 160.0.8195.8000" (the build
    number, as the version folders are named) is there when the folder holds a version before, Thoron runs on

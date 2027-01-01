@@ -2,7 +2,7 @@
 
 A portable copy of Thoron can lock its saved passwords and cookies (your sign-ins) with a passphrase, so
 they open on any PC once you type it and stay locked for anyone else who holds the drive (ROADMAP P4.9).
-On Windows and on Linux; Linux works a little differently (section 5).
+This guide covers Windows 11. Linux development is paused. Section 5 records earlier test builds.
 
 **Status:** built and tested on test copies, and on a second PC (a copy locked on one PC opened on a clean
 Windows with its passphrase and its sign-ins intact), and on Linux end to end on a clean Ubuntu with
@@ -151,7 +151,9 @@ In a copy that is not locked:
 
 ## 5. On Linux
 
-The Linux portable package (`ThoronPortable`, [Install on Linux](INSTALL_LINUX.md#3-the-portable-package))
+> **Archived.** Linux development is paused. The following notes describe test packages only.
+
+The Linux portable package (`ThoronPortable`, [archived installation guide](INSTALL_LINUX.md#3-the-portable-package))
 locks the same way, on `chrome://thoron-portable`, with these differences:
 
 - The question comes from the `thoron` file you start the copy with, before Thoron itself starts: a small

@@ -1,14 +1,15 @@
 # Install
 
-Thoron for Windows comes in two forms:
+Thoron for Windows 11 comes in two forms.
 
 - Installed: `ThoronSetup.exe` or the full installer puts Thoron into your Windows account.
 - Portable: one folder that you unpack and start. Nothing is installed, and your profile stays inside the
   folder. It has its own page, [Portable](Portable).
 
-Thoron 0.1.13 for Windows 11 x64 is out. The quickest way in: [download `ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe), run it,
-and it installs the fastest build for your processor. Every other file is in the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
-Linux has its own page, [Install on Linux](Install-on-Linux).
+On Windows 11 x64, [download `ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe)
+and [verify the download](Verifying-downloads) before running it. The installer picks the fastest build
+your processor supports. Other packages are in the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
+The Windows 11 ARM64 beta is not published yet.
 
 ## Which build fits your processor
 
@@ -18,7 +19,7 @@ Every Windows package is made for one kind of processor, and its file name says 
 |---|---|
 | `win-x64-avx2` | x64 processors with AVX2. The faster build: try this one first |
 | `win-x64-sse4` | Older x64 processors without AVX2. They need SSE4.2 at least |
-| `win-arm64-armv8` | Windows on ARM64. Beta until it has been tested on real devices |
+| `win-arm64-armv8` | Windows 11 ARM64. No public package yet |
 
 You do not have to know which one you need:
 
@@ -135,12 +136,12 @@ A portable copy is removed by deleting its folder ([Portable](Portable#remove-a-
 
 | Platform | Status | Packages |
 |---|---|---|
-| Windows 11 x64 | First release | `ThoronSetup.exe`, full installer, portable `.zip` |
-| Windows 11 ARM64 | Built; beta until tested on real devices | Installer, portable `.zip` |
-| Ubuntu 24.04 and newer, x64 | Built and tested; after Windows | `.deb` through a signed APT repository, portable `.tar.xz` |
-| Ubuntu, ARM64 | Built; checked under emulation only | `.deb`, portable `.tar.xz` |
+| Windows 11 x64 | Available | `ThoronSetup.exe`, full installer, portable `.zip` |
+| Windows 11 ARM64 | Beta not published yet | `ThoronSetup-arm64.exe`, full installer, portable `.zip` |
 
-People with a Windows-on-ARM PC or an ARM64 Linux device can help remove the beta label with the
-[ARM beta checklist](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/ARM_BETA_CHECKLIST.md).
+Once the beta is available, use the [ARM beta checklist](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/ARM_BETA_CHECKLIST.md)
+to report results from a Windows 11 ARM64 PC.
+
+Linux development is paused. [Install on Linux](Install-on-Linux) documents earlier test packages.
 
 The step-by-step guide, with every command: [INSTALL.md](https://github.com/KuchiSofts/thoron/blob/main/docs/user/INSTALL.md).

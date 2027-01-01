@@ -26,10 +26,9 @@ body:
     attributes:
       label: System
       options:
-        - Windows 11
-        - Windows 10
-        - Ubuntu or another Linux
-        - Not about one system
+        - Windows 11 x64
+        - Windows 11 ARM64
+        - General question or unsure
     validations:
       required: true
   - type: textarea

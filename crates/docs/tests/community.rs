@@ -12,6 +12,20 @@ const IDEAS: &str = include_str!("../../../.github/DISCUSSION_TEMPLATE/ideas.yml
 const PULL_REQUEST: &str = include_str!("../../../.github/pull_request_template.md");
 
 #[test]
+fn public_forms_cover_the_windows_product_targets() {
+    for (name, text) in [("bug", BUG), ("question", QUESTIONS), ("idea", IDEAS), ("ARM64", ARM)] {
+        assert!(text.contains("Windows 11"), "{name} omits Windows 11");
+        assert!(text.contains("ARM64"), "{name} omits ARM64");
+        if name != "ARM64" {
+            assert!(text.contains("x64"), "{name} omits x64");
+        }
+        for target in ["Linux", "Ubuntu", ".deb", ".tar.xz"] {
+            assert!(!text.contains(target), "{name} still offers {target}");
+        }
+    }
+}
+
+#[test]
 fn every_public_form_points_to_private_reporting() {
     let private = "https://github.com/KuchiSofts/thoron/security/advisories/new";
     for (name, text) in [

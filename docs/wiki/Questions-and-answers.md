@@ -25,8 +25,7 @@ Thoron is the gas that thorium naturally turns into: a browser born from Thorium
 
 Yes. Thoron 0.1.13 for Windows 11 x64 is in the
 [latest release](https://github.com/KuchiSofts/thoron/releases/latest), with `ThoronSetup.exe`, the installers
-and the portable packages. Linux and ARM64 follow; what is left is in the
-[roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md).
+and the portable packages. See the [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md) for work in progress.
 
 ### What is the licence?
 
@@ -39,23 +38,19 @@ repository. The Thoron logo is CC BY 4.0. Details are in
 
 ### Which platforms does it run on?
 
-Windows 11 x64 comes first. Linux (Ubuntu 24.04 and newer, x64) and Windows on ARM64 follow once Windows
-releases run smoothly. See [Install](Install#other-platforms).
+Thoron targets Windows 11 only. The x64 release is available. The ARM64 beta has not been published yet.
+See [Install](Install#other-platforms) for package names.
 
 ### Does it run on Linux?
 
-Yes. The `.deb` package (with a signed APT repository), the portable `.tar.xz` and a per-user install are built,
-and their steps are followed on clean Ubuntu 24.04 and 26.04 test machines. They are released after Windows
-([Install on Linux](Install-on-Linux)).
+There is no Linux release. Linux development is paused. The [archived installation guide](Install-on-Linux)
+describes test packages for Ubuntu 24.04 and 26.04.
 
 ### Does it run on ARM64?
 
-ARM64 builds exist for Windows (an installer and a portable package) and for Linux (a `.deb` and a portable
-package). They are cross-compiled on an x64 machine and so far checked only statically and under emulation, so
-they are labelled beta until people have tested them on real devices. If you have a Windows-on-ARM PC or an
-ARM64 Linux device, the
-[ARM beta checklist](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/ARM_BETA_CHECKLIST.md) says what to
-test and how to report it.
+Windows 11 ARM64 builds were cross-compiled on x64 and checked statically. They still need testing on
+real devices. Once the beta is published, follow the
+[ARM beta checklist](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/ARM_BETA_CHECKLIST.md) to report your results.
 
 ### My processor is old. Will Thoron run?
 
@@ -140,18 +135,16 @@ come ([Portable](Portable#the-passphrase-lock)).
 
 ### How do I report a bug?
 
-Open an issue with the bug form in the [issues](https://github.com/KuchiSofts/thoron/issues). It asks for:
+Check [Troubleshooting](Troubleshooting) and [existing issues](https://github.com/KuchiSofts/thoron/issues)
+first. If the problem is new, use the [bug report form](https://github.com/KuchiSofts/thoron/issues/new?template=bug-report.yml).
 
-- what happened, and what you expected instead;
-- the steps to reproduce it;
-- your system: the operating system, x64 or ARM64, the Thoron version from `chrome://version`, and whether it
-  is installed or portable;
-- whether it also happens in a new profile: start Thoron with `--user-data-dir=<an empty folder>` and try
-  again;
-- whether it also happens in Chromium or in Thorium of the same version.
+- Give the steps, what you expected and what happened.
+- Choose your Windows 11 architecture and the package you used. If you are unsure, say so.
+- Copy the version from **Help > About Thoron**. If Thoron will not start, use the version in the
+  package name or enter "Unknown".
+- If you already tried a separate, empty profile, include the result. Keep your usual profile intact.
 
-Never attach files from your real profile or a crash dump (`.dmp`): they can contain passwords, cookies and
-history. Describe a crash in words. Check [Troubleshooting](Troubleshooting) first.
+Describe a crash in words. Leave out personal details, logs, profile files and crash dumps.
 
 ### Where do I report a security problem?
 
@@ -161,7 +154,7 @@ Privately, never in a public issue: through
 
 ### Can I help?
 
-Yes. Once ARM64 builds are published, reports from real devices are what removes their beta label (see
-above). Code and docs follow
-[CONTRIBUTING.md](https://github.com/KuchiSofts/thoron/blob/main/CONTRIBUTING.md), and
+Yes. Once the Windows 11 ARM64 beta is published, you can test it on a real device (see above).
+For code and documentation, see
+[CONTRIBUTING.md](https://github.com/KuchiSofts/thoron/blob/main/CONTRIBUTING.md).
 [Building from source](Building-from-source) shows how to build Thoron.

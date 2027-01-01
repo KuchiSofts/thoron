@@ -4,7 +4,7 @@
 
 # Thoron
 
-**A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
+**A fast, secure and private browser for Windows 11, based on Thorium and Chromium.**<br>
 Ad blocking and a mail notifier are part of the browser, and every update is signed.
 
 [![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-92%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
@@ -86,8 +86,8 @@ to the PC instead.
 <td valign="top">
 <img src="docs/media/icons/processor.svg" width="28" height="28" alt=""><br>
 <b>The right build for your processor</b><br>
-Builds for processors with AVX2, for older ones with SSE4.2, and for ARM64. The installer takes the fastest
-one your PC can run, and the portable launcher says so when a package cannot run there.
+On Windows 11 x64 the installer selects AVX2 or SSE4.2 for your processor. The portable launcher
+warns you if a package cannot run on your PC.
 </td>
 </tr>
 <tr>
@@ -101,8 +101,8 @@ Gemini parts are off, and every address Thoron connects to is listed with the re
 <td valign="top">
 <img src="docs/media/icons/signed.svg" width="28" height="28" alt=""><br>
 <b>Releases you can check</b><br>
-Every release is built from a tagged commit. Its checksums are signed with Thoron's minisign key, the Linux
-packages with its APT key, and every upstream change is audited before it is merged.
+Each release tag points to the commit used for the build. Thoron signs the checksums with minisign and audits
+upstream changes before merging them.
 </td>
 </tr>
 <tr>
@@ -187,7 +187,7 @@ RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf
 ```
 
 Check both: the signature proves that `SHA256SUMS` comes from Thoron, and the checksum proves that your file
-is the one it lists. [minisign](https://jedisct1.github.io/minisign/) runs on Windows and Ubuntu.
+is the one it lists. Use [minisign](https://jedisct1.github.io/minisign/) and PowerShell on Windows.
 
 ```powershell
 # Windows (PowerShell)
@@ -195,15 +195,8 @@ minisign -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6W
 Get-FileHash .\thoron-<version>-win-x64-avx2-installer.exe -Algorithm SHA256  # 2. compare with its line
 ```
 
-```shell
-# Ubuntu
-minisign -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf   # 1. the list is genuine
-sha256sum --check --ignore-missing SHA256SUMS                                          # 2. your file matches it
-```
-
-The APT repository is signed with the OpenPGP key `82F8C3647375F9842EECD9F74CA0C6EA3B45335B`. Both keys are
-also in [docs/release/keys](docs/release/keys) and built into Thoron, and every release's notes repeat them.
-How they were made and how they are kept: [docs/release/KEYS.md](docs/release/KEYS.md).
+Use the exact name of your download in the second command. If the signature fails, the filename is missing
+from the signed list or the checksum differs, stop before installing or unpacking the file.
 
 Windows programs are not Authenticode-signed yet, so SmartScreen warns the first time you run the installer.
 Verify the download as shown above, then choose **More info** and **Run anyway**.
@@ -214,9 +207,9 @@ Verify the download as shown above, then choose **More info** and **Run anyway**
 |---|---|---|
 | Windows 11 x64 (AMD and Intel) | **Available**: 0.1.13 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
 | Windows 11 ARM64 | Beta (not published yet) | `ThoronSetup-arm64.exe`, the full installer and the portable `.zip` |
-| Ubuntu 24.04 and 26.04 LTS, x64 and ARM64 | After Windows | A `.deb` from a signed APT repository, and a portable `.tar.xz` |
 
-ARM64 builds stay marked beta until they have been tested on real devices.
+Thoron targets Windows 11 only. ARM64 stays in beta until it passes tests on real devices.
+Linux product work is [on hold](ROADMAP.md#on-hold). Linux still runs infrastructure checks.
 
 ## Roadmap
 
@@ -225,7 +218,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 92% complete
 
-`██████████████████░░` **287 of 312** tasks done · 21 in progress · updated 2027-01-01
+`██████████████████░░` **287 of 312** tasks done · 20 in progress · updated 2027-01-01
 
 #### Phases
 
@@ -235,9 +228,9 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | ✅ | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `████████████████████` 100% | 10 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 96% | 45 / 47 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 96% | 53 / 55 |
+| ⛔ | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 96% | 53 / 55 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
-| 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `███████████████████░` 95% | 86 / 91 |
+| ⛔ | **P5** [Quality](ROADMAP.md#p5---quality) | `███████████████████░` 95% | 86 / 91 |
 
 #### Tracks
 
@@ -254,15 +247,14 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
 - 🔄 **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names
-- 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
-- 🔄 **P3.23** Updates from inside the browser, Linux
+- 🔄 **P2b.4** Windows 11 ARM64 beta reports from real devices
 - 🔄 **P3.52** After three crashed starts of a new Chromium major version the person decides about the profile before the copy goes back
 - 🔄 **P4.9** Portable passphrase encryption
+- 🔄 **P5.3** Investigate the M156 Windows CPU spike and "Unknown Hard Error" (#1313) on Thoron builds
 
 #### Up next
 
-- ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
-- ⬜ **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
+- ⬜ **P2b.5** Validate Windows 11 ARM64 on real hardware and remove the beta label
 
 #### Every task
 
@@ -357,12 +349,12 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2b.1** Windows ARM64 build, cross-compiled on the x64 host; installer and portable
 - ✅ **P2b.2** Linux ARM64 build, cross-compiled with the arm64 sysroot; `.deb` and portable
 - ✅ **P2b.3** Emulated smoke tests (qemu-user plus headless for Linux ARM64; static checks for Windows ARM64)
-- 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
-- ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
+- 🔄 **P2b.4** Windows 11 ARM64 beta reports from real devices
+- ⬜ **P2b.5** Validate Windows 11 ARM64 on real hardware and remove the beta label
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 53 / 55</summary>
+<summary>⛔ <b>P3 · Updater v1 + Import</b> · 53 / 55</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -386,7 +378,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P3.20** Updates from inside the browser, Windows: a check on a schedule and from the About page, the signed manifest (P3.3), a verified download (P3.4), then Chromium's own installer applies the new version while the browser runs and the About page offers to relaunch; no profile is opened by the update
 - ✅ **P3.21** First run on Windows: offers to import from the browsers it finds (P3.13, P3.14) and to make Thoron the default browser for web links and for the file types a browser opens; where Windows wants the person to confirm, it opens Windows' own page for it and takes nothing over silently
 - ✅ **P3.22** Open tabs and tab groups in Settings' own import: the importer of Chromium-family browsers (P3.14) brings the source's last session too (its newest `Session_` and `Tabs_` files, copied and checked as `thoron-sessions import` does, restored once at the next start), with its own checkbox
-- 🔄 **P3.23** Updates from inside the browser, Linux: a portable copy and a per-user install (`~/.local/share/thoron`, design 7.5a) look for releases while they run as on Windows (P3.20) and put a verified one in place with their own updater (`thoron_update --apply-package` or `--apply-delta`, the swap of P3.12); the per-user install has the systemd user timer of P3.10 for when Thoron is closed; a `.deb` copy is updated by apt only (P2.10) and its About page says so
+- ⛔ **P3.23** Updates from inside the browser, Linux: a portable copy and a per-user install (`~/.local/share/thoron`, design 7.5a) look for releases while they run as on Windows (P3.20) and put a verified one in place with their own updater (`thoron_update --apply-package` or `--apply-delta`, the swap of P3.12); the per-user install has the systemd user timer of P3.10 for when Thoron is closed; a `.deb` copy is updated by apt only (P2.10) and its About page says so
 - ✅ **P3.24** `ThoronSetup.exe` tries the network again before it gives up: started within seconds of a Windows logon it failed once with exit 4 (2026-12-15, P3.19), because it looks only once
 - ✅ **P3.25** An update keeps every Google sign-in: after the update to 0.1.5 the owner had to sign in to Google again in several profiles (2026-12-15). One cause is known and does not come back: 0.1.4 and 0.1.5 dropped Google's API keys (L.8), so a browser sign-in made with them stops working once. Suspected for later updates: Google's device-bound session cookies (DBSC, on by default in Chromium 159), whose key must still open after an update
 - ✅ **P3.26** The update mode in Settings: a switch for automatic, tell me, and off on Thoron's own page, for an installed and a portable copy; it writes the `update-mode` file that the browser and the daily task already read. Today the mode is changed with the portable package's `thoron_update.exe --mode`, or by writing the file by hand (`docs/user/UPDATES.md`)
@@ -438,7 +430,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P5 · Quality</b> · 86 / 91</summary>
+<summary>⛔ <b>P5 · Quality</b> · 86 / 91</summary>
 
 - ✅ **P5.1** uBlock Origin's settings into Thoron adblock: "Restore from file" takes uBlock Origin's own backup file, keeping its own filters, lists, trusted sites, rules, switches and changed settings; uBlock Origin itself is never changed; never forced
 - ✅ **P5.2** Ad-blocking phase 2 decision: keep Manifest V2 alive, or build a native engine (as Brave does with `adblock-rust`, MPL-2.0)
@@ -451,7 +443,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P5.9** Random logouts and lost sessions (#1005, #458)
 - ✅ **P5.10** Slow start-up with multiple profiles (#803)
 - ✅ **P5.11** Evaluate an AVX-512 variant (performance gain versus stability)
-- ⬜ **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
+- ⛔ **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
 - ✅ **P5.13** Native ad blocking, spike: link `adblock-rust` into a 158 build, block with EasyList, measure (throwaway)
 - ✅ **P5.14** Native ad blocking, engine: vendored crates (licence-checked, credited), C++ bridge, request throttle, `ERR_BLOCKED_BY_CLIENT`, redirect resources, tests
 - ✅ **P5.15** Native ad blocking, lists: compiled lists bundled in each release, safe background updates, validation that never falls back to "allow everything"
@@ -649,12 +641,10 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 ## Building from source
 
-The build guides were written for Thoron and followed step by step on real builds, each also on a newly installed
-system:
-[Windows 11](docs/build/WINDOWS.md) (toolchain, source, Thoron's identity, build and smoke test) and
-[Linux / Ubuntu 24.04](docs/build/LINUX.md) (WSL2 or native), with measured build times in
-[`BUILD_BUDGET.md`](docs/build/BUILD_BUDGET.md). The browser's source is [`source/`](source/README.md): Thoron's
-patches and files on a pinned upstream commit.
+The [Windows 11 build guide](docs/build/WINDOWS.md) covers the toolchain, source, build and smoke test.
+See [build times](docs/build/BUILD_BUDGET.md) for measurements and [the source layout](source/README.md)
+for Thoron's patches on a pinned upstream commit. The [Linux build notes](docs/build/LINUX.md) remain
+available for reference.
 
 The repository's own tools are written in Rust ([roadmap, R](ROADMAP.md#rust-tools-r)): a Cargo workspace in
 [`crates/`](crates), with a few libraries pinned in `Cargo.lock`. They need no Python of their own; Chromium's own

@@ -98,9 +98,8 @@ Thoron keeps Chromium's sandbox, and checks it for every release.
 - On Windows, renderers run at Untrusted integrity on restricted tokens with win32k lockdown, and the GPU
   process at Low integrity. The network service has no sandbox, by Chromium's design. A Windows release is
   refused without passing sandbox evidence from its own build.
-- On Linux, `chrome://sandbox` reads "You are adequately sandboxed": PID and network namespaces and the
-  seccomp-BPF layer. The `.deb` brings an AppArmor profile so that Ubuntu 23.10 and later let the sandbox use
-  user namespaces. Thoron never runs without its sandbox.
+- In archived Linux builds, `chrome://sandbox` reported PID and network namespaces and the seccomp-BPF
+  layer. The test `.deb` included an AppArmor profile for user namespaces on Ubuntu 23.10 and later.
 
 Other settings that keep you safe:
 
@@ -119,23 +118,23 @@ Releases are published since 0.1.5, for Windows so far. How they are signed:
   ([Verifying downloads](Verifying-downloads)).
 - The update manifest is signed with Ed25519. The updater checks the signature before it reads anything,
   refuses older and expired manifests, and checks every file's SHA-256.
-- The APT repository for Linux is signed with its own OpenPGP key, which apt trusts for that repository only.
+- The archived Linux tests used a separate OpenPGP key for the test APT repository.
 - Thoron adblock's scriptlets and stand-ins are signed too, with their own key.
 - Windows programs are not Authenticode-signed yet, so Windows warns about an unknown publisher. The release
   tools are ready for a code signing certificate.
 
 ### The release keys
 
-Four keys sign what Thoron publishes. They were made on 2026-11-22 (UTC) on a system with no network, and
-are kept in a backup encrypted with a passphrase, in two places. They are on the release computer only while
-a release is signed.
+Windows releases use the first three keys below. The fourth was for Linux package tests. All four were
+created offline on 2026-11-22 and backed up in two places with passphrase protection. They are on the
+release computer only while a release is signed.
 
 | Key | Signs | Public half |
 |---|---|---|
 | Update manifests (Ed25519) | `update.json`, which the built-in updater trusts | Built into every release build |
 | Thoron adblock's resources (Ed25519) | The blocker's scriptlets and stand-ins | Built into every release build |
 | minisign (Ed25519) | `SHA256SUMS` of each release | `RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf` |
-| APT (OpenPGP, Ed25519) | The APT repository's index | Fingerprint `82F8C3647375F9842EECD9F74CA0C6EA3B45335B` |
+| APT (OpenPGP, Ed25519) | The archived test repository's index | Fingerprint `82F8C3647375F9842EECD9F74CA0C6EA3B45335B` |
 
 All public halves are in
 [docs/release/keys](https://github.com/KuchiSofts/thoron/tree/main/docs/release/keys). Nothing expires,

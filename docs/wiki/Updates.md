@@ -205,8 +205,7 @@ keeps none.
 
 From Thoron 0.1.13 you go back from the About page: "Go back to Thoron 160.0.8195.8000", then **Go back**, then
 **Go back** again in the warning. Thoron starts again in the version before, and nothing is downloaded. After an
-update across a Chromium major version your profile is put back as it was before that update, once you agreed. A
-Thoron installed for you on Linux does the same.
+update across a Chromium major version your profile is put back as it was before that update, once you agree.
 
 From the command line, also when Thoron does not start:
 
@@ -257,7 +256,7 @@ What you did after the backup (new bookmarks, saved passwords, open tabs) is onl
 ### A new version that crashes at start
 
 After three starts in a row that crashed, a portable copy and a Thoron installed for you go back to the version
-before by themselves and skip the failed release (from Thoron 0.1.13 on Linux too). When that update crossed a
+before by themselves and skip the failed release. When that update crossed a
 Chromium major version, Thoron 0.1.13 and later ask first what happens to your profile: put it back as it was
 before the update, keep it as it is, start the new version once more, or close. Nothing changes before you
 answer.
@@ -291,13 +290,13 @@ against it, so Thoron finds the published releases by itself. To update by hand 
 
 ## On Linux
 
-- The `.deb` is updated by apt, from Thoron's signed APT repository, which goes live with the first Linux release
-  ([Install on Linux](Install-on-Linux#updates-through-apt)).
-- A portable copy and a per-user install update themselves from inside Thoron: the next release is
-  downloaded, one relaunch runs it, and the profile stays as it was. Nothing asks for `sudo`.
-- A per-user install also looks once a day through a systemd user timer, while Thoron is closed.
-- A Linux release carries a `.zip` of the new version for this (`-update.zip`), because the browser's
-  updater does not open a `.tar.xz`.
+Linux development is paused. The following update paths were tested on unpublished builds.
+
+- The `.deb` used apt with a [signed test repository](Install-on-Linux#updates-through-apt).
+- A portable copy and a per-user install could update from inside Thoron. One relaunch applied the
+  update and kept the profile intact without `sudo`.
+- A per-user install also checked daily through a systemd user timer while Thoron was closed.
+- The updater used `-update.zip` because it could not open a `.tar.xz`.
 
 ## What never happens
 

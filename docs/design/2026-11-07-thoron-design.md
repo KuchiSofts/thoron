@@ -1,5 +1,7 @@
 # Thoron (a Thorium-based browser by KuchiSofts) - Design
-### Windows 11 + Ubuntu · x64 + ARM64
+
+> **Scope as of 2027-01-01.** Thoron targets only Windows 11 on x64 and ARM64. Linux work is frozen.
+> The original design included Ubuntu. Its Linux sections remain here for reference.
 
 Status: **approved by owner 2026-11-07** · Date: 2026-11-07 · Owner: KuchiSofts
 

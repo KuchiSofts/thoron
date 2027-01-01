@@ -1,14 +1,16 @@
 # Install Thoron on Linux
 
-Thoron for Linux x64 (Ubuntu 24.04 and newer, and other Debian-based systems) comes in two forms:
+> **Archived guide.** Linux development is paused. No Linux packages or APT repository were published.
+> These steps describe earlier test builds. For a current download, see [Install on Windows](INSTALL.md).
+
+The Linux x64 test builds for Ubuntu 24.04 and newer came in two forms.
 
 - The `.deb` package is installed for the whole computer, with a menu entry and the command
   `thoron-browser`. Installing it needs administrator rights (`sudo`).
 - The portable package is one folder that you unpack and start. Nothing is installed, and your profile
   stays inside the folder.
 
-**Linux is not released yet.** The first release, 0.1.5, is for Windows; until a Linux release is out these
-packages exist only for people who build Thoron themselves ([build guide](../build/LINUX.md)).
+The [Linux build guide](../build/LINUX.md) records how the test packages were built.
 
 ## 1. Which package fits your processor
 
@@ -64,9 +66,9 @@ repository (section 2a).
 
 ### 2a. Updates through apt
 
-Thoron's APT repository is signed with Thoron's own key, and apt trusts that key for this repository only
-([how it is made](../release/APT.md)). **It goes live with the first Linux release** (ROADMAP P2.10, P2.12); until
-then these steps have nothing to fetch. The key's fingerprint is `82F8C3647375F9842EECD9F74CA0C6EA3B45335B`.
+The [APT design](../release/APT.md) used a separate signing key for this repository (ROADMAP P2.10, P2.12).
+The commands below are for reference only. There is no public repository to fetch.
+The key's fingerprint is `82F8C3647375F9842EECD9F74CA0C6EA3B45335B`.
 
 ```bash
 curl -fsSLo /tmp/thoron-archive-keyring.gpg https://github.com/KuchiSofts/thoron/releases/download/apt/thoron-archive-keyring.gpg
@@ -108,9 +110,8 @@ tar -xf thoron-<version>-linux-x64-avx2-portable.tar.xz
 
 **A newer version:** a Linux portable copy updates itself. Thoron looks for a release while it runs (and when
 you open **Settings > About Thoron**), downloads it beside the old version and asks you to relaunch; your
-profile stays as it is, and nothing asks for `sudo`. Until the first Linux release is published there
-is nothing to find; you can also unpack a newer package and move your old folder's `User Data` into it (with
-Thoron closed).
+profile stays as it is, and nothing asks for `sudo`. There is no published Linux update. For local test builds,
+you can also unpack a newer package and move your old folder's `User Data` into it with Thoron closed.
 
 ## 4. For this user only
 

@@ -1,53 +1,47 @@
 # ARM64 beta report (ROADMAP P2b.4). The steps are in docs/qa/ARM_BETA_CHECKLIST.md.
 # The form asks for nothing personal: no names, accounts, e-mail addresses, serial numbers or PC names.
-name: ARM64 beta report
-description: Results from running a Thoron ARM64 build on a real Windows-on-ARM or ARM64 Linux device
+name: Windows 11 ARM64 beta report
+description: Report a test on a Windows 11 ARM64 device, including a failed first start.
 title: "ARM64: "
 labels: ["arm64"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for testing. The steps are in the
-        [ARM beta checklist](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/ARM_BETA_CHECKLIST.md).
+        Follow the [Windows 11 ARM64 beta checklist](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/ARM_BETA_CHECKLIST.md).
+        If either check in A1 fails or cannot be completed, **stop**. Do not install, unpack or start Thoron.
+        [Report suspicious downloads and security problems privately](https://github.com/KuchiSofts/thoron/security/advisories/new).
 
         - Test on the new profile Thoron creates, and never start it with `--no-sandbox`.
-        - A security problem does not belong here. Report it privately: https://github.com/KuchiSofts/thoron/security/advisories/new
-        - Attach no crash dump (`.dmp`), no log and no file from a profile. They can hold passwords, cookies and history. Describe a crash in words ([how](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/CRASH_TRIAGE.md)).
-        - Write nothing personal here: no names, account names, e-mail addresses, serial numbers, PC names or IP addresses.
-  - type: dropdown
+        - This report is public. Leave out personal details, file paths, logs, crash dumps and profile files.
+          [Describe a crash in words](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/CRASH_TRIAGE.md).
+  - type: checkboxes
     id: platform
     attributes:
       label: Platform
       options:
-        - Windows 11 on ARM
-        - Ubuntu 24.04 (ARM64)
-        - Ubuntu 26.04 (ARM64)
-        - Another ARM64 Linux (best effort)
-    validations:
-      required: true
+        - label: I tested on a physical Windows 11 ARM64 device.
+          required: true
   - type: input
     id: device
     attributes:
       label: Device class
       description: "The kind of device, its chip family and its memory. No serial number and no PC name."
-      placeholder: "Snapdragon X laptop, 16 GB / Raspberry Pi 5, 8 GB"
+      placeholder: "Snapdragon X laptop, 16 GB"
     validations:
       required: true
   - type: input
     id: os
     attributes:
-      label: OS version
-      description: "Windows: version and build. Linux: distribution and version, Wayland or X11 (step L2) and the page size (step L3)."
-      placeholder: "Windows 11 24H2 / Ubuntu 24.04, Wayland, page size 4096"
+      label: Windows 11 version and OS build
+      description: In Settings > System > About, copy only the version and OS build under Windows specifications.
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Thoron version
-      description: "From the About page (chrome://settings/help or thoron://settings/help) or chrome://version (step A4)."
-      placeholder: "Thoron 0.1.x, Chromium 160.0.8195.x"
+      description: Give the Thoron and Chromium versions from step A4. If installation or startup failed, give the release tag instead.
     validations:
       required: true
   - type: dropdown
@@ -55,38 +49,34 @@ body:
     attributes:
       label: Package
       options:
-        - ThoronSetup-arm64.exe (Windows)
-        - Full installer (Windows)
-        - Portable .zip (Windows)
-        - .deb (Linux)
-        - Portable .tar.xz (Linux)
+        - ThoronSetup-arm64.exe
+        - Full ARM64 installer
+        - Portable ARM64 .zip
     validations:
       required: true
-  - type: dropdown
+  - type: checkboxes
     id: verified
     attributes:
       label: Download verified (step A1)
       options:
-        - Signature and checksum both verified
-        - One of them did not verify
-        - Not checked
-    validations:
-      required: true
+        - label: I verified the signature on SHA256SUMS and matched the checksum for the exact ARM64 package I downloaded.
+          required: true
   - type: dropdown
     id: native
     attributes:
-      label: Runs as ARM64, not emulated (step A3)
+      label: Did Thoron run natively on ARM64 (step A3)?
       options:
         - "Yes"
         - "No"
         - Could not tell
+        - Did not start
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: Steps
-      description: "Write pass, fail or not run after each step. The W steps are for Windows, the L steps for Linux."
+      description: Write pass, fail or not run for each step. If A2 failed, mark any steps you could not try as not run.
       render: text
       value: |
         A2 installs and starts:
@@ -106,15 +96,13 @@ body:
         W2 listed in installed apps:
         W3 video on battery:
         W4 uninstall keeps the profile:
-        L1 package installs:
-        L4 sandbox after a restart:
     validations:
       required: true
   - type: textarea
     id: failures
     attributes:
       label: What failed or looked wrong
-      description: "For each failed step: what you did, what happened, and what you expected. Describe a crash in words; do not attach the dump."
+      description: For each failed step, describe what you did, what you expected and what happened.
   - type: textarea
     id: smoke_page
     attributes:
@@ -124,8 +112,8 @@ body:
   - type: textarea
     id: sandbox
     attributes:
-      label: Text of chrome://sandbox (step A5)
-      description: "Replace your user name in any path with <name>."
+      label: Sandbox status (step A5)
+      description: Report whether the renderer rows in chrome://sandbox show a sandbox.
       render: text
   - type: textarea
     id: gpu
@@ -137,21 +125,22 @@ body:
     id: dumps
     attributes:
       label: Number of crash dump files (step C4)
-      description: "The number only. Never attach the files."
-      placeholder: "0"
+      description: Enter the number or "not run" if you could not check. Never attach the files.
     validations:
       required: true
   - type: textarea
     id: optional
     attributes:
       label: Optional results
-      description: "Protected video plays or does not play; Site Isolation status from chrome://process-internals; output of thoron-browser-checks smoke or thoron-qa-browser sandbox-check; benchmark results (Speedometer 3, JetStream 2, MotionMark). Replace your user name in any path with <name>."
+      description: Summarize protected video, Site Isolation, smoke and sandbox checks or benchmark results. Omit command output and paths.
   - type: checkboxes
     id: confirm
     attributes:
       label: Before you send
       options:
-        - label: I tested on a new profile and never started Thoron with --no-sandbox (the optional sandbox-check control run aside).
+        - label: If Thoron started, I used a fresh profile.
+          required: true
+        - label: I never used --no-sandbox except for the optional sandbox-check control run.
           required: true
         - label: This report holds nothing personal (no names, accounts, e-mail addresses, serial numbers, PC names or IP addresses).
           required: true

@@ -174,6 +174,8 @@ sites and switches with the file's. Thoron's own phishing list stays as it is.
 
 ## On Linux
 
+Linux development is paused. These notes describe the import tests for archived builds.
+
 Settings' import works with the browsers in `~/.config` (Thorium, Chrome, Edge, Brave, Vivaldi, Opera,
 Chromium).
 
@@ -186,8 +188,8 @@ Chromium).
 
 ## Default browser
 
-Thoron can open web links and the file types a browser opens, such as `.html` files. Windows 10 and 11 want
-you to confirm a default browser yourself, so Thoron opens Windows' own page for it, from the welcome page
-or from Settings. Declining leaves the browser for links and `.html` files as Windows had it.
+Windows 11 asks you to confirm your default browser for web links and files such as `.html`.
+Thoron opens the Windows settings page from the welcome page or from Settings. If you decline,
+your existing defaults stay in place.
 
 The full guide, with every command: [IMPORT.md](https://github.com/KuchiSofts/thoron/blob/main/docs/user/IMPORT.md).

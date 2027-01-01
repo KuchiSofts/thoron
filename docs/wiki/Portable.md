@@ -1,11 +1,11 @@
 # Portable
 
 A portable Thoron is one folder. You unpack it anywhere, start it with its launcher `Thoron.exe`, and it keeps
-your profile inside the folder. Nothing is installed. This page is about Windows; the Linux portable folder
-is on [Install on Linux](Install-on-Linux#the-portable-package), and its passphrase lock below
-([On Linux](#on-linux)).
+your profile inside the folder. Nothing is installed. This page covers Windows 11.
+The [Linux test packages](Install-on-Linux#the-portable-package) and
+[passphrase notes](#on-linux) are archived.
 
-The portable packages of Thoron 0.1.13 for Windows x64 are in the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
+Find the portable packages for Windows 11 x64 in the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
 
 ## What the folder holds
 
@@ -67,7 +67,7 @@ The launcher's messages, and what to do about each, are on
 |---|---|
 | `win-x64-avx2` | x64 processors with AVX2 |
 | `win-x64-sse4` | Older x64 processors (SSE4.2 at least) |
-| `win-arm64-armv8` | Windows on ARM64, beta |
+| `win-arm64-armv8` | Windows 11 ARM64. The beta is not published yet |
 
 If you do not know which processor you have, take the AVX2 package and start it. When it does not fit, the
 launcher tells you to take the SSE4 package. Then put your `User Data` folder into the new copy to keep your
@@ -205,7 +205,8 @@ All on `chrome://thoron-portable` in the unlocked copy:
 
 ### On Linux
 
-The Linux portable folder locks the same way, on `chrome://thoron-portable`, with these differences:
+Linux development is paused. The test builds used the same `chrome://thoron-portable` page.
+The following differences apply only to those builds.
 
 - The `thoron` file you start the copy with asks for the passphrase before Thoron starts: a small desktop
   dialog (zenity or kdialog), or the terminal. What you type reaches Thoron on its input, never on its

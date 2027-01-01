@@ -1,5 +1,8 @@
 # Release program: the road to Thoron 0.1.1
 
+> **Scope as of 2027-01-01.** Thoron targets only Windows 11 on x64 and ARM64. Linux work is frozen.
+> The platform sequence below describes the original plan for 0.1.1.
+
 Status: decided 2026-11-12. This note records what the owner asked for and how it is built. It narrows the
 [main design](2026-11-07-thoron-design.md) (sections 7 and 8) to a first release on Windows.
 

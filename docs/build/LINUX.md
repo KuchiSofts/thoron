@@ -1,5 +1,8 @@
 # Building Thoron on Linux (Ubuntu 24.04, in WSL2 or native)
 
+> **Scope as of 2027-01-01.** Thoron targets only Windows 11 on x64 and ARM64. Linux work is frozen.
+> This guide records the earlier Ubuntu builds. Linux CI still checks the project tools.
+
 This guide makes the Linux x64 AVX2 build of Thoron from the source in this repository. It was followed on the
 reference machine in a dedicated Ubuntu 24.04 WSL2 distro, first for upstream's M156 (ROADMAP **P1.2**, **P1.5**)
 and again for each Chromium since; sections 3 and 4 hold the steps of the build on 160.0.8195.80. On a native Ubuntu 24.04

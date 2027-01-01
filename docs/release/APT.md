@@ -1,5 +1,8 @@
 # Thoron's APT repository (ROADMAP P2.10)
 
+> **Scope as of 2027-01-01.** Thoron targets only Windows 11 on x64 and ARM64. Linux work is frozen.
+> This page preserves the APT repository design and packaging steps for reference.
+
 The `.deb` installs of Thoron are updated only through Thoron's own signed APT repository (design 7.5a).
 Upstream's repository is unsigned (upstream issues #1164 and #1049); this one never is.
 

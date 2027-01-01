@@ -677,10 +677,10 @@ The fix holds every variant an earlier release was made for, the halted release 
 them from the records (step 14 of section 3). A variant whose package cannot be made for the fix is named
 with `--without`, and the release after is asked for it again.
 
-The fix waits for what the halted release owes, as every release waits for the one before it (section 4.3):
-`prepare` refuses it while an item of the halted release's record is still owed. Measure them, and record
-one that fails as failed with its note. A halt does not take that away, so a fix cannot go out faster than
-the halted release's long measurements end (ROADMAP P3.55).
+Record all measurements of the halted release before shipping the fix (section 4.3, ROADMAP P3.55).
+A signed halt leaves that requirement in place. If a measurement fails, record it as `failed` with a
+note describing the fix and the release that will carry it. `prepare` refuses the fix while any item
+is still `owed` or a failure lacks a note.
 
 ## 4. Checks
 

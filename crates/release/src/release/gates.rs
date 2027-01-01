@@ -845,8 +845,8 @@ pub fn linux_update_check_problems(
 /// take one. So every Linux release is asked, a variant's first one too, and every variant: the check does not run
 /// on an ARM64 package yet, and a Linux ARM64 release waits for that.
 ///
-/// `binary` is the build's program (`build_binary`), None when it could not be read: that is
-/// `evidence_binary_problems`' to say, and the files are then held by their other lines.
+/// `binary` is the build's program (`build_binary`), None when it could not be read: `prepare` then refuses the
+/// release with `build_binary`'s own line, and the files are held by their other lines.
 pub fn linux_own_update_check_problems(
     variant: &str,
     version: &str,

@@ -4369,8 +4369,8 @@ mod linux_update_check_gate_tests {
               problem(s))\")"
             ]
         );
-        // a build whose program could not be read: the files are held by their other lines, and the gate of the
-        // evidence's binary says the rest
+        // a build whose program could not be read: the files are held by their other lines, and prepare refuses
+        // the release for the program
         fs::write(&one, own("portable", TO, &"cd".repeat(32))).unwrap();
         assert_eq!(
             rel::linux_own_update_check_problems(LINUX, TO, None, Some(&one), Some(&two)),
@@ -4551,7 +4551,10 @@ mod linux_update_check_gate_tests {
             &argv!["--own-update-check", other],
             &["--own-update-check"],
             &[
-                format!("update: --own-update-check other.txt says \"Build: {NEXT_BUILD}\", not \"Build: {BUILD}\" (this build)"),
+                format!(
+                    "update: --own-update-check other.txt says \"Build: {NEXT_BUILD}\", not \"Build: {BUILD}\" (this \
+                     build)"
+                ),
                 format!(
                     "update: --own-update-check other.txt says \"From: {NEXT_BUILD}\", not \"From: {BUILD}\" (this \
                      build: in a build's own update the copy is the build itself, run without --previous)"

@@ -337,7 +337,12 @@ Commands are run from the repository root in the build window of
       `thoron-qa-linux linux-browser-update-check` is run on the release's own packages of each variant
       with `--manifest-key`, once plain and once with `--per-user`, and each run must end with
       `LINUX BROWSER UPDATE CHECK: PASSED`. A release build trusts only the release key, so its copy
-      refuses a manifest the check signs with the test key. The check's manifest names the package
+      refuses a manifest the check signs with the test key. What the key signs for a run, a manifest of
+      the check's own and its signature, is removed from the run's folder when the run is over: for a
+      build's own update it says that the version after this build's is this build's package, and a
+      copy of the release would take that from the channel's address for the 30 days it is good. A run
+      that is stopped from outside leaves them in `<work>/<machine>/www`: run the check again, which
+      starts by removing that folder, or delete it. The check's manifest names the package
       under the variant the package tells itself (its file `variant`), so the AVX2 and the SSE4
       package are each checked as themselves. Both runs are given `--deb <this release's .deb>` and
       `--evidence <file>`, a file of its own for each run (a run first removes the evidence of an

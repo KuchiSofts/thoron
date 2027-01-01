@@ -292,6 +292,10 @@ as the next version (and, for --crashed-starts and --profile-question, the versi
 manifest names that package under the variant the archive tells itself, in its file `variant` (linux-x64-avx2,
 linux-x64-sse4 or linux-arm64-armv8): a copy asks for its own variant and is offered nothing under another. An
 archive without that file, or of a variant no Linux package is made for, is refused before the machine is touched.
+The manifest and its signature are removed from the run's folder when the run is over, whatever it came to: with
+--manifest-key the release key signed them, and a copy of the release would take them from the channel's address
+for as long as the manifest is good. A run that is stopped from outside leaves them in <work>/<machine>/www: the
+next run starts by removing that folder, and so can a person.
 Then:
 
     first start  Thoron starts, makes its profile and is closed; thoron-profile-check takes its snapshot

@@ -504,6 +504,40 @@ fn a_builds_own_update_has_the_build_as_its_copy() {
     assert!(update_of(&this, &same).is_err());
 }
 
+/// What the key signed for a run is not kept when the run is over: with the release key, the manifest of a build's
+/// own update says that the version after the build's is the build's own package.
+#[test]
+fn what_the_key_signed_for_a_run_is_removed_after_it() {
+    let tmp = Temp::new("forget");
+    let this = packed(&tmp.path().join("this.tar.xz"), THIS, Some(SSE4), false);
+    let folder = tmp.path().join("m");
+    prepare(&this, &folder, &test_key()).unwrap();
+    let www = folder.join("www");
+    let offered = bump(THIS, 1).unwrap();
+    let zip_name = format!("thoron-{offered}-{SSE4}-update.zip");
+    assert_eq!(names_in(&www), [zip_name.as_str(), "update.json", "update.json.sig"]);
+    assert_eq!(
+        manifest(&www).get("version").and_then(|v| v.as_str()),
+        Some(offered.as_str())
+    );
+    // the run with two later releases keeps its second one beside the first
+    let after = folder.join("www-after");
+    std::fs::create_dir_all(&after).unwrap();
+    for name in ["update.json", "update.json.sig", "kept.zip"] {
+        std::fs::write(after.join(name), "x").unwrap();
+    }
+    forget_signed(&folder).unwrap();
+    assert_eq!(names_in(&www), [zip_name.as_str()]);
+    assert_eq!(names_in(&after), ["kept.zip"]);
+    // nothing there is no error: a run that stopped before it signed, and a folder that was never made
+    forget_signed(&folder).unwrap();
+    forget_signed(&tmp.path().join("no such folder")).unwrap();
+    // a file that cannot be removed is said, not passed over
+    std::fs::create_dir_all(www.join("update.json")).unwrap();
+    std::fs::write(www.join("update.json").join("held"), "x").unwrap();
+    assert!(forget_signed(&folder).is_err());
+}
+
 /// In a build's own update the copy goes from the build to the version the check offered it under, which is a name
 /// and no build: the results are judged by that offer, and the program that ran by the archive's own.
 #[test]

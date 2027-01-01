@@ -404,8 +404,9 @@ thoron-release release publish --dist <release folder> --version <Thoron version
   A Windows release names two packages for its variant: the installer as `installed` and the portable
   `.zip` as `portable`. A Linux release (`--platform linux`) names the `.deb` as `installed` and
   `thoron-<version>-<variant>-update.zip` as `portable` (ROADMAP P3.23). `thoron-release release combine`
-  makes the one manifest of a release with several variants, Windows and Linux. A Linux release after
-  its variant's first needs the evidence that copies of the release before update themselves to it
+  makes the one manifest of a release with several variants, Windows and Linux. Every Linux release
+  needs the evidence that it updates itself (`--own-update-check` and `--own-per-user-update-check`),
+  and one after its variant's first the evidence that copies of the release before update themselves to it
   (`--update-check` and `--per-user-update-check`). The repository decides which release that was, by the
   newest record of an earlier version (`docs/perf/follow-up/`) that names the variant. A
   `--previous-manifest` of a later release than the newest record of an earlier version, or of another

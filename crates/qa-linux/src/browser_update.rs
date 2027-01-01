@@ -488,6 +488,22 @@ fn finished(folder: &Path, script: &str) -> Result<String> {
     Ok(spki)
 }
 
+/// The manifests the key signed for a run and their signatures, removed from the machine's folder once the run is
+/// over, however it ended. With `--manifest-key` the key is the release key, and a build's own update has it sign
+/// that the version after this build's is this build's own package: a copy of the release would take that from the
+/// channel's address for as long as the manifest is good, so nothing of it is kept on this PC (THREAT_MODEL U7).
+pub fn forget_signed(folder: &Path) -> Result<()> {
+    for www in ["www", "www-after"] {
+        for name in ["update.json", "update.json.sig"] {
+            match fs::remove_file(folder.join(www).join(name)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 /// [`prepare`] for an update from the last release (`--previous`): the copy the machine unpacks is `previous`, and
 /// the stand-in offers it the update `.zip` a release makes of `archive`, which is not renamed and whose version
 /// is its own. `update` is what [`update_of`] said of the two. Returns the SPKI.
@@ -1730,10 +1746,15 @@ pub fn main(a: &Options, update: Option<&Update>, out: &mut dyn Write, err: &mut
             held.as_ref(),
         ),
     };
+    // what the key signed for the run does not outlast it, however the run ended
+    let forgotten = forget_signed(&work.join(&a.machine));
     let (found, older, newer, texts, ran) = match found {
         Ok(found) => found,
         Err(e) => return machine::stopped(err, &e),
     };
+    if let Err(e) = forgotten {
+        return machine::stopped(err, &e);
+    }
     let copy = match a.case {
         Some(Case::Badge) => ".deb copy, the badge".to_string(),
         Some(Case::TwoAtOnce) => "portable copy, two browsers at once".to_string(),

@@ -372,6 +372,9 @@ Commands are run from the repository root in the build window of
       held. The launcher and the per-user installer of a package are texts of the `thoron-release`
       that made it, so make the check's package with the tool `prepare` is run with. And the
       `thoron_update` of the release before is in no record (its browser's program is).
+      The programs given as `--linux-tools` are the check's other half, inside the machine: build
+      them from the commit of the `thoron-qa-linux` that runs the check. The check copies them in and
+      does not compare them with itself.
       From the second release of a variant on, both runs are made once more with `--previous <the last
       release's portable .tar.xz>`, `--deb <the last release's .deb>` and an `--evidence` file of
       their own: the copy in the machine is the last release's, the offer is the update `.zip` of this

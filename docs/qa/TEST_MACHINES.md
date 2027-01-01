@@ -97,7 +97,9 @@ The checks that use them, each from Windows, each putting the machines back to t
 run the Linux build of the same programs (`thoron-qa`, `thoron-qa-linux`, `thoron-profile-check`,
 `thoron-import-profile`), which each check copies in from `--linux-tools`: the target folder of a build of the
 workspace for Linux (`cargo build --release -p thoron-qa -p thoron-qa-linux -p thoron-qa-checks -p
-thoron-import-profile`, on Linux or in a WSL distribution of its own, never in a test machine).
+thoron-import-profile`, on Linux or in a WSL distribution of its own, never in a test machine). Build them from the
+commit of the program that runs the check on Windows: the two are halves of one check, and a check copies them in
+without comparing them with itself.
 
 | Check | What it proves |
 |---|---|

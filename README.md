@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 92% complete
 
-`██████████████████░░` **286 of 311** tasks done · 21 in progress · updated 2027-01-01
+`██████████████████░░` **287 of 312** tasks done · 21 in progress · updated 2027-01-01
 
 #### Phases
 
@@ -235,7 +235,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | ✅ | **P1** [Build environment](ROADMAP.md#p1---build-environment) | `████████████████████` 100% | 10 / 10 |
 | 🔄 | **P2** [First release](ROADMAP.md#p2---first-release) | `███████████████████░` 96% | 45 / 47 |
 | 🔄 | **P2b** [ARM64](ROADMAP.md#p2b---arm64) | `████████████░░░░░░░░` 60% | 3 / 5 |
-| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 95% | 52 / 55 |
+| 🔄 | **P3** [Updater v1 + Import](ROADMAP.md#p3---updater-v1--import) | `███████████████████░` 96% | 53 / 55 |
 | 🔄 | **P4** [Updater v2](ROADMAP.md#p4---updater-v2) | `██████████████████░░` 91% | 10 / 11 |
 | 🔄 | **P5** [Quality](ROADMAP.md#p5---quality) | `███████████████████░` 95% | 86 / 91 |
 
@@ -244,7 +244,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 | | Area | Progress | Done |
 |:-:|---|---|--:|
 | 🔄 | **S** [Security](ROADMAP.md#security-s) | `████████████████░░░░` 79% | 22 / 28 |
-| 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `█████████████░░░░░░░` 67% | 12 / 18 |
+| 🔄 | **Q** [Quality & performance](ROADMAP.md#quality--performance-q) | `█████████████░░░░░░░` 63% | 12 / 19 |
 | ✅ | **D** [Docs](ROADMAP.md#docs-d) | `████████████████████` 100% | 12 / 12 |
 | ✅ | **L** [Legal & licensing](ROADMAP.md#legal--licensing-l) | `████████████████████` 100% | 8 / 8 |
 | ✅ | **B** [Branding](ROADMAP.md#branding-b) | `████████████████████` 100% | 8 / 8 |
@@ -262,7 +262,6 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 #### Up next
 
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
-- ⬜ **P3.55** What a halted release still owes
 - ⬜ **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
 
 #### Every task
@@ -363,7 +362,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>P3 · Updater v1 + Import</b> · 52 / 55</summary>
+<summary>🔄 <b>P3 · Updater v1 + Import</b> · 53 / 55</summary>
 
 - ✅ **P3.1** Update manifest schema v1 and spec `docs/update/MANIFEST.md` (channel, version, Chromium version, `critical`, `min_updater_version`, `expires`, per-variant full and delta entries)
 - ✅ **P3.2** Manifest signing in the release script (Ed25519, detached signature)
@@ -419,7 +418,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - 🔄 **P3.52** After three crashed starts of a new Chromium major version the person decides about the profile before the copy goes back: the older version would open profiles the newer one may have changed, erase some of their databases and be unable to read others (design doc 7.6a, call 7; split from P3.30)
 - ✅ **P3.53** The snapshot of a database that keeps a write-ahead log: SQLite holds its newest changes in a file beside the database (`-wal`), and the snapshot copies the database alone. No database it holds uses one in Chromium 160 (the features for History and Web Data are off), and a restore removes one it finds (P3.52)
 - ✅ **P3.54** The daily update task of a copy that was once installed with administrator rights: Windows gives such a task to the administrators, so a later update without those rights may not change it. The task keeps naming the version folder of before, which the update deletes, and the daily look ends there; the browser's own looks go on while it runs. The install writes the refusal only into the installer's log
-- ⬜ **P3.55** What a halted release still owes: the fix after a halt (P3.29) is refused until every long measurement of the halted release is on record (the soak and the benchmark of each variant, the speed report and the page loads), so a fix cannot go out faster than the measurements of a release that is offered to nobody any more
+- ✅ **P3.55** Measurements required after a release halt
 
 </details>
 <details>
@@ -568,7 +567,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <details>
-<summary>🔄 <b>Q · Quality & performance</b> · 12 / 18</summary>
+<summary>🔄 <b>Q · Quality & performance</b> · 12 / 19</summary>
 
 - ✅ **Q.1** Benchmark suite `tools/qa/bench`: Speedometer 3, JetStream 2, MotionMark, start-up with 1 and 4 profiles, idle and 20-tab memory, idle CPU
 - ✅ **Q.2** Baselines: Thorium M156 and Chrome of the same major version
@@ -588,6 +587,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **Q.16** Release evidence tied to the binary it ran, not to its time: every report a release is held against (the sandbox evidence, the network report, the two update checks, the soak, the benchmark) carries the SHA-256 of the browser binary it ran, and `thoron-release release prepare` and `follow-up record` refuse a report whose hash is not the build's
 - ✅ **Q.17** A release's short soak judged beside the release before it: the 1 h gate soak runs the new build and the published one at the same time on the same PC, and fails only when the new build grows faster than the old one by more than the limit, beyond the noise of both
 - ✅ **Q.18** Chromium's own unit tests build with every Thoron patch: `components_unittests` does not link with the series applied, because `keep-expired-flags.patch` (from ungoogled-chromium) makes `components/webui/flags/flags_state.cc` include `chrome/browser/unexpire_flags.h` and call `flags::IsFlagExpired`, which lives in `chrome/browser`, a layer a component may not reach; the import tests of S.25 and S.26 ran in Thoron's own `thoron_chromium_import_unittests` meanwhile
+- ⬜ **Q.19** Repeat the Windows AVX2 start-up measurement on an idle PC
 
 </details>
 <details>

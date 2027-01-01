@@ -15,7 +15,7 @@ something is wrong, it shows a small window and starts nothing.
 | "This copy of Thoron is made for processors with AVX2, which this computer's processor does not have. The SSE4 version of Thoron runs here: download it from the same page and put your "User Data" folder into it to keep your profile." | Take the `win-x64-sse4` package, and move your `User Data` folder into it |
 | "This computer's processor is too old for Thoron: it needs SSE4.2 at least." | Thoron does not run on this PC |
 | "This copy of Thoron is made for ARM64 computers. Download the x64 package of Thoron for this computer." | Take a `win-x64-avx2` or `win-x64-sse4` package for this PC |
-| "This copy of Thoron is made for x64 computers. Download the ARM64 package of Thoron for this computer." | On a Windows on ARM PC, take the `win-arm64-armv8` package |
+| "This copy of Thoron is made for x64 computers. Download the ARM64 package of Thoron for this computer." | Windows 11 on ARM needs `win-arm64-armv8`. The ARM64 beta is not published yet. |
 | "This copy of Thoron is made for a kind of processor this launcher does not know. Unpack the whole package again, or download the package for this computer." | The file `variant` is damaged or was changed. Unpack the package again |
 | "Thoron cannot use the "User Data" folder beside it: the drive is write-protected, or a file has that name. Nothing was started, so that nothing is written to this computer instead." | Switch off the drive's write protection, or rename the file called `User Data` in the folder |
 
@@ -33,6 +33,8 @@ Start the copy with `Thoron.exe` at the top of its folder. The `thoron.exe` insi
 its own, uses the PC's own profile and not the one in the folder.
 
 ### Linux: the sandbox needs an AppArmor profile
+
+These notes apply only to archived test packages. Linux development is paused.
 
 On Ubuntu 23.10 and later, the portable launcher may say that this Linux lets only programs with an AppArmor
 profile use the sandbox. Thoron never runs without its sandbox. Install the `.deb`, which brings its own
@@ -153,7 +155,7 @@ out. Someone with administrator rights installs it with the installer ([Install]
   `thoron-chrome-passwords.exe --wipe "<the file>"`.
 - Imported extensions are off. That is on purpose. Thoron's menu names each one: **Enable** shows the access it
   asks for, **Remove** takes it away.
-- On Linux, some passwords are counted as not readable. The desktop's keyring was locked, or KDE's wallet was
+- In Linux test builds, some passwords were unreadable. The desktop keyring was locked or KDE's wallet was
   closed: Thoron reads a keyring only while it is unlocked, and never opens a closed wallet itself.
 - The import report, `Thoron import report.json` in the profile's folder, says how many of each kind came over
   and why the rest did not.
@@ -228,7 +230,7 @@ Thoron sends no crash reports. A crash leaves a dump file on your PC:
 |---|---|
 | Windows, installed | `%LOCALAPPDATA%\Thoron\User Data\Crashpad\reports` |
 | Windows, portable | `Crashpad\reports` in the `User Data` folder of the copy; none while the copy is locked with a passphrase |
-| Linux | `~/.config/thoron/Crash Reports` |
+| Linux test builds (archived) | `~/.config/thoron/Crash Reports` |
 
 Never attach a dump to an issue: it is a piece of memory and can hold passwords. Describe the crash in words
 instead ([how](https://github.com/KuchiSofts/thoron/blob/main/docs/qa/CRASH_TRIAGE.md)).

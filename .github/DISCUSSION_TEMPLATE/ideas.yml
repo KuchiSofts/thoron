@@ -32,10 +32,10 @@ body:
   - type: dropdown
     id: platform
     attributes:
-      label: Which systems would benefit?
+      label: Which Windows 11 builds would benefit?
       options:
-        - Windows
-        - Linux
+        - Windows 11 x64
+        - Windows 11 ARM64
         - Both
   - type: checkboxes
     id: searched

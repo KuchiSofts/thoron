@@ -60,7 +60,20 @@ fn test_render_has_overall_and_per_section_progress() {
     assert!(block.contains("**P0** [Foundation](ROADMAP.md#p0---foundation)"));
     assert!(block.contains("| 1 / 2 |"));
     assert!(block.contains("- \u{1f504} **P0.2** Write the docs")); // under way, and in the folded list
-    assert!(block.split("#### Up next").nth(1).unwrap().contains("P1.1")); // next open tasks are listed
+    let (summary, all) = block.split_once("#### Every task").unwrap();
+    assert!(summary.split_once("#### Up next").unwrap().1.contains("P1.1"));
+    assert!(!summary.contains("P1.2"));
+    assert!(all.contains("P1.2"));
+}
+
+#[test]
+fn blocked_tasks_alone_do_not_create_an_up_next_list() {
+    let mut sections = parse_roadmap(ROADMAP);
+    sections[1].tasks[0].state = State::Blocked;
+    let block = render(&sections, "2026-11-07");
+    assert!(!block.contains("#### Up next"));
+    assert!(block.contains("**2 of 5** tasks done"));
+    assert!(block.contains("**P1.1** Toolchain"));
 }
 
 #[test]
@@ -139,7 +152,6 @@ const RENDERED: &str = "### 40% complete
 #### Up next
 
 - \u{2b1c} **P1.1** Toolchain
-- \u{26d4} **P1.2** Blocked thing
 
 #### Every task
 

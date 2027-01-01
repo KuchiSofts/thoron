@@ -1,16 +1,17 @@
 # Install on Linux
 
-Thoron for Linux runs on Ubuntu 24.04 and newer, and on other Debian-based systems. It comes in two forms:
+> **Archived guide.** Linux development is paused. No Linux packages or APT repository were published.
+> These instructions describe test builds. See [Install](Install) for Windows 11 downloads.
+
+The Linux test builds came in two forms.
 
 - The `.deb` package installs Thoron for the whole computer, with a menu entry and the command
   `thoron-browser`. Installing it needs administrator rights (`sudo`).
 - The portable package is one folder that you unpack and start. Nothing is installed, and your profile stays
   inside the folder. The same folder can also install Thoron for you alone, without `sudo`.
 
-Linux is not released yet: the first release, 0.1.5, is for Windows, and Linux follows once the Windows updater
-has carried one release to the next. The packages are built and their steps are followed on clean Ubuntu 24.04
-and 26.04 test machines. Until a Linux release is out they exist only for people who build Thoron themselves
-([Building from source](Building-from-source)).
+The packages were tested on clean Ubuntu 24.04 and 26.04 systems. [Building from source](Building-from-source)
+links to the archived build instructions.
 
 ## Which package fits your processor
 
@@ -61,7 +62,8 @@ yourself only if you want your bookmarks, passwords and history gone for good.
 
 ### Updates through apt
 
-Thoron's APT repository is signed with Thoron's own OpenPGP key, and apt trusts it for this repository only. It goes live with the first Linux release; until then the steps below have nothing to fetch.
+The test repository used a separate OpenPGP key. These commands are for reference only.
+There is no public APT repository to fetch.
 
 Fingerprint of the repository's signing key: `82F8C3647375F9842EECD9F74CA0C6EA3B45335B`.
 

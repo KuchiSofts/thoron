@@ -1,6 +1,6 @@
 # Thoron
 
-Thoron is a web browser for Windows, based on [Thorium](https://github.com/Alex313031/thorium) and
+Thoron is a web browser for Windows 11, based on [Thorium](https://github.com/Alex313031/thorium) and
 Chromium. It adds a built-in ad blocker (Thoron adblock), a mail notifier (Thoron M-Notifier), signed
 updates from inside the browser, and import from the browser you use now. It is an independent project by
 KuchiSofts.
@@ -11,12 +11,8 @@ KuchiSofts.
 
 - Thoron 0.1.13 is out for Windows 11 x64, built on Chromium 160.0.8195.80 with its security fixes:
   [download `ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) or pick a file from the [latest release](https://github.com/KuchiSofts/thoron/releases/latest).
-- Linux and ARM64 follow; until then those packages exist only for people who build Thoron themselves
-  ([Building from source](Building-from-source)).
-- Windows comes first. The Linux packages (x64 and ARM64) are built and tested on clean Ubuntu test
-  machines, and follow once Windows releases run smoothly.
-- Windows on ARM64 has an installer and a portable package. ARM64 builds stay labelled beta until people
-  have tested them on real devices.
+- Windows 11 ARM64 is the other target. Its beta has not been published yet. It needs testing on real devices.
+- Linux development is paused. The [archived guide](Install-on-Linux) describes earlier test builds.
 - Thoron's Windows programs are not Authenticode-signed yet, so Windows warns about an unknown publisher.
   Check each download with its signed checksum list first ([Verifying downloads](Verifying-downloads)).
 
@@ -31,7 +27,7 @@ JetStream and MotionMark the three came out even. The runs and the method are in
 ## Start here
 
 1. Pick how you want to run it: installed ([Install](Install)) or as a folder you can carry around
-   ([Portable](Portable)). On Linux, see [Install on Linux](Install-on-Linux).
+   ([Portable](Portable)).
 2. Check the download before you run it ([Verifying downloads](Verifying-downloads)).
 3. At the first start, bring your bookmarks, passwords and open tabs over
    ([Import and default browser](Import-and-default-browser)).
@@ -45,7 +41,6 @@ If something does not work, start with [Troubleshooting](Troubleshooting).
 ### Using Thoron
 
 - [Install](Install): ThoronSetup, the full installer, which build fits your processor, removing Thoron.
-- [Install on Linux](Install-on-Linux): the `.deb`, the APT repository, the portable folder, a per-user install.
 - [Portable](Portable): the portable folder, USB drives, moving it to another PC, the passphrase lock.
 - [Updates](Updates): how Thoron updates itself, the About page, the update modes, rolling back.
 - [Import and default browser](Import-and-default-browser): what comes over from which browser, and the
@@ -71,12 +66,12 @@ If something does not work, start with [Troubleshooting](Troubleshooting).
 - [Building from source](Building-from-source): the toolchain, the source layout, the build and its checks.
 - The full guides in the repository:
   [install](https://github.com/KuchiSofts/thoron/blob/main/docs/user/INSTALL.md),
-  [install on Linux](https://github.com/KuchiSofts/thoron/blob/main/docs/user/INSTALL_LINUX.md),
   [import](https://github.com/KuchiSofts/thoron/blob/main/docs/user/IMPORT.md),
   [updates and rollback](https://github.com/KuchiSofts/thoron/blob/main/docs/user/UPDATES.md),
-  [portable passphrase](https://github.com/KuchiSofts/thoron/blob/main/docs/user/PORTABLE_PASSPHRASE.md),
-  [build on Windows](https://github.com/KuchiSofts/thoron/blob/main/docs/build/WINDOWS.md) and
-  [on Linux](https://github.com/KuchiSofts/thoron/blob/main/docs/build/LINUX.md).
+  [portable passphrase](https://github.com/KuchiSofts/thoron/blob/main/docs/user/PORTABLE_PASSPHRASE.md) and
+  [build on Windows](https://github.com/KuchiSofts/thoron/blob/main/docs/build/WINDOWS.md).
+- The archived Linux guides cover [installation](https://github.com/KuchiSofts/thoron/blob/main/docs/user/INSTALL_LINUX.md)
+  and [building from source](https://github.com/KuchiSofts/thoron/blob/main/docs/build/LINUX.md).
 - What changed: the [changelog](https://github.com/KuchiSofts/thoron/blob/main/CHANGELOG.md). What is
   next: the [roadmap](https://github.com/KuchiSofts/thoron/blob/main/ROADMAP.md).
 

@@ -31,8 +31,8 @@ export (section 4). For cookies there is no such way, so sign in to your sites a
 2. In Thoron open **Settings**, then **Import bookmarks and settings** (or type
    `chrome://settings/importData` into the address bar). At the first start, the welcome page's
    **Import...** opens the same dialog.
-3. Pick the browser in the list. It names each one found in your own account (on Windows in your
-   `AppData`, on Linux in `~/.config`), with the profile's name when it has several, such as
+3. Pick the browser in the list. Thoron looks in your Windows account's `AppData` folder and
+   shows the profile name when a browser has several profiles, such as
    "Brave (Work)". Thoron never lists itself, nor a browser whose `Local State` file is a link or a
    special file.
 4. Leave ticked what you want, and choose **Import**.
@@ -86,6 +86,9 @@ what you had typed into a form, where you had scrolled to and a page that came f
 behind. At most 500 tabs in 50 windows come over. For Thorium's whole profile, or with the browsers
 closed, sections 2 and 3 bring the tabs too.
 
+**Archived Linux import tests.** Linux development is paused. These notes describe earlier test builds.
+See [the archived guide](INSTALL_LINUX.md#1a-check-a-download) for package verification.
+
 **On Linux** the same import works with the browsers in `~/.config` (Thorium, Chrome, Edge, Brave, Vivaldi, Opera, Chromium). Saved passwords and cookies there are encrypted either with Chromium's fixed key (a browser without a desktop keyring, or started with `--password-store=basic`) or with a key the browser keeps in your desktop's keyring (GNOME's keyring and others that offer the Secret Service): Thoron reads that key from the keyring, as the browser itself does, while your keyring is unlocked. It only reads it: it never adds, changes or unlocks anything there, and a locked keyring is left alone (those passwords are then counted as not readable in the report). With KDE's KWallet it reads the key of the browsers that keep Chromium's or Chrome's names there (Thorium, Chromium, Chrome) from a wallet that is open already, as it is after you sign in to KDE: a closed wallet is not opened, so KWallet asks for nothing, and those passwords are then counted as not readable. A browser still runs while its `SingletonLock` names a running process on this computer.
 
 **The report.** Each import writes `Thoron import report.json` into the Thoron profile's folder (for an
@@ -102,13 +105,11 @@ password or any other value.
    `thoron-detect.exe`, `thoron-import-profile.exe`, `thoron-sessions.exe`, `thoron-firefox-sessions.exe` and
    `thoron-chrome-passwords.exe`. Each
    [release](https://github.com/KuchiSofts/thoron/releases) carries them beside the installer in one file,
-   `thoron-<version>-win-x64-tools.zip` (`win-arm64` instead for an ARM64 PC, when the release has that
-   file; for Linux `thoron-<version>-linux-x64-tools.tar.xz`, the same programs without `.exe`). On Windows
-   it also holds `thoron-adopt-portable.exe` and `thoron-exe-rename.exe`, the portable takeover
+   `thoron-<version>-win-x64-tools.zip`. The Windows 11 ARM64 tools have not been published yet.
+   The x64 archive also holds `thoron-adopt-portable.exe` and `thoron-exe-rename.exe`, the portable takeover
    ([PORTABLE_PASSPHRASE.md](PORTABLE_PASSPHRASE.md)) and the program rename. Download
    it with `SHA256SUMS` and `SHA256SUMS.minisig` from the same release and check it as
-   [INSTALL.md, section 5](INSTALL.md#5-check-a-download) shows (on Linux
-   [INSTALL_LINUX.md, section 1a](INSTALL_LINUX.md#1a-check-a-download)): the signed list covers the
+   [INSTALL.md, section 5](INSTALL.md#5-check-a-download) shows. The signed list covers the
    programs inside it. Then unpack it (on Windows right-click it and choose **Extract All**) and open the
    `ThoronTools` folder in it; its `README.txt` says what each program does. You can also build
    them from this repository with `cargo build --release --locked` (Rust), which puts them in

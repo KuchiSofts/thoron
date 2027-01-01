@@ -1,5 +1,8 @@
 # Delta updates for the APT repository: `debdelta` (ROADMAP P4.11)
 
+> **Scope as of 2027-01-01.** Thoron targets only Windows 11 on x64 and ARM64. Linux work is frozen.
+> This note records the earlier decision on Linux delta updates.
+
 **Decided on 2026-11-17: not adopted.** System installs (`.deb`) keep downloading full packages. People who
 want small updates on Linux use the per-user install, which updates with the same signed delta updater as
 Windows (design 7.5a, ROADMAP P4.1). This page says why, and when to look again.

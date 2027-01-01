@@ -6,13 +6,16 @@
 
 ## Where to start
 
+Thoron targets Windows 11. The x64 release is available. The ARM64 beta has not been published yet.
+Linux product work is [on hold](ROADMAP.md#on-hold).
+
 | What you need | Where to go |
 |---|---|
 | Install Thoron, import a profile or update a portable copy | [Read the user guides](https://github.com/KuchiSofts/thoron/wiki) |
 | Get help using or building Thoron | [Browse Q&A](https://github.com/KuchiSofts/thoron/discussions/categories/q-a) or [ask a question](https://github.com/KuchiSofts/thoron/discussions/new?category=q-a) |
 | Report a bug or a crash | [Search existing issues](https://github.com/KuchiSofts/thoron/issues?q=is%3Aissue) or [file a bug report](https://github.com/KuchiSofts/thoron/issues/new?template=bug-report.yml) |
 | Suggest a feature | [Check the roadmap](ROADMAP.md), [browse ideas](https://github.com/KuchiSofts/thoron/discussions/categories/ideas) or [suggest a change](https://github.com/KuchiSofts/thoron/discussions/new?category=ideas) |
-| Share results from a real ARM64 device | Follow the [ARM64 checklist](docs/qa/ARM_BETA_CHECKLIST.md) and [submit a beta report](https://github.com/KuchiSofts/thoron/issues/new?template=arm-beta-report.yml) |
+| Test on a Windows 11 ARM64 device once the beta is available | Follow the [ARM64 checklist](docs/qa/ARM_BETA_CHECKLIST.md) and [submit a beta report](https://github.com/KuchiSofts/thoron/issues/new?template=arm-beta-report.yml) |
 | Contribute a change | Read the [contribution guide](CONTRIBUTING.md) before opening a pull request |
 
 ## Before you post

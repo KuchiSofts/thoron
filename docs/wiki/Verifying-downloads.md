@@ -17,17 +17,16 @@ first check takes about five minutes; later ones take one.
 | What | Public key |
 |---|---|
 | minisign, for `SHA256SUMS` | `RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf` |
-| APT repository (OpenPGP fingerprint) | `82F8C3647375F9842EECD9F74CA0C6EA3B45335B` |
+| Archived APT test repository (OpenPGP fingerprint) | `82F8C3647375F9842EECD9F74CA0C6EA3B45335B` |
 
-The same values are in the repository's
-[docs/release/keys](https://github.com/KuchiSofts/thoron/tree/main/docs/release/keys) folder
-(`minisign.pub`, `thoron-archive-key.asc` and `PUBLIC-KEYS.json`), in the
-[README](https://github.com/KuchiSofts/thoron#verifying-downloads), and in every release's notes. If the
+The [public keys](https://github.com/KuchiSofts/thoron/tree/main/docs/release/keys) are in the repository.
+For Windows 11 downloads, compare the minisign key with the one in the
+[README](https://github.com/KuchiSofts/thoron#verifying-downloads) and the release notes. If the
 value you see differs between them, stop and report it
 ([Privacy and security](Privacy-and-security#report-a-vulnerability)).
 
 You do not check updates by hand. The updater checks every update against the update manifests' public key,
-which is built into Thoron ([Updates](Updates#how-it-works)), and apt checks the APT repository's index.
+which is built into Thoron ([Updates](Updates#how-it-works)).
 
 ## On Windows
 
@@ -60,7 +59,8 @@ file's line in `SHA256SUMS`, letter by letter (`Get-FileHash` prints capitals, t
 
 ## On Ubuntu
 
-In the folder of your download, with `SHA256SUMS` and `SHA256SUMS.minisig` beside it:
+You can verify a Windows download on Ubuntu. In the folder of your download, with `SHA256SUMS` and
+`SHA256SUMS.minisig` beside it, run the following commands.
 
 ```bash
 sudo apt install minisign                                   # once
@@ -73,7 +73,8 @@ file's name. Anything else: delete the files and do not install them.
 
 ## The APT repository's key
 
-Before you add Thoron's APT repository, check the keyring you downloaded:
+> **Archived.** Linux development is paused. There is no public APT repository.
+> The following steps document the test setup and do not apply to Windows downloads.
 
 ```bash
 curl -fsSLo /tmp/thoron-archive-keyring.gpg https://github.com/KuchiSofts/thoron/releases/download/apt/thoron-archive-keyring.gpg

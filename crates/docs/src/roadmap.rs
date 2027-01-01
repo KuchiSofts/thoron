@@ -239,11 +239,7 @@ pub fn render(sections: &[Section], last_updated: &str) -> String {
         .copied()
         .filter(|t| t.state == State::InProgress)
         .collect();
-    let next: Vec<&Task> = phase_tasks
-        .iter()
-        .copied()
-        .filter(|t| matches!(t.state, State::Todo | State::Blocked))
-        .collect();
+    let next: Vec<&Task> = phase_tasks.iter().copied().filter(|t| t.state == State::Todo).collect();
     if !now.is_empty() {
         out.extend([String::new(), "#### Now".to_string(), String::new()]);
         for t in now.iter().take(NEXT_COUNT) {

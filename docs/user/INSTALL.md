@@ -1,14 +1,19 @@
 # Install Thoron on Windows
 
-Thoron for Windows x64 comes in two forms:
+Thoron for Windows 11 x64 comes in two forms.
 
 - The portable package is one folder that you unpack and start. Nothing is installed, and your profile
   stays inside the folder.
 - The installer puts Thoron into your own Windows account.
 
-**Thoron 0.1.13 for Windows x64 is out:** [`ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) installs it, or take a file from the
-[latest release](https://github.com/KuchiSofts/thoron/releases/latest). For Linux see [Install on Linux](INSTALL_LINUX.md); ARM64 follows later
-(ROADMAP P2b.1).
+[`ThoronSetup.exe`](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) installs
+the latest Windows 11 x64 build. The full installer and the portable packages are on the
+[release page](https://github.com/KuchiSofts/thoron/releases/latest).
+
+[Verify the download](../../README.md#verifying-downloads) before you run the installer or unpack a portable copy.
+
+The Windows 11 ARM64 beta is not published yet. Linux development is paused. The
+[archived Linux guide](INSTALL_LINUX.md) covers test packages only.
 
 ## 1. Which package fits your processor
 

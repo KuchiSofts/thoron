@@ -1,9 +1,9 @@
 # Building from source
 
 What a release is built from is in the repository, and anyone can rebuild it and check it. This page sums up
-how the source is laid out, what a build needs, and how it is checked. The full guides, with every command and
-its expected output, are [WINDOWS.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/WINDOWS.md)
-and [LINUX.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/LINUX.md).
+how the source is laid out, what a build needs and how it is checked. The
+[Windows 11 build guide](https://github.com/KuchiSofts/thoron/blob/main/docs/build/WINDOWS.md)
+lists every command and its expected output.
 
 ## How the source is laid out
 
@@ -65,6 +65,9 @@ can block the tools the build makes; the guide shows how to exclude only the bui
 
 ### Linux
 
+Linux development is paused. The [archived build guide](https://github.com/KuchiSofts/thoron/blob/main/docs/build/LINUX.md)
+records the environment used for test packages.
+
 - Ubuntu 24.04 LTS (x64), natively or in a dedicated WSL2 distro.
 - At least 200 GB free and 32 GB of RAM.
 - Git and Python 3, which come with Ubuntu. Python is for Chromium's own build; Thoron's tools need Rust
@@ -99,18 +102,19 @@ The outputs are `thoron.exe`, `chrome.dll` and the installer `thoron_AVX2_mini_i
 machine a Windows build took about 2 hours 35 minutes, with a 12 GB output folder. Measured times are in
 [BUILD_BUDGET.md](https://github.com/KuchiSofts/thoron/blob/main/docs/build/BUILD_BUDGET.md).
 
-On Linux the steps are the same, with `autoninja` making `chrome` and then the `.deb`
+In the archived Linux builds, `autoninja` built `chrome` and then the `.deb`
 (`chrome/installer/linux:stable_deb`). A Linux build took about 2 hours 37 minutes on the reference machine.
-The portable `.tar.xz` is made from the `.deb` by `thoron-release portable-linux`.
+The tool `thoron-release portable-linux` made the portable `.tar.xz` from the `.deb`.
 
 ### Other processors
 
 - SSE4, for processors without AVX: upstream's SSE4.2 arguments, composed the same way into an out folder of its
-  own. It is checked on an emulated processor without AVX (Intel SDE in Windows Sandbox on Windows, QEMU on
-  Linux).
-- ARM64: cross-compiled on an x64 machine. On Windows it needs Visual Studio's ARM64 build tools; on Linux it
-  uses the Debian arm64 sysroot that `gclient sync` brings. Every program and library is checked to be built
-  for ARM64. Real-device tests are still to come.
+  own. Intel SDE in Windows Sandbox checks the build on an emulated processor without AVX.
+- Windows 11 ARM64 builds are cross-compiled on x64 with Visual Studio's ARM64 build tools. The
+  architecture of each program and library is checked. Real-device tests are still needed before the
+  beta label can be removed. The beta has not been published yet.
+
+The archived Linux builds used QEMU for the SSE4 check and the Debian arm64 sysroot for cross-compilation.
 
 ## Checking the build
 
@@ -118,9 +122,9 @@ The portable `.tar.xz` is made from the `.deb` by `thoron-release portable-linux
    versions and no personal paths.
 2. Run the smoke test, `thoron-browser-checks smoke`. It starts the browser with a fresh, throwaway profile, always with
    the sandbox on, and checks JavaScript, WebGL, H.264, HEVC, AV1 and JPEG XL, and that nothing crashed. It must
-   print `SMOKE: PASSED`. On Linux it also proves the sandbox from `/proc`: every renderer must run under a
-   seccomp-BPF filter and in its own PID namespace. On Windows, run it from a normal window: a browser started
-   from an administrator window starts itself again without those rights, and the smoke test cannot follow it.
+   print `SMOKE: PASSED`. Use a normal Windows terminal. A browser started from an administrator window
+   restarts without those rights, and the smoke test cannot follow it. The Linux tests also checked
+   `/proc` for a seccomp-BPF filter and a separate PID namespace for each renderer.
 
 Never start a test build with `--no-sandbox`, and always give a test build its own `--user-data-dir`, never your
 real profile. Before you install a new build over a profile you use, the guide's rehearsal

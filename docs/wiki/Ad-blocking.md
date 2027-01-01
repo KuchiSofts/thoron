@@ -71,8 +71,10 @@ Until Thoron 0.1.9 the shield was in both places unless you chose. From 0.1.10 i
 unless you chose, and a place you chose is kept. A pop-up window and the window of an installed app have no
 toolbar: from 0.1.11 they keep the shield in the address bar or the app's title bar, whatever you chose. A window
 started with `--app`, which has no address bar either, shows it in its title bar, and so does a pop-up window an
-extension opens. On Linux the title bar's shield is new in 0.1.11 and not tried yet, and with "Use system title bar
-and borders" there is none. Blocking works in them either way.
+extension opens. Blocking works in all these windows.
+
+In the archived Linux builds, the shield was untested in the title bar and was absent with
+"Use system title bar and borders".
 
 ## The menu
 

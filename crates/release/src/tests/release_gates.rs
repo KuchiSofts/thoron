@@ -3686,8 +3686,12 @@ mod linux_update_check_gate_tests {
     const TO: &str = "160.0.8195.8002";
     const PASSED: &str = "LINUX BROWSER UPDATE CHECK: PASSED";
 
+    /// The updater of the package the evidence below ran on, as the check names it. The two runs were made before
+    /// the check wrote that line: it is put in by hand, and its value is of no file.
+    const UPDATER: &str = "41c0a6e2f87b39d5140c6a9be2d3570f8a16c4e97b05d2f3681a4c7e90b5d2f6";
+
     /// The two options, each with its evidence as `thoron-qa-linux linux-browser-update-check --evidence` wrote it
-    /// in a run of two test builds.
+    /// in a run of two test builds, with the line of the updater (`UPDATER`) where the check writes it now.
     const EVIDENCE: [(&str, &str); 2] = [
         (
             "--update-check",
@@ -3697,6 +3701,7 @@ mod linux_update_check_gate_tests {
              Build: 160.0.8195.8002\n\
              From: 160.0.8195.8001\n\
              binary_sha256: 7b8668195fb99b40cf3da9064f0f82c28b42a548b165d27c6ce75d31ce2c1dd2\n\
+             updater_sha256: 41c0a6e2f87b39d5140c6a9be2d3570f8a16c4e97b05d2f3681a4c7e90b5d2f6\n\
              previous_binary_sha256: 2c4dcee3d03e8d39a770772ab2f5f880c1bbc537eed01625f71d8ad9d7743108\n\
              Previous package: thoron-160.0.8195.8001-linux-x64-avx2-portable.tar.xz\n\
              LINUX BROWSER UPDATE CHECK: PASSED\n",
@@ -3709,6 +3714,7 @@ mod linux_update_check_gate_tests {
              Build: 160.0.8195.8002\n\
              From: 160.0.8195.8001\n\
              binary_sha256: 7b8668195fb99b40cf3da9064f0f82c28b42a548b165d27c6ce75d31ce2c1dd2\n\
+             updater_sha256: 41c0a6e2f87b39d5140c6a9be2d3570f8a16c4e97b05d2f3681a4c7e90b5d2f6\n\
              previous_binary_sha256: 2c4dcee3d03e8d39a770772ab2f5f880c1bbc537eed01625f71d8ad9d7743108\n\
              Previous package: thoron-160.0.8195.8001-linux-x64-avx2-portable.tar.xz\n\
              LINUX BROWSER UPDATE CHECK: PASSED\n",
@@ -3937,6 +3943,7 @@ mod linux_update_check_gate_tests {
             "Build:",
             "From:",
             "binary_sha256:",
+            "updater_sha256:",
             "previous_binary_sha256:",
             "Previous package:",
         ] {
@@ -4215,9 +4222,11 @@ mod linux_update_check_gate_tests {
             let file = f.root().join(format!("{copy}.txt"));
             let text = format!(
                 "Linux update check (thoron-qa-linux linux-browser-update-check)\nCopy: {copy}\nVariant: {LINUX}\n\
-                 Build: {NEXT_BUILD}\nFrom: {BUILD}\nbinary_sha256: {}\nprevious_binary_sha256: {program}\n\
-                 Previous package: thoron-{BUILD}-{LINUX}-portable.tar.xz\n{PASSED}\n",
-                f.binary_on("linux")
+                 Build: {NEXT_BUILD}\nFrom: {BUILD}\nbinary_sha256: {}\nupdater_sha256: {}\n\
+                 previous_binary_sha256: {program}\nPrevious package: thoron-{BUILD}-{LINUX}-portable.tar.xz\n\
+                 {PASSED}\n",
+                f.binary_on("linux"),
+                f.updater()
             );
             fs::write(&file, text).unwrap();
             argv![option, file]
@@ -4290,9 +4299,10 @@ mod linux_update_check_gate_tests {
         );
     }
 
-    /// The evidence of the own update of the Linux variant's build `build`, whose program is `binary`, for `copy`.
+    /// The evidence of the own update of the Linux variant's build `build`, whose program is `binary`, for `copy`,
+    /// on a package with the updater of the fixture's Linux build.
     fn own(copy: &str, build: &str, binary: &str) -> String {
-        crate::tests::release::own_update_evidence(copy, LINUX, build, binary)
+        crate::tests::release::own_update_evidence(copy, LINUX, build, binary, &sha(&linux_updater()))
     }
 
     /// What the gate says when neither evidence of the build's own update is given.
@@ -4499,6 +4509,74 @@ mod linux_update_check_gate_tests {
         );
     }
 
+    /// The portable package's updater is a build target of its own, and the `.deb` does not hold it: each evidence
+    /// of a Linux update names the updater of the package it ran on, and that is the one `prepare` packages.
+    #[test]
+    fn test_the_evidence_of_a_linux_update_is_of_the_updater_that_is_packaged() {
+        let tmp = Temp::new("linux-updater");
+        let updater = tmp.join("thoron_update");
+        fs::write(&updater, linux_updater()).unwrap();
+        let packaged = sha(&linux_updater());
+        let file = tmp.join("own.txt");
+        let asked = |text: &str| {
+            fs::write(&file, text).unwrap();
+            rel::evidence_updater_problems(
+                &updater,
+                &[
+                    ("--own-update-check", Some(file.as_path())),
+                    ("--own-per-user-update-check", None),
+                ],
+            )
+        };
+        let good = own("portable", TO, &"7b".repeat(32));
+        assert_eq!(asked(&good), Vec::<String>::new());
+        // a copy with Windows line ends has the same lines
+        assert_eq!(asked(&good.replace('\n', "\r\n")), Vec::<String>::new());
+        // the evidence of the update from a release before names it on the same line
+        assert_eq!(asked(&EVIDENCE[0].1.replace(UPDATER, &packaged)), Vec::<String>::new());
+        // a package with another updater: it was built again in between, or the two commands were given two files
+        let another = "--own-update-check own.txt was taken on a package with another thoron_update (its \
+                       updater_sha256 is not that of the one packaged here): make the portable package with this \
+                       updater (thoron-release portable-linux build --updater) and run the check again on it";
+        assert_eq!(asked(EVIDENCE[0].1), [another]);
+        // the value is the whole line: the packaged one with more behind it is another
+        assert_eq!(asked(&good.replace(&packaged, &format!("{packaged}0"))), [another]);
+        // the evidence of a check from before the line
+        let line = format!("updater_sha256: {packaged}\n");
+        assert_eq!(
+            asked(&good.replace(&line, "")),
+            [
+                "--own-update-check own.txt names no updater_sha256 of the package it ran on (a thoron-qa-linux from \
+                 before that line): run the check again with this repository's thoron-qa-linux"
+            ]
+        );
+        // named twice, the packaged one among them: which of the two the package had is not known
+        assert_eq!(
+            asked(&good.replace(&line, &format!("{line}updater_sha256: {UPDATER}\n"))),
+            [
+                "--own-update-check own.txt has more than one updater_sha256 line, so the updater of its package \
+                 cannot be told: run the check again"
+            ]
+        );
+        // the head counts at the start of a line: the text of a problem may hold it
+        let told = good.replace(
+            &line,
+            &format!("{line}Problem: the log said updater_sha256: {UPDATER}\n"),
+        );
+        assert_eq!(asked(&told), Vec::<String>::new());
+        // an updater that cannot be read says nothing here, for the build's own gate refuses the release; an evidence
+        // file that is not there is its own gate's to say
+        assert_eq!(
+            rel::evidence_updater_problems(&tmp.join("none"), &[("--own-update-check", Some(file.as_path()))]),
+            Vec::<String>::new()
+        );
+        let none = tmp.join("none.txt");
+        assert_eq!(
+            rel::evidence_updater_problems(&updater, &[("--own-update-check", Some(none.as_path()))]),
+            Vec::<String>::new()
+        );
+    }
+
     /// A variant's first Linux release through `prepare`: it goes out with the evidence of its own two runs and
     /// not without, evidence of a build that was made again is of another program, and a Windows release takes
     /// neither option.
@@ -4583,6 +4661,24 @@ mod linux_update_check_gate_tests {
                     .into(),
             ],
         );
+        // the evidence of a package with another updater: the .deb and the program are this build's all the same
+        let other_updater = f.root().join("updater.txt");
+        let text = own("portable", BUILD, &f.binary_on("linux")).replace(&sha(&linux_updater()), &"6c".repeat(32));
+        fs::write(&other_updater, text).unwrap();
+        refused(
+            &argv!["--own-update-check", other_updater],
+            &["--own-update-check"],
+            &[
+                "evidence: --own-update-check updater.txt was taken on a package with another thoron_update (its \
+                 updater_sha256 is not that of the one packaged here): make the portable package with this updater \
+                 (thoron-release portable-linux build --updater) and run the check again on it"
+                    .into(),
+            ],
+        );
+        // an updater that cannot be read is the build's own gate's to refuse: nothing is said of the evidence
+        fs::remove_file(f.out.join("thoron_update")).unwrap();
+        refused(&[], &[], &["browser: thoron_update cannot be read".into()]);
+        fs::write(f.out.join("thoron_update"), linux_updater()).unwrap();
         // with both, the release is packaged and its manifest signed
         let passed = f.dist.with_file_name("dist-first");
         let (code, out, err) = prepare(&[], &[], &passed);
@@ -4611,12 +4707,12 @@ mod linux_update_check_gate_tests {
     const HALTED_BINARY: &str = "7b8668195fb99b40cf3da9064f0f82c28b42a548b165d27c6ce75d31ce2c1dd2";
 
     /// The evidence of a run that passed, as the check writes it: of the copy `copy`, from the build `from`, whose
-    /// program is `program`, to the build `to`.
+    /// program is `program`, to the build `to`, on a package with the updater of the evidence above.
     fn evidence(copy: &str, from: &str, program: &str, to: &str) -> String {
         format!(
             "Linux update check (thoron-qa-linux linux-browser-update-check)\nCopy: {copy}\nVariant: {LINUX}\n\
-             Build: {to}\nFrom: {from}\nbinary_sha256: {}\nprevious_binary_sha256: {program}\n\
-             Previous package: thoron-{from}-{LINUX}-portable.tar.xz\n{PASSED}\n",
+             Build: {to}\nFrom: {from}\nbinary_sha256: {}\nupdater_sha256: {UPDATER}\n\
+             previous_binary_sha256: {program}\nPrevious package: thoron-{from}-{LINUX}-portable.tar.xz\n{PASSED}\n",
             "3f".repeat(32)
         )
     }
@@ -5002,7 +5098,7 @@ mod linux_update_check_gate_tests {
             f.binary_on("linux")
         };
         // the evidence of a run that passed, from the build `from`, whose program is `program`, to the build `to`,
-        // which is the one in the out folder: the option with its file
+        // which is the one in the out folder, on a package with that folder's updater: the option with its file
         let written = |option: &str, from: &str, program: &str, to: &str| {
             let copy = if option.contains("per-user") {
                 "per-user"
@@ -5012,9 +5108,11 @@ mod linux_update_check_gate_tests {
             let file = f.root().join(format!("{}-from-{from}.txt", &option[2..]));
             let text = format!(
                 "Linux update check (thoron-qa-linux linux-browser-update-check)\nCopy: {copy}\nVariant: {LINUX}\n\
-                 Build: {to}\nFrom: {from}\nbinary_sha256: {}\nprevious_binary_sha256: {program}\n\
-                 Previous package: thoron-{from}-{LINUX}-portable.tar.xz\n{PASSED}\n",
-                f.binary_on("linux")
+                 Build: {to}\nFrom: {from}\nbinary_sha256: {}\nupdater_sha256: {}\n\
+                 previous_binary_sha256: {program}\nPrevious package: thoron-{from}-{LINUX}-portable.tar.xz\n\
+                 {PASSED}\n",
+                f.binary_on("linux"),
+                f.updater()
             );
             fs::write(&file, text).unwrap();
             argv![option, file]
@@ -5179,6 +5277,66 @@ mod linux_update_check_gate_tests {
             ],
             2,
         );
+        // the updater is built again after every one of these runs: the .deb and its program stay as they were, and
+        // each of the six files is of a package that does not ship. The two of the fix's own update are written
+        // here, of the updater as it was: the fixture writes its own of the out folder as it is then
+        let own_before = [
+            ("--own-update-check", "portable"),
+            ("--own-per-user-update-check", "per-user"),
+        ]
+        .map(|(option, copy)| {
+            let file = f.root().join(format!("{}-before.txt", &option[2..]));
+            fs::write(&file, own(copy, fix_build, &fix_program)).unwrap();
+            argv![option, file]
+        });
+        fs::write(
+            f.out.join("thoron_update"),
+            [linux_updater(), b"built again".to_vec()].concat(),
+        )
+        .unwrap();
+        let mut args = f.with_manifest(&[follows_halt.clone(), was_halted.clone()].concat());
+        args.extend(all.concat());
+        args.extend(own_before.concat());
+        let mut given = Prep {
+            previous: Some(NEXT_BUILD.into()),
+            clock: Some(now() + 3 * DAY),
+            ..linux(&f.dist, fix_build)
+        };
+        given
+            .without
+            .extend(["--own-update-check", "--own-per-user-update-check"]);
+        let (code, out, err) = f.prepare_with(&args, given, |_| {});
+        assert_eq!(code, 1, "{out}{err}");
+        for (option, name) in [
+            ("--update-check", format!("update-check-from-{BUILD}.txt")),
+            (
+                "--per-user-update-check",
+                format!("per-user-update-check-from-{BUILD}.txt"),
+            ),
+            (
+                "--halted-update-check",
+                format!("halted-update-check-from-{NEXT_BUILD}.txt"),
+            ),
+            (
+                "--halted-per-user-update-check",
+                format!("halted-per-user-update-check-from-{NEXT_BUILD}.txt"),
+            ),
+            ("--own-update-check", "own-update-check-before.txt".to_string()),
+            (
+                "--own-per-user-update-check",
+                "own-per-user-update-check-before.txt".to_string(),
+            ),
+        ] {
+            let line = format!(
+                "release: evidence: {option} {name} was taken on a package with another thoron_update (its \
+                 updater_sha256 is not that of the one packaged here): make the portable package with this updater \
+                 (thoron-release portable-linux build --updater) and run the check again on it\n"
+            );
+            assert!(err.contains(&line), "{line} in {err}");
+        }
+        assert_eq!(out, "release: 6 problem(s); nothing was packaged\n", "{err}");
+        f.assert_nothing_packaged(None);
+        fs::write(f.out.join("thoron_update"), linux_updater()).unwrap();
         // with all of it the fix goes out: its manifest follows the halt, and is above the release that was halted
         let of_fix = f.dist.with_file_name("dist-fix");
         let (code, out, err) = prepare(&[&follows_halt, &was_halted], &all, &of_fix, fix_build, NEXT_BUILD, 3);
@@ -5280,7 +5438,7 @@ mod linux_manifest_tests {
             ("chromium_tag", str_value(&crate::version::split(build).unwrap().0)),
         ]);
         write_deb(f, build, &package_files());
-        fs::write(f.out.join("thoron_update"), elf64(62, None)).unwrap();
+        fs::write(f.out.join("thoron_update"), linux_updater()).unwrap();
     }
 
     pub const PROGRAM: &str = "opt/kuchisofts/thoron/thoron";

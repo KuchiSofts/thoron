@@ -138,7 +138,10 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              package yet, so a Linux ARM64 release waits for that). Each file is held as the two below
              are, but names this build as the one the copy came from, and its own program and portable
              package as the ones before. The runs come before prepare, on the package thoron-release
-             portable-linux build makes of the .deb.
+             portable-linux build makes of the .deb and the updater (--updater). Every evidence of a
+             Linux update names the updater of its package (updater_sha256), a build target of its own
+             that the .deb does not hold, and it must be the updater packaged here (--updater, else the
+             out folder's): after any build of the updater the package and the runs are made again.
              From a variant's second Linux release on, prepare asks for the evidence that copies of the
              release before update themselves to this build (THREAT_MODEL U14, ROADMAP P3.23): that of
              thoron-qa-linux linux-browser-update-check --previous <the last release's portable .tar.xz>
@@ -150,8 +153,9 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              because these two are of an update from a release before. Each file must be
              what the check writes for a run that passed and nothing else: every line once and in its order,
              the copy its option is for, the variant and this build, the build, the program ("binaries") and
-             the portable package of that record, and last "LINUX BROWSER UPDATE CHECK: PASSED". A record of
-             an earlier version that cannot be read stops the release whatever the files say. So does a
+             the portable package of that record, the updater that is packaged, and last "LINUX BROWSER
+             UPDATE CHECK: PASSED". A record of an earlier version that cannot be read stops the release
+             whatever the files say. So does a
              --previous-manifest, whatever variants it names, that is of a later release than the newest
              record of an earlier version (update the checkout and fetch the tags), of an earlier one
              (the halt of that release, which --halted shows, or a manifest that is not the channel's

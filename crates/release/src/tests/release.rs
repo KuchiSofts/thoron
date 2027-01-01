@@ -429,13 +429,20 @@ pub struct Prep {
     pub without: Vec<&'static str>,
 }
 
+/// The updater a fake Linux build has in its out folder (`thoron_update`): an x64 program.
+pub fn linux_updater() -> Vec<u8> {
+    elf64(62, None)
+}
+
 /// The evidence `thoron-qa-linux linux-browser-update-check` writes of a build's own update that passed (run without
-/// `--previous`): of the copy `copy` ("portable" or "per-user") of `variant`, for `build` with the program `binary`.
-pub fn own_update_evidence(copy: &str, variant: &str, build: &str, binary: &str) -> String {
+/// `--previous`): of the copy `copy` ("portable" or "per-user") of `variant`, for `build` with the program `binary`,
+/// on a package whose updater has the SHA-256 `updater`.
+pub fn own_update_evidence(copy: &str, variant: &str, build: &str, binary: &str, updater: &str) -> String {
     format!(
         "Linux update check (thoron-qa-linux linux-browser-update-check)\nCopy: {copy}\nVariant: {variant}\n\
-         Build: {build}\nFrom: {build}\nbinary_sha256: {binary}\nprevious_binary_sha256: {binary}\n\
-         Previous package: thoron-{build}-{variant}-portable.tar.xz\nLINUX BROWSER UPDATE CHECK: PASSED\n"
+         Build: {build}\nFrom: {build}\nbinary_sha256: {binary}\nupdater_sha256: {updater}\n\
+         previous_binary_sha256: {binary}\nPrevious package: thoron-{build}-{variant}-portable.tar.xz\n\
+         LINUX BROWSER UPDATE CHECK: PASSED\n"
     )
 }
 
@@ -716,6 +723,14 @@ impl ReleaseFixture {
         rel::build_binary(&self.out, chrome_bin.as_deref(), &built, platform).unwrap_or_default()
     }
 
+    /// The SHA-256 of the updater a Linux build has in its out folder, the one prepare packages; empty when it
+    /// cannot be read.
+    pub fn updater(&self) -> String {
+        fs::read(self.out.join("thoron_update"))
+            .map(|data| sha(&data))
+            .unwrap_or_default()
+    }
+
     pub fn prepare(&self, more: &[String]) -> (i32, String, String) {
         self.prepare_with(more, Prep::default(), |_| {})
     }
@@ -808,13 +823,15 @@ impl ReleaseFixture {
             network_file,
         ];
         if platform == "linux" {
-            // a Linux release shows its own update too: the evidence of the two runs on its own package
+            // a Linux release shows its own update too: the evidence of the two runs on its own package, which holds
+            // the updater of the out folder as it is now
+            let updater = self.updater();
             for (option, copy) in [
                 ("--own-update-check", "portable"),
                 ("--own-per-user-update-check", "per-user"),
             ] {
                 let file = root.join(format!("own-{copy}-update-check.txt"));
-                let text = own_update_evidence(copy, &variant, &self.built.borrow(), &binary);
+                let text = own_update_evidence(copy, &variant, &self.built.borrow(), &binary, &updater);
                 fs::write(&file, text).unwrap();
                 args.extend(argv![option, file]);
             }
@@ -1032,7 +1049,7 @@ mod assemble_tests {
             deb_with(&the_deb(), version, &[], &[]),
         )
         .unwrap();
-        fs::write(f.out.join("thoron_update"), elf64(62, None)).unwrap();
+        fs::write(f.out.join("thoron_update"), linux_updater()).unwrap();
     }
 
     fn sorted_names(files: &[PathBuf]) -> Vec<String> {

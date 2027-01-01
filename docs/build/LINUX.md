@@ -239,7 +239,9 @@ release, that release's copy does. `thoron-release release prepare` asks every L
 build's own two runs: `--own-update-check` takes the plain one, `--own-per-user-update-check` the one with
 `--per-user`. From a variant's second release on it asks for both runs with `--previous` too: `--update-check`
 takes the plain one, `--per-user-update-check` the one with `--per-user` (`docs/security/SECURITY_RELEASES.md`,
-step 13).
+step 13). The evidence names the updater of `--archive` too (`updater_sha256`), which the `.deb` does not hold:
+`prepare` refuses a file whose package held another `thoron_update` than the one it packages, so the package and
+the runs are made again after any build of the updater. A package made without `--updater` is refused by the check.
 The fix after a halted release is asked for both runs twice: from the last good release with these two options, and
 from the halted release with `--halted-update-check` and `--halted-per-user-update-check` (the same file, "Halting a
 bad release").

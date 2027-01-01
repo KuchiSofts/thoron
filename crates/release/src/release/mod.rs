@@ -1500,6 +1500,21 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 a.own_per_user_update_check.as_deref(),
             ),
         );
+        // each of these files names the updater of the package its run was made on, which the .deb does not hold:
+        // it must be the one packaged here
+        let mut updates = vec![
+            ("--update-check", a.update_check.as_deref()),
+            ("--per-user-update-check", a.per_user_update_check.as_deref()),
+            ("--own-update-check", a.own_update_check.as_deref()),
+            ("--own-per-user-update-check", a.own_per_user_update_check.as_deref()),
+        ];
+        for (option, files) in [
+            ("--halted-update-check", &a.halted_update_check),
+            ("--halted-per-user-update-check", &a.halted_per_user_update_check),
+        ] {
+            updates.extend(files.iter().map(|file| (option, Some(file.as_path()))));
+        }
+        add("evidence", evidence_updater_problems(&updater, &updates));
         if a.installed_update_check.is_some() {
             add(
                 "update",

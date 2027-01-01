@@ -136,8 +136,10 @@ fn options(command: &str) -> Vec<Opt> {
             Opt::flag("--first").help("the channel has no manifest yet"),
             Opt::flag("--halt").help("the manifest is a halt (made by halt): it goes back from --previous"),
             Opt::value("--to").help("with --halt: the good release's manifest, which the halt must name as it is"),
-            Opt::value("--halted")
-                .help("the manifest of a halted release: the first release after a halt must be above it"),
+            Opt::value("--halted").help(
+                "the manifest of a halted release: the first release after a halt must be above it, and --previous \
+                 must be its halt",
+            ),
             Opt::value("--out").help("the signature file (default: <manifest>.sig)"),
             manifest,
             host,
@@ -589,20 +591,40 @@ fn run(name: &str, a: &Namespace, env: &mut Env) -> Result<i32, Error> {
                 "--halted goes with a release after a halt, not with --halt".into(),
             ));
         }
+        if path("--halted").is_some() && path("--previous").is_none() {
+            return Err(Error::Value(
+                "--halted goes with --previous, the halt this release follows: a channel's first manifest follows none"
+                    .into(),
+            ));
+        }
         if let Some(good) = path("--to") {
             let found = crate::same_release_problems(&data, &crate::parse(&read(&good)?, &hosts)?);
             if !found.is_empty() {
                 return Err(Error::Manifest(found));
             }
         }
-        if let Some(halted) = path("--halted") {
-            let found = crate::after_halt_problems(&data, &crate::parse(&read(&halted)?, &hosts)?);
+        let halted = match path("--halted") {
+            Some(halted) => Some(crate::parse(&read(&halted)?, &hosts)?),
+            None => None,
+        };
+        if let Some(halted) = &halted {
+            let found = crate::after_halt_problems(&data, halted);
             if !found.is_empty() {
                 return Err(Error::Manifest(found));
             }
         }
         if let Some(previous) = path("--previous") {
             let previous = crate::parse(&read(&previous)?, &hosts)?;
+            // a halt has the content of the release it went back to, so only the manifest it replaced shows it to
+            // be one: without this, that release's own manifest, given by mistake, would pass for the halt
+            let no_halt: Vec<String> = halted
+                .iter()
+                .flat_map(|halted| crate::halt_problems(&previous, halted))
+                .map(|problem| format!("--previous is not a halt of the manifest --halted names: {problem}"))
+                .collect();
+            if !no_halt.is_empty() {
+                return Err(Error::Manifest(no_halt));
+            }
             let found = if a.flag("--halt") {
                 crate::halt_problems(&data, &previous)
             } else {

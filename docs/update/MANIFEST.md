@@ -477,9 +477,10 @@ thoron-update-manifest example --out example.json
   copy that already took the bad release reads a lower version, which is `downgrade`, and is never sent
   back (threat model U3, U11). The halt names only the good release, so the first release after it is
   signed with `--halted <the bad release's manifest>` as well: its build and Thoron versions must be above
-  the halted release's, or the copies on that release would never take it. `thoron-release release prepare`
-  takes the same option beside `--previous-manifest <the halt>`, and also refuses a manifest before it that
-  is not a halt of the one `--halted` names; a Linux fix is asked for the update from the good release and
+  the halted release's, or the copies on that release would never take it, and the manifest before it
+  (`--previous`) must be a halt of that release, because the good release's own manifest reads as the halt
+  does. `thoron-release release prepare` takes the same option beside `--previous-manifest <the halt>` and
+  holds the two manifests the same way; a Linux fix is asked for the update from the good release and
   from each halted one (`--halted-update-check`, `--halted-per-user-update-check`). The procedure is in
   [`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), section 3. From Thoron 0.1.11 the About page
   of a copy on the halted release says that its version is newer than the release Thoron offers now (for

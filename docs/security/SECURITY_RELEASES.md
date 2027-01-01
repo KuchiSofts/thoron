@@ -590,11 +590,11 @@ after the one the halt names, so `prepare` refuses the halt without `--halted`, 
 of the newest record of an earlier version and of that record's build.
 
 A manifest signed by hand takes the same two options:
-`thoron-update-manifest sign --previous update-halt.json --halted update-bad.json`. They hold the fix above
-the halted release and to the halt as the manifest before it. `sign` does not check that the manifest before
-is a halt of the halted one, and it reads no records. So a fix prepared without `--manifest-key` is asked for
-the halted release's update only, as any release is for the one before it: run the check from the last good
-release by hand as well.
+`thoron-update-manifest sign --previous update-halt.json --halted update-bad.json`. `sign` holds the two
+manifests as `prepare` does: the fix above the halted release, and the manifest before it to be a halt of that
+release. It reads no records. So a fix prepared without `--manifest-key` is asked for the halted release's
+update only, as any release is for the one before it: run the check from the last good release by hand as
+well.
 
 The fix on Linux: two releases have copies out, and `prepare` asks for the update from each, for a portable
 copy and for a per-user install (step 13 of section 3).

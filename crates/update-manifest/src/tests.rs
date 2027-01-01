@@ -3059,7 +3059,7 @@ fn test_the_help_is_argparse_s_as_the_python_tool_printed_it() {
          --to TO               with --halt: the good release's manifest, which the halt must name as it\n                        \
          is\n  \
          --halted HALTED       the manifest of a halted release: the first release after a halt must be\n                        \
-         above it\n  \
+         above it, and --previous must be its halt\n  \
          --out OUT             the signature file (default: <manifest>.sig)\n  \
          --host HOST           a host packages may come from (default: github.com)\n"
     );
@@ -3299,6 +3299,80 @@ fn test_the_halt_command_and_sign_halt() {
     let fix = release("fix.json", "158.0.8127.5000", "0.1.3");
     let (code, said) = sign_after(&fix, Some(&bad_path));
     assert_eq!(code, 0, "{said}");
+    // the manifest before it must be the halt of the release --halted names. The good release's own manifest has
+    // the content of the halt, and is below the halted release's in serial and date; the halted release's own
+    // goes back from nothing
+    let other = release("other.json", "158.0.8127.5000", "0.1.3");
+    let follows = |previous: &str, more: &[&str]| {
+        let mut argv = vec!["sign", "--key", &key_path, "--public-key", &public];
+        argv.extend_from_slice(more);
+        argv.extend_from_slice(&["--previous", previous, other.as_str()]);
+        run(&argv)
+    };
+    let no_halt = "--previous is not a halt of the manifest --halted names: ";
+    let (code, said) = follows(&good_path, &["--halted", &bad_path]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains(&format!("{no_halt}serial: ")) && said.contains(&format!("{no_halt}published: ")),
+        "{said}"
+    );
+    let (code, said) = follows(&bad_path, &["--halted", &bad_path]);
+    assert_eq!(code, 1, "{said}");
+    assert!(
+        said.contains(&format!(
+            "{no_halt}version: a halt names an earlier release than the current {NEW} "
+        )),
+        "{said}"
+    );
+    assert!(!folder.0.join("other.json.sig").exists());
+    // the halt itself passes, as for the fix above
+    let (code, said) = follows(&halted_path, &["--halted", &bad_path]);
+    assert_eq!(code, 0, "{said}");
+    // and so does a halt that was renewed: the fix then follows the renewed one
+    let renewed = renew(
+        &std::fs::read(&halted_path).unwrap(),
+        published() + 2 * DAY + 30,
+        &hosts(),
+        7,
+    )
+    .unwrap();
+    let renewed_data = parse(&renewed, &hosts()).unwrap();
+    let renewed_path = file("renewed.json", &renewed);
+    let later = built(|m| {
+        m.version = "158.0.8127.5000".into();
+        m.thoron_version = "0.1.3".into();
+        m.published = published() + 2 * DAY + 60;
+        m.previous = Some(&renewed_data);
+    })
+    .unwrap();
+    let later = file("later.json", &later);
+    let (code, said) = run(&[
+        "sign",
+        "--key",
+        &key_path,
+        "--public-key",
+        &public,
+        "--previous",
+        &renewed_path,
+        "--halted",
+        &bad_path,
+        &later,
+    ]);
+    assert_eq!(code, 0, "{said}");
+    // and a channel's first manifest follows no halt
+    let (code, said) = run(&[
+        "sign",
+        "--key",
+        &key_path,
+        "--public-key",
+        &public,
+        "--first",
+        "--halted",
+        &bad_path,
+        &other,
+    ]);
+    assert_eq!(code, 2, "{said}");
+    assert!(said.contains("--halted goes with --previous"), "{said}");
     // --to and --halted are each for one case only
     assert_eq!(sign(&["--previous", &bad_path, "--to", &good_path]).0, 2);
     // the release it halts is not taken back by --halt either: a halt to a later release is refused

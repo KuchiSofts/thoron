@@ -207,20 +207,24 @@ pub fn package_of(archive: &Path) -> Result<Package> {
     })
 }
 
-/// An update from the last release's package to this build's (`--previous`).
+/// An update whose program is held to the package's and whose evidence can be written: from the last release's
+/// package to this build's (`--previous`, [`update_of`]), or this build's own (`--evidence` without it,
+/// [`own_update`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Update {
-    /// The version of `--previous`: what the copy in the machine is.
+    /// The version of the copy in the machine: that of `--previous`, or of `--archive` in a build's own update.
     pub older: String,
-    /// The version of `--archive`: what the copy is offered.
+    /// The version of `--archive`, the build whose program the copy is offered. A build's own update offers it
+    /// under the version after this one ([`prepare`]), which is a name and no build: the evidence does not say it.
     pub newer: String,
     pub variant: String,
     /// The SHA-256 of `Application/<newer>/thoron` of `--archive`: the program an updated copy runs.
     pub program_sha256: String,
-    /// The SHA-256 of `Application/<older>/thoron` of `--previous`.
+    /// The SHA-256 of the program of the copy in the machine: `Application/<older>/thoron` of `--previous`, or the
+    /// archive's own.
     pub previous_sha256: String,
-    /// The name a release gives the package of `--previous`, by its version and variant: what a person named the
-    /// file is theirs and stays out of the evidence.
+    /// The name a release gives the package the copy is made of, by its version and variant: what a person named
+    /// the file is theirs and stays out of the evidence.
     pub previous_name: String,
 }
 
@@ -230,6 +234,17 @@ fn version_key(version: &str) -> Result<[u32; 4]> {
         return Err(value_error(format!("not a four-part version: {}", repr(version))));
     }
     thoron_release::version::key(version).map_err(|e| value_error(e.0))
+}
+
+/// The SHA-256 of the browser the package `file` holds, or that it holds none.
+fn program_sha256(file: &Path, package: &Package) -> Result<String> {
+    package.program_sha256.clone().ok_or_else(|| {
+        value_error(format!(
+            "{} has no Application/{}/thoron",
+            file_name(file),
+            package.version
+        ))
+    })
 }
 
 /// [`Update`] of the two packages of `--previous` and `--archive`, or why the one is no update of the other: two
@@ -257,18 +272,9 @@ pub fn update_of(previous: &Path, archive: &Path) -> Result<Update> {
             this.version, last.version
         )));
     }
-    let program = |file: &Path, package: &Package| {
-        package.program_sha256.clone().ok_or_else(|| {
-            value_error(format!(
-                "{} has no Application/{}/thoron",
-                file_name(file),
-                package.version
-            ))
-        })
-    };
     Ok(Update {
-        program_sha256: program(archive, &this)?,
-        previous_sha256: program(previous, &last)?,
+        program_sha256: program_sha256(archive, &this)?,
+        previous_sha256: program_sha256(previous, &last)?,
         previous_name: pl::tar_name(&last.version, &last.variant),
         older: last.version,
         newer: this.version,
@@ -286,6 +292,38 @@ pub fn held_deb(deb: &Path, older: &str) -> Result<()> {
         return Err(value_error(format!(
             "--deb is of {version}, not of {older} as --previous is: with --previous it is the last release's \
              .deb, so that the machine has what that release needed and no more"
+        )));
+    }
+    Ok(())
+}
+
+/// [`Update`] of a build's own update, which `--evidence` without `--previous` writes down: the copy in the machine
+/// is `--archive` itself, and the offer is the same package under the version after it, its program as it is
+/// ([`prepare`]). Both versions are then the archive's, and the program and the package before are its own. An
+/// update from a release before never is so ([`update_of`] refuses two packages of one version), so the evidence of
+/// the one cannot be taken for the other's.
+pub fn own_update(archive: &Path) -> Result<Update> {
+    let this = package_of(archive)?;
+    version_key(&this.version)?;
+    let program = program_sha256(archive, &this)?;
+    Ok(Update {
+        previous_name: pl::tar_name(&this.version, &this.variant),
+        program_sha256: program.clone(),
+        previous_sha256: program,
+        older: this.version.clone(),
+        newer: this.version,
+        variant: this.variant,
+    })
+}
+
+/// With `--evidence` and no `--previous`, `--deb` is the build's own: the machine then has what this build's
+/// packages bring and no more, as the machine of a copy of this release has.
+pub fn own_deb(deb: &Path, version: &str) -> Result<()> {
+    let found = crate::apparmor::deb_version(deb)?;
+    if found != version {
+        return Err(value_error(format!(
+            "--deb is of {found}, not of {version} as --archive is: the evidence of a build's own update is taken \
+             with that build's .deb, so that the machine has what the build needs and no more"
         )));
     }
     Ok(())
@@ -448,6 +486,28 @@ fn finished(folder: &Path, script: &str) -> Result<String> {
         .replace("@PORT@", &PORT.to_string());
     fs::write(folder.join("check.sh"), vm::waiting_for_dpkg_lock(&script))?;
     Ok(spki)
+}
+
+/// The manifests the key signed for a run and their signatures, removed from the machine's folder once the run is
+/// over, however it ended. With `--manifest-key` the key is the release key, and a build's own update has it sign
+/// that the version after this build's is this build's own package: a copy of the release would take that from the
+/// channel's address for as long as the manifest is good, so nothing of it is kept on this PC (THREAT_MODEL U7).
+/// Returns a line for each file that is still there. Every file is tried: a manifest whose own file is held is of
+/// no use once its signature is gone.
+pub fn forget_signed(folder: &Path) -> Vec<String> {
+    let mut left = Vec::new();
+    for www in ["www", "www-after"] {
+        for name in ["update.json", "update.json.sig"] {
+            match fs::remove_file(folder.join(www).join(name)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => left.push(format!(
+                    "{www}/{name}, which the key signed for this run, could not be removed from the run's folder \
+                     ({e}): delete it by hand"
+                )),
+                _ => {}
+            }
+        }
+    }
+    left
 }
 
 /// [`prepare`] for an update from the last release (`--previous`): the copy the machine unpacks is `previous`, and
@@ -650,15 +710,17 @@ const QUOTED: [&str; 5] = [
     "root-asked.txt",
 ];
 
-/// What the results of an update from the last release say is wrong, and the SHA-256 of the program that ran after
-/// the relaunch as the machine brought it back: [`problems`], then [`ran_problems`]. `hide` are the folders of this
-/// PC ([`private_of`]), hidden in every text the machine wrote before [`problems`] cuts any of it into a problem:
-/// hidden afterwards, a folder's name the cut went through would leave its rest in the evidence. `names` (the
-/// computer's and the user's) are hidden the same way in the texts a problem only quotes ([`QUOTED`]): a name
-/// could be a word the other results are judged by.
+/// What the results of a run whose program is held say is wrong, and the SHA-256 of the program that ran after the
+/// relaunch as the machine brought it back: [`problems`], then [`ran_problems`]. `offered` is the version the copy
+/// was offered the archive under: the archive's own from the last release, the one after it in a build's own
+/// update. `hide` are the folders of this PC ([`private_of`]), hidden in every text the machine wrote before
+/// [`problems`] cuts any of it into a problem: hidden afterwards, a folder's name the cut went through would leave
+/// its rest in the evidence. `names` (the computer's and the user's) are hidden the same way in the texts a problem
+/// only quotes ([`QUOTED`]): a name could be a word the other results are judged by.
 pub fn problems_from(
     read: ReadFn,
     update: &Update,
+    offered: &str,
     per_user: bool,
     scheduled: bool,
     hide: &[String],
@@ -670,17 +732,19 @@ pub fn problems_from(
             .chain(quoted)
             .fold(read(name), |text, word| hidden(&text, word))
     };
-    let mut found = problems(&told, &update.older, &update.newer, per_user, scheduled)?;
+    let mut found = problems(&told, &update.older, offered, per_user, scheduled)?;
     let ran = read("running-sha256.txt");
     found.extend(ran_problems(&ran, &update.program_sha256, &update.newer));
     Ok((found, ran))
 }
 
-/// An update from the last release, as a run is given it (`--previous`).
-pub struct Last<'a> {
-    /// The last release's package.
-    pub package: &'a Path,
-    /// What [`update_of`] said of it and the archive.
+/// A run whose program is held to the archive's, as it is given one: an update from the last release
+/// (`--previous`), or the build's own for its evidence.
+pub struct Held<'a> {
+    /// The last release's package, which the copy is then made of; None in a build's own update, whose copy is the
+    /// archive itself.
+    pub previous: Option<&'a Path>,
+    /// What [`update_of`] said of that package and the archive, or [`own_update`] of the archive.
     pub update: &'a Update,
     /// The folders of this PC to hide in what the machine wrote ([`problems_from`]); none without `--evidence`.
     pub hide: &'a [String],
@@ -690,8 +754,8 @@ pub struct Last<'a> {
 
 /// One machine: put back to its clean state, the copy updated through the stand-in; (what failed, older, newer,
 /// the lines the About page showed, the SHA-256 of the program that ran after the relaunch as the machine brought
-/// it back, "" without `last`). With `last` the copy is the last release's and the offer the archive itself; the
-/// program that ran is then held to the archive's.
+/// it back, "" without `held`). With `held` the program that ran is held to the archive's; with its `previous` the
+/// copy is the last release's and the offer the archive itself.
 #[allow(clippy::too_many_arguments)]
 pub fn run_machine(
     name: &str,
@@ -703,15 +767,16 @@ pub fn run_machine(
     per_user: bool,
     scheduled: bool,
     linux_tools: &Path,
-    last: Option<&Last>,
+    held: Option<&Held>,
 ) -> Result<(Vec<String>, String, String, String, String)> {
     vm::restore(root, name)?;
     let folder = work.join(name);
-    let (older, newer, spki) = match last {
-        Some(last) => (
-            last.update.older.clone(),
-            last.update.newer.clone(),
-            prepare_from(last.update, last.package, archive, &folder, key)?,
+    let from_last = held.and_then(|held| Some((held.update, held.previous?)));
+    let (older, newer, spki) = match from_last {
+        Some((update, previous)) => (
+            update.older.clone(),
+            update.newer.clone(),
+            prepare_from(update, previous, archive, &folder, key)?,
         ),
         None => prepare(archive, &folder, key)?,
     };
@@ -731,8 +796,16 @@ pub fn run_machine(
     machine::keep(&folder.join("run-output.txt"), &done)?;
     let out = folder.join("out");
     let results = |n: &str| read(&out, n);
-    let (found, ran) = match last {
-        Some(last) => problems_from(&results, last.update, per_user, scheduled, last.hide, last.names)?,
+    let (found, ran) = match held {
+        Some(held) => problems_from(
+            &results,
+            held.update,
+            &newer,
+            per_user,
+            scheduled,
+            held.hide,
+            held.names,
+        )?,
         None => (problems(&results, &older, &newer, per_user, scheduled)?, String::new()),
     };
     // `" | ".join(json.loads(...).get("texts", []))`: texts only, as Python's join takes them
@@ -1388,11 +1461,14 @@ fn evidence_head() -> String {
     format!("Linux update check ({} linux-browser-update-check)", cli::PROGRAM)
 }
 
-/// The evidence of an update from the last release (ROADMAP P3.23), which `thoron-release release prepare` reads
-/// (`--update-check`, `--per-user-update-check`) and takes only as it is written here for a pass: each head once and
-/// in this order, unix line ends. `ran` is the SHA-256 of the program that ran after the relaunch as the machine
-/// brought it back; anything else there is written as unknown. Every problem is one line, without the texts of `private` ([`private_of`]). The verdict is passed only for a program that is known to
-/// be the package's: with another, or with none known, that is a problem here too ([`ran_problems`]).
+/// The evidence of an update (ROADMAP P3.23), which `thoron-release release prepare` reads and takes only as it is
+/// written here for a pass: each head once and in this order, unix line ends. It is of an update from the last
+/// release (`--update-check`, `--per-user-update-check`, and after a halt the two `--halted-` ones), or of the
+/// build's own (`--own-update-check`, `--own-per-user-update-check`), which names this build on `Build:` and on
+/// `From:`, and its own package as the one before. `ran` is the SHA-256 of the program that ran after the relaunch
+/// as the machine brought it back; anything else there is written as unknown. Every problem is one line, without
+/// the texts of `private` ([`private_of`]). The verdict is passed only for a program that is known to be the
+/// package's: with another, or with none known, that is a problem here too ([`ran_problems`]).
 pub fn evidence_text(per_user: bool, update: &Update, ran: &str, problems: &[String], private: &[String]) -> String {
     let unproven = if problems.is_empty() {
         ran_problems(ran, &update.program_sha256, &update.newer)
@@ -1495,7 +1571,8 @@ pub struct Options {
     pub linux_tools: PathBuf,
     /// `--previous`: the last release's portable package, which the copy is then made of.
     pub previous: Option<PathBuf>,
-    /// `--evidence`: where the evidence of an update from the last release is written.
+    /// `--evidence`: where the evidence of the update is written: from the last release with `--previous`, the
+    /// build's own without.
     pub evidence: Option<PathBuf>,
 }
 
@@ -1531,7 +1608,7 @@ pub fn refusal(given: &dyn Fn(&str) -> bool) -> Option<String> {
         }
         if given("--evidence") {
             return Some(format!(
-                "{case} takes no --evidence: the evidence is of the plain run or of --per-user, with --previous"
+                "{case} takes no --evidence: the evidence is of the plain run or of --per-user"
             ));
         }
     }
@@ -1539,11 +1616,6 @@ pub fn refusal(given: &dyn Fn(&str) -> bool) -> Option<String> {
         return Some(
             "--scheduled takes no --evidence: the evidence is of an update from the About page, with one relaunch"
                 .into(),
-        );
-    }
-    if given("--evidence") && !given("--previous") {
-        return Some(
-            "--evidence needs --previous: it is the evidence of an update from the last release's package".into(),
         );
     }
     None
@@ -1585,9 +1657,13 @@ pub fn wiped(a: &Options) -> Option<String> {
 /// What is settled on this PC before the machine is touched, in this order: an evidence file of an earlier run is
 /// removed (whatever is refused next, it is not left to be read as this run's; any other file of that name is
 /// refused, [`remove_stale`]); the options go together
-/// ([`refusal`]); no file they name is in the folder the run begins anew ([`wiped`]); the evidence has a folder to
-/// go to; the package names a variant ([`package_of`]); and with `--previous` the two packages are an
-/// update ([`update_of`]) and the `.deb` is the last release's ([`held_deb`]). Returns that update.
+/// ([`refusal`]); the machine is a test machine ([`vm::checked_name`]), for its name is part of the folder a run
+/// deletes and removes files from; no file they name is in the folder the run begins anew ([`wiped`]); the evidence
+/// has a folder to
+/// go to; the package names a variant ([`package_of`]); with `--previous` the two packages are an update
+/// ([`update_of`]) and the `.deb` is the last release's ([`held_deb`]); with `--evidence` and no `--previous` the
+/// update is the build's own ([`own_update`]) and the `.deb` the build's ([`own_deb`]). Returns that update, None
+/// for a run whose program is not held.
 pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<Option<Update>> {
     if let Some(file) = &a.evidence {
         remove_stale(file)?;
@@ -1595,6 +1671,7 @@ pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<Option<Updat
     if let Some(text) = refusal(given) {
         return Err(value_error(text));
     }
+    vm::checked_name(&a.machine)?;
     if let Some(text) = wiped(a) {
         return Err(value_error(text));
     }
@@ -1602,8 +1679,13 @@ pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<Option<Updat
         evidence_folder(file)?;
     }
     let Some(previous) = &a.previous else {
-        package_of(&a.archive)?;
-        return Ok(None);
+        if a.evidence.is_none() {
+            package_of(&a.archive)?;
+            return Ok(None);
+        }
+        let update = own_update(&a.archive)?;
+        own_deb(&a.deb, &update.newer)?;
+        return Ok(Some(update));
     };
     let update = update_of(previous, &a.archive)?;
     held_deb(&a.deb, &update.older)?;
@@ -1650,8 +1732,9 @@ pub fn main(a: &Options, update: Option<&Update>, out: &mut dyn Write, err: &mut
         .filter_map(|name| std::env::var(name).ok())
         .collect();
     let hide_names = private_of(&[], &names);
-    let last = previous.as_deref().zip(update).map(|(package, update)| Last {
-        package,
+    // the program that runs is held to the archive's: from the last release, and in the build's own for evidence
+    let held = update.map(|update| Held {
+        previous: previous.as_deref(),
         update,
         hide: &hide,
         names: &hide_names,
@@ -1669,13 +1752,22 @@ pub fn main(a: &Options, update: Option<&Update>, out: &mut dyn Write, err: &mut
             a.per_user,
             a.scheduled,
             &a.linux_tools,
-            last.as_ref(),
+            held.as_ref(),
         ),
     };
-    let (found, older, newer, texts, ran) = match found {
+    // what the key signed for the run does not outlast it, however the run ended; a file that is still there is a
+    // problem of the run, said with its other lines
+    let left = forget_signed(&work.join(&a.machine));
+    let (mut found, older, newer, texts, ran) = match found {
         Ok(found) => found,
-        Err(e) => return machine::stopped(err, &e),
+        Err(e) => {
+            for line in &left {
+                let _ = writeln!(err, "{line}");
+            }
+            return machine::stopped(err, &e);
+        }
     };
+    found.extend(left);
     let copy = match a.case {
         Some(Case::Badge) => ".deb copy, the badge".to_string(),
         Some(Case::TwoAtOnce) => "portable copy, two browsers at once".to_string(),
@@ -1690,7 +1782,7 @@ pub fn main(a: &Options, update: Option<&Update>, out: &mut dyn Write, err: &mut
                 "portable copy"
             },
             if a.scheduled { ", scheduled run" } else { "" },
-            if update.is_some() {
+            if a.previous.is_some() {
                 ", from the last release's package"
             } else {
                 ""
@@ -1814,8 +1906,10 @@ pub fn cli(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Opt::new("--linux-tools", Kind::Text).required().help(cli::LINUX_TOOLS),
         Opt::new("--previous", Kind::Text)
             .help("the last release's portable .tar.xz: the copy is that release's, and updates to --archive itself"),
-        Opt::new("--evidence", Kind::Text)
-            .help("write the evidence of the update to this file (with --previous; the plain run or --per-user)"),
+        Opt::new("--evidence", Kind::Text).help(
+            "write the evidence of the update to this file (the plain run or --per-user): of the update from \
+             the last release with --previous, of this build's own without",
+        ),
     ];
     let prog = format!("{} linux-browser-update-check", cli::PROGRAM);
     let a = match cli::parse(&prog, DOC, &opts, argv, out, err) {

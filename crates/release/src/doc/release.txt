@@ -39,7 +39,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
                  report with "# <after label> against <before label>", so run it with --after-label
                  "Thoron <version>";
                - an evidence file (--sandbox-evidence, --network-report, --update-check,
-                 --installed-update-check, --per-user-update-check, --halted-update-check,
+                 --installed-update-check, --per-user-update-check, --own-update-check,
+                 --own-per-user-update-check, --halted-update-check,
                  --halted-per-user-update-check, --soak, --bench) does not name the
                  build's own browser binary in its "binary_sha256" (a field of a JSON report, a line
                  "binary_sha256: <hex>" of a text one), or names none: each evidence tool writes the
@@ -125,6 +126,19 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              closes without one. An out dir with no .deb, or with several, stops it. The portable .tar.xz
              and the update .zip are made from that .deb, the updater and texts this tool writes, so they
              are not searched again. No deltas are made for Linux.
+             Every Linux release is asked for the evidence that it updates itself (THREAT_MODEL U14,
+             ROADMAP P3.23): that of thoron-qa-linux linux-browser-update-check --evidence <file>, run
+             without --previous on this build's own portable package and with this build's .deb, with
+             --own-update-check, and that of the same run with --per-user with
+             --own-per-user-update-check. The copy in that run is this build and the offer is its own
+             package under the next version, so it is the one run in which this build looks for a
+             release and downloads it: in an update from a release before, that release's copy does. No
+             update repairs a release that cannot take one, so a variant's first release is asked too,
+             with or without a manifest key, and so is every variant (the check does not run on an ARM64
+             package yet, so a Linux ARM64 release waits for that). Each file is held as the two below
+             are, but names this build as the one the copy came from, and its own program and portable
+             package as the ones before. The runs come before prepare, on the package thoron-release
+             portable-linux build makes of the .deb.
              From a variant's second Linux release on, prepare asks for the evidence that copies of the
              release before update themselves to this build (THREAT_MODEL U14, ROADMAP P3.23): that of
              thoron-qa-linux linux-browser-update-check --previous <the last release's portable .tar.xz>
@@ -133,7 +147,7 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              newest record of an earlier version in --repo (docs/perf/follow-up/<version>.json) that names
              the variant; the record of the version that is prepared does not count, and a variant that no
              record names has its first release: neither file is asked for, and one that is given is refused,
-             because the check writes evidence only of an update from a release before. Each file must be
+             because these two are of an update from a release before. Each file must be
              what the check writes for a run that passed and nothing else: every line once and in its order,
              the copy its option is for, the variant and this build, the build, the program ("binaries") and
              the portable package of that record, and last "LINUX BROWSER UPDATE CHECK: PASSED". A record of
@@ -143,8 +157,8 @@ Release script (ROADMAP P2.12, P3.2): checks, packages, signs and publishes one 
              (the halt of that release, which --halted shows, or a manifest that is not the channel's
              current one) or of another build than its release's record, and one that names the variant
              when no record up to its release names it, or the newest that does is of an earlier one.
-             The option of the other platform is refused: --per-user-update-check for Windows,
-             --installed-update-check for Linux.
+             The option of the other platform is refused: --per-user-update-check, --own-update-check and
+             --own-per-user-update-check for Windows, --installed-update-check for Linux.
              The fix after a halt (ROADMAP P3.29) is prepared with the halt as --previous-manifest and
              with --halted <the manifest the halt replaced>, the halted release's. A halt has the content
              of the release it went back to, so only the manifest it replaced shows it to be one: the
@@ -226,6 +240,7 @@ signature, and a manifest is signed again, with new dates, while its release is 
         [--tools <the folder of the tools' programs>] [--without-setup]
         [--contributors <saved list>]
         [--update-check <report>] [--installed-update-check <report>] [--per-user-update-check <report>]
+        [--own-update-check <report>] [--own-per-user-update-check <report>]
         [--halted-update-check <report>] [--halted-per-user-update-check <report>]
         [--minisign-key <key file>] [--security security.json] [--highlights highlights.md]
         --soak <soak report of 1 h or more> [--bench <bench.json>] [--perf-report docs/perf/<report>.md]

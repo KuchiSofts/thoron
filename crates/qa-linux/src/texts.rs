@@ -292,6 +292,10 @@ as the next version (and, for --crashed-starts and --profile-question, the versi
 manifest names that package under the variant the archive tells itself, in its file `variant` (linux-x64-avx2,
 linux-x64-sse4 or linux-arm64-armv8): a copy asks for its own variant and is offered nothing under another. An
 archive without that file, or of a variant no Linux package is made for, is refused before the machine is touched.
+The manifest and its signature are removed from the run's folder when the run is over, whatever it came to: with
+--manifest-key the release key signed them, and a copy of the release would take them from the channel's address
+for as long as the manifest is good. A run that is stopped from outside leaves them in <work>/<machine> (in www,
+and in www-after for --crashed-starts): the next run starts by removing that folder, and so can a person.
 Then:
 
     first start  Thoron starts, makes its profile and is closed; thoron-profile-check takes its snapshot
@@ -318,17 +322,23 @@ name) is brought back, and it must be that of Application/<version>/thoron in --
 plain run and with --per-user (with --scheduled too), not with the five runs below, which make their later releases
 of the archive itself.
 
-With --evidence (with --previous; the plain run or --per-user) the run's evidence is written to a file, for a run
-that failed too: the copy (portable or per-user), the variant, the build and the version it came from, the SHA-256
-of the program that ran after the relaunch (`binary_sha256`) and of the last release's, the name of the last
-release's package, one line for each problem and the verdict. A problem's text is kept on one line and names no
-folder of this PC: the folders the command line names are hidden in what the machine wrote before it is read, so
-this run's own FAIL lines say <hidden> for them too. The evidence of an earlier run under that name is removed once
-the command line is read, before the machine is touched, so a run that stops early leaves none; any other file of
-that name is refused and left as it is. No file the command line names may be in <work>/<machine>, which every run
-deletes before it begins. From a variant's second Linux release on, thoron-release release prepare asks for the
-evidence of both runs, --update-check for the plain one and --per-user-update-check for the one with --per-user, and
-holds it against its record of the last release (docs/perf/follow-up).
+With --evidence (the plain run or --per-user) the run's evidence is written to a file, for a run that failed too:
+the copy (portable or per-user), the variant, the build and the version it came from, the SHA-256 of the program
+that ran after the relaunch (`binary_sha256`) and of the program before, the name of the package before, one line
+for each problem and the verdict. With --previous it is the evidence of the update from the last release. Without
+it, it is the evidence of the build's own update: the copy is --archive itself and the offer the same package under
+the version after it, so the evidence names this build as the one it came from too, and its own program and
+package as the ones before. The program that runs after the relaunch is then held to the package's as with
+--previous, and --deb must be this build's own. A problem's text is kept on one line and names no folder of this
+PC: the folders the command line names are hidden in what the machine wrote before it is read, so this run's own
+FAIL lines say <hidden> for them too. The evidence of an earlier run under that name is removed once the command
+line is read, before the machine is touched, so a run that stops early leaves none; any other file of that name is
+refused and left as it is. No file the command line names may be in <work>/<machine>, which every run deletes
+before it begins. thoron-release release prepare asks every Linux release for the evidence of its own two runs,
+--own-update-check for the plain one and --own-per-user-update-check for the one with --per-user. From a variant's
+second Linux release on it asks for the evidence of both runs with --previous too, --update-check for the plain one
+and --per-user-update-check for the one with --per-user, and holds it against its record of the last release
+(docs/perf/follow-up).
 
 With --badge (ROADMAP P3.33), the .deb is installed with apt instead, a copy the updater never changes: it only
 tells. Thoron starts in a window on a virtual display inside the machine (Xvfb), with UI DevTools (its toolbar and
@@ -396,6 +406,9 @@ process may ask for root.
         --deb <the same build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
         --linux-tools <folder> [--machine thoron-test-2604] [--manifest-key <file>] [--per-user [--scheduled] |
         --badge | --two-at-once | --crashed-starts | --profile-question | --go-back]
+    thoron-qa-linux linux-browser-update-check --archive <this build's portable .tar.xz>
+        --deb <this build's thoron-browser_*.deb> --root <test machines folder> --work <scratch dir>
+        --linux-tools <folder> [--machine thoron-test-2604] [--manifest-key <file>] [--per-user] --evidence <file>
     thoron-qa-linux linux-browser-update-check --archive <this build's portable .tar.xz>
         --previous <the last release's portable .tar.xz> --deb <the last release's thoron-browser_*.deb>
         --root <test machines folder> --work <scratch dir> --linux-tools <folder> [--machine thoron-test-2604]
@@ -498,7 +511,7 @@ start_thoron third && echo yes > "$out/third-started"
 sleep 5
 pid=$(pgrep -u tester -o -f "$APP/.*/thoron ")
 readlink "/proc/$pid/exe" > "$out/running-exe.txt" 2>&1
-# the file the process runs, whatever its name says (with --previous it is held to the package's own program)
+# the file the process runs, whatever its name says (with --previous or --evidence it is held to the package's own)
 sha256sum "/proc/$pid/exe" 2> /dev/null | cut -d ' ' -f 1 > "$out/running-sha256.txt"
 stop_thoron && echo yes > "$out/third-closed"
 head -n 1 "$APP/current" > "$out/current-after.txt"

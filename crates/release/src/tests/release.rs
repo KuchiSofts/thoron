@@ -429,6 +429,16 @@ pub struct Prep {
     pub without: Vec<&'static str>,
 }
 
+/// The evidence `thoron-qa-linux linux-browser-update-check` writes of a build's own update that passed (run without
+/// `--previous`): of the copy `copy` ("portable" or "per-user") of `variant`, for `build` with the program `binary`.
+pub fn own_update_evidence(copy: &str, variant: &str, build: &str, binary: &str) -> String {
+    format!(
+        "Linux update check (thoron-qa-linux linux-browser-update-check)\nCopy: {copy}\nVariant: {variant}\n\
+         Build: {build}\nFrom: {build}\nbinary_sha256: {binary}\nprevious_binary_sha256: {binary}\n\
+         Previous package: thoron-{build}-{variant}-portable.tar.xz\nLINUX BROWSER UPDATE CHECK: PASSED\n"
+    )
+}
+
 /// A fake build ready for a whole release, and the repository it is released from. Thoron's own version is set,
 /// the build wrote its record, its browser folder, the GPL text and Thoron adblock's resources; the repository
 /// holds the changelog, the credits and the wiki, and one release is tagged. The key files are names only: the
@@ -797,6 +807,18 @@ impl ReleaseFixture {
             "--network-report",
             network_file,
         ];
+        if platform == "linux" {
+            // a Linux release shows its own update too: the evidence of the two runs on its own package
+            for (option, copy) in [
+                ("--own-update-check", "portable"),
+                ("--own-per-user-update-check", "per-user"),
+            ] {
+                let file = root.join(format!("own-{copy}-update-check.txt"));
+                let text = own_update_evidence(copy, &variant, &self.built.borrow(), &binary);
+                fs::write(&file, text).unwrap();
+                args.extend(argv![option, file]);
+            }
+        }
         for option in &p.without {
             let at = args
                 .iter()

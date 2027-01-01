@@ -3849,8 +3849,8 @@ mod linux_update_check_gate_tests {
         assert_eq!(asked(Temp::new("no-books").path(), LINUX), Vec::<String>::new());
     }
 
-    /// The check writes evidence only of an update from a release before. Evidence for a variant no record names
-    /// says that the record is missing here, so it is not passed over as a first release's.
+    /// `--update-check` and `--per-user-update-check` are of an update from a release before. Evidence for a variant
+    /// no record names says that the record is missing here, so it is not passed over as a first release's.
     #[test]
     fn test_evidence_for_a_variant_no_record_names_is_refused() {
         let tmp = Temp::new("linux-update-unasked");
@@ -3861,9 +3861,10 @@ mod linux_update_check_gate_tests {
             rel::linux_update_check_problems(repo.path(), Some(NEW), SSE4, TO, portable, per_user, None)
         };
         let refused = [format!(
-            "evidence of an update is given, but no record names {SSE4}: the check writes evidence only of an update \
-             from a release before (--previous), and the records of this checkout know none. Update the checkout and \
-             fetch the tags, or leave --update-check and --per-user-update-check out of the variant's first release"
+            "evidence of an update is given with --update-check or --per-user-update-check, but no record names \
+             {SSE4}: these two are of an update from a release before (--previous), and the records of this checkout \
+             know none. Update the checkout and fetch the tags, or leave the two out of the variant's first release; \
+             the evidence of the build's own update goes with --own-update-check and --own-per-user-update-check"
         )];
         assert_eq!(asked(Some(&file), None), refused);
         assert_eq!(asked(None, Some(&file)), refused);
@@ -4287,6 +4288,319 @@ mod linux_update_check_gate_tests {
                 another("--per-user-update-check", "per-user.txt"),
             ],
         );
+    }
+
+    /// The evidence of the own update of the Linux variant's build `build`, whose program is `binary`, for `copy`.
+    fn own(copy: &str, build: &str, binary: &str) -> String {
+        crate::tests::release::own_update_evidence(copy, LINUX, build, binary)
+    }
+
+    /// What the gate says when neither evidence of the build's own update is given.
+    pub fn no_own_evidence() -> [String; 2] {
+        [
+            ("--own-update-check", ""),
+            ("--own-per-user-update-check", " --per-user"),
+        ]
+        .map(|(option, flag)| {
+            format!(
+                "no {option}: no other check shows that this build finds a release, downloads it and installs it by \
+                 itself, and no update repairs a release that cannot. Run thoron-qa-linux linux-browser-update-check \
+                 --archive <this build's portable .tar.xz> --deb <this build's .deb> --manifest-key <key file>{flag} \
+                 --evidence <file>, without --previous, and give the file with {option}"
+            )
+        })
+    }
+
+    /// Every Linux release is asked for the evidence of its own update, a variant's first one and an ARM64 one
+    /// too: no record is read for it, and each file is of the copy its option is for.
+    #[test]
+    fn test_a_linux_release_is_asked_for_the_evidence_of_its_own_update() {
+        let tmp = Temp::new("linux-own-update");
+        let binary = "7b".repeat(32);
+        let (one, two) = (tmp.join("own.txt"), tmp.join("own-per-user.txt"));
+        fs::write(&one, own("portable", TO, &binary)).unwrap();
+        fs::write(&two, own("per-user", TO, &binary)).unwrap();
+        let asked = |variant: &str, portable: Option<&Path>, per_user: Option<&Path>| {
+            rel::linux_own_update_check_problems(variant, TO, Some(&binary), portable, per_user)
+        };
+        assert_eq!(asked(LINUX, Some(&one), Some(&two)), Vec::<String>::new());
+        let [no_portable, no_per_user] = no_own_evidence();
+        assert_eq!(asked(LINUX, None, None), [no_portable.clone(), no_per_user.clone()]);
+        assert_eq!(asked(LINUX, Some(&one), None), std::slice::from_ref(&no_per_user));
+        assert_eq!(asked(LINUX, None, Some(&two)), std::slice::from_ref(&no_portable));
+        // every variant: the check does not run on an ARM64 package yet, and that lets none out
+        assert_eq!(asked("linux-arm64-armv8", None, None), [no_portable, no_per_user]);
+        // a file is of the copy its option is for, and of the variant that is prepared
+        assert_eq!(
+            asked(LINUX, Some(&two), Some(&one)),
+            [
+                "--own-update-check own-per-user.txt says \"Copy: per-user\", not \"Copy: portable\" (the copy \
+                 --own-update-check is for)",
+                "--own-per-user-update-check own.txt says \"Copy: portable\", not \"Copy: per-user\" (the copy \
+                 --own-per-user-update-check is for)",
+            ]
+        );
+        let found = asked(SSE4, Some(&one), Some(&two));
+        assert_eq!(found.len(), 4, "{found:?}");
+        assert_eq!(
+            found[0],
+            format!("--own-update-check own.txt says \"Variant: {LINUX}\", not \"Variant: {SSE4}\" (--variant)")
+        );
+        assert!(
+            found[1].starts_with("--own-update-check own.txt says \"Previous package: "),
+            "{found:?}"
+        );
+        // a file that is not there, and the evidence of a run that failed
+        let found = asked(LINUX, Some(&tmp.join("none.txt")), Some(&two));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].starts_with("--own-update-check none.txt could not be read ("),
+            "{found:?}"
+        );
+        let failed = own("portable", TO, &binary).replace(
+            PASSED,
+            "Problem: update: the About page said nothing\nLINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))",
+        );
+        fs::write(&one, failed).unwrap();
+        assert_eq!(
+            asked(LINUX, Some(&one), Some(&two)),
+            [
+                "--own-update-check own.txt is of a check that failed (\"LINUX BROWSER UPDATE CHECK: FAILED (1 \
+              problem(s))\")"
+            ]
+        );
+        // a build whose program could not be read: the files are held by their other lines, and prepare refuses
+        // the release for the program
+        fs::write(&one, own("portable", TO, &"cd".repeat(32))).unwrap();
+        assert_eq!(
+            rel::linux_own_update_check_problems(LINUX, TO, None, Some(&one), Some(&two)),
+            Vec::<String>::new()
+        );
+    }
+
+    /// The evidence of an own update names the build on `From:` too, with its own package and program as the ones
+    /// before. Evidence of an update from the release before is none of it: each of the three lines stops it alone.
+    #[test]
+    fn test_the_evidence_of_an_update_from_a_release_before_is_no_evidence_of_the_builds_own() {
+        let tmp = Temp::new("linux-own-other");
+        let binary = "7b8668195fb99b40cf3da9064f0f82c28b42a548b165d27c6ce75d31ce2c1dd2";
+        let file = tmp.join("portable.txt");
+        let asked = |text: &str| {
+            fs::write(&file, text).unwrap();
+            let mut found = rel::linux_own_update_check_problems(LINUX, TO, Some(binary), Some(&file), None);
+            // the file of the run with --per-user is not given here: the gate says so last
+            assert_eq!(found.pop(), Some(no_own_evidence()[1].clone()));
+            found
+        };
+        let good = own("portable", TO, binary);
+        assert_eq!(asked(&good), Vec::<String>::new());
+        let says = |line: &str, wanted: &str, what: &str| {
+            vec![format!(
+                "--own-update-check portable.txt says \"{line}\", not \"{wanted}\" ({what})"
+            )]
+        };
+        let from = says(
+            &format!("From: {FROM}"),
+            &format!("From: {TO}"),
+            "this build: in a build's own update the copy is the build itself, run without --previous",
+        );
+        let package = says(
+            &format!("Previous package: thoron-{FROM}-{LINUX}-portable.tar.xz"),
+            &format!("Previous package: thoron-{TO}-{LINUX}-portable.tar.xz"),
+            "this build's own portable package",
+        );
+        let program = says(
+            &format!("previous_binary_sha256: {FROM_BINARY}"),
+            &format!("previous_binary_sha256: {binary}"),
+            "this build's own program",
+        );
+        // the evidence of the update from Thoron 0.1.13, which passes as --update-check: all three
+        assert_eq!(
+            asked(EVIDENCE[0].1),
+            [from.clone(), package.clone(), program.clone()].concat()
+        );
+        // and each alone
+        assert_eq!(
+            asked(&good.replace(&format!("From: {TO}"), &format!("From: {FROM}"))),
+            from
+        );
+        assert_eq!(
+            asked(&good.replace(
+                &format!("thoron-{TO}-{LINUX}-portable"),
+                &format!("thoron-{FROM}-{LINUX}-portable")
+            )),
+            package
+        );
+        assert_eq!(
+            asked(&good.replace(
+                &format!("previous_binary_sha256: {binary}"),
+                &format!("previous_binary_sha256: {FROM_BINARY}")
+            )),
+            program
+        );
+    }
+
+    /// The other way round: a build's own update offers the build under the next build number, which the next
+    /// release may well have. The evidence of Thoron 0.1.14's own update is no evidence of the update to the
+    /// release after it: its `Build:` line says so alone, and the program it ran says so alone.
+    #[test]
+    fn test_the_evidence_of_a_builds_own_update_is_no_evidence_of_the_update_to_the_next_release() {
+        let (next, next_build) = ("0.1.15", "160.0.8195.8003");
+        assert_eq!(
+            crate::version::key(next_build).unwrap()[3],
+            crate::version::key(TO).unwrap()[3] + 1
+        );
+        let binary = "7b8668195fb99b40cf3da9064f0f82c28b42a548b165d27c6ce75d31ce2c1dd2";
+        let repo = books();
+        released_with(repo.path(), NEW, TO, &[LINUX], &[(LINUX, binary)]);
+        let tmp = Temp::new("linux-own-next");
+        let (one, two) = (tmp.join("portable.txt"), tmp.join("per-user.txt"));
+        fs::write(&one, own("portable", TO, binary)).unwrap();
+        fs::write(&two, own("per-user", TO, binary)).unwrap();
+        // the version: the copy and its package are those of Thoron 0.1.14, as the update from it would have them
+        let build = |option: &str, file: &str| {
+            format!("{option} {file} says \"Build: {TO}\", not \"Build: {next_build}\" (this build)")
+        };
+        assert_eq!(
+            rel::linux_update_check_problems(repo.path(), Some(next), LINUX, next_build, Some(&one), Some(&two), None),
+            [
+                build("--update-check", "portable.txt"),
+                build("--per-user-update-check", "per-user.txt")
+            ]
+        );
+        // after a halt of Thoron 0.1.14, as the evidence of the update from the halted release
+        let halt = rel::AfterHalt {
+            back_to: BEFORE,
+            portable: std::slice::from_ref(&one),
+            per_user: std::slice::from_ref(&two),
+        };
+        let found =
+            rel::linux_update_check_problems(repo.path(), Some(next), LINUX, next_build, None, None, Some(&halt));
+        let [no_portable, no_per_user] = no_evidence(BEFORE, FROM, LINUX);
+        assert_eq!(
+            found,
+            [
+                no_portable,
+                no_per_user,
+                build("--halted-update-check", "portable.txt"),
+                build("--halted-per-user-update-check", "per-user.txt")
+            ]
+        );
+        // the program: whatever the lines say, the next release's binary is another one
+        let next_binary = "9e".repeat(32);
+        let named = own("portable", TO, binary).replace(&format!("Build: {TO}"), &format!("Build: {next_build}"));
+        fs::write(&one, named).unwrap();
+        assert_eq!(
+            rel::evidence_binary_problems(&next_binary, None, &[("--update-check", Some(one.as_path()))]),
+            [
+                "--update-check portable.txt was taken on another build (its binary_sha256 is not this build's): run \
+                 it again on this build (on Windows, on the Chrome-bin copy that ships, not the out dir's)"
+            ]
+        );
+    }
+
+    /// A variant's first Linux release through `prepare`: it goes out with the evidence of its own two runs and
+    /// not without, evidence of a build that was made again is of another program, and a Windows release takes
+    /// neither option.
+    #[test]
+    fn test_a_first_linux_release_goes_out_with_the_evidence_of_its_own_update() {
+        let f = ReleaseFixture::new();
+        *f.tags.borrow_mut() = vec!["v0.1.5".into(), "v0.1.9".into()];
+        linux_build(&f, BUILD, "0.1.10");
+        let prepare = |more: &[String], without: &[&'static str], dist: &Path| {
+            let mut given = linux(dist, BUILD);
+            given.without.extend(without);
+            // the channel's first manifest: the release has nothing before it
+            let mut args = f.with_manifest(&[]);
+            args.extend(more.iter().cloned());
+            f.prepare_with(&args, given, |_| {})
+        };
+        let refused = |more: &[String], without: &[&'static str], lines: &[String]| {
+            let (code, out, err) = prepare(more, without, &f.dist);
+            assert_eq!(code, 1, "{out}{err}");
+            for line in lines {
+                assert!(err.contains(&format!("release: {line}\n")), "{line} in {err}");
+            }
+            assert_eq!(
+                out,
+                format!("release: {} problem(s); nothing was packaged\n", lines.len()),
+                "{err}"
+            );
+            f.assert_nothing_packaged(None);
+        };
+        let [no_portable, no_per_user] = no_own_evidence().map(|line| format!("update: {line}"));
+        refused(&[], &["--own-update-check"], std::slice::from_ref(&no_portable));
+        refused(
+            &[],
+            &["--own-per-user-update-check"],
+            std::slice::from_ref(&no_per_user),
+        );
+        refused(
+            &[],
+            &["--own-update-check", "--own-per-user-update-check"],
+            &[no_portable, no_per_user],
+        );
+        // the evidence of another build's run: the version, and the program of the .deb that ships
+        let written = |name: &str, copy: &str, build: &str, binary: &str| {
+            let file = f.root().join(name);
+            fs::write(&file, own(copy, build, binary)).unwrap();
+            file
+        };
+        let other = written("other.txt", "portable", NEXT_BUILD, &f.binary_on("linux"));
+        refused(
+            &argv!["--own-update-check", other],
+            &["--own-update-check"],
+            &[
+                format!(
+                    "update: --own-update-check other.txt says \"Build: {NEXT_BUILD}\", not \"Build: {BUILD}\" (this \
+                     build)"
+                ),
+                format!(
+                    "update: --own-update-check other.txt says \"From: {NEXT_BUILD}\", not \"From: {BUILD}\" (this \
+                     build: in a build's own update the copy is the build itself, run without --previous)"
+                ),
+                format!(
+                    "update: --own-update-check other.txt says \"Previous package: \
+                     thoron-{NEXT_BUILD}-{LINUX}-portable.tar.xz\", not \"Previous package: \
+                     thoron-{BUILD}-{LINUX}-portable.tar.xz\" (this build's own portable package)"
+                ),
+            ],
+        );
+        let made_before = written("before.txt", "portable", BUILD, &"5a".repeat(32));
+        refused(
+            &argv!["--own-update-check", made_before],
+            &["--own-update-check"],
+            &[
+                format!(
+                    "update: --own-update-check before.txt says \"previous_binary_sha256: {}\", not \
+                     \"previous_binary_sha256: {}\" (this build's own program)",
+                    "5a".repeat(32),
+                    f.binary_on("linux")
+                ),
+                "evidence: --own-update-check before.txt was taken on another build (its binary_sha256 is not this \
+                 build's): run it again on this build (on Windows, on the Chrome-bin copy that ships, not the out \
+                 dir's)"
+                    .into(),
+            ],
+        );
+        // with both, the release is packaged and its manifest signed
+        let passed = f.dist.with_file_name("dist-first");
+        let (code, out, err) = prepare(&[], &[], &passed);
+        assert_eq!(code, 0, "{out}{err}");
+        assert!(passed.join("update.json").is_file());
+        // a Windows release takes neither option
+        let g = ReleaseFixture::new();
+        let file = g.root().join("own.txt");
+        fs::write(&file, own("portable", BUILD, &g.binary())).unwrap();
+        let (code, out, err) = g.prepare(&argv!["--own-update-check", file, "--own-per-user-update-check", file]);
+        assert_eq!(code, 1, "{out}{err}");
+        for option in ["--own-update-check", "--own-per-user-update-check"] {
+            let line = format!(
+                "release: update: {option} is for a Linux release: the check that writes it runs on a Linux package\n"
+            );
+            assert!(err.contains(&line), "{line} in {err}");
+        }
+        assert_eq!(out, "release: 2 problem(s); nothing was packaged\n", "{err}");
     }
 
     /// The fix after a halt: Thoron 0.1.14 of the evidence above was published and halted, the channel is back on

@@ -333,6 +333,26 @@ Commands are run from the repository root in the build window of
       portable `.tar.xz` and the update `.zip` are made
       from that `.deb`, the updater and texts the tool writes, so they are not searched a second time. An
       out folder with no `.deb`, or with several, is refused. No deltas are made for Linux.
+    - The soak of a Linux build: when no previous release exists or the newest one was not made for
+      the variant, the report is a solo one (above), and the solo run given to `prepare` is at least
+      6 hours long (8 hours also settles the full soak, section 4.3). It runs on the program itself,
+      `ThoronPortable/Application/<version>/thoron` of the unpacked portable package, not on the
+      launcher beside `Application`, which is not the build's program, so `prepare` refuses its
+      report:
+      `thoron-qa-browser soak --browser <that program> --work <scratch folder> --duration 6h --interval 5m`.
+      The settled memory of the Linux build's renderers climbs by about 14 MB and falls back, about
+      every 1.75 hours, and the soak judges the trend over the second half of a run, so a short run is
+      judged on where in such a round it ends. On the packages of 0.1.14 the two runs of 1 hour read
+      +9.87 MB per hour (AVX2) and +10.74 (SSE4), one under the limit of 10 and one over it; a run of
+      AVX2 that ended early after 3.67 hours read +8.95, and the run of 6 hours (SSE4) +0.74 (AVX2's
+      run of that length is still to be made). The length is set before the run, and the report
+      given to `prepare` is the one of that length, also when a shorter run of the build passed. A
+      run that stopped early for a reason outside the browser is made again at the full length, and
+      the reason is noted. A run that failed in any other way, at its full length or before it, is
+      looked into first: it is not repeated, at this or another length, until the cause is known.
+      Every run of a build is kept and named, with its result, where the release's work is
+      recorded. The paired run of a later Linux release has not been made yet, and its length is
+      open (ROADMAP P3.23).
     - A Linux copy that updates itself: before a Linux release is published,
       `thoron-qa-linux linux-browser-update-check` is run on the release's own packages of each variant
       with `--manifest-key`, once plain and once with `--per-user`, and each run must end with
@@ -683,7 +703,7 @@ the halted release's long measurements end (ROADMAP P3.55).
 | Credits (ROADMAP **L.3**) | `thoron-release release prepare` | The contributor list in `CREDITS.md` is the one made now; every origin and licence of the patch inventory is in `CREDITS.md` and `NOTICE` |
 | Changelog and wiki (ROADMAP **D.10**, **D.9**) | `thoron-release release prepare` | `CHANGELOG.md` is in its short form and lists the release's changes; the wiki pages pass the linter and name the version |
 | The build starts, the sandbox is in force, nothing crashes | `thoron-browser-checks smoke` | `SMOKE: PASSED` |
-| Memory, the short soak (ROADMAP **Q.4**, **Q.17**) | `thoron-qa-browser soak --duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>` on the build for at least 1 hour, given to `thoron-release release prepare --soak` | `SOAK: PASSED`, of this build, at least 1 hour, without a setting under test (`--setting`), with `Baseline build` and `baseline_binary_sha256` matching the newest earlier follow-up record's `build` and `binaries[<variant>]` (a solo report is still accepted when no previous release exists); no option of `prepare` leaves it out. The full 8 hour soak follows the release as a solo run (section 4.3) |
+| Memory, the short soak (ROADMAP **Q.4**, **Q.17**) | `thoron-qa-browser soak --duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>` on the build for at least 1 hour, given to `thoron-release release prepare --soak` | `SOAK: PASSED`, of this build, at least 1 hour, without a setting under test (`--setting`), with `Baseline build` and `baseline_binary_sha256` matching the newest earlier follow-up record's `build` and `binaries[<variant>]` (a solo report is still accepted when no previous release exists); no option of `prepare` leaves it out. The full 8 hour soak follows the release as a solo run (section 4.3). A solo run of a Linux build is at least 6 hours long (step 13) |
 | The release before owes nothing (section 4.3) | `thoron-release follow-up check --repo .` (also run by `thoron-release release prepare` for the newest release tag and for every record of a version below the one it prepares) | Its record in `docs/perf/follow-up/` has no owed item and no failed item without a note |
 | The evidence is of this build, by its binary (ROADMAP **Q.16**) | `thoron-release release prepare` | Every evidence file names the SHA-256 of the build's own browser binary (`binary_sha256`); `ThoronSetup.exe` holds the version of `chrome/VERSION`; the launcher and the updater are newer than `chrome/VERSION` |
 | No file of another version | `thoron-release release prepare`, for the browser folder and the installer's `chrome.7z` | One version folder, the build's, and no `<four numbers>.manifest` of another version |
@@ -840,7 +860,7 @@ and the cause becomes a roadmap task.
 [ ] thoron-qa-portable profile-rehearsal on a copy of a real profile: everything kept
 [ ] thoron-release follow-up check --repo .: the release before owes nothing
 [ ] Every report given to prepare was taken after the build was last made (a build made again: run them again)
-[ ] thoron-qa-browser soak on this build, 1 h or more (--duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>; solo still accepted when no previous release exists or the newest one was not made for the variant): SOAK: PASSED, given to prepare --soak
+[ ] thoron-qa-browser soak on this build, 1 h or more (--duration 1h --interval 2m --baseline <previous release's Chrome-bin\thoron.exe, same variant>; solo still accepted when no previous release exists or the newest one was not made for the variant; a solo run of a Linux build: at least 6 h, --duration 6h --interval 5m, step 13): SOAK: PASSED, given to prepare --soak
 [ ] thoron-qa bench (offline) compared with the last release, given to prepare --bench, or owed afterwards
 [ ] thoron-qa-portable portable-update-check --previous <last release's portable .zip> --report: PASSED
 [ ] Windows, the first release on a new Chromium major version: sandbox-thoron-setup-check --older runs, shutdown

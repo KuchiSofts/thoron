@@ -26,8 +26,8 @@ LeakSanitizer exists (Linux); on Windows the report says they were not checked.
     thoron-qa fuzz-run --build <out dir of the fuzzing build> --work C:\thoron-build\fuzz
         [--fuzzer thoron_update_manifest_fuzzer ...] [--seconds 3600] --md <report.md> [--json <report.json>]
 
-Exit status 0 when every fuzzer ran its time without a finding, 1 when one found something, 2 when a fuzzer is
-missing from the build or could not run."#;
+Exit status 0 when every fuzzer ran for the requested duration and reported at least one input without a
+finding, 1 for any finding, 2 for an incomplete run or a report that could not be written."#;
 
 /// Thoron's own fuzzers, as the build names them (`fuzzer_test` in the components' BUILD.gn).
 pub const FUZZERS: [&str; 9] = [
@@ -331,6 +331,26 @@ fn shown(n: Option<u64>) -> String {
     n.map_or_else(|| "-".into(), |n| n.to_string())
 }
 
+/// A finding can stop a run before the final counts. Otherwise a successful exit alone proves too little.
+fn incomplete_reason(o: &Outcome, seconds: u64) -> Option<&str> {
+    if o.problem.is_some() || !o.findings.is_empty() {
+        return o.problem.as_deref();
+    }
+    if !o.ran {
+        Some("the fuzzer did not run")
+    } else if o.exit != Some(0) {
+        Some("the fuzzer did not exit successfully")
+    } else if !o.seconds.is_finite() || o.seconds <= 0.0 {
+        Some("missing or invalid elapsed time")
+    } else if o.seconds < seconds as f64 {
+        Some("stopped before the requested duration")
+    } else if o.execs.unwrap_or(0) == 0 {
+        Some("no executed inputs reported")
+    } else {
+        None
+    }
+}
+
 /// The Markdown report.
 pub fn report(outcomes: &[Outcome], seconds: u64, date: &str) -> String {
     let mut s = format!(
@@ -339,14 +359,10 @@ pub fn report(outcomes: &[Outcome], seconds: u64, date: &str) -> String {
          Corpus | Findings |\n|---|---|---|---|---|---|\n"
     );
     for o in outcomes {
-        let found = if let Some(p) = &o.problem {
-            if o.findings.is_empty() {
-                format!("did not finish: {p}")
-            } else {
-                o.findings.len().to_string()
-            }
-        } else {
-            o.findings.len().to_string()
+        let found = match incomplete_reason(o, seconds) {
+            Some(p) if o.findings.is_empty() => format!("did not finish: {p}"),
+            Some(p) => format!("{} (did not finish: {p})", o.findings.len()),
+            None => o.findings.len().to_string(),
         };
         s.push_str(&format!(
             "| `{}` | {:.0} | {} | {} | {} | {} |\n",
@@ -362,7 +378,9 @@ pub fn report(outcomes: &[Outcome], seconds: u64, date: &str) -> String {
         .iter()
         .flat_map(|o| o.findings.iter().map(move |f| format!("- `{}`: `{f}`", o.name)))
         .collect();
-    if all.is_empty() && outcomes.iter().all(|o| o.problem.is_none()) {
+    if outcomes.is_empty() {
+        s.push_str("\nIncomplete: no fuzzer results.\n");
+    } else if status(outcomes, seconds) == 0 {
         s.push_str(if cfg!(windows) {
             "\nNo finding: every fuzzer ran its time without a memory error, a hang or running out of memory. \
              Leaks are not checked on Windows (it has no LeakSanitizer).\n"
@@ -383,29 +401,31 @@ pub fn report_json(outcomes: &[Outcome], seconds: u64, date: &str) -> String {
     let list: Vec<Value> = outcomes
         .iter()
         .map(|o| {
+            let elapsed = (o.seconds * 10.0).round() / 10.0;
             json!({
                 "fuzzer": o.name.as_str(),
                 "ran": o.ran,
-                "seconds": (o.seconds * 10.0).round() / 10.0,
+                "seconds": if elapsed.is_finite() { json!(elapsed) } else { Value::Null },
                 "inputs_run": o.execs.map_or(Value::Null, |n| json!(n)),
                 "coverage": o.coverage.map_or(Value::Null, |n| json!(n)),
                 "corpus": o.corpus,
                 "findings": o.findings.iter().map(|f| json!(f.as_str())).collect::<Vec<Value>>(),
-                "problem": o.problem.as_deref().map_or(Value::Null, |p| json!(p)),
+                "problem": incomplete_reason(o, seconds).map_or(Value::Null, |p| json!(p)),
             })
         })
         .collect();
-    dumps(
-        &json!({"date": date, "seconds_each": seconds, "fuzzers": list}),
-        Style::default().indent(2),
-    ) + "\n"
+    let mut summary = json!({"date": date, "seconds_each": seconds, "fuzzers": list});
+    if outcomes.is_empty() {
+        summary["problem"] = json!("no fuzzer results");
+    }
+    dumps(&summary, Style::default().indent(2)) + "\n"
 }
 
-/// The exit status of a run: 0 no finding, 1 a finding, 2 a fuzzer missing or broken.
-pub fn status(outcomes: &[Outcome]) -> u8 {
+/// The exit status of a run: 0 complete without findings, 1 a finding, 2 incomplete.
+pub fn status(outcomes: &[Outcome], seconds: u64) -> u8 {
     if outcomes.iter().any(|o| !o.findings.is_empty()) {
         1
-    } else if outcomes.iter().any(|o| o.problem.is_some()) {
+    } else if outcomes.is_empty() || outcomes.iter().any(|o| incomplete_reason(o, seconds).is_some()) {
         2
     } else {
         0
@@ -447,7 +467,9 @@ pub fn main(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             shown(outcome.coverage),
             outcome.corpus,
             outcome.findings.len(),
-            outcome.problem.as_deref().map(|p| format!("; {p}")).unwrap_or_default()
+            incomplete_reason(&outcome, o.seconds)
+                .map(|p| format!("; {p}"))
+                .unwrap_or_default()
         );
         outcomes.push(outcome);
     }
@@ -462,7 +484,7 @@ pub fn main(o: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
             return 2;
         }
     }
-    let code = status(&outcomes);
+    let code = status(&outcomes, o.seconds);
     let _ = writeln!(
         out,
         "FUZZ-RUN: {}",

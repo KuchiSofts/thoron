@@ -58,7 +58,13 @@ thoron-qa fuzz-run --build out\thoron-fuzz --work C:\thoron-build\fuzz --md repo
 Each fuzzer runs for an hour on a corpus of its own in `--work`, which is kept, so each week starts where the last
 one stopped. libFuzzer keeps every input that made a fuzzer fail (`crash-*`, `leak-*`, `timeout-*`, `oom-*`) in
 `--work\findings\<fuzzer>`; the report lists them, read from libFuzzer's own log, so an input that fails again in a
-later week counts again. Exit status 0 means no finding.
+later week counts again.
+
+A clean run (exit 0) requires at least one result. Each selected fuzzer must exit successfully, run for
+the full requested duration and report at least one executed input. The check uses elapsed time before
+rounding it for display. A finding takes priority (exit 1), even if another fuzzer failed to finish.
+Otherwise an incomplete run returns 2. The Markdown table gives the reason and the JSON report records
+it in `problem`. Failure to write either requested report also returns 2.
 
 A fuzzer gets its dictionary (`<fuzzer>.dict` in the build folder) and its seed corpus (`<fuzzer>_seed_corpus.zip`,
 unpacked to `--work\seeds\<fuzzer>` and only read) when the build declares them. A fuzzer still running five

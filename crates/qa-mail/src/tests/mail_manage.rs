@@ -5,7 +5,7 @@
 //! only by the check.
 
 use thoron_common::pyjson::{json, Map, Value};
-use thoron_qa::mail_manage_check::{A, B};
+use thoron_qa::mail_manage_check::{A, B, PASSWORD_A, PASSWORD_B};
 
 use super::Temp;
 use crate::mail_manage_check::*;
@@ -213,7 +213,12 @@ fn text() -> String {
 }
 
 fn sealed() -> String {
-    thoron_qa::py::compact(&json!({"format": "thoron-m-notifier-backup", "sealed": true, "data": "AAAA"}))
+    use thoron_common::base64::encode;
+    thoron_qa::py::compact(&json!({
+        "format": "thoron-m-notifier-backup", "version": 1, "sealed": true,
+        "kdf": "scrypt", "n": 32768, "r": 8, "p": 1,
+        "salt": encode(&[1; 16]), "nonce": encode(&[2; 12]), "data": encode(&[3; 48])
+    }))
 }
 
 fn saved_answer() -> Value {
@@ -224,6 +229,79 @@ fn saved_answer() -> Value {
 fn test_a_whole_backup() {
     let said = "Saved, with the passwords sealed. File: saved.json. Mailboxes: 3; Google accounts: 2.";
     assert!(saved_problems(&saved_answer(), &text(), said, &sealed())
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn saved_backup_needs_a_sealed_file_with_data() {
+    let check = |file: &str| saved_problems(&saved_answer(), &text(), "saved.json", file).unwrap();
+    assert!(!check(r#"{"sealed":true}"#).is_empty());
+    let good = thoron_common::pyjson::loads(&sealed()).unwrap();
+    for (key, value) in [
+        ("format", json!("other")),
+        ("sealed", json!("false")),
+        ("sealed", json!(1)),
+        ("version", json!(true)),
+        ("kdf", json!("other")),
+        ("n", json!(0)),
+        ("r", json!("8")),
+        ("p", json!(true)),
+        ("salt", json!("AAAA")),
+        ("nonce", json!(null)),
+        ("data", json!("not base64")),
+        ("data", json!(thoron_common::base64::encode(&[0; 16]))),
+        ("data", json!("")),
+        ("data", json!("  ")),
+        ("data", json!([1])),
+        ("accounts", json!([])),
+        ("settings", json!({})),
+        ("alias", json!("Erin W")),
+        ("webmail", json!(WEBMAIL)),
+    ] {
+        let file = super::with(&good, &[(key, value)]);
+        assert!(!check(&thoron_qa::py::compact(&file)).is_empty(), "{key}");
+    }
+}
+
+#[test]
+fn saved_backup_flags_exposed_mailbox_details_without_printing_them() {
+    let good = thoron_common::pyjson::loads(&sealed()).unwrap();
+    for detail in [
+        A,
+        B,
+        RENAMED,
+        &erin(),
+        &erin_w(),
+        &erin_w_dotless(),
+        &fay(),
+        PASSPHRASE,
+        PASSWORD_A,
+        PASSWORD_B,
+        NEW_PASSWORD,
+        LIST_PASSWORD,
+        APP_PASSWORD,
+        &APP_PASSWORD.replace(' ', ""),
+    ] {
+        let file = super::with(&good, &[("note", json!(detail))]);
+        let encoded = thoron_qa::py::compact(&file).replace('@', r"\u0040");
+        let found = saved_problems(&saved_answer(), &text(), "saved.json", &encoded).unwrap();
+        assert!(!found.is_empty());
+        assert!(!found.join(" ").contains(detail));
+    }
+    // A password without spaces can look like base64 even inside a field of the expected size.
+    let secret = APP_PASSWORD.replace(' ', "");
+    let file = super::with(&good, &[("data", json!(format!("AAAAAAAAAAAAAAAA{secret}")))]);
+    let encoded = thoron_qa::py::compact(&file).replace(&secret, &secret.replace('a', r"\u0061"));
+    let found = saved_problems(&saved_answer(), &text(), "saved.json", &encoded).unwrap();
+    assert!(!found.is_empty());
+    assert!(!found.join(" ").contains(&secret));
+}
+
+#[test]
+fn saved_backup_rejects_an_oversized_file() {
+    let file = format!("{}{}", sealed(), " ".repeat(8 * 1024 * 1024));
+    assert!(!saved_problems(&saved_answer(), &text(), "saved.json", &file)
         .unwrap()
         .is_empty());
 }
@@ -314,7 +392,7 @@ fn test_a_state_or_backup_of_another_shape_ends_as_python_ended() {
             &json!({"error": "", "name": "saved.json"}),
             text,
             "saved.json",
-            r#"{"sealed": true}"#
+            &sealed()
         )),
         Ok(vec![
             "saved: the file holds the mailboxes ['b']".to_string(),

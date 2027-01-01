@@ -55,10 +55,70 @@ fn test_the_settings_button_opens_the_page() {
             .unwrap()
             .is_empty()
     );
-    assert_eq!(
-        settings_problems(&[json!(menu)], &[json!(menu)]).unwrap(),
-        ["settings: the menu's Settings button opened no page (tabs: ['chrome://mail-notifier.top-chrome/'])"]
-    );
+    for tab in TABS {
+        let address = json!(format!("{menu}#manage/{tab}"));
+        assert!(settings_problems(&[json!(menu)], &[json!(menu), address.clone()])
+            .unwrap()
+            .is_empty());
+        let before = [json!(menu), address];
+        assert!(!settings_problems(&before, &before).unwrap().is_empty());
+    }
+    assert!(!settings_problems(&[json!(menu)], &[json!(menu)]).unwrap().is_empty());
+}
+
+#[test]
+fn settings_can_reuse_a_tab_but_must_not_duplicate_it() {
+    let menu = thoron_qa::mail_check::MENU_URL;
+    let settings = json!(format!("{menu}#manage"));
+    let alerts = json!(format!("{menu}#manage/alerts"));
+    let before = [json!(menu), alerts.clone()];
+    assert!(settings_problems(&[json!(menu)], std::slice::from_ref(&settings))
+        .unwrap()
+        .is_empty());
+    assert!(settings_problems(&before, &[json!(menu), settings.clone()])
+        .unwrap()
+        .is_empty());
+    for extra in [alerts, settings.clone()] {
+        assert!(!settings_problems(&before, &[json!(menu), settings.clone(), extra])
+            .unwrap()
+            .is_empty());
+    }
+}
+
+#[test]
+fn settings_counts_only_page_targets() {
+    let menu = thoron_qa::mail_check::MENU_URL;
+    let settings = format!("{menu}#manage");
+    let targets = json!([
+        {"type": "page", "url": menu},
+        {"type": "worker", "url": settings},
+        {"url": settings},
+        {"type": "page"}
+    ]);
+    let urls = page_urls(&targets).unwrap();
+    assert_eq!(urls, [json!(menu)]);
+    assert!(!settings_problems(&[json!(menu)], &urls).unwrap().is_empty());
+}
+
+#[test]
+fn settings_rejects_lookalike_addresses_without_listing_other_tabs() {
+    let menu = thoron_qa::mail_check::MENU_URL;
+    for other in [
+        json!("https://example.org/private#manage"),
+        json!(format!("{menu}#manage-add")),
+        json!(format!("{menu}#management")),
+        json!(format!("{menu}#manage/private")),
+        json!(format!("{menu}#manage/alerts/private")),
+        json!(["#manage"]),
+        json!({"#manage": true}),
+        json!(5),
+    ] {
+        let found = settings_problems(&[json!(menu)], &[json!(menu), other]).unwrap();
+        assert!(!found.is_empty());
+        assert!(!found.join(" ").contains("private"));
+    }
+    let settings = json!(format!("{menu}#manage"));
+    assert!(!settings_problems(&[], &[settings]).unwrap().is_empty());
 }
 
 #[test]
@@ -175,7 +235,7 @@ fn test_the_tabs_script_is_the_python_check_s() {
     );
 }
 
-/// Sound counts, the page's state, the tabs' addresses and the list of another shape are judged as Python 3.12
+/// Sound counts, the page's state and the list of another shape are judged as Python 3.12
 /// judged them (its words recorded): a float count is subtracted, a text count is Python's TypeError.
 #[test]
 fn test_answers_of_another_shape_are_judged_as_python_judged() {
@@ -208,14 +268,6 @@ fn test_answers_of_another_shape_are_judged_as_python_judged() {
     assert_eq!(
         line(quiet_problems(&json!({}), &json!({"sound": "x"}), &json!({}))),
         Err("AttributeError: 'str' object has no attribute 'get'".into())
-    );
-    assert_eq!(
-        line(settings_problems(&[json!("a")], &[json!("a"), json!(5)])),
-        Err("TypeError: argument of type 'int' is not iterable".into())
-    );
-    assert_eq!(
-        line(settings_problems(&[json!("a")], &[json!(["#manage"])])),
-        Ok(vec![])
     );
     let all = json!([A, B, LISTED]);
     assert_eq!(

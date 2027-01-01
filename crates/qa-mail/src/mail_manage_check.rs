@@ -250,6 +250,31 @@ pub fn list_problems(answers: &Map, state: &Value, backup: &str) -> Result<Vec<S
     Ok(out)
 }
 
+// SealBackup limits the input to 4 MiB. SealedDict allows twice that for the JSON file.
+const MAX_BACKUP_BYTES: usize = 4 * 1024 * 1024;
+
+/// Check the file layout written by SealBackup. Only opening the backup verifies the tag.
+fn sealed_backup(file: &Value) -> bool {
+    let bytes = |field| {
+        get(file, field)
+            .and_then(Value::as_str)
+            .and_then(|text| thoron_common::base64::decode_text(text, true).ok())
+            .map(|data| data.len())
+    };
+    // Extra fields could carry account details outside the sealed data.
+    matches!(file, Value::Map(fields) if fields.len() == 10)
+        && get_none(file, "format").as_str() == Some("thoron-m-notifier-backup")
+        && matches!(get(file, "sealed"), Some(Value::Bool(true)))
+        && get_none(file, "kdf").as_str() == Some("scrypt")
+        && [("version", 1), ("n", 32768), ("r", 8), ("p", 1)]
+            .iter()
+            .all(|(field, expected)| get_none(file, field).int_value() == Some(*expected))
+        && bytes("salt") == Some(16)
+        && bytes("nonce") == Some(12)
+        // The encrypted backup must have content in addition to the 16-byte tag.
+        && bytes("data").is_some_and(|len| (17..=MAX_BACKUP_BYTES + 16).contains(&len))
+}
+
 /// `saved_problems(answer, text, page_answer, sealed)`: the backup saved into a file holds it all, with the order;
 /// through the page's button, sealed, it shows nothing.
 pub fn saved_problems(answer: &Value, text: &str, page_answer: &str, sealed: &str) -> Result<Vec<String>> {
@@ -291,15 +316,36 @@ pub fn saved_problems(answer: &Value, text: &str, page_answer: &str, sealed: &st
             thoron_common::python::repr(page_answer)
         ));
     }
+    if sealed.len() > 2 * MAX_BACKUP_BYTES {
+        out.push("saved: the sealed backup exceeds the file size limit".into());
+        return Ok(out);
+    }
     let Ok(sealed_file) = loads(sealed) else {
         out.push("saved: through the page's button the file is not a backup".into());
         return Ok(out);
     };
-    if !py::truthy(attr_get(&sealed_file, "sealed")?.unwrap_or(&Value::Null))
-        || sealed.contains(NEW_PASSWORD)
-        || sealed.contains(RENAMED)
-    {
-        out.push("saved: the sealed backup is not sealed, or shows what is in it".into());
+    // Check decoded strings too, so a JSON escape cannot hide an address or a password.
+    let decoded = py::compact(&sealed_file);
+    let exposed = [
+        A,
+        B,
+        RENAMED,
+        &erin(),
+        &erin_w(),
+        &erin_w_dotless(),
+        &fay(),
+        PASSWORD_A,
+        PASSWORD_B,
+        NEW_PASSWORD,
+        LIST_PASSWORD,
+        APP_PASSWORD,
+        &APP_PASSWORD.replace(' ', ""),
+        PASSPHRASE,
+    ]
+    .iter()
+    .any(|detail| sealed.contains(detail) || decoded.contains(detail));
+    if !sealed_backup(&sealed_file) || exposed {
+        out.push("saved: the sealed backup has invalid fields or exposes account details".into());
     }
     Ok(out)
 }

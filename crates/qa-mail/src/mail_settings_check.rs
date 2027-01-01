@@ -69,22 +69,30 @@ pub fn tabs_problems(seen: &Value) -> Vec<String> {
     out
 }
 
-/// `settings_problems(urls_before, urls_after)`: the menu's Settings button opens the page in a tab.
+fn settings_url(url: &str) -> bool {
+    match url.strip_prefix(MENU_URL) {
+        Some("#manage") => true,
+        Some(path) => path.strip_prefix("#manage/").is_some_and(|tab| TABS.contains(&tab)),
+        None => false,
+    }
+}
+
+/// The menu must be open before the click and a settings address must appear afterwards.
 pub fn settings_problems(urls_before: &[Value], urls_after: &[Value]) -> Result<Vec<String>> {
-    // `[u for u in urls_after if u not in urls_before and "#manage" in u]`: Python's `in` on each address
-    let mut opened = false;
-    for u in urls_after {
-        if !py::contains(urls_before, u) && py::in_of("#manage", u)? {
-            opened = true;
-        }
+    if !urls_before.iter().any(|url| url.as_str() == Some(MENU_URL)) {
+        return Ok(vec!["settings: the menu was missing before the click".into()]);
     }
-    if opened {
-        return Ok(Vec::new());
+    let mut settings = urls_after.iter().filter(|url| url.as_str().is_some_and(settings_url));
+    match (settings.next(), settings.next()) {
+        (None, _) => Ok(vec![
+            "settings: the menu's Settings button opened no settings page".into()
+        ]),
+        (_, Some(_)) => Ok(vec!["settings: more than one settings page is open".into()]),
+        (Some(url), None) if urls_before.contains(url) => Ok(vec![
+            "settings: the settings page was already open at that address".into(),
+        ]),
+        _ => Ok(Vec::new()),
     }
-    Ok(vec![format!(
-        "settings: the menu's Settings button opened no page (tabs: {})",
-        list(&urls_after.iter().map(py::repr).collect::<Vec<_>>())
-    )])
 }
 
 /// `list_problems(rows, text)`: every account listed once, and no address shown twice. `rows` and `text` are what
@@ -269,14 +277,17 @@ pub fn open_pages(port: u16) -> Result<String> {
     String::from_utf8(bytes).map_err(|e| Error::Value(format!("'utf-8' codec can't decode the answer: {e}")))
 }
 
-/// `[t.get("url", "") for t in json.loads(open_pages(port))]`.
+/// DevTools also lists workers and other targets that cannot be the settings tab.
+pub(crate) fn page_urls(pages: &Value) -> Result<Vec<Value>> {
+    Ok(py::iter_of(pages)?
+        .into_iter()
+        .filter(|target| get_none(target, "type").as_str() == Some("page"))
+        .filter_map(|target| get(&target, "url").cloned())
+        .collect())
+}
+
 fn urls(port: u16) -> Result<Vec<Value>> {
-    let pages = loads(&open_pages(port)?)?;
-    let mut out = Vec::new();
-    for t in py::iter_of(&pages)? {
-        out.push(attr_get(&t, "url")?.cloned().unwrap_or_else(|| json!("")));
-    }
-    Ok(out)
+    page_urls(&loads(&open_pages(port)?)?)
 }
 
 /// The hour and minute of the clock here (`time.localtime()`).
@@ -402,25 +413,14 @@ fn steps(
     let text = py::or_else(p.run("document.body.innerText")?, json!(""));
     report.report("one list", list_problems(&rows, &text)?, &py::str(&rows));
 
-    let before = urls(p.port)?;
     p.run(&format!("location.href = {}; 1", py::dumps(&json!(MENU_URL))))?;
     py::sleep(2.5);
+    let before = urls(p.port)?;
     p.run("document.getElementById('gear').click(); 1")?;
     py::sleep(2.0);
     let after = urls(p.port)?;
     let found = settings_problems(&before, &after)?;
-    // `[u for u in after if "mail-notifier" in u]`
-    let mut notifier: Vec<Value> = Vec::new();
-    for u in &after {
-        if py::in_of("mail-notifier", u)? {
-            notifier.push(u.clone());
-        }
-    }
-    report.report(
-        "settings",
-        found,
-        &list(&notifier.iter().map(py::repr).collect::<Vec<_>>()),
-    );
+    report.report("settings", found, "open the M-Notifier settings page from the menu");
     // back to the page (a change of the part after # alone would not load it again)
     p.run(&format!(
         "location.replace({}); location.reload(); 1",

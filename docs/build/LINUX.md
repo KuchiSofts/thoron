@@ -225,13 +225,21 @@ page, and a per-user install from its About page or through its daily timer's ow
 machine as a user without sudo: one relaunch, the profile 1:1 (`--per-user`, `--scheduled`, `--manifest-key`).
 Its manifest names the package under the variant the package tells itself (its file `variant`), so an SSE4
 package is checked as an SSE4 one; a package without that file is refused. The check has not been run on an ARM64
-package: it starts the browser with its sandbox, which the emulation of the ARM64 smoke test below cannot give.
+package: it starts the browser with its sandbox, which the emulation of the ARM64 smoke test below cannot give. A
+release is asked for its evidence whatever the variant (below), so a Linux ARM64 release waits for a run on an
+ARM64 machine.
 With `--previous <the last release's portable .tar.xz>` the copy in the machine is the last release's and the offer
 is the update `.zip` of `--archive` itself, with nothing renamed and no version raised (`--deb` is then the last
 release's `.deb`, and `--archive` must be of the same variant and a higher version). After the relaunch the program
 that runs must be the package's own, by its SHA-256, and `--evidence <file>` writes the run down, a failed one too.
-From a variant's second release on, `thoron-release release prepare` asks for that file of both runs: `--update-check`
-takes the plain one, `--per-user-update-check` the one with `--per-user` (`docs/security/SECURITY_RELEASES.md`, step 13).
+`--evidence` without `--previous` writes down the build's own update: the copy in the machine is `--archive`
+itself, the offer is the same package under the version after it, and `--deb` must be this build's own. It is the
+one run in which this build is the copy that looks for a release and downloads it; in an update from the last
+release, that release's copy does. `thoron-release release prepare` asks every Linux release for that file of the
+build's own two runs: `--own-update-check` takes the plain one, `--own-per-user-update-check` the one with
+`--per-user`. From a variant's second release on it asks for both runs with `--previous` too: `--update-check`
+takes the plain one, `--per-user-update-check` the one with `--per-user` (`docs/security/SECURITY_RELEASES.md`,
+step 13).
 The fix after a halted release is asked for both runs twice: from the last good release with these two options, and
 from the halted release with `--halted-update-check` and `--halted-per-user-update-check` (the same file, "Halting a
 bad release").

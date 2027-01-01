@@ -337,21 +337,35 @@ Commands are run from the repository root in the build window of
       `thoron-qa-linux linux-browser-update-check` is run on the release's own packages of each variant
       with `--manifest-key`, once plain and once with `--per-user`, and each run must end with
       `LINUX BROWSER UPDATE CHECK: PASSED`. A release build trusts only the release key, so its copy
-      refuses a manifest the check signs with the test key. For a variant's first release this is the
-      proof that it can update itself at all, and no later update can repair a release that cannot. The
-      check's manifest names the package under the variant the package tells itself (its file
-      `variant`), so the AVX2 and the SSE4 package are each checked as themselves. It has not been
-      run on an ARM64 package: it starts the browser with its sandbox, which the emulation of the ARM64
-      smoke test cannot give, so how an ARM64 release shows that it updates itself is open (ROADMAP
-      P3.23). From the second release of a variant on, both
-      runs are given `--previous <the last release's portable .tar.xz>`, `--deb <the last release's
-      .deb>` and `--evidence <file>`, a file of its own for each run (a run first removes the
-      evidence of an earlier run of that name, and refuses any other file): the copy in the machine is
-      the last release's, the offer is the update `.zip` of this release's package itself, and the
-      program that runs after the relaunch must be this package's own, by its SHA-256. `prepare` does
-      not ask for this check on a variant's first release: nothing but this step holds it to that. From
-      the second on it asks for both evidence files (next point), so the runs come before `prepare`, on
-      the portable `.tar.xz` made from the release's `.deb` with `thoron-release portable-linux build`.
+      refuses a manifest the check signs with the test key. The check's manifest names the package
+      under the variant the package tells itself (its file `variant`), so the AVX2 and the SSE4
+      package are each checked as themselves. Both runs are given `--deb <this release's .deb>` and
+      `--evidence <file>`, a file of its own for each run (a run first removes the evidence of an
+      earlier run of that name, and refuses any other file): the copy in the machine is this release's
+      package, the offer is the same package under the version after it, and the program that runs
+      after the relaunch must be the package's own, by its SHA-256. This is the one run in which this
+      build is the copy that looks for a release and downloads it (in the update from the release
+      before, that release's copy does), and no later update can repair a release that cannot. So
+      `prepare` asks every Linux release for both files, with `--own-update-check` (the plain run) and
+      `--own-per-user-update-check` (the run with `--per-user`): a variant's first release too, with or
+      without a manifest key, whatever the records say. It holds each as it holds the evidence of the
+      update from the release before (next point), but the build the copy came from, its program and
+      its portable package must be this build's own, so the evidence of one kind never passes for the
+      other.
+      The check has not been run on an ARM64 package: it starts the browser with its sandbox, which the
+      emulation of the ARM64 smoke test cannot give. `prepare` asks every variant, so a Linux ARM64
+      release waits until the check runs on an ARM64 machine (ROADMAP P3.23, P2b.5).
+      The evidence names the browser's program, not the `thoron_update` beside it. The package of the
+      check and the one `prepare` makes both take the updater of the out folder, so the two differ
+      only when that folder is built again in between without a new `.deb`: run the checks on the out
+      folder as it is prepared, and again after any build.
+      From the second release of a variant on, both runs are made once more with `--previous <the last
+      release's portable .tar.xz>`, `--deb <the last release's .deb>` and an `--evidence` file of
+      their own: the copy in the machine is the last release's, the offer is the update `.zip` of this
+      release's package itself, and the program that runs after the relaunch must be this package's
+      own. `prepare` asks for those two files as well (next point). All the runs come before
+      `prepare`, on the portable `.tar.xz` made from the release's `.deb` with `thoron-release
+      portable-linux build`.
     - The update from the release before, on Linux: a variant's first Linux release has nothing to
       update from. For a release after it `prepare` takes the evidence of the plain run with
       `--update-check` and that of the run with `--per-user` with `--per-user-update-check`, and refuses
@@ -363,8 +377,9 @@ Commands are run from the repository root in the build window of
       what the check writes for a run that passed and nothing else, every line once and in its order:
       the copy its option is for, the variant and this build, the record's build, its program
       (`binaries`) and that build's portable package, this build's program (ROADMAP **Q.16**), and last
-      `LINUX BROWSER UPDATE CHECK: PASSED`. Evidence that is given for a variant no record names is
-      refused too: the check writes it only of an update from a release before, so a record is missing. A
+      `LINUX BROWSER UPDATE CHECK: PASSED`. Evidence that is given with these two options for a variant
+      no record names is refused too: they are of an update from a release before, so a record is
+      missing. A
       record that names no programs (made before Q.16) shows nothing, so the release is refused. A record
       of an earlier version that cannot be read is refused whatever the files say, and so is a records
       folder that cannot be listed. The records are those of the checkout `prepare` runs in: run it on
@@ -376,7 +391,8 @@ Commands are run from the repository root in the build window of
       channel's current manifest. So is one of another build than its release's record, and one that
       names the variant when no record up to its release names it, or the newest that does is of an
       earlier one: put the missing record back. `--installed-update-check` is refused on Linux, and
-      `--per-user-update-check` on Windows. After a halt two releases have copies out and the gate asks
+      `--per-user-update-check`, `--own-update-check` and `--own-per-user-update-check` on Windows.
+      After a halt two releases have copies out and the gate asks
       for the update from each; it may still ask for what cannot be had: see "Halting a bad release"
       below. A release that leaves out a variant an earlier release had is `publish`'s to refuse (step 14).
     - The record of what the release owes (`docs/perf/follow-up/<Thoron version>.json`, section 4.3) is
@@ -429,7 +445,8 @@ Commands are run from the repository root in the build window of
       signed; never the out dir's, and a build without it ties no evidence) on Windows, and on Linux the program the built `.deb` installs (`opt/kuchisofts/thoron/thoron`: the
       installer ships a stripped copy, so the out dir's `chrome` is only the fall-back when no `.deb` is
       built). Every evidence file (`--sandbox-evidence`, `--network-report`, `--update-check`,
-      `--installed-update-check`, `--per-user-update-check`, `--halted-update-check`,
+      `--installed-update-check`, `--per-user-update-check`, `--own-update-check`,
+      `--own-per-user-update-check`, `--halted-update-check`,
       `--halted-per-user-update-check`, `--soak`, `--bench`) must name it;
       a report of another binary ("taken on another build") or of none (a tool older than Q.16) is refused
       by name. So the evidence is taken on the build as it ships, signed when it is signed: on Windows the tools start `<out>\Chrome-bin\thoron.exe`
@@ -599,7 +616,8 @@ prepared without `--manifest-key` is asked for the halted release's update only,
 one before it: run the check from the last good release by hand as well.
 
 The fix on Linux: two releases have copies out, and `prepare` asks for the update from each, for a portable
-copy and for a per-user install (step 13 of section 3).
+copy and for a per-user install (step 13 of section 3). The fix is also asked for its own two runs, as every
+Linux release is (`--own-update-check`, `--own-per-user-update-check`).
 
 - The copies that never took the halted release are on the last good one, which the channel offers again.
   Run `thoron-qa-linux linux-browser-update-check` with `--previous` and `--deb` naming the last good
@@ -654,7 +672,8 @@ the halted release's long measurements end (ROADMAP P3.55).
 | The evidence is of this build, by its binary (ROADMAP **Q.16**) | `thoron-release release prepare` | Every evidence file names the SHA-256 of the build's own browser binary (`binary_sha256`); `ThoronSetup.exe` holds the version of `chrome/VERSION`; the launcher and the updater are newer than `chrome/VERSION` |
 | No file of another version | `thoron-release release prepare`, for the browser folder and the installer's `chrome.7z` | One version folder, the build's, and no `<four numbers>.manifest` of another version |
 | The last release's updater installs this one (THREAT_MODEL U14) | `thoron-qa-portable portable-update-check --previous <the last release's portable .zip> --report <file>`, given to `thoron-release release prepare --update-check` | `PORTABLE UPDATE CHECK: PASSED`, from the last release to this build; `prepare` refuses a Windows release after the first without it. |
-| Linux: the last release's portable copy and its per-user install update themselves to this one (THREAT_MODEL U14, ROADMAP **P3.23**) | `thoron-qa-linux linux-browser-update-check --previous <the last release's portable .tar.xz> --deb <the last release's .deb> --manifest-key <key file> --evidence <file>`, plain and with `--per-user`, given to `thoron-release release prepare --platform linux` with `--update-check` and `--per-user-update-check` | `LINUX BROWSER UPDATE CHECK: PASSED` in both, from the build and the program the newest record of an earlier version (`docs/perf/follow-up/`) names for the variant, to this build; `prepare` refuses a variant's second Linux release and every later one without them (step 13). For a variant's first release the check is run without `--previous`, and `prepare` does not ask for it. The fix after a halt needs both runs from the release the halt went back to, and both from each halted release that had the variant (`--halted-update-check`, `--halted-per-user-update-check`; "Halting a bad release") |
+| Linux: this release's portable copy and its per-user install update themselves (THREAT_MODEL U14, ROADMAP **P3.23**) | `thoron-qa-linux linux-browser-update-check --archive <this build's portable .tar.xz> --deb <this build's .deb> --manifest-key <key file> --evidence <file>`, plain and with `--per-user`, given to `thoron-release release prepare --platform linux` with `--own-update-check` and `--own-per-user-update-check` | `LINUX BROWSER UPDATE CHECK: PASSED` in both, from this build to the same package under the version after it, with this build's program before and after; `prepare` refuses every Linux release without them, a variant's first one too (step 13). It is the one run in which the new build is the copy that looks for a release and downloads it |
+| Linux: the last release's portable copy and its per-user install update themselves to this one (THREAT_MODEL U14, ROADMAP **P3.23**) | `thoron-qa-linux linux-browser-update-check --previous <the last release's portable .tar.xz> --deb <the last release's .deb> --manifest-key <key file> --evidence <file>`, plain and with `--per-user`, given to `thoron-release release prepare --platform linux` with `--update-check` and `--per-user-update-check` | `LINUX BROWSER UPDATE CHECK: PASSED` in both, from the build and the program the newest record of an earlier version (`docs/perf/follow-up/`) names for the variant, to this build; `prepare` refuses a variant's second Linux release and every later one without them (step 13). A variant's first release has no release to update from and is asked for its own two runs only (the row above). The fix after a halt needs both runs from the release the halt went back to, and both from each halted release that had the variant (`--halted-update-check`, `--halted-per-user-update-check`; "Halting a bad release") |
 | The last release, installed, updates itself to this one (THREAT_MODEL U14) | `thoron-qa-sandbox sandbox-browser-update-check --installer <the last release's installer> --newer <this build's installer> --manifest-key <key file> --report <file>`, in Windows Sandbox, given to `thoron-release release prepare --installed-update-check` | `SANDBOX BROWSER UPDATE CHECK: PASSED`: the About page installs this build, one relaunch runs it, the profile is 1:1; a last release with the staged take-up (from Thoron 0.1.11, ROADMAP P3.29) first waits its turn (the check gives it a share of 1: the About page says it installs by itself within 48 hours and nothing is downloaded), then Check again installs it; one without the take-up installs at once and the check says so in a NOTE (ROADMAP P3.38); `prepare` refuses a Windows release after the first without it |
 | The first release on a new Chromium major version, for Windows: the snapshot and the way back of the profile (ROADMAP **P3.40**, **P3.52**) | In Windows Sandbox, from the last release's installer to this build's: `thoron-qa-sandbox sandbox-thoron-setup-check` with `--older runs`, `--older shutdown` and `--older starts`. Then with a build of the same tree made for tests, which crashes with `--thoron-test-crash` (no release has that switch): the same check with `--way-back --crashed-starts --answer put-back` and `--answer keep`, and `thoron-qa-sandbox sandbox-profile-question-check` for a portable copy | Every run ends with its `PASSED`: an older version that runs through the daily task's install, is ended by a shutdown or starts with the marker there does not cost the snapshot, and after three crashed starts the person's answer is carried out. A new major version changes profiles in ways the older one cannot read, so a lost snapshot is a profile without a way back. The reports stay with the build's records; `prepare` does not ask for them |
 | Package contents | `thoron-release package-audit` (also run by `thoron-release release prepare`, for the Windows installer and portable package and for the list of files of a Linux `.deb`) | The Thoron program is there; no Widevine, no upstream-named file; no profile data in the portable package. `prepare` alone also refuses a Linux `.deb` that holds a path twice |
@@ -825,8 +844,10 @@ and the cause becomes a roadmap task.
 [ ] Linux: prepare --platform linux with --manifest-key and the same --previous-manifest; the folder holds the .deb,
     the portable .tar.xz and the update .zip; release combine with the Windows folders: update.json names every variant
 [ ] Linux: thoron-qa-linux linux-browser-update-check PASSED on each variant's release packages with --manifest-key,
-    plain and --per-user; from a variant's second release on with --previous, the last release's .deb and --evidence,
-    given to prepare --update-check (plain) and --per-user-update-check (--per-user)
+    this release's .deb and --evidence, plain and --per-user, given to prepare --own-update-check (plain) and
+    --own-per-user-update-check (--per-user); from a variant's second release on both runs once more with
+    --previous, the last release's .deb and --evidence, given to prepare --update-check (plain) and
+    --per-user-update-check (--per-user)
 [ ] The fix after a halt: prepare --previous-manifest <the halt> --halted <the manifest it replaced>; on Linux the two
     runs above from the last good release, and two more from each halted release, given to prepare
     --halted-update-check (plain) and --halted-per-user-update-check (--per-user)

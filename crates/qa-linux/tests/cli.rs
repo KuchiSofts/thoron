@@ -172,7 +172,7 @@ fn the_refusals_of_the_checks_come_first() {
     assert!(
         text(&out.stderr).ends_with("error: --scheduled needs --per-user: only the per-user install has the timer\n")
     );
-    // evidence is of an update from the last release's package
+    // evidence without --previous is of the build's own update: no refusal, the package is read next
     let out = run(&[
         "linux-browser-update-check",
         "--archive",
@@ -189,9 +189,12 @@ fn the_refusals_of_the_checks_come_first() {
         "no such file",
     ]);
     assert_eq!(out.status.code(), Some(2));
-    assert!(text(&out.stderr).ends_with(
-        "error: --evidence needs --previous: it is the evidence of an update from the last release's package\n"
-    ));
+    let said = text(&out.stderr);
+    let last = said.trim_end().lines().last().unwrap_or_default();
+    assert!(
+        last.starts_with("thoron-qa-linux linux-browser-update-check: error: ") && !last.contains("--evidence"),
+        "{said}"
+    );
     // the badge (P3.33), two browsers at once (P3.36), crashed starts (P3.30), the profile question (P3.52)
     // and the About page's way back (P3.27) are runs of their own
     let runs = [

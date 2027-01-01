@@ -636,6 +636,8 @@ pub fn linux_update_problems(
 
 /// The lines of a Linux update check's evidence, by what each starts with: `thoron-qa-linux
 /// linux-browser-update-check --evidence` writes each once and in this order, and no other for a run that passed.
+/// The evidence of an update from a release before and that of a build's own update have the same lines: the second
+/// names this build on `From:` too, and its own package and program as the ones before (`Before`).
 const LINUX_UPDATE_HEADS: [&str; 9] = [
     "Linux update check (",
     "Copy:",
@@ -720,7 +722,10 @@ pub fn linux_update_check_problems(
                     continue;
                 };
                 let found = match report_text(evidence) {
-                    Ok(text) => linux_update_evidence_problems(&text, option, copy, variant, version, before),
+                    Ok(text) => {
+                        let before = Before::release(before, variant);
+                        linux_update_evidence_problems(&text, option, copy, variant, version, &before)
+                    }
                     Err(class) => vec![format!("could not be read ({class})")],
                 };
                 let name = name_of(evidence);
@@ -729,10 +734,11 @@ pub fn linux_update_check_problems(
         }
         None if out.is_empty() && (portable.is_some() || per_user.is_some()) => out.push(match halt {
             None => format!(
-                "evidence of an update is given, but no record names {variant}: the check writes evidence only of an \
-                 update from a release before (--previous), and the records of this checkout know none. Update the \
-                 checkout and fetch the tags, or leave --update-check and --per-user-update-check out of the \
-                 variant's first release"
+                "evidence of an update is given with --update-check or --per-user-update-check, but no record names \
+                 {variant}: these two are of an update from a release before (--previous), and the records of this \
+                 checkout know none. Update the checkout and fetch the tags, or leave the two out of the variant's \
+                 first release; the evidence of the build's own update goes with --own-update-check and \
+                 --own-per-user-update-check"
             ),
             Some(halt) => format!(
                 "evidence of an update is given with --update-check or --per-user-update-check, but no record up to \
@@ -803,9 +809,16 @@ pub fn linux_update_check_problems(
                     record.thoron
                 )),
                 [(name, text)] => out.extend(
-                    linux_update_evidence_problems(text, option, copy, variant, version, record)
-                        .into_iter()
-                        .map(|problem| format!("{option} {name} {problem}")),
+                    linux_update_evidence_problems(
+                        text,
+                        option,
+                        copy,
+                        variant,
+                        version,
+                        &Before::release(record, variant),
+                    )
+                    .into_iter()
+                    .map(|problem| format!("{option} {name} {problem}")),
                 ),
                 files => out.push(format!(
                     "{option} is given {} times for Thoron {} ({}): one run is its evidence",
@@ -823,17 +836,126 @@ pub fn linux_update_check_problems(
     out
 }
 
-/// Why the text of one evidence is not that of a run that passed, for the `copy` its `option` is for, from the build
-/// of the record `before` to `version`: it is what the check writes for that run and nothing else. A head counts at
-/// the start of a line only: the text of a problem may hold one. `report_text` gives a report with Windows line ends
-/// the same lines.
+/// Why it is not shown that this build, `version`, updates itself on Linux (THREAT_MODEL U14, ROADMAP P3.23): the
+/// evidence of `thoron-qa-linux linux-browser-update-check`, run on the build's own package without `--previous`,
+/// for a portable copy (`portable`) and for a per-user install (`per_user`).
+///
+/// In an update from the release before, the copy that looks for a release and downloads it is that release's.
+/// That this build can do so itself is shown in its own update alone, and no update repairs a release that cannot
+/// take one. So every Linux release is asked, a variant's first one too, and every variant: the check does not run
+/// on an ARM64 package yet, and a Linux ARM64 release waits for that.
+///
+/// `binary` is the build's program (`build_binary`), None when it could not be read: that is
+/// `evidence_binary_problems`' to say, and the files are then held by their other lines.
+pub fn linux_own_update_check_problems(
+    variant: &str,
+    version: &str,
+    binary: Option<&str>,
+    portable: Option<&Path>,
+    per_user: Option<&Path>,
+) -> Vec<String> {
+    let before = Before::itself(version, variant, binary);
+    let mut out = Vec::new();
+    for (option, copy, flag, evidence) in [
+        ("--own-update-check", "portable", "", portable),
+        ("--own-per-user-update-check", "per-user", " --per-user", per_user),
+    ] {
+        let Some(evidence) = evidence else {
+            out.push(format!(
+                "no {option}: no other check shows that this build finds a release, downloads it and installs it by \
+                 itself, and no update repairs a release that cannot. Run thoron-qa-linux linux-browser-update-check \
+                 --archive <this build's portable .tar.xz> --deb <this build's .deb> --manifest-key <key file>{flag} \
+                 --evidence <file>, without --previous, and give the file with {option}"
+            ));
+            continue;
+        };
+        let found = match report_text(evidence) {
+            Ok(text) => linux_update_evidence_problems(&text, option, copy, variant, version, &before),
+            Err(class) => vec![format!("could not be read ({class})")],
+        };
+        let name = name_of(evidence);
+        out.extend(found.into_iter().map(|problem| format!("{option} {name} {problem}")));
+    }
+    out
+}
+
+/// What an update check's evidence must say of the copy before it was updated: its lines by their heads, each with
+/// its value and what that is, for a problem's text; and why a line cannot be held at all.
+struct Before {
+    lines: Vec<(&'static str, String, String)>,
+    unheld: Option<String>,
+}
+
+impl Before {
+    /// A copy of a release before, which the record `release` names, of `variant`.
+    fn release(release: &follow_up::Record, variant: &str) -> Before {
+        let record = follow_up::record_name(&release.thoron);
+        let mut lines = vec![
+            (
+                "From: ",
+                release.build.clone(),
+                format!("the build of Thoron {}, {record}", release.thoron),
+            ),
+            (
+                "Previous package: ",
+                portable_linux::tar_name(&release.build, variant),
+                format!("the portable package of Thoron {}", release.thoron),
+            ),
+        ];
+        let unheld = match release.binaries.get(variant) {
+            Some(program) => {
+                lines.push((
+                    "previous_binary_sha256: ",
+                    program.clone(),
+                    format!("the program of Thoron {}, {record}", release.thoron),
+                ));
+                None
+            }
+            None => Some(format!(
+                "cannot be held against Thoron {}: {record} names no program of {variant} (binaries)",
+                release.thoron
+            )),
+        };
+        Before { lines, unheld }
+    }
+
+    /// The copy of a build's own update, which is the build itself: `version`, of `variant`, with the program
+    /// `binary` (None: it could not be read).
+    fn itself(version: &str, variant: &str, binary: Option<&str>) -> Before {
+        let mut lines = vec![
+            (
+                "From: ",
+                version.to_string(),
+                "this build: in a build's own update the copy is the build itself, run without --previous".to_string(),
+            ),
+            (
+                "Previous package: ",
+                portable_linux::tar_name(version, variant),
+                "this build's own portable package".to_string(),
+            ),
+        ];
+        if let Some(binary) = binary {
+            lines.push((
+                "previous_binary_sha256: ",
+                binary.to_string(),
+                "this build's own program".to_string(),
+            ));
+        }
+        Before { lines, unheld: None }
+    }
+}
+
+/// Why the text of one evidence is not that of a run that passed, for the `copy` its `option` is for, from the copy
+/// `before` to `version`: it is what the check writes for that run and nothing else. A head counts at the start of
+/// a line only: the text of a problem may hold one. `report_text` gives a report with Windows line ends the same
+/// lines.
 fn linux_update_evidence_problems(
     text: &str,
     option: &str,
     copy: &str,
     variant: &str,
     version: &str,
-    before: &follow_up::Record,
+    before: &Before,
 ) -> Vec<String> {
     const PASSED: &str = "LINUX BROWSER UPDATE CHECK: PASSED";
     const FAILED: &str = "LINUX BROWSER UPDATE CHECK: FAILED";
@@ -846,7 +968,6 @@ fn linux_update_evidence_problems(
         };
         out.push(format!("has {what} \"{head}\", so it is not the evidence of one run"));
     }
-    let record = follow_up::record_name(&before.thoron);
     let mut lines = vec![
         (
             "Linux update check (",
@@ -856,28 +977,9 @@ fn linux_update_evidence_problems(
         ("Copy: ", copy.to_string(), format!("the copy {option} is for")),
         ("Variant: ", variant.to_string(), "--variant".to_string()),
         ("Build: ", version.to_string(), "this build".to_string()),
-        (
-            "From: ",
-            before.build.clone(),
-            format!("the build of Thoron {}, {record}", before.thoron),
-        ),
-        (
-            "Previous package: ",
-            portable_linux::tar_name(&before.build, variant),
-            format!("the portable package of Thoron {}", before.thoron),
-        ),
     ];
-    match before.binaries.get(variant) {
-        Some(program) => lines.push((
-            "previous_binary_sha256: ",
-            program.clone(),
-            format!("the program of Thoron {}, {record}", before.thoron),
-        )),
-        None => out.push(format!(
-            "cannot be held against Thoron {}: {record} names no program of {variant} (binaries)",
-            before.thoron
-        )),
-    }
+    lines.extend(before.lines.iter().cloned());
+    out.extend(before.unheld.clone());
     for (head, value, what) in lines {
         let wanted = format!("{head}{value}");
         // one that is missing or there twice is said above

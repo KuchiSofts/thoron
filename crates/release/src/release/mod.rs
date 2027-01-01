@@ -795,6 +795,14 @@ fn prepare_parser() -> Parser {
                  last release, installed for one user, updated itself to this build (THREAT_MODEL U14); Linux \
                  releases only, from a variant's second release on",
             ),
+            Opt::value("--own-update-check").help(
+                "every Linux release: thoron-qa-linux linux-browser-update-check's --evidence, run without \
+                 --previous on this build's own portable package: a copy of this build found a release, downloaded \
+                 it and installed it by itself, which no update from a release before shows (THREAT_MODEL U14)",
+            ),
+            Opt::value("--own-per-user-update-check").help(
+                "the same for a per-user install: the evidence of the run with --per-user and without --previous",
+            ),
             Opt::append("--halted-update-check").help(
                 "the fix after a halt (--halted), Linux releases only: thoron-qa-linux linux-browser-update-check's \
                  --evidence of the update from a release that was halted, once for each of them that had the \
@@ -922,6 +930,8 @@ pub struct PrepareArgs {
     pub update_check: Option<PathBuf>,
     pub installed_update_check: Option<PathBuf>,
     pub per_user_update_check: Option<PathBuf>,
+    pub own_update_check: Option<PathBuf>,
+    pub own_per_user_update_check: Option<PathBuf>,
     pub halted_update_check: Vec<PathBuf>,
     pub halted_per_user_update_check: Vec<PathBuf>,
     pub bench: Option<PathBuf>,
@@ -978,6 +988,8 @@ impl PrepareArgs {
             update_check: path("--update-check"),
             installed_update_check: path("--installed-update-check"),
             per_user_update_check: path("--per-user-update-check"),
+            own_update_check: path("--own-update-check"),
+            own_per_user_update_check: path("--own-per-user-update-check"),
             halted_update_check: paths("--halted-update-check"),
             halted_per_user_update_check: paths("--halted-per-user-update-check"),
             bench: path("--bench"),
@@ -1442,6 +1454,19 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 );
             }
         }
+        for (option, file) in [
+            ("--own-update-check", &a.own_update_check),
+            ("--own-per-user-update-check", &a.own_per_user_update_check),
+        ] {
+            if file.is_some() {
+                add(
+                    "update",
+                    vec![format!(
+                        "{option} is for a Linux release: the check that writes it runs on a Linux package"
+                    )],
+                );
+            }
+        }
     } else {
         // the update from the release before, as the two checks above show it of a Windows release. Which release
         // that was is the repository's to say: asked with or without a manifest key. After a halt there is the
@@ -1461,6 +1486,18 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
                 a.update_check.as_deref(),
                 a.per_user_update_check.as_deref(),
                 halt.as_ref(),
+            ),
+        );
+        // and the build's own update, the one run in which this build is the copy that looks and downloads: asked
+        // of every Linux release, with or without a manifest key and whatever the records say
+        add(
+            "update",
+            linux_own_update_check_problems(
+                &a.variant,
+                &version,
+                binary.as_deref().ok(),
+                a.own_update_check.as_deref(),
+                a.own_per_user_update_check.as_deref(),
             ),
         );
         if a.installed_update_check.is_some() {
@@ -1540,6 +1577,8 @@ pub fn prepare(a: &PrepareArgs, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
         ("--update-check", a.update_check.as_deref()),
         ("--installed-update-check", a.installed_update_check.as_deref()),
         ("--per-user-update-check", a.per_user_update_check.as_deref()),
+        ("--own-update-check", a.own_update_check.as_deref()),
+        ("--own-per-user-update-check", a.own_per_user_update_check.as_deref()),
     ];
     for (option, files) in [
         ("--halted-update-check", &a.halted_update_check),

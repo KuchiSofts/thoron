@@ -523,39 +523,79 @@ pub fn linux_programs_problems(files: &[(String, Vec<u8>)], variant: &str, updat
 
 /// Why a Linux release of `variant` may not follow the manifest `previous` (None: the channel's first manifest): the
 /// repository's records do not know the release the manifest is of, and the evidence of the update is held against
-/// them (`linux_update_check_problems`).
+/// them (`linux_update_check_problems`). `halted` is the manifest of a release that was halted, the one a halt
+/// replaced on the channel (`--halted`), when this release is the fix.
 ///
-/// Whatever variants it names, the manifest is of a later release than the newest record of a version below
-/// `preparing`: the records of this checkout are behind, and what they say of the variant is too. A release before
-/// the first that has a record is none of them. The record of the manifest's own release must be of the same build.
-/// For a manifest that names the variant, copies of its release would be offered this one, so the newest record that
-/// names the variant must be of that release or of a later one (a halted release is replaced by a manifest of the
-/// one before it).
+/// Whatever variants it names, the manifest is of the newest release the records know below `preparing`. Of a later
+/// one, the records of this checkout are behind, and what they say of the variant is too. Of an earlier one, it is
+/// a halt, which has the content of the release it went back to, or a manifest that is not the channel's current
+/// one. Only the manifest the halt replaced tells the two apart (`publish::manifest_problems` holds the halt to
+/// it), so it is asked for, and it must be of the newest record and of its build. A release before the first that
+/// has a record is none of them. The record of the manifest's own release must be of the same build. For a manifest
+/// that names the variant, copies of its release would be offered this one, so the newest record up to that release
+/// that names the variant must be that release's.
 pub fn linux_update_problems(
     repo: &Path,
     preparing: Option<&str>,
     variant: &str,
     previous: Option<&Value>,
+    halted: Option<&Value>,
 ) -> Vec<String> {
     let Some(previous) = previous else {
         return Vec::new();
     };
-    let text = |name: &str| previous.get(name).and_then(Value::as_str).unwrap_or("unknown");
-    let (offered, build) = (text("thoron_version"), text("version"));
+    let text = |data: &Value, name: &str| data.get(name).and_then(Value::as_str).unwrap_or("unknown").to_string();
+    let (offered, build) = (text(previous, "thoron_version"), text(previous, "version"));
+    let (offered, build) = (offered.as_str(), build.as_str());
     let key = |thoron: &str| version::thoron_key(thoron).ok();
     let of = key(offered);
     let newest = follow_up::newest_before(repo, preparing);
+    let on_record = match &newest {
+        Some(newest) => format!("the newest record of an earlier version is of Thoron {newest}"),
+        None => "there is no record of an earlier version".to_string(),
+    };
     // a version that cannot be read is above every record
     let has_record = of.is_none() || !follow_up::kinds_for(offered).is_empty();
     if has_record && (of.is_none() || newest.as_deref().and_then(key) < of) {
         return vec![format!(
-            "the manifest before this one (--previous-manifest) is of Thoron {offered}, and {}: the records of this \
-             checkout are behind. Update the checkout and fetch the tags",
-            match newest {
-                Some(newest) => format!("the newest record of an earlier version is of Thoron {newest}"),
-                None => "there is no record of an earlier version".to_string(),
-            }
+            "the manifest before this one (--previous-manifest) is of Thoron {offered}, and {on_record}: the records \
+             of this checkout are behind. Update the checkout and fetch the tags"
         )];
+    }
+    match (halted, &newest) {
+        (None, Some(newest)) if of < key(newest) => {
+            return vec![format!(
+                "the manifest before this one (--previous-manifest) is of Thoron {offered}, and {on_record}. After a \
+                 halt of Thoron {newest}, give the manifest the halt replaced with --halted; otherwise this is not \
+                 the channel's current manifest"
+            )];
+        }
+        (Some(halted), _) => {
+            let (was, was_build) = (text(halted, "thoron_version"), text(halted, "version"));
+            let Some(newest) = newest
+                .as_deref()
+                .filter(|newest| key(newest).is_some() && key(newest) == key(&was))
+            else {
+                return vec![format!(
+                    "the release that was halted (--halted) is Thoron {was}, and {on_record}: a halt replaces the \
+                     manifest of the newest release, so either the records of this checkout are behind (update it \
+                     and fetch the tags) or --halted is not the manifest the halt replaced"
+                )];
+            };
+            if let Some(record) = follow_up::read(repo, newest)
+                .ok()
+                .flatten()
+                .filter(|record| record.build != was_build)
+            {
+                return vec![format!(
+                    "the release that was halted (--halted) is build {was_build} of Thoron {was}, and {} is the \
+                     record of build {}: one of the two is not of the release that was published",
+                    follow_up::record_name(newest),
+                    record.build
+                )];
+            }
+        }
+        _ => {}
     }
     if let Some(record) = follow_up::read(repo, offered)
         .ok()
@@ -573,9 +613,17 @@ pub fn linux_update_problems(
         return Vec::new();
     }
     let (named, _) = follow_up::releases_before_with(repo, preparing, variant);
-    let books = match named.last() {
-        None => "no record of an earlier version does".to_string(),
+    // a release above the manifest's was halted: its copies are not the ones this manifest speaks for
+    let books = match named.iter().rev().find(|record| key(&record.thoron) <= of) {
         Some(newest) if of <= key(&newest.thoron) => return Vec::new(),
+        None if halted.is_some() => "no record up to that release does".to_string(),
+        None => "no record of an earlier version does".to_string(),
+        Some(newest) if halted.is_some() => {
+            format!(
+                "the newest record up to that release that does is of Thoron {}",
+                newest.thoron
+            )
+        }
         Some(newest) => format!("the newest record that does is of Thoron {}", newest.thoron),
     };
     vec![format!(
@@ -600,6 +648,18 @@ const LINUX_UPDATE_HEADS: [&str; 9] = [
     "LINUX BROWSER UPDATE CHECK:",
 ];
 
+/// What a halt changes of the evidence a Linux release is asked for (`linux_update_check_problems`), when this
+/// release is the fix: the channel offers the release the halt went back to, and each release that was halted has
+/// copies out too. Their evidence is that of the same check, for a portable copy (`--halted-update-check`) and for a
+/// per-user install (`--halted-per-user-update-check`), one file of each for every release that was halted.
+#[derive(Clone, Copy, Debug)]
+pub struct AfterHalt<'a> {
+    /// The Thoron version of the manifest before this one, which is the halt: the release it went back to.
+    pub back_to: &'a str,
+    pub portable: &'a [PathBuf],
+    pub per_user: &'a [PathBuf],
+}
+
 /// Why it is not shown that copies of the release before update themselves to this build, `version`, on Linux
 /// (THREAT_MODEL U14, ROADMAP P3.23): the evidence of `thoron-qa-linux linux-browser-update-check`, run from the last
 /// release's package, for a portable copy (`portable`) and for a per-user install (`per_user`). An installed .deb
@@ -613,6 +673,11 @@ const LINUX_UPDATE_HEADS: [&str; 9] = [
 /// `preparing` itself does not count. A record that cannot be read may be that release's, so it stops this one
 /// whatever the evidence says.
 ///
+/// After a halt (`halt`) there is more than one release before: the one the halt went back to, which is the newest
+/// record up to it that names the variant and whose evidence `portable` and `per_user` then are, and every record
+/// above it that names the variant, a release that was halted. A file of `halt` is of the release whose build it
+/// started from (its line `From:`), and each of those releases needs one of each kind.
+///
 /// That the evidence ran this build's program is `evidence_binary_problems`' to say (ROADMAP Q.16).
 pub fn linux_update_check_problems(
     repo: &Path,
@@ -621,46 +686,139 @@ pub fn linux_update_check_problems(
     version: &str,
     portable: Option<&Path>,
     per_user: Option<&Path>,
+    halt: Option<&AfterHalt>,
 ) -> Vec<String> {
     let (named, unread) = follow_up::releases_before_with(repo, preparing, variant);
     let mut out: Vec<String> = unread
         .iter()
         .map(|record| format!("{record}, so whether {variant} had a release before this one is not known"))
         .collect();
-    let Some(before) = named.last() else {
-        if out.is_empty() && (portable.is_some() || per_user.is_some()) {
-            out.push(format!(
+    // the records are lowest first: those up to the release a halt went back to, then the ones that were halted
+    let key = |thoron: &str| version::thoron_key(thoron).ok();
+    let offered = match halt {
+        Some(halt) => named.partition_point(|record| key(&record.thoron) <= key(halt.back_to)),
+        None => named.len(),
+    };
+    let (offered, halted) = named.split_at(offered);
+    match offered.last() {
+        Some(before) => {
+            for (option, copy, flag, evidence) in [
+                ("--update-check", "portable", "", portable),
+                ("--per-user-update-check", "per-user", " --per-user", per_user),
+            ] {
+                let Some(evidence) = evidence else {
+                    out.push(format!(
+                        "no {option}: {} names {variant}, so copies of Thoron {} would be offered this release. Run \
+                         thoron-qa-linux linux-browser-update-check --archive <this build's portable .tar.xz> \
+                         --previous <{}> --deb <the .deb of Thoron {}> --manifest-key <key file>{flag} --evidence \
+                         <file> and give the file with {option}",
+                        follow_up::record_name(&before.thoron),
+                        before.thoron,
+                        portable_linux::tar_name(&before.build, variant),
+                        before.thoron
+                    ));
+                    continue;
+                };
+                let found = match report_text(evidence) {
+                    Ok(text) => linux_update_evidence_problems(&text, option, copy, variant, version, before),
+                    Err(class) => vec![format!("could not be read ({class})")],
+                };
+                let name = name_of(evidence);
+                out.extend(found.into_iter().map(|problem| format!("{option} {name} {problem}")));
+            }
+        }
+        None if out.is_empty() && (portable.is_some() || per_user.is_some()) => out.push(match halt {
+            None => format!(
                 "evidence of an update is given, but no record names {variant}: the check writes evidence only of an \
                  update from a release before (--previous), and the records of this checkout know none. Update the \
                  checkout and fetch the tags, or leave --update-check and --per-user-update-check out of the \
                  variant's first release"
-            ));
-        }
+            ),
+            Some(halt) => format!(
+                "evidence of an update is given with --update-check or --per-user-update-check, but no record up to \
+                 Thoron {} names {variant}: after a halt these two are of the update from the release the halt went \
+                 back to, which had no copy of this variant. Give the evidence of the update from a release that was \
+                 halted with --halted-update-check and --halted-per-user-update-check",
+                halt.back_to
+            ),
+        }),
+        None => {}
+    }
+    let Some(halt) = halt else {
         return out;
     };
-    for (option, copy, flag, evidence) in [
-        ("--update-check", "portable", "", portable),
-        ("--per-user-update-check", "per-user", " --per-user", per_user),
+    let known = match halted {
+        [] => format!("none of them names {variant}"),
+        halted => halted
+            .iter()
+            .map(|record| format!("Thoron {} is build {}", record.thoron, record.build))
+            .collect::<Vec<_>>()
+            .join(", "),
+    };
+    for (option, copy, flag, files) in [
+        ("--halted-update-check", "portable", "", halt.portable),
+        (
+            "--halted-per-user-update-check",
+            "per-user",
+            " --per-user",
+            halt.per_user,
+        ),
     ] {
-        let Some(evidence) = evidence else {
-            out.push(format!(
-                "no {option}: {} names {variant}, so copies of Thoron {} would be offered this release. Run \
-                 thoron-qa-linux linux-browser-update-check --archive <this build's portable .tar.xz> --previous \
-                 <{}> --deb <the .deb of Thoron {}> --manifest-key <key file>{flag} --evidence <file> and give the \
-                 file with {option}",
-                follow_up::record_name(&before.thoron),
-                before.thoron,
-                portable_linux::tar_name(&before.build, variant),
-                before.thoron
-            ));
-            continue;
-        };
-        let found = match report_text(evidence) {
-            Ok(text) => linux_update_evidence_problems(&text, option, copy, variant, version, before),
-            Err(class) => vec![format!("could not be read ({class})")],
-        };
-        let name = name_of(evidence);
-        out.extend(found.into_iter().map(|problem| format!("{option} {name} {problem}")));
+        // the files of each release that was halted, each with its text
+        let mut given: Vec<Vec<(String, String)>> = vec![Vec::new(); halted.len()];
+        for file in files {
+            let name = name_of(file);
+            let text = match report_text(file) {
+                Ok(text) => text,
+                Err(class) => {
+                    out.push(format!("{option} {name} could not be read ({class})"));
+                    continue;
+                }
+            };
+            let mut from = text.lines().filter_map(|line| line.strip_prefix("From: "));
+            let (Some(build), None) = (from.next(), from.next()) else {
+                out.push(format!(
+                    "{option} {name} has not one line \"From: \", so the release it started from is not known"
+                ));
+                continue;
+            };
+            match halted.iter().position(|record| record.build == build) {
+                Some(at) => given[at].push((name, text.clone())),
+                None => out.push(format!(
+                    "{option} {name} started from build {build}, which is of no release that was halted ({known})"
+                )),
+            }
+        }
+        for (record, given) in halted.iter().zip(given) {
+            match given.as_slice() {
+                [] => out.push(format!(
+                    "no {option} for Thoron {}: {} names {variant}, so the copies that took Thoron {} before it was \
+                     halted would be offered this release. Run thoron-qa-linux linux-browser-update-check --archive \
+                     <this build's portable .tar.xz> --previous <{}> --deb <the .deb of Thoron {}> --manifest-key \
+                     <key file>{flag} --evidence <file> and give the file with {option}",
+                    record.thoron,
+                    follow_up::record_name(&record.thoron),
+                    record.thoron,
+                    portable_linux::tar_name(&record.build, variant),
+                    record.thoron
+                )),
+                [(name, text)] => out.extend(
+                    linux_update_evidence_problems(text, option, copy, variant, version, record)
+                        .into_iter()
+                        .map(|problem| format!("{option} {name} {problem}")),
+                ),
+                files => out.push(format!(
+                    "{option} is given {} times for Thoron {} ({}): one run is its evidence",
+                    files.len(),
+                    record.thoron,
+                    files
+                        .iter()
+                        .map(|(name, _)| name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )),
+            }
+        }
     }
     out
 }

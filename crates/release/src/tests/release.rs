@@ -900,6 +900,7 @@ impl ReleaseFixture {
             critical: false,
             min_updater_version: Some(BUILD),
             previous_manifest: None,
+            halted_manifest: None,
             gh_repo: GH_REPO,
             published: now(),
             valid_days: 30,
@@ -1787,6 +1788,10 @@ mod manifest_parts_tests {
         assert_raises_regex(
             f.plan_with(|o| o.previous_manifest = Some(&other)),
             "--previous-manifest is not a manifest",
+        );
+        assert_raises_regex(
+            f.plan_with(|o| o.halted_manifest = Some(&other)),
+            "--halted is not a manifest",
         );
         let missing = other.with_file_name("missing.json");
         let error = error_of(f.plan_with(|o| o.previous_manifest = Some(&missing)));

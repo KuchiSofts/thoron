@@ -615,6 +615,25 @@ mod dry_run_tests {
                 "--manifest-public-key, --critical, --manifest-days: only with --manifest-key",
             ),
             (
+                "the manifest of a halted release without the key",
+                argv!["--halted", "x"],
+                "--halted: only with --manifest-key",
+            ),
+            (
+                "the manifest of a halted release for a channel's first manifest",
+                join(&[
+                    &key,
+                    &public,
+                    &argv!["--gh-repo", GH_REPO, "--first-manifest", "--halted", "x"],
+                ]),
+                "--halted needs --previous-manifest <the halt>",
+            ),
+            (
+                "the evidence of a halted release without its manifest",
+                argv!["--halted-update-check", "x", "--halted-per-user-update-check", "y"],
+                "--halted-update-check, --halted-per-user-update-check: only with --halted",
+            ),
+            (
                 "the ad blocker's options without its key",
                 argv!["--adblock-serial", SERIAL],
                 "--adblock-serial: only with --adblock-key",
@@ -739,6 +758,137 @@ mod dry_run_tests {
             .contains("release: update manifest: thoron_version: 0.1.2 is not higher than the previous release 0.1.2"));
         assert!(out.contains("nothing was packaged"));
         f.assert_nothing_packaged(Some(&second));
+    }
+
+    /// ROADMAP P3.29: the fix after a halt follows the halt, whose content is the good release's, so by its numbers
+    /// any build above the good release may follow it. `prepare` signs the fix's manifest, so it is `prepare` that
+    /// is shown the manifest the halt replaced: the manifest before is then a halt and no old manifest, and the fix
+    /// is above the release that was halted, whose copies read anything lower as a downgrade.
+    #[test]
+    fn test_the_fix_after_a_halt_is_held_to_the_manifest_the_halt_replaced() {
+        let f = ReleaseFixture::new();
+        let good = prepared(&f, &[]);
+        f.tags.borrow_mut().push(format!("v{THORON}"));
+        // prepare of the build `build` as Thoron `thoron`, at `clock`, after the release of the build `last`
+        let next = |build: &str, thoron: &str, last: &str, clock: i64, dist: &Path, more: &[String]| {
+            f.set_version(build, Some(thoron));
+            f.prepare_with(
+                &f.with_manifest(more),
+                Prep {
+                    dist: Some(dist.to_path_buf()),
+                    previous: Some(last.into()),
+                    clock: Some(clock),
+                    soak: Some(SOAK_REPORT.replace(BUILD, build)),
+                    sandbox: Some(SANDBOX_EVIDENCE.replace(BUILD, build)),
+                    network: Some(NETWORK_REPORT.replace(BUILD, build)),
+                    update: Some(UPDATE_REPORT.replace(&format!("Build: {BUILD}"), &format!("Build: {build}"))),
+                    ..Prep::default()
+                },
+                |_| {},
+            )
+        };
+        // the release that is halted, and the halt: the good release as it was published, above that manifest
+        let bad = good.with_file_name("dist-bad");
+        let (code, out, err) = next(
+            NEXT_BUILD,
+            NEXT_THORON,
+            BUILD,
+            now() + 3600,
+            &bad,
+            &argv!["--previous-manifest", good.join("update.json")],
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        f.tags.borrow_mut().push(format!("v{NEXT_THORON}"));
+        let halt = f.root().join("update-halt.json");
+        let made = mf::halt(
+            &f.manifest(Some(&bad)).0,
+            &f.manifest(Some(&good)).0,
+            now() + 7200,
+            &hosts(),
+            30,
+        )
+        .unwrap();
+        fs::write(&halt, made).unwrap();
+        let (of_good, of_bad) = (good.join("update.json"), bad.join("update.json"));
+        let after = |before: &Path, halted: &Path| argv!["--previous-manifest", before, "--halted", halted];
+        // the fix, Thoron 0.1.4, a day later
+        let fix = |build: &str, last: &str, dist: &str, more: &[String]| {
+            next(build, "0.1.4", last, now() + DAY, &good.with_file_name(dist), more)
+        };
+        let refused = |build: &str, last: &str, more: &[String], lines: &[&str]| {
+            let (code, out, err) = fix(build, last, "dist-refused", more);
+            assert_eq!(code, 1, "{out}{err}");
+            for line in lines {
+                assert!(err.contains(&format!("release: {line}")), "{line} in {err}");
+            }
+            assert_eq!(
+                out,
+                format!("release: {} problem(s); nothing was packaged\n", lines.len()),
+                "{err}"
+            );
+            f.assert_nothing_packaged(Some(&good.with_file_name("dist-refused")));
+        };
+        let fix_build = "158.0.8127.4600";
+        let no_halt = "update manifest: the manifest before this one (--previous-manifest) is not a halt of the one \
+                       --halted names: ";
+        // the good release's own manifest is no halt of the bad one: a halt is above the manifest it replaced
+        refused(
+            fix_build,
+            NEXT_BUILD,
+            &after(&of_good, &of_bad),
+            &[
+                &format!("{no_halt}serial: 2026120100 is not higher than the previous manifest's 2026120101\n"),
+                &format!("{no_halt}published: "),
+            ],
+        );
+        // and the halt is no halt of the good release's own manifest
+        refused(
+            fix_build,
+            NEXT_BUILD,
+            &after(&halt, &of_good),
+            &[&format!(
+                "{no_halt}version: a halt names an earlier release than the current {BUILD} (Thoron {THORON}), not \
+                 {BUILD} (Thoron {THORON})\n"
+            )],
+        );
+        // a build above the good release and below the halted one follows the halt by its numbers, and would never
+        // reach the copies that took the halted release
+        let low = "158.0.8127.4400";
+        refused(
+            low,
+            BUILD,
+            &after(&halt, &of_bad),
+            &[&format!(
+                "update manifest: after the halt of the release --halted names: version: {low} (Thoron 0.1.4) is not \
+                 above the halted {NEXT_BUILD} (Thoron {NEXT_THORON}): copies on the halted release would never take \
+                 it\n"
+            )],
+        );
+        // the evidence of the update from a halted release is asked of a Linux release
+        let evidence = f.root().join("halted.txt");
+        fs::write(&evidence, stamped("", &f.binary())).unwrap();
+        let mut with_evidence = after(&halt, &of_bad);
+        with_evidence.extend(argv!["--halted-update-check", evidence]);
+        refused(
+            fix_build,
+            NEXT_BUILD,
+            &with_evidence,
+            &[
+                "update: --halted-update-check is for a Linux release; a Windows one is asked for the update from \
+               --previous only\n",
+            ],
+        );
+        // the fix: after the halt, and above the release that was halted
+        let (code, out, err) = fix(fix_build, NEXT_BUILD, "dist-fix", &after(&halt, &of_bad));
+        assert_eq!(code, 0, "{out}{err}");
+        let (raw, signature) = f.manifest(Some(&good.with_file_name("dist-fix")));
+        let data = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        let (halt, bad) = (
+            mf::parse(&fs::read(&halt).unwrap(), &hosts()).unwrap(),
+            mf::parse(&fs::read(&of_bad).unwrap(), &hosts()).unwrap(),
+        );
+        assert_eq!(mf::succession_problems(&data, &halt), Vec::<String>::new());
+        assert_eq!(mf::after_halt_problems(&data, &bad), Vec::<String>::new());
     }
 }
 
@@ -3597,7 +3747,7 @@ mod linux_update_check_gate_tests {
         let (one, two) = (tmp.join("portable.txt"), tmp.join("per-user.txt"));
         fs::write(&one, portable).unwrap();
         fs::write(&two, per_user).unwrap();
-        rel::linux_update_check_problems(repo, Some(NEW), variant, TO, Some(&one), Some(&two))
+        rel::linux_update_check_problems(repo, Some(NEW), variant, TO, Some(&one), Some(&two), None)
     }
 
     /// What the gate says when one of the two evidences, each in its turn, is `change` of the good one, without
@@ -3681,7 +3831,7 @@ mod linux_update_check_gate_tests {
             file
         });
         let asked = |portable: Option<&Path>, per_user: Option<&Path>| {
-            rel::linux_update_check_problems(repo.path(), Some(NEW), LINUX, TO, portable, per_user)
+            rel::linux_update_check_problems(repo.path(), Some(NEW), LINUX, TO, portable, per_user, None)
         };
         assert_eq!(asked(Some(&files[0]), Some(&files[1])), Vec::<String>::new());
         assert_eq!(asked(None, Some(&files[1])), std::slice::from_ref(&no_portable));
@@ -3691,8 +3841,9 @@ mod linux_update_check_gate_tests {
 
     #[test]
     fn test_a_first_release_of_a_variant_is_asked_for_none() {
-        let asked =
-            |repo: &Path, variant: &str| rel::linux_update_check_problems(repo, Some(NEW), variant, TO, None, None);
+        let asked = |repo: &Path, variant: &str| {
+            rel::linux_update_check_problems(repo, Some(NEW), variant, TO, None, None, None)
+        };
         // the release before was made for another variant; and there was no release at all
         assert_eq!(asked(books().path(), SSE4), Vec::<String>::new());
         assert_eq!(asked(Temp::new("no-books").path(), LINUX), Vec::<String>::new());
@@ -3707,7 +3858,7 @@ mod linux_update_check_gate_tests {
         fs::write(&file, EVIDENCE[0].1).unwrap();
         let repo = books();
         let asked = |portable: Option<&Path>, per_user: Option<&Path>| {
-            rel::linux_update_check_problems(repo.path(), Some(NEW), SSE4, TO, portable, per_user)
+            rel::linux_update_check_problems(repo.path(), Some(NEW), SSE4, TO, portable, per_user, None)
         };
         let refused = [format!(
             "evidence of an update is given, but no record names {SSE4}: the check writes evidence only of an update \
@@ -3756,7 +3907,7 @@ mod linux_update_check_gate_tests {
         });
         let missing = tmp.join("missing.txt");
         let asked = |portable: &Path, per_user: &Path| {
-            rel::linux_update_check_problems(repo.path(), Some(NEW), LINUX, TO, Some(portable), Some(per_user))
+            rel::linux_update_check_problems(repo.path(), Some(NEW), LINUX, TO, Some(portable), Some(per_user), None)
         };
         assert_eq!(
             asked(&missing, &good[1]),
@@ -4012,6 +4163,7 @@ mod linux_update_check_gate_tests {
                 TO,
                 Some(&files[0]),
                 Some(&files[1]),
+                None,
             )
         };
         assert_eq!(asked("0.1.16"), Vec::<String>::new());
@@ -4134,6 +4286,630 @@ mod linux_update_check_gate_tests {
                 another("--update-check", "portable.txt"),
                 another("--per-user-update-check", "per-user.txt"),
             ],
+        );
+    }
+
+    /// The fix after a halt: Thoron 0.1.14 of the evidence above was published and halted, the channel is back on
+    /// Thoron 0.1.13, and Thoron 0.1.15 is prepared.
+    const FIX: &str = "0.1.15";
+    const FIX_BUILD: &str = "160.0.8195.8003";
+    /// The program of Thoron 0.1.14, the one the evidence above ran after its update.
+    const HALTED_BINARY: &str = "7b8668195fb99b40cf3da9064f0f82c28b42a548b165d27c6ce75d31ce2c1dd2";
+
+    /// The evidence of a run that passed, as the check writes it: of the copy `copy`, from the build `from`, whose
+    /// program is `program`, to the build `to`.
+    fn evidence(copy: &str, from: &str, program: &str, to: &str) -> String {
+        format!(
+            "Linux update check (thoron-qa-linux linux-browser-update-check)\nCopy: {copy}\nVariant: {LINUX}\n\
+             Build: {to}\nFrom: {from}\nbinary_sha256: {}\nprevious_binary_sha256: {program}\n\
+             Previous package: thoron-{from}-{LINUX}-portable.tar.xz\n{PASSED}\n",
+            "3f".repeat(32)
+        )
+    }
+
+    /// The evidence of the fix, each for a portable copy and for a per-user install: of the update from Thoron
+    /// 0.1.13, the release the halt went back to, and of the update from Thoron 0.1.14, the one that was halted.
+    fn fix_evidence() -> ([String; 2], [String; 2]) {
+        let from =
+            |build: &str, program: &str| ["portable", "per-user"].map(|copy| evidence(copy, build, program, FIX_BUILD));
+        (from(FROM, FROM_BINARY), from(TO, HALTED_BINARY))
+    }
+
+    /// The books after a halt: Thoron 0.1.13 as `books` has it, and Thoron 0.1.14, the release that was halted,
+    /// made for `variants`.
+    fn books_after_halt(variants: &[&str]) -> Temp {
+        let repo = books();
+        let win = "cd".repeat(32);
+        let programs: Vec<(&str, &str)> = [(VARIANT, win.as_str()), (LINUX, HALTED_BINARY)]
+            .into_iter()
+            .filter(|(variant, _)| variants.contains(variant))
+            .collect();
+        released_with(repo.path(), NEW, TO, variants, &programs);
+        repo
+    }
+
+    /// What the gate says of the release `to` (its Thoron version and its build) after a halt that went back to
+    /// Thoron 0.1.13. `good` are the texts of the two files of the update from that release (None: not given),
+    /// `portable` and `per_user` those of the updates from the releases that were halted.
+    fn after_halt(
+        repo: &Path,
+        to: (&str, &str),
+        good: [Option<&str>; 2],
+        portable: &[&str],
+        per_user: &[&str],
+    ) -> Vec<String> {
+        let tmp = Temp::new("linux-update-after-halt");
+        let write = |name: String, text: &str| {
+            let file = tmp.join(&name);
+            fs::write(&file, text).unwrap();
+            file
+        };
+        let [one, two] = [("portable.txt", good[0]), ("per-user.txt", good[1])]
+            .map(|(name, text)| text.map(|text| write(name.to_string(), text)));
+        let files = |kind: &str, texts: &[&str]| -> Vec<PathBuf> {
+            texts
+                .iter()
+                .enumerate()
+                .map(|(at, text)| write(format!("halted-{kind}-{at}.txt"), text))
+                .collect()
+        };
+        let (portable, per_user) = (files("portable", portable), files("per-user", per_user));
+        let halt = rel::AfterHalt {
+            back_to: BEFORE,
+            portable: &portable,
+            per_user: &per_user,
+        };
+        rel::linux_update_check_problems(
+            repo,
+            Some(to.0),
+            LINUX,
+            to.1,
+            one.as_deref(),
+            two.as_deref(),
+            Some(&halt),
+        )
+    }
+
+    /// After a halt two releases have copies out: the one the halt went back to, which the channel offers, and the
+    /// one that was halted. The fix is asked for the update from each, for both kinds of copy.
+    #[test]
+    fn test_the_fix_after_a_halt_is_asked_for_the_update_from_both_releases() {
+        // the texts here are those of a real run, but for the builds and the program
+        assert_eq!(
+            evidence("portable", FROM, FROM_BINARY, TO).replace(&"3f".repeat(32), HALTED_BINARY),
+            EVIDENCE[0].1
+        );
+        let repo = books_after_halt(&[VARIANT, LINUX]);
+        let (good, halted) = fix_evidence();
+        let both = [Some(good[0].as_str()), Some(good[1].as_str())];
+        let (portable, per_user) = (halted[0].as_str(), halted[1].as_str());
+        let asked = |good: [Option<&str>; 2], portable: &[&str], per_user: &[&str]| {
+            after_halt(repo.path(), (FIX, FIX_BUILD), good, portable, per_user)
+        };
+        assert_eq!(asked(both, &[portable], &[per_user]), Vec::<String>::new());
+        // the copies that never took the halted release
+        assert_eq!(
+            asked([None, None], &[portable], &[per_user]),
+            no_evidence(BEFORE, FROM, LINUX)
+        );
+        // the copies that took it before it was halted
+        let no_halted = [
+            ("--halted-update-check", ""),
+            ("--halted-per-user-update-check", " --per-user"),
+        ]
+        .map(|(option, flag)| {
+            format!(
+                "no {option} for Thoron {NEW}: docs/perf/follow-up/{NEW}.json names {LINUX}, so the copies that \
+                     took Thoron {NEW} before it was halted would be offered this release. Run thoron-qa-linux \
+                     linux-browser-update-check --archive <this build's portable .tar.xz> --previous \
+                     <thoron-{TO}-{LINUX}-portable.tar.xz> --deb <the .deb of Thoron {NEW}> --manifest-key <key \
+                     file>{flag} --evidence <file> and give the file with {option}"
+            )
+        });
+        assert_eq!(asked(both, &[], &[]), no_halted);
+        assert_eq!(asked(both, &[portable], &[]), std::slice::from_ref(&no_halted[1]));
+        assert_eq!(asked(both, &[], &[per_user]), std::slice::from_ref(&no_halted[0]));
+    }
+
+    /// Without the manifest of the release that was halted nothing says that there was a halt: the release before is
+    /// the newest record, as for any release.
+    #[test]
+    fn test_without_a_halt_the_release_before_is_the_newest_record() {
+        let repo = books_after_halt(&[VARIANT, LINUX]);
+        let (good, halted) = fix_evidence();
+        let asked = |texts: &[String; 2]| {
+            let tmp = Temp::new("linux-update-no-halt");
+            let files = ["portable.txt", "per-user.txt"].map(|name| tmp.join(name));
+            for (file, text) in files.iter().zip(texts) {
+                fs::write(file, text).unwrap();
+            }
+            rel::linux_update_check_problems(
+                repo.path(),
+                Some(FIX),
+                LINUX,
+                FIX_BUILD,
+                Some(&files[0]),
+                Some(&files[1]),
+                None,
+            )
+        };
+        assert_eq!(asked(&halted), Vec::<String>::new());
+        // the build, the package and the program of each file are another release's
+        let another = |option: &str, file: &str| {
+            [
+                format!(
+                    "says \"From: {FROM}\", not \"From: {TO}\" (the build of Thoron {NEW}, \
+                     docs/perf/follow-up/{NEW}.json)"
+                ),
+                format!(
+                    "says \"Previous package: thoron-{FROM}-{LINUX}-portable.tar.xz\", not \"Previous package: \
+                     thoron-{TO}-{LINUX}-portable.tar.xz\" (the portable package of Thoron {NEW})"
+                ),
+                format!(
+                    "says \"previous_binary_sha256: {FROM_BINARY}\", not \"previous_binary_sha256: \
+                     {HALTED_BINARY}\" (the program of Thoron {NEW}, docs/perf/follow-up/{NEW}.json)"
+                ),
+            ]
+            .map(|said| format!("{option} {file} {said}"))
+        };
+        assert_eq!(
+            asked(&good),
+            [
+                another("--update-check", "portable.txt"),
+                another("--per-user-update-check", "per-user.txt")
+            ]
+            .concat()
+        );
+    }
+
+    /// Which release an evidence is of is read from the evidence, not from the option it is given with: the run
+    /// from the halted release does not stand for the release the channel offers, nor the other way round.
+    #[test]
+    fn test_the_evidence_of_one_release_does_not_stand_for_the_other() {
+        let repo = books_after_halt(&[VARIANT, LINUX]);
+        let (good, halted) = fix_evidence();
+        let (good, halted) = (
+            good.each_ref().map(String::as_str),
+            halted.each_ref().map(String::as_str),
+        );
+        let asked = |good: [Option<&str>; 2], portable: &[&str]| {
+            after_halt(repo.path(), (FIX, FIX_BUILD), good, portable, &[halted[1]])
+        };
+        // the halted release's evidence in the place of the good release's
+        assert_eq!(
+            asked([Some(halted[0]), Some(good[1])], &[halted[0]]),
+            [
+                format!(
+                    "--update-check portable.txt says \"From: {TO}\", not \"From: {FROM}\" (the build of Thoron \
+                     {BEFORE}, docs/perf/follow-up/{BEFORE}.json)"
+                ),
+                format!(
+                    "--update-check portable.txt says \"Previous package: thoron-{TO}-{LINUX}-portable.tar.xz\", not \
+                     \"Previous package: thoron-{FROM}-{LINUX}-portable.tar.xz\" (the portable package of Thoron \
+                     {BEFORE})"
+                ),
+                format!(
+                    "--update-check portable.txt says \"previous_binary_sha256: {HALTED_BINARY}\", not \
+                     \"previous_binary_sha256: {FROM_BINARY}\" (the program of Thoron {BEFORE}, \
+                     docs/perf/follow-up/{BEFORE}.json)"
+                ),
+            ]
+        );
+        // the good release's evidence in the place of the halted release's: it is of no release that was halted,
+        // and the one that was is still asked for
+        let found = asked([Some(good[0]), Some(good[1])], &[good[0]]);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(
+            found[0],
+            format!(
+                "--halted-update-check halted-portable-0.txt started from build {FROM}, which is of no release that \
+                 was halted (Thoron {NEW} is build {TO})"
+            )
+        );
+        assert!(
+            found[1].starts_with(&format!("no --halted-update-check for Thoron {NEW}: ")),
+            "{found:?}"
+        );
+    }
+
+    /// One run is the evidence of one release and one kind of copy: a second file for the same release is not a
+    /// second proof, a file that does not say where it started from is of no release, and each file is read as the
+    /// evidence of any release is.
+    #[test]
+    fn test_each_halted_release_has_one_evidence_of_each_kind() {
+        let repo = books_after_halt(&[VARIANT, LINUX]);
+        let (good, halted) = fix_evidence();
+        let both = [Some(good[0].as_str()), Some(good[1].as_str())];
+        let (portable, per_user) = (halted[0].as_str(), halted[1].as_str());
+        let asked = |portable: &[&str]| after_halt(repo.path(), (FIX, FIX_BUILD), both, portable, &[per_user]);
+        assert_eq!(
+            asked(&[portable, portable]),
+            [format!(
+                "--halted-update-check is given 2 times for Thoron {NEW} (halted-portable-0.txt, \
+                 halted-portable-1.txt): one run is its evidence"
+            )]
+        );
+        // no line that says where it started from, and two of them
+        let started = format!("From: {TO}\n");
+        for text in [
+            portable.replace(&started, ""),
+            portable.replace(&started, &format!("{started}From: {FROM}\n")),
+        ] {
+            let found = asked(&[text.as_str()]);
+            assert_eq!(found.len(), 2, "{found:?}");
+            assert_eq!(
+                found[0],
+                "--halted-update-check halted-portable-0.txt has not one line \"From: \", so the release it started \
+                 from is not known"
+            );
+            assert!(
+                found[1].starts_with(&format!("no --halted-update-check for Thoron {NEW}: ")),
+                "{found:?}"
+            );
+        }
+        // a run that failed, and the run of the other kind of copy
+        let failed = portable.replace(PASSED, "LINUX BROWSER UPDATE CHECK: FAILED (1 problem(s))");
+        assert_eq!(
+            asked(&[failed.as_str()]),
+            [
+                "--halted-update-check halted-portable-0.txt is of a check that failed (\"LINUX BROWSER UPDATE CHECK: \
+              FAILED (1 problem(s))\")"
+            ]
+        );
+        assert_eq!(
+            asked(&[per_user]),
+            ["--halted-update-check halted-portable-0.txt says \"Copy: per-user\", not \"Copy: portable\" (the copy \
+              --halted-update-check is for)"]
+        );
+        // a file that is not there
+        let missing = [repo.path().join("missing.txt")];
+        let halt = rel::AfterHalt {
+            back_to: BEFORE,
+            portable: &missing,
+            per_user: &[],
+        };
+        let found = rel::linux_update_check_problems(repo.path(), Some(FIX), LINUX, FIX_BUILD, None, None, Some(&halt));
+        assert!(
+            found.contains(&"--halted-update-check missing.txt could not be read (FileNotFoundError)".to_string()),
+            "{found:?}"
+        );
+    }
+
+    /// A fix that was halted too leaves two halted releases, and copies of each: every one of them is asked for,
+    /// and each file is of the release whose build it started from, in whatever order the files are given.
+    #[test]
+    fn test_every_release_that_was_halted_is_asked_for() {
+        let repo = books_after_halt(&[VARIANT, LINUX]);
+        // Thoron 0.1.15, the first fix, was halted as well: the channel is still back on Thoron 0.1.13
+        let first_fix = "ef".repeat(32);
+        released_with(repo.path(), FIX, FIX_BUILD, &[LINUX], &[(LINUX, &first_fix)]);
+        let to = ("0.1.16", "160.0.8195.8004");
+        let from =
+            |build: &str, program: &str| ["portable", "per-user"].map(|copy| evidence(copy, build, program, to.1));
+        let (good, one, two) = (
+            from(FROM, FROM_BINARY),
+            from(TO, HALTED_BINARY),
+            from(FIX_BUILD, &first_fix),
+        );
+        let asked = |portable: &[&str]| {
+            after_halt(
+                repo.path(),
+                to,
+                [Some(good[0].as_str()), Some(good[1].as_str())],
+                portable,
+                &[one[1].as_str(), two[1].as_str()],
+            )
+        };
+        assert_eq!(asked(&[two[0].as_str(), one[0].as_str()]), Vec::<String>::new());
+        let found = asked(&[one[0].as_str()]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].starts_with(&format!(
+                "no --halted-update-check for Thoron {FIX}: docs/perf/follow-up/{FIX}.json names {LINUX}"
+            )),
+            "{found:?}"
+        );
+        // a file of neither says which releases were halted
+        let other = evidence("portable", "160.0.8195.7000", FROM_BINARY, to.1);
+        assert_eq!(
+            asked(&[one[0].as_str(), two[0].as_str(), other.as_str()]),
+            [format!(
+                "--halted-update-check halted-portable-2.txt started from build 160.0.8195.7000, which is of no \
+                 release that was halted (Thoron {NEW} is build {TO}, Thoron {FIX} is build {FIX_BUILD})"
+            )]
+        );
+    }
+
+    /// A halted release that was not made for the variant left no copy of it: the fix is asked for the update from
+    /// the release the halt went back to alone. And a variant whose first release was the halted one has copies of
+    /// that release only.
+    #[test]
+    fn test_a_halt_asks_for_the_releases_that_had_the_variant() {
+        let (good, halted) = fix_evidence();
+        let both = [Some(good[0].as_str()), Some(good[1].as_str())];
+        let (portable, per_user) = (halted[0].as_str(), halted[1].as_str());
+        let to = (FIX, FIX_BUILD);
+        // the halted release was a Windows release
+        let repo = books_after_halt(&[VARIANT]);
+        assert_eq!(after_halt(repo.path(), to, both, &[], &[]), Vec::<String>::new());
+        assert_eq!(
+            after_halt(repo.path(), to, both, &[portable], &[]),
+            [format!(
+                "--halted-update-check halted-portable-0.txt started from build {TO}, which is of no release that was \
+                 halted (none of them names {LINUX})"
+            )]
+        );
+        // the variant's first release was the one that was halted
+        let repo = Temp::new("linux-update-first-halted");
+        let win = "ab".repeat(32);
+        released_with(repo.path(), BEFORE, FROM, &[VARIANT], &[(VARIANT, &win)]);
+        released_with(
+            repo.path(),
+            NEW,
+            TO,
+            &[VARIANT, LINUX],
+            &[(VARIANT, &win), (LINUX, HALTED_BINARY)],
+        );
+        assert_eq!(
+            after_halt(repo.path(), to, [None, None], &[portable], &[per_user]),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            after_halt(repo.path(), to, [Some(portable), None], &[portable], &[per_user]),
+            [format!(
+                "evidence of an update is given with --update-check or --per-user-update-check, but no record up to \
+                 Thoron {BEFORE} names {LINUX}: after a halt these two are of the update from the release the halt \
+                 went back to, which had no copy of this variant. Give the evidence of the update from a release \
+                 that was halted with --halted-update-check and --halted-per-user-update-check"
+            )]
+        );
+    }
+
+    /// The fix after a halt through `prepare` (ROADMAP P3.23, P3.29). A halt has the content of the release it went
+    /// back to, so what shows it to be one is the manifest it replaced: without that, a manifest older than the
+    /// newest record is refused, and the good release's own manifest does not pass for a halt.
+    #[test]
+    fn test_the_fix_after_a_halt_goes_out_with_the_proof_of_the_halt() {
+        let (good, halted, fix) = ("0.1.10", "0.1.11", "0.1.12");
+        let fix_build = "158.0.8127.4600";
+        let f = ReleaseFixture::new();
+        *f.tags.borrow_mut() = vec!["v0.1.5".into(), "v0.1.9".into()];
+        // the Linux build `build` of Thoron `thoron`, whose program is its own: that program's SHA-256
+        let built = |build: &str, thoron: &str| {
+            linux_build(&f, build, thoron);
+            let mut files = package_files();
+            let program = files.iter().find(|(name, _)| name == PROGRAM).unwrap().1.clone();
+            set(
+                &mut files,
+                PROGRAM,
+                Some([program, format!("Thoron {thoron}").into_bytes()].concat()),
+            );
+            write_deb(&f, build, &files);
+            f.binary_on("linux")
+        };
+        // the evidence of a run that passed, from the build `from`, whose program is `program`, to the build `to`,
+        // which is the one in the out folder: the option with its file
+        let written = |option: &str, from: &str, program: &str, to: &str| {
+            let copy = if option.contains("per-user") {
+                "per-user"
+            } else {
+                "portable"
+            };
+            let file = f.root().join(format!("{}-from-{from}.txt", &option[2..]));
+            let text = format!(
+                "Linux update check (thoron-qa-linux linux-browser-update-check)\nCopy: {copy}\nVariant: {LINUX}\n\
+                 Build: {to}\nFrom: {from}\nbinary_sha256: {}\nprevious_binary_sha256: {program}\n\
+                 Previous package: thoron-{from}-{LINUX}-portable.tar.xz\n{PASSED}\n",
+                f.binary_on("linux")
+            );
+            fs::write(&file, text).unwrap();
+            argv![option, file]
+        };
+        // prepare of the build `build`, `days` after the first release, whose --previous is `last`
+        let prepare =
+            |manifest: &[&[String]], evidence: &[&[String]], dist: &Path, build: &str, last: &str, days: i64| {
+                let mut args = f.with_manifest(&manifest.concat());
+                args.extend(evidence.concat());
+                let given = Prep {
+                    previous: Some(last.into()),
+                    clock: Some(now() + days * DAY),
+                    ..linux(dist, build)
+                };
+                f.prepare_with(&args, given, |_| {})
+            };
+        // the good release: the variant's first
+        let good_program = built(BUILD, good);
+        let of_good = f.dist.with_file_name("dist-good");
+        let (code, out, err) = f.prepare_with(&f.with_manifest(&[]), linux(&of_good, BUILD), |_| {});
+        assert_eq!(code, 0, "{out}{err}");
+        released_with(&f.repo, good, BUILD, &[LINUX], &[(LINUX, &good_program)]);
+        f.tags.borrow_mut().push(format!("v{good}"));
+        let follows_good = argv!["--previous-manifest", of_good.join("update.json")];
+        // the release that is halted, a day later
+        let halted_program = built(NEXT_BUILD, halted);
+        let from_good = ["--update-check", "--per-user-update-check"]
+            .map(|option| written(option, BUILD, &good_program, NEXT_BUILD));
+        let of_halted = f.dist.with_file_name("dist-halted");
+        let (code, out, err) = prepare(
+            &[&follows_good],
+            &[&from_good[0], &from_good[1]],
+            &of_halted,
+            NEXT_BUILD,
+            BUILD,
+            1,
+        );
+        assert_eq!(code, 0, "{out}{err}");
+        released_with(&f.repo, halted, NEXT_BUILD, &[LINUX], &[(LINUX, &halted_program)]);
+        f.tags.borrow_mut().push(format!("v{halted}"));
+        let was_halted = argv!["--halted", of_halted.join("update.json")];
+        // the halt, the day after: the good release as it was published, in a manifest above the halted release's
+        let halt = f.root().join("update-halt.json");
+        let made = mf::halt(
+            &f.manifest(Some(&of_halted)).0,
+            &f.manifest(Some(&of_good)).0,
+            now() + 2 * DAY,
+            &hosts(),
+            30,
+        )
+        .unwrap();
+        fs::write(&halt, made).unwrap();
+        let follows_halt = argv!["--previous-manifest", halt];
+        // the fix, and its evidence: the update from the good release, the update from the halted one with the
+        // options of a halt, and that one as a release gives it that follows a release that was not halted
+        let fix_program = built(fix_build, fix);
+        assert!(fix_program != halted_program && halted_program != good_program);
+        let from_the_good = ["--update-check", "--per-user-update-check"]
+            .map(|option| written(option, BUILD, &good_program, fix_build));
+        let from_the_halted = ["--halted-update-check", "--halted-per-user-update-check"]
+            .map(|option| written(option, NEXT_BUILD, &halted_program, fix_build));
+        let as_any_release = ["--update-check", "--per-user-update-check"]
+            .map(|option| written(option, NEXT_BUILD, &halted_program, fix_build));
+        let all: [&[String]; 4] = [
+            &from_the_good[0],
+            &from_the_good[1],
+            &from_the_halted[0],
+            &from_the_halted[1],
+        ];
+        let plain: [&[String]; 2] = [&as_any_release[0], &as_any_release[1]];
+        // what prepare says of the fix, which is refused: each of `lines` is in it, and it counts `count` problems
+        let refused = |manifest: &[&[String]], evidence: &[&[String]], lines: &[String], count: usize| {
+            let (code, out, err) = prepare(manifest, evidence, &f.dist, fix_build, NEXT_BUILD, 3);
+            assert_eq!(code, 1, "{out}{err}");
+            for line in lines {
+                assert!(err.contains(&format!("release: {line}")), "{line} in {err}");
+            }
+            assert_eq!(
+                out,
+                format!("release: {count} problem(s); nothing was packaged\n"),
+                "{err}"
+            );
+            f.assert_nothing_packaged(None);
+        };
+        let older = format!(
+            "update: the manifest before this one (--previous-manifest) is of Thoron {good}, and the newest record of \
+             an earlier version is of Thoron {halted}. After a halt of Thoron {halted}, give the manifest the halt \
+             replaced with --halted; otherwise this is not the channel's current manifest\n"
+        );
+        // Thoron 0.1.11 was not halted, and the manifest of the release before it is given by mistake: it reads as
+        // a halt would, and nothing is packaged
+        refused(&[&follows_good], &plain, std::slice::from_ref(&older), 1);
+        // it does not pass for a halt of Thoron 0.1.11 either: a halt is above the manifest it replaced
+        let no_halt = "update manifest: the manifest before this one (--previous-manifest) is not a halt of the one \
+                       --halted names: ";
+        refused(
+            &[&follows_good, &was_halted],
+            &all,
+            &[format!("{no_halt}serial: "), format!("{no_halt}published: ")],
+            2,
+        );
+        // the halt, given as the manifest of any release
+        refused(&[&follows_halt], &plain, std::slice::from_ref(&older), 1);
+        // the halt with its proof, and the evidence of a release that follows one that was not halted: that is the
+        // update of the halted release's copies, given where the good release's is asked
+        let of_the_halted = |option: &str| {
+            [
+                format!(
+                    "says \"From: {NEXT_BUILD}\", not \"From: {BUILD}\" (the build of Thoron {good}, \
+                     docs/perf/follow-up/{good}.json)"
+                ),
+                format!(
+                    "says \"Previous package: thoron-{NEXT_BUILD}-{LINUX}-portable.tar.xz\", not \"Previous \
+                     package: thoron-{BUILD}-{LINUX}-portable.tar.xz\" (the portable package of Thoron {good})"
+                ),
+                format!(
+                    "says \"previous_binary_sha256: {halted_program}\", not \"previous_binary_sha256: \
+                     {good_program}\" (the program of Thoron {good}, docs/perf/follow-up/{good}.json)"
+                ),
+            ]
+            .map(|said| format!("update: {option} {}-from-{NEXT_BUILD}.txt {said}\n", &option[2..]))
+        };
+        refused(
+            &[&follows_halt, &was_halted],
+            &plain,
+            &[
+                of_the_halted("--update-check").as_slice(),
+                of_the_halted("--per-user-update-check").as_slice(),
+                &[
+                    format!("update: no --halted-update-check for Thoron {halted}: "),
+                    format!("update: no --halted-per-user-update-check for Thoron {halted}: "),
+                ],
+            ]
+            .concat(),
+            8,
+        );
+        // the update from the good release alone: the copies that took the halted release are asked for too
+        refused(
+            &[&follows_halt, &was_halted],
+            &[&from_the_good[0], &from_the_good[1]],
+            &[
+                format!(
+                    "update: no --halted-update-check for Thoron {halted}: docs/perf/follow-up/{halted}.json names \
+                     {LINUX}, so the copies that took Thoron {halted} before it was halted would be offered this \
+                     release. "
+                ),
+                format!("update: no --halted-per-user-update-check for Thoron {halted}: "),
+            ],
+            2,
+        );
+        // the good release's own manifest as the one the halt replaced: the halt is no halt of it, and the release
+        // it names is not the newest
+        refused(
+            &[&follows_halt, &argv!["--halted", of_good.join("update.json")]],
+            &all,
+            &[
+                format!("{no_halt}version: a halt names an earlier release than the current {BUILD} (Thoron {good})"),
+                format!(
+                    "update: the release that was halted (--halted) is Thoron {good}, and the newest record of an \
+                     earlier version is of Thoron {halted}: "
+                ),
+            ],
+            2,
+        );
+        // with all of it the fix goes out: its manifest follows the halt, and is above the release that was halted
+        let of_fix = f.dist.with_file_name("dist-fix");
+        let (code, out, err) = prepare(&[&follows_halt, &was_halted], &all, &of_fix, fix_build, NEXT_BUILD, 3);
+        assert_eq!(code, 0, "{out}{err}");
+        let verified = |dist: &Path| {
+            let (raw, signature) = f.manifest(Some(dist));
+            mf::verify(&raw, &signature, &f.public, &hosts()).unwrap()
+        };
+        let (data, bad) = (verified(&of_fix), verified(&of_halted));
+        let halt = mf::parse(&fs::read(&halt).unwrap(), &hosts()).unwrap();
+        assert_eq!(mf::succession_problems(&data, &halt), Vec::<String>::new());
+        assert_eq!(mf::after_halt_problems(&data, &bad), Vec::<String>::new());
+        assert_eq!(
+            (
+                data.get("version").and_then(Json::as_str),
+                data.get("thoron_version").and_then(Json::as_str)
+            ),
+            (Some(fix_build), Some(fix))
+        );
+        // the .deb of the fix is made again under its number: none of the four files is of the program that would
+        // ship, those of the halted release no more than the other two (ROADMAP Q.16)
+        let mut files = package_files();
+        let mut again = files.iter().find(|(name, _)| name == PROGRAM).unwrap().1.clone();
+        again.extend(b"made again");
+        set(&mut files, PROGRAM, Some(again));
+        write_deb(&f, fix_build, &files);
+        assert_ne!(f.binary_on("linux"), fix_program);
+        let another = |option: &str, from: &str| {
+            format!(
+                "evidence: {option} {}-from-{from}.txt was taken on another build (its binary_sha256 is not this \
+                 build's): run it again on this build (on Windows, on the Chrome-bin copy that ships, not the out \
+                 dir's)\n",
+                &option[2..]
+            )
+        };
+        refused(
+            &[&follows_halt, &was_halted],
+            &all,
+            &[
+                another("--update-check", BUILD),
+                another("--per-user-update-check", BUILD),
+                another("--halted-update-check", NEXT_BUILD),
+                another("--halted-per-user-update-check", NEXT_BUILD),
+            ],
+            4,
         );
     }
 
@@ -4475,7 +5251,7 @@ mod linux_manifest_tests {
         passes("dist-first-linux");
         // the gate by itself: only a record below the version counts, and one that is no record is not passed
         let asked = |preparing: &str, variant: &str| {
-            rel::linux_update_check_problems(&f.repo, Some(preparing), variant, NEXT_BUILD, None, None)
+            rel::linux_update_check_problems(&f.repo, Some(preparing), variant, NEXT_BUILD, None, None, None)
         };
         assert_eq!(asked(thoron, LINUX), Vec::<String>::new());
         assert_eq!(asked("0.1.12", LINUX), no_evidence(thoron, NEXT_BUILD, LINUX));
@@ -4504,7 +5280,7 @@ mod linux_manifest_tests {
         assert_eq!(asked(later, sse4), no_evidence(late, BUILD, sse4));
         assert_eq!(asked(late, sse4), Vec::<String>::new());
         assert_eq!(
-            rel::linux_update_check_problems(&f.repo, None, sse4, NEXT_BUILD, None, None),
+            rel::linux_update_check_problems(&f.repo, None, sse4, NEXT_BUILD, None, None, None),
             no_evidence(late, BUILD, sse4)
         );
         // a folder of records that cannot be listed is not an empty one: with a file in its place nothing says
@@ -4589,22 +5365,38 @@ mod linux_manifest_tests {
             "{out}{err}"
         );
         f.assert_nothing_packaged(None);
-        // the gate reads the manifest it is given: another Linux variant's first release has none before it
+        // the gate reads the manifest it is given. The release that passed above is Thoron 0.1.10: its prepare wrote
+        // the record, and its manifest names the variant. Another Linux variant's first release has none before it
+        let (raw, signature) = f.manifest(Some(&first_with_linux));
+        let current = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
+        let asked = |variant: &str, before: Option<&Json>| {
+            rel::linux_update_problems(&f.repo, Some("0.1.13"), variant, before, None)
+        };
+        assert_eq!(asked(LINUX, None), Vec::<String>::new());
+        assert_eq!(asked("linux-x64-sse4", Some(&current)), Vec::<String>::new());
+        // a record names the variant, and it is the record of the manifest's release: the evidence is held against
+        // that release, and the manifest gives no second reason
+        assert_eq!(asked(LINUX, Some(&current)), Vec::<String>::new());
+        // the manifest of the release before that one is not the channel's current manifest, unless Thoron 0.1.10
+        // was halted: nothing in it says which, whatever variant is prepared
         let (raw, signature) = f.manifest(Some(&of_linux));
         let before = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
-        let asked =
-            |variant: &str, before: Option<&Json>| rel::linux_update_problems(&f.repo, Some("0.1.13"), variant, before);
-        assert_eq!(asked(LINUX, None), Vec::<String>::new());
-        assert_eq!(asked("linux-x64-sse4", Some(&before)), Vec::<String>::new());
-        // a record of a version below names the variant (the first prepare above wrote one): the evidence is held
-        // against that release, and the manifest gives no second reason
-        assert_eq!(asked(LINUX, Some(&before)), Vec::<String>::new());
+        let older = [format!(
+            "the manifest before this one (--previous-manifest) is of Thoron {before_thoron}, and the newest record \
+             of an earlier version is of Thoron {thoron}. After a halt of Thoron {thoron}, give the manifest the \
+             halt replaced with --halted; otherwise this is not the channel's current manifest"
+        )];
+        assert_eq!(asked(LINUX, Some(&before)), older);
+        assert_eq!(asked("linux-x64-sse4", Some(&before)), older);
         fs::remove_dir_all(fu::records_folder(&f.repo)).unwrap();
         assert_eq!(asked(LINUX, Some(&before)).len(), 1);
         // the manifest is of a later release than any record that names the variant: the records are not the whole
         // books, and evidence from the older release is not of the update people get
         released_before(&f, thoron, &[LINUX]);
-        assert_eq!(asked(LINUX, Some(&before)), Vec::<String>::new());
+        assert_eq!(
+            asked(LINUX, Some(&with(&before, "thoron_version", thoron))),
+            Vec::<String>::new()
+        );
         let later = with(&before, "thoron_version", "0.1.11");
         // this one has a record, which does not name the variant
         released_before(&f, "0.1.11", &[VARIANT]);
@@ -4615,6 +5407,19 @@ mod linux_manifest_tests {
                  is of Thoron {thoron}: copies of Thoron 0.1.11 would be offered this release, and which build they \
                  run is not known. Put the record of that release back from the repository's history \
                  (docs/perf/follow-up/0.1.11.json)"
+            )]
+        );
+        // after a halt the same holds up to the release the halt went back to: a record above it is a halted
+        // release's, whose copies the manifest does not speak for
+        released_before(&f, "0.1.12", &[VARIANT, LINUX]);
+        let halted = with(&later, "thoron_version", "0.1.12");
+        assert_eq!(
+            rel::linux_update_problems(&f.repo, Some("0.1.13"), LINUX, Some(&later), Some(&halted)),
+            [format!(
+                "the manifest before this one (--previous-manifest) names {LINUX}, and the newest record up to that \
+                 release that does is of Thoron {thoron}: copies of Thoron 0.1.11 would be offered this release, and \
+                 which build they run is not known. Put the record of that release back from the repository's \
+                 history (docs/perf/follow-up/0.1.11.json)"
             )]
         );
     }
@@ -4647,7 +5452,10 @@ mod linux_manifest_tests {
             let manifest = mf::verify(&raw, &signature, &f.public, &hosts()).unwrap();
             with(&manifest, "thoron_version", thoron)
         };
-        let asked = |manifest: &Json| rel::linux_update_problems(&f.repo, Some("0.1.13"), LINUX, Some(manifest));
+        let asked = |manifest: &Json| rel::linux_update_problems(&f.repo, Some("0.1.13"), LINUX, Some(manifest), None);
+        let after_halt = |manifest: &Json, halted: &Json| {
+            rel::linux_update_problems(&f.repo, Some("0.1.13"), LINUX, Some(manifest), Some(halted))
+        };
         let behind = |thoron: &str, newest: &str| {
             [format!(
                 "the manifest before this one (--previous-manifest) is of Thoron {thoron}, and {newest}: the records of \
@@ -4661,9 +5469,39 @@ mod linux_manifest_tests {
         released_before(&f, "0.1.14", &[LINUX]);
         assert_eq!(asked(&of("0.1.10")), Vec::<String>::new());
         assert_eq!(asked(&of("0.1.12")), behind("0.1.12", newest));
-        // a halt: the manifest is of the good release, the newest record of the one that was halted
+        // an older manifest than the newest record: a halt of that release, or a manifest that is not the channel's
+        // current one. A halt has the content of the release it went back to, so nothing in it says which
         released_before(&f, "0.1.11", &[VARIANT, LINUX]);
-        assert_eq!(asked(&of("0.1.10")), Vec::<String>::new());
+        assert_eq!(
+            asked(&of("0.1.10")),
+            [
+                "the manifest before this one (--previous-manifest) is of Thoron 0.1.10, and the newest record of an \
+              earlier version is of Thoron 0.1.11. After a halt of Thoron 0.1.11, give the manifest the halt \
+              replaced with --halted; otherwise this is not the channel's current manifest"
+            ]
+        );
+        // the manifest the halt replaced says it: it is of the newest record, and of that record's build
+        assert_eq!(after_halt(&of("0.1.10"), &of("0.1.11")), Vec::<String>::new());
+        let not_the_newest = |was: &str| {
+            [format!(
+                "the release that was halted (--halted) is Thoron {was}, and the newest record of an earlier version \
+                 is of Thoron 0.1.11: a halt replaces the manifest of the newest release, so either the records of \
+                 this checkout are behind (update it and fetch the tags) or --halted is not the manifest the halt \
+                 replaced"
+            )]
+        };
+        assert_eq!(after_halt(&of("0.1.10"), &of("0.1.12")), not_the_newest("0.1.12"));
+        assert_eq!(after_halt(&of("0.1.9"), &of("0.1.10")), not_the_newest("0.1.10"));
+        // of a manifest of the newest record too: --halted says that a release above it was published
+        assert_eq!(after_halt(&of("0.1.11"), &of("0.1.12")), not_the_newest("0.1.12"));
+        assert_eq!(
+            after_halt(&of("0.1.10"), &with(&of("0.1.11"), "version", NEXT_BUILD)),
+            [format!(
+                "the release that was halted (--halted) is build {NEXT_BUILD} of Thoron 0.1.11, and \
+                 docs/perf/follow-up/0.1.11.json is the record of build {BUILD}: one of the two is not of the \
+                 release that was published"
+            )]
+        );
         // the record of the manifest's release is of another build
         assert_eq!(
             asked(&with(&of("0.1.11"), "version", NEXT_BUILD)),

@@ -67,11 +67,109 @@ fn outcome(name: &str, findings: &[&str], problem: Option<&str>) -> Outcome {
 #[test]
 fn test_status_and_report_without_a_finding() {
     let all = vec![outcome(FUZZERS[0], &[], None), outcome(FUZZERS[1], &[], None)];
-    assert_eq!(status(&all), 0);
+    assert_eq!(status(&all, 3600), 0);
     let md = report(&all, 3600, "2026-12-16");
     assert!(md.starts_with("# Fuzzing run 2026-12-16\n"));
     assert!(md.contains("| `thoron_update_manifest_fuzzer` | 3600 | 1000000 | 812 | 77 | 0 |"));
     assert!(md.contains("No finding"));
+}
+
+fn assert_incomplete_reports(run: Outcome) {
+    let runs = [run];
+    assert_eq!(status(&runs, 3600), 2);
+    let md = report(&runs, 3600, "2026-12-16");
+    assert!(!md.contains("No finding"));
+    assert!(md.contains("did not finish"));
+    let json = thoron_common::pyjson::loads(&report_json(&runs, 3600, "2026-12-16")).unwrap();
+    let problem = json["fuzzers"][0]["problem"].as_str().unwrap();
+    assert!(!problem.trim().is_empty());
+    if !runs[0].seconds.is_finite() {
+        assert!(json["fuzzers"][0]["seconds"].is_null());
+    }
+}
+
+#[test]
+fn test_run_evidence_requires_inputs_even_on_exit_zero() {
+    for execs in [None, Some(0)] {
+        let mut run = outcome(FUZZERS[0], &[], None);
+        run.execs = execs;
+        assert_incomplete_reports(run);
+    }
+}
+
+#[test]
+fn test_run_evidence_rejects_an_early_exit_even_with_inputs() {
+    let mut run = outcome(FUZZERS[0], &[], None);
+    run.seconds = 2.0;
+    run.execs = Some(15);
+    assert_incomplete_reports(run);
+}
+
+#[test]
+fn test_run_evidence_checks_elapsed_time_before_rounding() {
+    for seconds in [3599.99, 0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut run = outcome(FUZZERS[0], &[], None);
+        run.seconds = seconds;
+        assert_incomplete_reports(run);
+    }
+    let mut run = outcome(FUZZERS[0], &[], None);
+    run.seconds = 3600.0;
+    run.execs = Some(1);
+    run.coverage = None;
+    let runs = [run];
+    assert_eq!(status(&runs, 3600), 0);
+    assert!(report(&runs, 3600, "2026-12-16").contains("No finding"));
+    let json = thoron_common::pyjson::loads(&report_json(&runs, 3600, "2026-12-16")).unwrap();
+    assert!(json["fuzzers"][0]["problem"].is_null());
+}
+
+#[test]
+fn test_run_evidence_requires_a_successful_process() {
+    let mut missing = outcome(FUZZERS[0], &[], None);
+    missing.ran = false;
+    assert_incomplete_reports(missing);
+    for exit in [None, Some(1)] {
+        let mut run = outcome(FUZZERS[0], &[], None);
+        run.exit = exit;
+        assert_incomplete_reports(run);
+    }
+}
+
+#[test]
+fn test_run_evidence_requires_at_least_one_result() {
+    assert_eq!(status(&[], 3600), 2);
+    let md = report(&[], 3600, "2026-12-16");
+    assert!(md.contains("no fuzzer results"));
+    assert!(!md.contains("No finding"));
+    let json = thoron_common::pyjson::loads(&report_json(&[], 3600, "2026-12-16")).unwrap();
+    assert_eq!(json["problem"].as_str(), Some("no fuzzer results"));
+}
+
+#[test]
+fn test_run_evidence_preserves_a_finding_without_final_counts() {
+    let mut run = outcome(FUZZERS[0], &["crash-1"], None);
+    run.seconds = 2.0;
+    run.execs = None;
+    let runs = [run];
+    assert_eq!(status(&runs, 3600), 1);
+    let md = report(&runs, 3600, "2026-12-16");
+    assert!(md.contains("- `thoron_update_manifest_fuzzer`: `crash-1`"));
+    assert!(!md.contains("No finding"));
+    let json = thoron_common::pyjson::loads(&report_json(&runs, 3600, "2026-12-16")).unwrap();
+    assert_eq!(json["fuzzers"][0]["findings"][0].as_str(), Some("crash-1"));
+}
+
+#[test]
+fn test_a_finding_and_an_interruption_in_the_same_result_are_both_visible() {
+    let runs = [outcome(FUZZERS[0], &["crash-1"], Some("interrupted"))];
+    let md = report(&runs, 60, "2026-12-16");
+    assert!(md.contains("did not finish: interrupted"));
+    assert!(md.contains("crash-1"));
+    assert!(!md.contains("No finding"));
+    assert_eq!(status(&runs, 60), 1);
+    let json = thoron_common::pyjson::loads(&report_json(&runs, 60, "2026-12-16")).unwrap();
+    assert_eq!(json["fuzzers"][0]["problem"].as_str(), Some("interrupted"));
+    assert_eq!(json["fuzzers"][0]["findings"][0].as_str(), Some("crash-1"));
 }
 
 #[test]
@@ -79,17 +177,19 @@ fn test_a_finding_wins_over_a_missing_fuzzer_and_is_listed() {
     let mut missing = outcome(FUZZERS[2], &[], Some("not in the build"));
     missing.ran = false;
     let all = vec![outcome(FUZZERS[0], &["crash-1"], None), missing];
-    assert_eq!(status(&all), 1);
+    assert_eq!(status(&all, 60), 1);
     let md = report(&all, 60, "2026-12-16");
     assert!(md.contains("- `thoron_update_manifest_fuzzer`: `crash-1`"));
     assert!(md.contains("did not finish: not in the build"));
     assert!(!md.contains("No finding"));
+    let json = thoron_common::pyjson::loads(&report_json(&all, 60, "2026-12-16")).unwrap();
+    assert_eq!(json["fuzzers"][1]["problem"].as_str(), Some("not in the build"));
 }
 
 #[test]
 fn test_a_missing_fuzzer_alone_is_incomplete() {
     let all = vec![outcome(FUZZERS[0], &[], Some("not in the build"))];
-    assert_eq!(status(&all), 2);
+    assert_eq!(status(&all, 60), 2);
     assert!(!report(&all, 60, "2026-12-16").contains("No finding"));
 }
 

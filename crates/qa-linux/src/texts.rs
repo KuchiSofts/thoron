@@ -294,8 +294,8 @@ linux-x64-sse4 or linux-arm64-armv8): a copy asks for its own variant and is off
 archive without that file, or of a variant no Linux package is made for, is refused before the machine is touched.
 The manifest and its signature are removed from the run's folder when the run is over, whatever it came to: with
 --manifest-key the release key signed them, and a copy of the release would take them from the channel's address
-for as long as the manifest is good. A run that is stopped from outside leaves them in <work>/<machine>/www: the
-next run starts by removing that folder, and so can a person.
+for as long as the manifest is good. A run that is stopped from outside leaves them in <work>/<machine> (in www,
+and in www-after for --crashed-starts): the next run starts by removing that folder, and so can a person.
 Then:
 
     first start  Thoron starts, makes its profile and is closed; thoron-profile-check takes its snapshot
@@ -511,7 +511,7 @@ start_thoron third && echo yes > "$out/third-started"
 sleep 5
 pid=$(pgrep -u tester -o -f "$APP/.*/thoron ")
 readlink "/proc/$pid/exe" > "$out/running-exe.txt" 2>&1
-# the file the process runs, whatever its name says (with --previous it is held to the package's own program)
+# the file the process runs, whatever its name says (with --previous or --evidence it is held to the package's own)
 sha256sum "/proc/$pid/exe" 2> /dev/null | cut -d ' ' -f 1 > "$out/running-sha256.txt"
 stop_thoron && echo yes > "$out/third-closed"
 head -n 1 "$APP/current" > "$out/current-after.txt"

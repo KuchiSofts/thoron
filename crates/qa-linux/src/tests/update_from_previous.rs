@@ -526,16 +526,47 @@ fn what_the_key_signed_for_a_run_is_removed_after_it() {
     for name in ["update.json", "update.json.sig", "kept.zip"] {
         std::fs::write(after.join(name), "x").unwrap();
     }
-    forget_signed(&folder).unwrap();
+    assert!(forget_signed(&folder).is_empty());
     assert_eq!(names_in(&www), [zip_name.as_str()]);
     assert_eq!(names_in(&after), ["kept.zip"]);
-    // nothing there is no error: a run that stopped before it signed, and a folder that was never made
-    forget_signed(&folder).unwrap();
-    forget_signed(&tmp.path().join("no such folder")).unwrap();
-    // a file that cannot be removed is said, not passed over
+    // nothing there is no problem: a run that stopped before it signed, and a folder that was never made
+    assert!(forget_signed(&folder).is_empty());
+    assert!(forget_signed(&tmp.path().join("no such folder")).is_empty());
+    // a file that cannot be removed is said by its name, and the others go all the same: the manifest is held here,
+    // and its signature and the second release's two files are removed
     std::fs::create_dir_all(www.join("update.json")).unwrap();
     std::fs::write(www.join("update.json").join("held"), "x").unwrap();
-    assert!(forget_signed(&folder).is_err());
+    std::fs::write(www.join("update.json.sig"), "x").unwrap();
+    for name in ["update.json", "update.json.sig"] {
+        std::fs::write(after.join(name), "x").unwrap();
+    }
+    let left = forget_signed(&folder);
+    let said = "www/update.json, which the key signed for this run, could not be removed from the run's folder (";
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!(
+        left[0].starts_with(said) && left[0].ends_with("): delete it by hand"),
+        "{left:?}"
+    );
+    assert_eq!(names_in(&www), [zip_name.as_str(), "update.json"]);
+    assert_eq!(names_in(&after), ["kept.zip"]);
+}
+
+/// A name that is no test machine's is refused with the command line: it is part of the folder a run deletes, and
+/// of the files a run removes when it is over.
+#[test]
+fn a_machine_that_is_no_test_machine_is_refused_with_the_command_line() {
+    let tmp = Temp::new("machine");
+    let this = packed(&tmp.path().join("this.tar.xz"), THIS, Some(SSE4), false);
+    let mut a = options(None, &this, Path::new("no.deb"), None);
+    assert!(settle(&a).unwrap().is_none());
+    for name in ["..", "Ubuntu", "thoron-test-", "thoron-test-2404/.."] {
+        a.machine = name.to_string();
+        let error = settle(&a).unwrap_err().to_string();
+        assert!(
+            error.ends_with("is not a test machine (its name must start with 'thoron-test-')"),
+            "{name}: {error}"
+        );
+    }
 }
 
 /// In a build's own update the copy goes from the build to the version the check offered it under, which is a name

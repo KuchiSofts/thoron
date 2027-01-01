@@ -341,8 +341,9 @@ Commands are run from the repository root in the build window of
       the check's own and its signature, is removed from the run's folder when the run is over: for a
       build's own update it says that the version after this build's is this build's package, and a
       copy of the release would take that from the channel's address for the 30 days it is good. A run
-      that is stopped from outside leaves them in `<work>/<machine>/www`: run the check again, which
-      starts by removing that folder, or delete it. The check's manifest names the package
+      that is stopped from outside leaves them in `<work>/<machine>` (in `www`, and in `www-after` for
+      `--crashed-starts`): run the check again, which starts by removing that folder, or delete the
+      folder. The check's manifest names the package
       under the variant the package tells itself (its file `variant`), so the AVX2 and the SSE4
       package are each checked as themselves. Both runs are given `--deb <this release's .deb>` and
       `--evidence <file>`, a file of its own for each run (a run first removes the evidence of an
@@ -360,10 +361,13 @@ Commands are run from the repository root in the build window of
       The check has not been run on an ARM64 package: it starts the browser with its sandbox, which the
       emulation of the ARM64 smoke test cannot give. `prepare` asks every variant, so a Linux ARM64
       release waits until the check runs on an ARM64 machine (ROADMAP P3.23, P2b.5).
-      The evidence names the browser's program, not the `thoron_update` beside it. The package of the
-      check and the one `prepare` makes both take the updater of the out folder, so the two differ
-      only when that folder is built again in between without a new `.deb`: run the checks on the out
-      folder as it is prepared, and again after any build.
+      The evidence names the browser's program, not the `thoron_update` beside it, which is a build
+      target of its own. The package of the check has the updater `portable-linux build --updater` was
+      given, and the one `prepare` makes has the updater of its `--updater`, by default the out
+      folder's. The two differ when `thoron_update` is built again in between or when the two commands
+      are given different files, and `prepare` does not notice: the `.deb` and the browser's program
+      are the same. So run the checks on the out folder as it is prepared, give both commands the same
+      updater, and run the checks again after any build of `thoron_update`.
       From the second release of a variant on, both runs are made once more with `--previous <the last
       release's portable .tar.xz>`, `--deb <the last release's .deb>` and an `--evidence` file of
       their own: the copy in the machine is the last release's, the offer is the update `.zip` of this

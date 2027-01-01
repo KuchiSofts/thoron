@@ -492,16 +492,22 @@ fn finished(folder: &Path, script: &str) -> Result<String> {
 /// over, however it ended. With `--manifest-key` the key is the release key, and a build's own update has it sign
 /// that the version after this build's is this build's own package: a copy of the release would take that from the
 /// channel's address for as long as the manifest is good, so nothing of it is kept on this PC (THREAT_MODEL U7).
-pub fn forget_signed(folder: &Path) -> Result<()> {
+/// Returns a line for each file that is still there. Every file is tried: a manifest whose own file is held is of
+/// no use once its signature is gone.
+pub fn forget_signed(folder: &Path) -> Vec<String> {
+    let mut left = Vec::new();
     for www in ["www", "www-after"] {
         for name in ["update.json", "update.json.sig"] {
             match fs::remove_file(folder.join(www).join(name)) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                Err(e) if e.kind() != io::ErrorKind::NotFound => left.push(format!(
+                    "{www}/{name}, which the key signed for this run, could not be removed from the run's folder \
+                     ({e}): delete it by hand"
+                )),
                 _ => {}
             }
         }
     }
-    Ok(())
+    left
 }
 
 /// [`prepare`] for an update from the last release (`--previous`): the copy the machine unpacks is `previous`, and
@@ -1651,7 +1657,9 @@ pub fn wiped(a: &Options) -> Option<String> {
 /// What is settled on this PC before the machine is touched, in this order: an evidence file of an earlier run is
 /// removed (whatever is refused next, it is not left to be read as this run's; any other file of that name is
 /// refused, [`remove_stale`]); the options go together
-/// ([`refusal`]); no file they name is in the folder the run begins anew ([`wiped`]); the evidence has a folder to
+/// ([`refusal`]); the machine is a test machine ([`vm::checked_name`]), for its name is part of the folder a run
+/// deletes and removes files from; no file they name is in the folder the run begins anew ([`wiped`]); the evidence
+/// has a folder to
 /// go to; the package names a variant ([`package_of`]); with `--previous` the two packages are an update
 /// ([`update_of`]) and the `.deb` is the last release's ([`held_deb`]); with `--evidence` and no `--previous` the
 /// update is the build's own ([`own_update`]) and the `.deb` the build's ([`own_deb`]). Returns that update, None
@@ -1663,6 +1671,7 @@ pub fn settled(given: &dyn Fn(&str) -> bool, a: &Options) -> Result<Option<Updat
     if let Some(text) = refusal(given) {
         return Err(value_error(text));
     }
+    vm::checked_name(&a.machine)?;
     if let Some(text) = wiped(a) {
         return Err(value_error(text));
     }
@@ -1746,15 +1755,19 @@ pub fn main(a: &Options, update: Option<&Update>, out: &mut dyn Write, err: &mut
             held.as_ref(),
         ),
     };
-    // what the key signed for the run does not outlast it, however the run ended
-    let forgotten = forget_signed(&work.join(&a.machine));
-    let (found, older, newer, texts, ran) = match found {
+    // what the key signed for the run does not outlast it, however the run ended; a file that is still there is a
+    // problem of the run, said with its other lines
+    let left = forget_signed(&work.join(&a.machine));
+    let (mut found, older, newer, texts, ran) = match found {
         Ok(found) => found,
-        Err(e) => return machine::stopped(err, &e),
+        Err(e) => {
+            for line in &left {
+                let _ = writeln!(err, "{line}");
+            }
+            return machine::stopped(err, &e);
+        }
     };
-    if let Err(e) = forgotten {
-        return machine::stopped(err, &e);
-    }
+    found.extend(left);
     let copy = match a.case {
         Some(Case::Badge) => ".deb copy, the badge".to_string(),
         Some(Case::TwoAtOnce) => "portable copy, two browsers at once".to_string(),

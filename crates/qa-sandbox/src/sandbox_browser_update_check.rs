@@ -187,6 +187,13 @@ The build must trust the key the manifest is signed with: a release build holds 
 half with `--manifest-key` (the file the key ceremony unlocked; never printed); a build that trusts the published
 test key needs none.
 
+What the key signed for a run, each manifest and its signature, is removed from --work when the run is over and the
+Sandbox closed, whatever the run came to: with `--manifest-key` the release key signed them, and a copy of the
+release would take them from the channel's address for as long as they are good. A file that is still there is a
+problem of the run, and so is a Sandbox that is still open half a minute after it: close it, its script can write
+into out\www. A run that is stopped from outside leaves them in --work (in\www; with --halt also in\halt and
+out\www): the next run starts by removing that folder, and so can a person.
+
 The Sandbox runs no Python: the check copies in thoron-qa-sandbox-inside (the stand-in for github.com, which
 makes its certificate there, and the reading of the About page) and thoron-profile-check, from --tools (by
 default the folder of this program).
@@ -1255,6 +1262,43 @@ pub fn run(
     Ok((found, older, newer))
 }
 
+/// The folders of a run's work folder that can hold a manifest the key signed and its signature, each from the work
+/// folder with `/`, in the order they are cleared: the three of `--halt` and the stand-in's (`in\www`), then
+/// `out\www`, where the script in the Sandbox puts each of those three in its turn for the stand-in to serve in
+/// place of the first. The copies go last: once what they are made from is gone, a Sandbox that is still open can
+/// put nothing more there.
+pub fn signed_folders() -> Vec<&'static str> {
+    let mut folders = cases::HALT_FOLDERS.to_vec();
+    folders.extend(["in/www", "out/www"]);
+    folders
+}
+
+/// What a run says of a Sandbox that is still open when the run is over.
+pub const STILL_OPEN: &str = "Windows Sandbox is still open after the run: close it, then delete update.json and \
+                              update.json.sig in out\\www of the work folder if its script wrote them there again";
+
+/// Whether a Sandbox is still open `grace` seconds from now, looked at every 3 s until it is gone. The wait for a
+/// run's results closes its Sandbox, but it returns as soon as it has told one that outstayed its own grace to go
+/// (`close_sandbox`). While a Sandbox is open it holds the run's folders, and its script can copy a manifest of
+/// `--halt` into out\www.
+pub fn outstays(sandbox_running: &dyn Fn() -> bool, grace: f64) -> bool {
+    let end = py::monotonic() + grace;
+    while sandbox_running() {
+        if py::monotonic() >= end {
+            return true;
+        }
+        py::sleep(3.0);
+    }
+    false
+}
+
+/// What the key signed for a run, removed from its work folder once the run is over and the Sandbox closed, however
+/// the run ended ([`st::forget_signed`], THREAT_MODEL U7): with `--manifest-key` the key is the release key. Returns
+/// a line for each file that is still there, which is a problem of the run.
+pub fn forget_signed(work: &Path) -> Vec<String> {
+    st::forget_signed(work, &signed_folders())
+}
+
 /// `report_text()`: for `thoron-release release prepare --installed-update-check` (THREAT_MODEL U14): which build the
 /// installed copy of which release updated itself to, and whether every step passed.
 pub fn report_text(
@@ -1445,39 +1489,74 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: FAILED ({why})");
         return 1;
     }
-    if let Some(&case) = chosen.first() {
-        let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.get(name).unwrap_or_default()));
-        let timeout = a.float("--timeout").unwrap_or(3600.0);
-        return match cases::run(
+    let resolve = |name: &str| thoron_common::paths::resolve(Path::new(a.get(name).unwrap_or_default()));
+    let (work, newer_file) = (resolve("--work"), resolve("--newer"));
+    let installer = PathBuf::from(a.get("--installer").unwrap_or_default());
+    let ntlm_proxy = a.flag("--through-ntlm-proxy");
+    let case = chosen.first().copied();
+    let timeout = |usual: f64| a.float("--timeout").unwrap_or(usual);
+    // the run, whichever it is
+    let ran = match (case, &portable) {
+        (Some(case), _) => cases::run(
             case,
             &resolve("--installer"),
-            &resolve("--newer"),
-            &resolve("--work"),
+            &newer_file,
+            &work,
             &key,
-            timeout,
+            timeout(3600.0),
             &tools,
-        ) {
-            Ok((r, older, newer)) => cases::report(&r, case, &older, &newer, out),
-            Err(e) => {
-                let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: FAILED ({e})");
-                1
-            }
-        };
+        ),
+        (None, Some(package)) => run_portable(
+            &thoron_common::paths::resolve(package),
+            &newer_file,
+            &work,
+            &key,
+            timeout(1800.0),
+            &tools,
+        ),
+        (None, None) => run(
+            &resolve("--installer"),
+            &newer_file,
+            &work,
+            &key,
+            timeout(1800.0),
+            ntlm_proxy,
+            &tools,
+        ),
+    };
+    // what the key signed for the run does not outlast it, however the run ended. The Sandbox goes first, as far as
+    // it can be waited for. A file that is still there, and a Sandbox that is, are problems of the run, said with
+    // its other lines
+    let open = outstays(hooks.sandbox_running, 30.0);
+    let mut left = forget_signed(&work);
+    if open {
+        left.push(STILL_OPEN.to_string());
     }
-    if let Some(package) = portable {
-        let newer = PathBuf::from(a.get("--newer").unwrap_or_default());
-        let work = PathBuf::from(a.get("--work").unwrap_or_default());
-        let resolve = |p: &Path| thoron_common::paths::resolve(p);
-        let timeout = a.float("--timeout").unwrap_or(1800.0);
-        let packages = (resolve(&package), resolve(&newer));
-        let (r, older, newer) = match run_portable(&packages.0, &packages.1, &resolve(&work), &key, timeout, &tools) {
-            Ok(done) => done,
-            Err(e) => {
-                let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: FAILED ({e})");
-                return 1;
+    let (r, older, newer) = match ran {
+        Ok(done) => done,
+        Err(e) => {
+            for line in &left {
+                let _ = writeln!(err, "{line}");
             }
-        };
-        let found = portable_problems(&r, &older, &newer);
+            // the update of an installed copy tells what is no fault of its files or its values apart
+            if case.is_some() || portable.is_some() || e.is_os() || matches!(e, Error::Value(_)) {
+                let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: FAILED ({e})");
+            } else {
+                let _ = writeln!(err, "{}: {e}", e.kind());
+            }
+            return 1;
+        }
+    };
+    let mut found = match (case, &portable) {
+        (Some(case), _) => cases::problems(&r, case, &older, &newer),
+        (None, Some(_)) => portable_problems(&r, &older, &newer),
+        (None, None) => problems(&r, &older, &newer, ntlm_proxy),
+    };
+    found.extend(left);
+    if let Some(case) = case {
+        return cases::report(&r, case, &older, &newer, &found, out);
+    }
+    if portable.is_some() {
         let _ = writeln!(out, "{}", first_chars(&py::dumps_indent(&Value::Map(r), 1), 4000));
         for problem in &found {
             let _ = writeln!(out, "FAIL  {problem}");
@@ -1496,31 +1575,6 @@ pub fn main(argv: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         );
         return u8::from(!found.is_empty());
     }
-    let installer = PathBuf::from(a.get("--installer").unwrap_or_default());
-    let newer = PathBuf::from(a.get("--newer").unwrap_or_default());
-    let work = PathBuf::from(a.get("--work").unwrap_or_default());
-    let ntlm_proxy = a.flag("--through-ntlm-proxy");
-    let resolve = |p: &Path| thoron_common::paths::resolve(p);
-    let (r, older, newer) = match run(
-        &resolve(&installer),
-        &resolve(&newer),
-        &resolve(&work),
-        &key,
-        a.float("--timeout").unwrap_or(1800.0),
-        ntlm_proxy,
-        &tools,
-    ) {
-        Ok(done) => done,
-        Err(e) if e.is_os() || matches!(e, Error::Value(_)) => {
-            let _ = writeln!(out, "SANDBOX BROWSER UPDATE CHECK: FAILED ({e})");
-            return 1;
-        }
-        Err(e) => {
-            let _ = writeln!(err, "{}: {e}", e.kind());
-            return 1;
-        }
-    };
-    let found = problems(&r, &older, &newer, ntlm_proxy);
     let mut shown = r.clone();
     shown.remove("compare");
     let _ = writeln!(out, "{}", first_chars(&py::dumps_indent(&Value::Map(shown), 1), 3000));

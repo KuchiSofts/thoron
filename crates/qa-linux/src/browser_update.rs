@@ -524,21 +524,11 @@ fn finished(folder: &Path, script: &str) -> Result<String> {
 /// that the version after this build's is this build's own package: a copy of the release would take that from the
 /// channel's address for as long as the manifest is good, so nothing of it is kept on this PC (THREAT_MODEL U7).
 /// Returns a line for each file that is still there. Every file is tried: a manifest whose own file is held is of
-/// no use once its signature is gone.
+/// no use once its signature is gone. The removal is the one of every update check
+/// (`thoron_qa::about_updater_states_check::forget_signed`); the folders are this check's: `www`, and `www-after`
+/// of the run with two later releases.
 pub fn forget_signed(folder: &Path) -> Vec<String> {
-    let mut left = Vec::new();
-    for www in ["www", "www-after"] {
-        for name in ["update.json", "update.json.sig"] {
-            match fs::remove_file(folder.join(www).join(name)) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => left.push(format!(
-                    "{www}/{name}, which the key signed for this run, could not be removed from the run's folder \
-                     ({e}): delete it by hand"
-                )),
-                _ => {}
-            }
-        }
-    }
-    left
+    thoron_qa::about_updater_states_check::forget_signed(folder, &["www", "www-after"])
 }
 
 /// [`prepare`] for an update from the last release (`--previous`): the copy the machine unpacks is `previous`, and

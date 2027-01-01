@@ -998,6 +998,28 @@ fn halt_sandbox() -> FakeSystem {
 }
 
 #[test]
+fn test_every_manifest_the_halt_steps_write_is_in_a_folder_the_run_clears() {
+    let s = halt_sandbox();
+    assert_eq!(logon(&s, Some("halt"), &mut Vec::new()), 0);
+    // out is the one folder of this PC the Sandbox can write to
+    let out = r"C:\ThoronTest\out\";
+    let written: Vec<String> = done(&s)
+        .iter()
+        .filter_map(|line| line.strip_prefix("write "))
+        .filter(|path| path.starts_with(out))
+        .filter(|path| path.rsplit('\\').next().unwrap_or_default().starts_with("update.json"))
+        .map(str::to_string)
+        .collect();
+    // the three manifests of --halt, each with its signature
+    assert_eq!(written.len(), 6, "{written:?}");
+    let cleared = crate::sandbox_browser_update_check::signed_folders();
+    for path in &written {
+        let (folder, _) = path.strip_prefix(r"C:\ThoronTest\").unwrap().rsplit_once('\\').unwrap();
+        assert!(cleared.contains(&folder.replace('\\', "/").as_str()), "{path}");
+    }
+}
+
+#[test]
 fn test_the_halt_steps_publish_each_manifest_before_the_look_that_reads_it() {
     let s = halt_sandbox();
     assert_eq!(logon(&s, Some("halt"), &mut Vec::new()), 0);

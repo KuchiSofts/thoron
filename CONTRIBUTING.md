@@ -9,6 +9,8 @@ Please also read our [Code of Conduct](CODE_OF_CONDUCT.md).
   request.
 - Security problems go through the private process in [`SECURITY.md`](SECURITY.md), never through
   public issues.
+- A review of the code by someone outside the project is wanted: see "Review wanted" in
+  [`SECURITY.md`](SECURITY.md#review-wanted).
 
 ## Commit messages
 

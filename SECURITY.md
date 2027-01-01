@@ -38,6 +38,17 @@ problems.
 | Upstream Thorium patches | Thoron (above). We will coordinate with the Thorium project. Thorium's own policy is in its repository: https://github.com/Alex313031/thorium/blob/main/SECURITY.md |
 | uBlock Origin (if installed in an existing profile) | Its authors: https://github.com/gorhill/uBlock |
 
+## Review wanted
+
+The passphrase lock of the portable copy is waiting for a review by someone outside the project.
+[Issue #128](https://github.com/KuchiSofts/thoron/issues/128) says what to read and how to get the code
+without a Chromium checkout. A review of the updater or of the import from other browsers is just as
+welcome (sections 4 and 5 of the [threat model](docs/security/THREAT_MODEL.md)).
+
+A vulnerability goes through the [private report](#reporting-a-vulnerability), never in a comment on
+the issue. If you are not sure whether a finding is one, report it privately too. Design feedback,
+questions and review notes can be comments on the issue.
+
 ## How releases will be protected
 
 Every release since the first (0.1.5) has traceable builds, signed checksums, signed self-updates, built-in ad

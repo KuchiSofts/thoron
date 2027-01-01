@@ -122,9 +122,10 @@ any PC once you type it, and stay locked for anyone else who holds the drive.
 
 Status: in the Windows releases since 0.1.5. It was tested on test copies, on a second PC (a copy locked on
 one PC opened on a clean Windows with its passphrase and sign-ins intact) and on Linux end to end.
-An independent security review is still to come. An internal review of 2026-12-24 found weaknesses that
-someone who could change files on the drive, without the passphrase, could have used. Thoron 0.1.13 fixes
-them: use 0.1.13 or later with a locked copy.
+An independent security review is still to come, and
+[issue #128](https://github.com/KuchiSofts/thoron/issues/128) asks for one. An internal review of
+2026-12-24 found weaknesses that someone who could change files on the drive, without the passphrase,
+could have used. Thoron 0.1.13 fixes them: use 0.1.13 or later with a locked copy.
 
 **Known problem on Windows, in Thoron 0.1.12 and 0.1.13 (earlier ones were not tried):** the first start after a
 copy is locked resets settings Thoron protects against other programs, such as the home page, the pages opened at

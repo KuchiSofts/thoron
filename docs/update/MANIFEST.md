@@ -479,9 +479,11 @@ thoron-update-manifest example --out example.json
   signed with `--halted <the bad release's manifest>` as well: its build and Thoron versions must be above
   the halted release's, or the copies on that release would never take it, and the manifest before it
   (`--previous`) must be a halt of that release, because the good release's own manifest reads as the halt
-  does. `thoron-release release prepare` takes the same option beside `--previous-manifest <the halt>` and
-  holds the two manifests the same way; a Linux fix is asked for the update from the good release and
-  from each halted one (`--halted-update-check`, `--halted-per-user-update-check`). The procedure is in
+  does. Only that first release takes `--halted`: its renewal and the releases after it follow the fix's
+  manifest, which is no halt, and are signed with `--previous` alone. `thoron-release release prepare`
+  takes the same option beside `--previous-manifest <the halt>` and holds the two manifests the same way;
+  a Linux fix is asked for the update from the good release and from each halted one
+  (`--halted-update-check`, `--halted-per-user-update-check`). The procedure is in
   [`SECURITY_RELEASES.md`](../security/SECURITY_RELEASES.md), section 3. From Thoron 0.1.11 the About page
   of a copy on the halted release says that its version is newer than the release Thoron offers now (for
   example because it was halted) and that the fix or the next release comes through updates, and such a

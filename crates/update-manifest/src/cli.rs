@@ -29,7 +29,8 @@ reason for each are in docs/update/MANIFEST.md; this file is the reference the C
                                              writes <manifest>.sig; signs nothing a copy would refuse
                                              today, nothing that goes back from the manifest before it,
                                              and nothing with a key other than the one copies hold;
-                                             --halt signs a halt, --halted the first release after one
+                                             --halt signs a halt, --halted the first release after one;
+                                             both go with --previous
     renew     <manifest> --out <new manifest> [--valid-days 30]
                                              the same release in a new manifest: published now, a higher
                                              serial, a later expires; the release and its packages as they

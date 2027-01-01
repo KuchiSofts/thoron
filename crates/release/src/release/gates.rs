@@ -637,14 +637,17 @@ pub fn linux_update_problems(
 /// The lines of a Linux update check's evidence, by what each starts with: `thoron-qa-linux
 /// linux-browser-update-check --evidence` writes each once and in this order, and no other for a run that passed.
 /// The evidence of an update from a release before and that of a build's own update have the same lines: the second
-/// names this build on `From:` too, and its own package and program as the ones before (`Before`).
-const LINUX_UPDATE_HEADS: [&str; 9] = [
+/// names this build on `From:` too, and its own package and program as the ones before (`Before`). The value of
+/// `updater_sha256:` is `evidence_updater_problems`' to hold, as that of `binary_sha256:` is
+/// `evidence_binary_problems`'.
+const LINUX_UPDATE_HEADS: [&str; 10] = [
     "Linux update check (",
     "Copy:",
     "Variant:",
     "Build:",
     "From:",
     "binary_sha256:",
+    "updater_sha256:",
     "previous_binary_sha256:",
     "Previous package:",
     "LINUX BROWSER UPDATE CHECK:",
@@ -1555,6 +1558,57 @@ pub fn evidence_binary_problems(
                 None => Some(format!(
                     "{option} {name} names no {BINARY_FIELD} of the browser binary it ran (a tool older than ROADMAP \
                      Q.16, or one that could not read the binary): run it again on this build"
+                )),
+            }
+        })
+        .collect()
+}
+
+/// The head of the line on which the evidence of a Linux update names the updater of the package it ran on.
+const UPDATER_FIELD: &str = "updater_sha256";
+
+/// Why the evidence of a Linux update is not of the package this release ships, by its updater. The portable
+/// package's `thoron_update` is a build target of its own and no part of the `.deb`: the check runs on a package
+/// made before `prepare` (`portable-linux build --updater`), and `prepare` makes the one that ships from `updater`.
+/// An updater built again in between, or another file given to one of the two, leaves the `.deb` and the browser's
+/// program as they were, so each evidence names the SHA-256 of its package's updater (`updater_sha256`), and that
+/// must be `updater`'s. It is the updater that installs the release: an older copy hands the apply to it
+/// (docs/update/MANIFEST.md, P4.6).
+///
+/// An `updater` that cannot be read says nothing here: `linux_build_problems` refuses the release for it, under
+/// the browser gate, or under the package gate when the `.deb` cannot be read either. An evidence file that is not
+/// there or cannot be read is its own gate's to say.
+pub fn evidence_updater_problems(updater: &Path, evidence: &[(&str, Option<&Path>)]) -> Vec<String> {
+    let Ok(data) = fs::read(updater) else {
+        return Vec::new();
+    };
+    let packaged = thoron_common::sha256::hex(&thoron_common::sha256::digest(&data));
+    let head = format!("{UPDATER_FIELD}: ");
+    evidence
+        .iter()
+        .filter_map(|(option, path)| {
+            let path = (*path)?;
+            let text = report_text(path).ok()?;
+            let name = name_of(path);
+            let named: Vec<&str> = text
+                .lines()
+                .filter_map(|line| line.strip_prefix(head.as_str()))
+                .collect();
+            match named.as_slice() {
+                [found] if *found == packaged => None,
+                [_] => Some(format!(
+                    "{option} {name} was taken on a package with another {} (its {UPDATER_FIELD} is not that of the \
+                     one packaged here): make the portable package with this updater (thoron-release \
+                     portable-linux build --updater) and run the check again on it",
+                    name_of(updater)
+                )),
+                [] => Some(format!(
+                    "{option} {name} names no {UPDATER_FIELD} of the package it ran on (a thoron-qa-linux from \
+                     before that line): run the check again with this repository's thoron-qa-linux"
+                )),
+                _ => Some(format!(
+                    "{option} {name} has more than one {UPDATER_FIELD} line, so the updater of its package cannot \
+                     be told: run the check again"
                 )),
             }
         })

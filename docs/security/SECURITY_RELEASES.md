@@ -361,13 +361,17 @@ Commands are run from the repository root in the build window of
       The check has not been run on an ARM64 package: it starts the browser with its sandbox, which the
       emulation of the ARM64 smoke test cannot give. `prepare` asks every variant, so a Linux ARM64
       release waits until the check runs on an ARM64 machine (ROADMAP P3.23, P2b.5).
-      The evidence names the browser's program, not the `thoron_update` beside it, which is a build
-      target of its own. The package of the check has the updater `portable-linux build --updater` was
-      given, and the one `prepare` makes has the updater of its `--updater`, by default the out
-      folder's. The two differ when `thoron_update` is built again in between or when the two commands
-      are given different files, and `prepare` does not notice: the `.deb` and the browser's program
-      are the same. So run the checks on the out folder as it is prepared, give both commands the same
-      updater, and run the checks again after any build of `thoron_update`.
+      The evidence names the `thoron_update` of the package too (`updater_sha256`): it is a build
+      target of its own, and the `.deb` does not hold it. The package of the check has the updater
+      `portable-linux build --updater` was given, and the one `prepare` makes has the updater of its
+      `--updater`, by default the out folder's. The two differ when `thoron_update` is built again in
+      between or when the two commands are given different files, while the `.deb` and the browser's
+      program stay the same. `prepare` then refuses every evidence file of that package: make the
+      package again and run the checks again after any build of `thoron_update`. The check refuses a
+      package made without `--updater`. Two things are still not held. The launcher and the per-user
+      installer of a package are texts of the `thoron-release` that made it, so make the check's
+      package with the tool `prepare` is run with. And the `thoron_update` of the release before is
+      in no record (its browser's program is).
       From the second release of a variant on, both runs are made once more with `--previous <the last
       release's portable .tar.xz>`, `--deb <the last release's .deb>` and an `--evidence` file of
       their own: the copy in the machine is the last release's, the offer is the update `.zip` of this
@@ -385,10 +389,10 @@ Commands are run from the repository root in the build window of
       platform's `prepare` and a `prepare` that is repeated go by the same record. Each file must be
       what the check writes for a run that passed and nothing else, every line once and in its order:
       the copy its option is for, the variant and this build, the record's build, its program
-      (`binaries`) and that build's portable package, this build's program (ROADMAP **Q.16**), and last
-      `LINUX BROWSER UPDATE CHECK: PASSED`. Evidence that is given with these two options for a variant
-      no record names is refused too: they are of an update from a release before, so a record is
-      missing. A
+      (`binaries`) and that build's portable package, this build's program (ROADMAP **Q.16**), the
+      updater `prepare` packages, and last `LINUX BROWSER UPDATE CHECK: PASSED`. Evidence that is
+      given with these two options for a variant no record names is refused too: they are of an update
+      from a release before, so a record is missing. A
       record that names no programs (made before Q.16) shows nothing, so the release is refused. A record
       of an earlier version that cannot be read is refused whatever the files say, and so is a records
       folder that cannot be listed. The records are those of the checkout `prepare` runs in: run it on

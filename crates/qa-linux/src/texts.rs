@@ -324,7 +324,8 @@ of the archive itself.
 
 With --evidence (the plain run or --per-user) the run's evidence is written to a file, for a run that failed too:
 the copy (portable or per-user), the variant, the build and the version it came from, the SHA-256 of the program
-that ran after the relaunch (`binary_sha256`) and of the program before, the name of the package before, one line
+that ran after the relaunch (`binary_sha256`), that of the updater in --archive (`updater_sha256`, the package's
+Application/<version>/thoron_update), that of the program before, the name of the package before, one line
 for each problem and the verdict. With --previous it is the evidence of the update from the last release. Without
 it, it is the evidence of the build's own update: the copy is --archive itself and the offer the same package under
 the version after it, so the evidence names this build as the one it came from too, and its own program and
@@ -338,7 +339,9 @@ before it begins. thoron-release release prepare asks every Linux release for th
 --own-update-check for the plain one and --own-per-user-update-check for the one with --per-user. From a variant's
 second Linux release on it asks for the evidence of both runs with --previous too, --update-check for the plain one
 and --per-user-update-check for the one with --per-user, and holds it against its record of the last release
-(docs/perf/follow-up).
+(docs/perf/follow-up). Every one of these files must name the updater prepare packages: the updater is a build
+target of its own that the .deb does not hold (thoron-release portable-linux build --updater puts it in), and with
+--previous or --evidence an --archive without one is refused.
 
 With --badge (ROADMAP P3.33), the .deb is installed with apt instead, a copy the updater never changes: it only
 tells. Thoron starts in a window on a virtual display inside the machine (Xvfb), with UI DevTools (its toolbar and

@@ -21,7 +21,8 @@ pub(super) const NEWER: &str = "159.0.8154.1301";
 /// the package's.
 pub(super) const VARIANT: &str = "linux-x64-avx2";
 
-/// A small stand-in for the portable package: the launcher, `current`, its variant, one version folder with a link.
+/// A small stand-in for the portable package: the launcher, `current`, its variant, and one version folder with the
+/// program, the updater and a link.
 pub(super) fn package(path: &Path, link: bool) -> PathBuf {
     packed(path, OLDER, Some(VARIANT), link)
 }
@@ -31,8 +32,22 @@ pub(super) fn program_of(version: &str) -> Vec<u8> {
     format!("\x7fELF name={version}\0").into_bytes()
 }
 
+/// The updater of the stand-in package of `version`.
+pub(super) fn updater_of(version: &str) -> Vec<u8> {
+    format!("\x7fELF updater of {version}\0").into_bytes()
+}
+
 /// [`package`] of `version`, with the file `variant` when one is given.
 pub(super) fn packed(path: &Path, version: &str, variant: Option<&str>, link: bool) -> PathBuf {
+    packed_with(path, version, variant, link, true)
+}
+
+/// [`packed`] as `thoron-release portable-linux build` makes it without `--updater`: no updater beside the program.
+pub(super) fn without_updater(path: &Path, version: &str, variant: &str) -> PathBuf {
+    packed_with(path, version, Some(variant), false, false)
+}
+
+fn packed_with(path: &Path, version: &str, variant: Option<&str>, link: bool, updater: bool) -> PathBuf {
     let mut raw = Vec::new();
     {
         let mut t = tar::Writer::new(&mut raw, tar::Format::Pax);
@@ -57,6 +72,11 @@ pub(super) fn packed(path: &Path, version: &str, variant: Option<&str>, link: bo
         let mut program = tar::Header::new(&format!("ThoronPortable/Application/{version}/thoron"));
         program.mode = 0o755;
         t.add_data(&program, &program_of(version)).unwrap();
+        if updater {
+            let mut beside = tar::Header::new(&format!("ThoronPortable/Application/{version}/thoron_update"));
+            beside.mode = 0o755;
+            t.add_data(&beside, &updater_of(version)).unwrap();
+        }
         if link {
             // the real package has none; the rename keeps one
             let mut hard = tar::Header::new(&format!("ThoronPortable/Application/{version}/thoron-link"));

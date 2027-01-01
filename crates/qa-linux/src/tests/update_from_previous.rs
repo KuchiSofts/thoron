@@ -11,10 +11,14 @@ use std::path::{Path, PathBuf};
 use thoron_common::tar;
 use thoron_qa::about_updater_states_check::{bump, test_key};
 use thoron_qa::binary::bytes_sha256;
-use thoron_release::release::{follow_up as fu, linux_own_update_check_problems, linux_update_check_problems};
+use thoron_release::release::{
+    evidence_updater_problems, follow_up as fu, linux_own_update_check_problems, linux_update_check_problems,
+};
 use thoron_release::{portable_linux as pl, zip};
 
-use super::browser_update::{good, packed, program_of, NEWER as RAN_NEWER, OLDER as RAN_OLDER, VARIANT};
+use super::browser_update::{
+    good, packed, program_of, updater_of, without_updater, NEWER as RAN_NEWER, OLDER as RAN_OLDER, VARIANT,
+};
 use super::update_variant::{manifest, names_in, variants_of, SSE4};
 use super::{reader, Temp};
 use crate::browser_update::*;
@@ -123,6 +127,16 @@ fn a_package_says_its_program() {
             version: THIS.into(),
             variant: SSE4.into(),
             program_sha256: Some(bytes_sha256(&program_of(THIS))),
+            updater_sha256: Some(bytes_sha256(&updater_of(THIS))),
+        }
+    );
+    // one made without --updater holds none
+    let bare = without_updater(&tmp.path().join("bare.tar.xz"), THIS, SSE4);
+    assert_eq!(
+        package_of(&bare).unwrap(),
+        Package {
+            updater_sha256: None,
+            ..found
         }
     );
 }
@@ -143,6 +157,8 @@ fn the_copy_is_the_last_release_and_the_offer_is_this_builds_package_itself() {
             newer: THIS.into(),
             variant: SSE4.into(),
             program_sha256: bytes_sha256(&program_of(THIS)),
+            // the updater of the package that is offered, not of the copy in the machine
+            updater_sha256: bytes_sha256(&updater_of(THIS)),
             previous_sha256: bytes_sha256(&program_of(LAST)),
             // the name a release gives it, not what the file here is called
             previous_name: format!("thoron-{LAST}-{SSE4}-portable.tar.xz"),
@@ -281,6 +297,39 @@ fn a_package_that_holds_no_browser_is_no_update() {
     assert_eq!(
         update_of(&empty, &this).unwrap_err().to_string(),
         format!("empty.tar.xz has no Application/{LAST}/thoron")
+    );
+}
+
+/// The evidence names the updater of the package that is offered, and `prepare` holds it against the one it
+/// packages: a package made without `--updater` has none to name. The last release's package is not asked.
+#[test]
+fn a_package_that_holds_no_updater_is_no_update() {
+    let tmp = Temp::new("no-updater");
+    let (last, this) = pair(&tmp, VARIANT);
+    let bare = without_updater(&tmp.path().join("bare.tar.xz"), THIS, VARIANT);
+    let said = format!(
+        "bare.tar.xz has no Application/{THIS}/thoron_update: make the package with thoron-release portable-linux \
+         build --updater <the build's thoron_update>"
+    );
+    assert_eq!(update_of(&last, &bare).unwrap_err().to_string(), said);
+    assert_eq!(own_update(&bare).unwrap_err().to_string(), said);
+    // the command line's own stop, before any machine: with --previous, and with --evidence alone
+    let old_deb = deb(&tmp.path().join("last.deb"), &format!("{LAST}-1"));
+    let this_deb = deb(&tmp.path().join("this.deb"), &format!("{THIS}-1"));
+    let evidence = tmp.path().join("evidence.txt");
+    for a in [
+        options(Some(&last), &bare, &old_deb, None),
+        options(Some(&last), &bare, &old_deb, Some(&evidence)),
+        options(None, &bare, &this_deb, Some(&evidence)),
+    ] {
+        assert_eq!(settle(&a).unwrap_err().to_string(), said);
+    }
+    // a run whose program is not held asks for none
+    assert!(settle(&options(None, &bare, &this_deb, None)).unwrap().is_none());
+    let bare_last = without_updater(&tmp.path().join("bare-last.tar.xz"), LAST, VARIANT);
+    assert_eq!(
+        update_of(&bare_last, &this).unwrap().updater_sha256,
+        bytes_sha256(&updater_of(THIS))
     );
 }
 
@@ -438,6 +487,7 @@ fn a_builds_own_update_has_the_build_as_its_copy() {
         newer: THIS.into(),
         variant: SSE4.into(),
         program_sha256: program.clone(),
+        updater_sha256: bytes_sha256(&updater_of(THIS)),
         previous_sha256: program.clone(),
         // the name a release gives the package, not what the file here is called
         previous_name: format!("thoron-{THIS}-{SSE4}-portable.tar.xz"),
@@ -494,9 +544,11 @@ fn a_builds_own_update_has_the_build_as_its_copy() {
              Build: {THIS}\n\
              From: {THIS}\n\
              binary_sha256: {program}\n\
+             updater_sha256: {}\n\
              previous_binary_sha256: {program}\n\
              Previous package: thoron-{THIS}-{SSE4}-portable.tar.xz\n\
-             LINUX BROWSER UPDATE CHECK: PASSED\n"
+             LINUX BROWSER UPDATE CHECK: PASSED\n",
+            bytes_sha256(&updater_of(THIS))
         )
     );
     // an update from the last release never reads so: two packages of one version are refused
@@ -656,19 +708,21 @@ fn update() -> Update {
         newer: THIS.into(),
         variant: SSE4.into(),
         program_sha256: "ab".repeat(32),
+        updater_sha256: "ef".repeat(32),
         previous_sha256: "cd".repeat(32),
         previous_name: format!("thoron-{LAST}-{SSE4}-portable.tar.xz"),
     }
 }
 
 /// The heads of the evidence's lines, in their order.
-const HEADS: [&str; 9] = [
+const HEADS: [&str; 10] = [
     "Linux update check (",
     "Copy: ",
     "Variant: ",
     "Build: ",
     "From: ",
     "binary_sha256: ",
+    "updater_sha256: ",
     "previous_binary_sha256: ",
     "Previous package: ",
     "LINUX BROWSER UPDATE CHECK: ",
@@ -690,10 +744,12 @@ fn the_evidence_of_a_run_that_passed() {
              Build: {THIS}\n\
              From: {LAST}\n\
              binary_sha256: {}\n\
+             updater_sha256: {}\n\
              previous_binary_sha256: {}\n\
              Previous package: thoron-{LAST}-{SSE4}-portable.tar.xz\n\
              LINUX BROWSER UPDATE CHECK: PASSED\n",
             "ab".repeat(32),
+            "ef".repeat(32),
             "cd".repeat(32)
         )
     );
@@ -783,6 +839,54 @@ fn the_release_tool_s_gate_takes_the_evidence_of_the_two_runs() {
         )),
         "{found:?}"
     );
+    // the updater: what this check reads from a package is what the release tool reads from the updater it
+    // packages. The evidence of a build's own two runs on a package, and the file that went into that package
+    let archive = packed(&tmp.path().join("this.tar.xz"), THIS, Some(SSE4), false);
+    let named = own_update(&archive).unwrap();
+    for (file, per_user) in files.iter().zip([false, true]) {
+        std::fs::remove_file(file).unwrap();
+        write_evidence(file, &evidence_text(per_user, &named, &named.program_sha256, &[], &[])).unwrap();
+    }
+    let given = [
+        ("--own-update-check", Some(files[0].as_path())),
+        ("--own-per-user-update-check", Some(files[1].as_path())),
+    ];
+    let updater = tmp.path().join("thoron_update");
+    std::fs::write(&updater, updater_of(THIS)).unwrap();
+    assert_eq!(evidence_updater_problems(&updater, &given), Vec::<String>::new());
+    assert_eq!(
+        linux_own_update_check_problems(
+            SSE4,
+            THIS,
+            Some(&named.program_sha256),
+            Some(&files[0]),
+            Some(&files[1])
+        ),
+        Vec::<String>::new()
+    );
+    // the evidence of the update from the last release names the updater of the package it offers, the same one
+    let last = packed(&tmp.path().join("last.tar.xz"), LAST, Some(SSE4), false);
+    let from_last = update_of(&last, &archive).unwrap();
+    let file = tmp.path().join("from-last.txt");
+    write_evidence(
+        &file,
+        &evidence_text(false, &from_last, &from_last.program_sha256, &[], &[]),
+    )
+    .unwrap();
+    assert_eq!(
+        evidence_updater_problems(&updater, &[("--update-check", Some(file.as_path()))]),
+        Vec::<String>::new()
+    );
+    // an updater that was built again after the runs: each file is of a package that held another one
+    std::fs::write(&updater, updater_of(LAST)).unwrap();
+    let found = evidence_updater_problems(&updater, &given);
+    assert_eq!(found.len(), 2, "{found:?}");
+    for (line, front) in found.iter().zip([
+        "--own-update-check portable.txt was taken on a package with another thoron_update (",
+        "--own-per-user-update-check per-user.txt was taken on a package with another thoron_update (",
+    ]) {
+        assert!(line.starts_with(front), "{found:?}");
+    }
 }
 
 #[test]
@@ -819,9 +923,9 @@ fn the_evidence_of_a_run_that_failed_keeps_each_problem_on_one_line() {
                 .unwrap_or("Problem: ")
         })
         .collect();
-    let mut want: Vec<&str> = HEADS[..8].to_vec();
+    let mut want: Vec<&str> = HEADS[..9].to_vec();
     want.extend(["Problem: "; 4]);
-    want.push(HEADS[8]);
+    want.push(HEADS[9]);
     assert_eq!(heads, want);
     assert_eq!(
         lines_with(&text, "Problem: "),

@@ -172,6 +172,9 @@ pub struct Package {
     pub variant: String,
     /// The SHA-256 of its browser, `Application/<version>/thoron`; None when it holds no such file.
     pub program_sha256: Option<String>,
+    /// The SHA-256 of its updater, `Application/<version>/thoron_update`: the one program of the package that the
+    /// `.deb` does not bring. None when it holds no such file.
+    pub updater_sha256: Option<String>,
 }
 
 /// [`Package`] of a portable .tar.xz. One without the file `variant`, or of a variant no Linux package is made
@@ -196,14 +199,20 @@ pub fn package_of(archive: &Path) -> Result<Package> {
             pl::VARIANT_NAMES.join(", ")
         )));
     }
-    let program = format!("{}/{}/{version}/{}", pl::FOLDER, pl::BROWSER_DIR, pl::PROGRAM);
-    let program_sha256 = member_of(&members, &program)
+    let sha256_of = |program: &str| {
+        member_of(
+            &members,
+            &format!("{}/{}/{version}/{program}", pl::FOLDER, pl::BROWSER_DIR),
+        )
         .filter(|(member, _)| member.is_file())
-        .map(|(_, data)| thoron_qa::binary::bytes_sha256(data));
+        .map(|(_, data)| thoron_qa::binary::bytes_sha256(data))
+    };
+    let (program_sha256, updater_sha256) = (sha256_of(pl::PROGRAM), sha256_of(pl::UPDATER));
     Ok(Package {
         version,
         variant,
         program_sha256,
+        updater_sha256,
     })
 }
 
@@ -220,6 +229,10 @@ pub struct Update {
     pub variant: String,
     /// The SHA-256 of `Application/<newer>/thoron` of `--archive`: the program an updated copy runs.
     pub program_sha256: String,
+    /// The SHA-256 of `Application/<newer>/thoron_update` of `--archive`: the updater of the package the copy is
+    /// offered. A release's own updater installs it, an older copy hands the apply to it (docs/update/MANIFEST.md,
+    /// P4.6), so it runs in every update and the evidence names it beside the program.
+    pub updater_sha256: String,
     /// The SHA-256 of the program of the copy in the machine: `Application/<older>/thoron` of `--previous`, or the
     /// archive's own.
     pub previous_sha256: String,
@@ -243,6 +256,22 @@ fn program_sha256(file: &Path, package: &Package) -> Result<String> {
             "{} has no Application/{}/thoron",
             file_name(file),
             package.version
+        ))
+    })
+}
+
+/// The SHA-256 of the updater the package `file` holds, or that it holds none: `thoron-release portable-linux build`
+/// puts one in only with `--updater`. The package `release prepare` makes always has one, and the evidence of a run
+/// on a package without one could not be held against it.
+fn updater_sha256(file: &Path, package: &Package) -> Result<String> {
+    package.updater_sha256.clone().ok_or_else(|| {
+        value_error(format!(
+            "{} has no Application/{}/{}: make the package with thoron-release portable-linux build --updater <the \
+             build's {}>",
+            file_name(file),
+            package.version,
+            pl::UPDATER,
+            pl::UPDATER
         ))
     })
 }
@@ -274,6 +303,7 @@ pub fn update_of(previous: &Path, archive: &Path) -> Result<Update> {
     }
     Ok(Update {
         program_sha256: program_sha256(archive, &this)?,
+        updater_sha256: updater_sha256(archive, &this)?,
         previous_sha256: program_sha256(previous, &last)?,
         previous_name: pl::tar_name(&last.version, &last.variant),
         older: last.version,
@@ -308,6 +338,7 @@ pub fn own_update(archive: &Path) -> Result<Update> {
     let program = program_sha256(archive, &this)?;
     Ok(Update {
         previous_name: pl::tar_name(&this.version, &this.variant),
+        updater_sha256: updater_sha256(archive, &this)?,
         program_sha256: program.clone(),
         previous_sha256: program,
         older: this.version.clone(),
@@ -1466,9 +1497,12 @@ fn evidence_head() -> String {
 /// release (`--update-check`, `--per-user-update-check`, and after a halt the two `--halted-` ones), or of the
 /// build's own (`--own-update-check`, `--own-per-user-update-check`), which names this build on `Build:` and on
 /// `From:`, and its own package as the one before. `ran` is the SHA-256 of the program that ran after the relaunch
-/// as the machine brought it back; anything else there is written as unknown. Every problem is one line, without
-/// the texts of `private` ([`private_of`]). The verdict is passed only for a program that is known to be the
-/// package's: with another, or with none known, that is a problem here too ([`ran_problems`]).
+/// as the machine brought it back; anything else there is written as unknown. `updater_sha256` is that of the updater
+/// in `--archive`, as this PC reads it from the package: a build target of its own that the `.deb` does not hold, so
+/// `prepare` holds it against the updater it packages as it holds `binary_sha256` against the build's program. Every
+/// problem is one line, without the texts of `private` ([`private_of`]). The verdict is passed only for a program
+/// that is known to be the package's: with another, or with none known, that is a problem here too
+/// ([`ran_problems`]).
 pub fn evidence_text(per_user: bool, update: &Update, ran: &str, problems: &[String], private: &[String]) -> String {
     let unproven = if problems.is_empty() {
         ran_problems(ran, &update.program_sha256, &update.newer)
@@ -1483,6 +1517,7 @@ pub fn evidence_text(per_user: bool, update: &Update, ran: &str, problems: &[Str
         format!("Build: {}", one_line(&update.newer)),
         format!("From: {}", one_line(&update.older)),
         thoron_qa::binary::line(if is_sha256(ran) { ran } else { "" }),
+        format!("updater_sha256: {}", one_line(&update.updater_sha256)),
         format!("previous_binary_sha256: {}", one_line(&update.previous_sha256)),
         format!("Previous package: {}", one_line(&update.previous_name)),
     ];

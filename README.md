@@ -225,7 +225,7 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 <!-- roadmap:start -->
 ### 92% complete
 
-`██████████████████░░` **286 of 311** tasks done · 20 in progress · updated 2027-01-01
+`██████████████████░░` **286 of 311** tasks done · 21 in progress · updated 2027-01-01
 
 #### Phases
 
@@ -253,17 +253,17 @@ Generated from [`ROADMAP.md`](ROADMAP.md) on every change.
 #### Now
 
 - 🔄 **P2.29** Which `ThoronSetup.exe` a release of several variants carries
+- 🔄 **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names
 - 🔄 **P2b.4** Beta programme: ARM issue template and community tester checklist
 - 🔄 **P3.23** Updates from inside the browser, Linux
 - 🔄 **P3.52** After three crashed starts of a new Chromium major version the person decides about the profile before the copy goes back
 - 🔄 **P4.9** Portable passphrase encryption
-- 🔄 **P5.3** Investigate the M156 Windows CPU spike and "Unknown Hard Error" (#1313) on Thoron builds
 
 #### Up next
 
-- ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names
 - ⬜ **P2b.5** Real-device validation (Windows-on-ARM laptop, ARM64 Linux device); beta label removed
 - ⬜ **P3.55** What a halted release still owes
+- ⬜ **P5.12** Linux hardware video acceleration (VA-API) on current Ubuntu (#1231)
 
 #### Every task
 
@@ -344,7 +344,7 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 - ✅ **P2.39** The Chrome watch sees fixes the pinned build lacks when it is ahead of Chrome Stable: `thoron-audit chrome-watch` compares the pinned version with the newest Stable version only, so while the pin is an early stable build of a newer major (160.0.8195.45) it stayed quiet on 2026-12-17 to 2026-12-20, when Stable's update of the older major (159.0.8154.112) fixed bugs the pinned build did not have yet (issue #217)
 - ✅ **P2.40** The Chrome watch reads the post of a version Chrome writes in short form, and fetches the feed over HTTPS only: `parse_blog_match` looks for the newest Stable version as written, but Chrome's posts name two builds as `160.0.8195.44/.45`, so a post that names the newest Windows build only that way is not found, and the "Security release" issue lists no CVEs and cannot see an exploit in the wild (class A): the post of 2026-12-16 names 160.0.8195.45 only as `.44/.45` (its log link ends at `.44`), and issue #160, opened for 160.0.8195.45, names no post and no CVE. The feed address the workflow fetches answers with a redirect to `http://feeds.feedburner.com/GoogleChromeReleases`, so the feed comes over plain HTTP; with `&redirect=false` the same 25 posts come over HTTPS with no redirect
 - ✅ **P2.41** `thoron-build buildinfo` reads the toolchain and Chromium revision from the build
-- ⬜ **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names: the release scripts set `vs2026_install` (or use the environment `thoron-build win-env` sets up)
+- 🔄 **P2.42** Release builds with Visual Studio 2026, the toolchain Chromium 160 packages for its own builds and the build guide names: the release scripts set `vs2026_install` (or use the environment `thoron-build win-env` sets up)
 - ✅ **P2.46** The browser's own pages no longer show Chrome's logo: "About Thoron" in the settings menu still has it as its icon, which the changes of the other places (0.1.13 and P2.45) left out
 - ✅ **P2.45** The icon in the tab of a new tab page is Thoron's own: it still shows Chrome's logo in grey (`IDR_NTP_FAVICON`, `chrome/app/theme/default_*_percent/common/favicon_ntp.png`), which the change of the other places in 0.1.13 left out; the What's New page and the contextual tasks page use the same picture
 - ✅ **P2.44** (bug, Windows) An extension, a browser component or a cached package that updated while Thoron ran with full administrator rights opens again when Thoron later runs as an ordinary user. With User Account Control off, or in the built-in administrator account, Chromium unpacks each update in a Windows folder only administrators may open, and a move inside one disk keeps that folder's permissions, so every extension that updated that way then fails with `ERR_FILE_NOT_FOUND` although its files are whole

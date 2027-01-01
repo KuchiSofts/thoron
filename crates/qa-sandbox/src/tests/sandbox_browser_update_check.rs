@@ -13,11 +13,14 @@ use std::time::Duration;
 
 use base64::Engine;
 use thoron_common::pyjson::{json, Value};
-use thoron_qa::about_updater_states_check::{asks_relaunch, downloads_note, test_key, waits_its_turn, VARIANT};
+use thoron_qa::about_updater_states_check::{
+    asks_relaunch, downloads_note, test_key, waits_its_turn, SIGNED_FILES, VARIANT,
+};
 use thoron_qa::sandbox_install_check::Results;
 
 use super::fake_system::FakeSystem;
 use super::{merge, object, Temp};
+use crate::browser_update_cases::{self as cases, Case};
 use crate::logon::{self, System};
 use crate::sandbox_browser_update_check::*;
 
@@ -860,6 +863,118 @@ fn prepared(temp: &Temp, ntlm_proxy: bool) -> std::path::PathBuf {
     let work = d.join("work");
     prepare(&older, &newer, &work, &test_key(), OLDER, NEWER, None, ntlm_proxy).unwrap();
     work
+}
+
+/// The files under `folder` that are a manifest or its signature by their name, each from `folder` with `/`.
+fn signed_under(folder: &Path) -> Vec<String> {
+    fn walk(at: &Path, under: &str, found: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(at) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = format!("{under}{name}");
+            if entry.path().is_dir() {
+                walk(&entry.path(), &format!("{path}/"), found);
+            } else if name.starts_with("update.json") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(folder, "", &mut found);
+    found.sort();
+    found
+}
+
+#[test]
+fn test_what_the_key_signed_for_a_run_is_removed_from_its_work_folder() {
+    let temp = Temp::new("forget");
+    let d = temp.path();
+    let none = Vec::<String>::new();
+    // the update of an installed copy: the manifest the stand-in serves, and its signature
+    let work = prepared(&temp, false);
+    // what the copies are made from goes before the copies (out\www): a Sandbox that is still open has nothing left
+    // to copy by then
+    assert_eq!(
+        signed_folders(),
+        ["in/halt/1", "in/halt/2", "in/halt/3", "in/www", "out/www"]
+    );
+    assert_eq!(signed_under(&work), ["in/www/update.json", "in/www/update.json.sig"]);
+    assert_eq!(forget_signed(&work), none);
+    assert_eq!(signed_under(&work), none);
+    // nothing else went: the package the manifest named, and the Sandbox's configuration
+    assert_eq!(fs::read_dir(work.join("in/www")).unwrap().count(), 1);
+    assert!(work.join("thoron-test.wsb").is_file());
+    // once more, and for a work folder that was never made, there is nothing to remove and nothing to say
+    assert_eq!(forget_signed(&work), none);
+    assert_eq!(forget_signed(&d.join("never made")), none);
+    // the update of a portable copy
+    let (old_package, new_package) = (d.join("thoron-old-portable.zip"), d.join("thoron-new-portable.zip"));
+    package(&old_package, OLDER);
+    package(&new_package, NEWER);
+    let portable = d.join("work-portable");
+    prepare_portable(&old_package, &new_package, &portable, &test_key(), None).unwrap();
+    assert_eq!(
+        signed_under(&portable),
+        ["in/www/update.json", "in/www/update.json.sig"]
+    );
+    assert_eq!(forget_signed(&portable), none);
+    assert_eq!(signed_under(&portable), none);
+    // every case beside the update: what it prepares on this PC, and what the script in the Sandbox puts into
+    // out\www for the stand-in to serve (--halt does, each of its three manifests in its turn)
+    let (older, newer) = (d.join("older.exe"), d.join("newer.exe"));
+    for case in Case::ALL {
+        let work = d.join(format!("work-{}", case.name()));
+        cases::prepare(case, &older, &newer, &work, &test_key(), OLDER, NEWER, None).unwrap();
+        fs::create_dir_all(work.join("out/www")).unwrap();
+        for name in SIGNED_FILES {
+            fs::write(work.join("out/www").join(name), b"as the Sandbox left it").unwrap();
+        }
+        let signed = signed_under(&work);
+        let folders = if case == Case::Halt { 5 } else { 2 };
+        assert_eq!(signed.len(), 2 * folders, "{}: {signed:?}", case.name());
+        assert_eq!(forget_signed(&work), none, "{}", case.name());
+        assert_eq!(signed_under(&work), none, "{}", case.name());
+    }
+    // a file that is held is said by its name, as a problem of the run, and the others go all the same: a folder is
+    // in the place of the manifest the Sandbox left
+    let held = d.join("work-held");
+    fs::create_dir_all(held.join("out/www/update.json")).unwrap();
+    fs::write(held.join("out/www/update.json/held"), "x").unwrap();
+    fs::create_dir_all(held.join("in/halt/2")).unwrap();
+    fs::write(held.join("in/halt/2/update.json.sig"), "x").unwrap();
+    let left = forget_signed(&held);
+    assert_eq!(left.len(), 1, "{left:?}");
+    let said = "out/www/update.json, which the key signed for this run, could not be removed from the run's folder (";
+    assert!(left[0].starts_with(said), "{left:?}");
+    assert!(left[0].ends_with("): delete it by hand"), "{left:?}");
+    assert!(!held.join("in/halt/2/update.json.sig").exists());
+}
+
+#[test]
+fn test_a_sandbox_is_waited_for_and_one_that_stays_is_said() {
+    use std::cell::Cell;
+    // none open: nothing to wait for, whatever the grace
+    assert!(!outstays(&|| false, 0.0));
+    assert!(!outstays(&|| false, 30.0));
+    // one that never goes is said once its grace is over, and not asked for longer
+    let asked = Cell::new(0);
+    let stays = || {
+        asked.set(asked.get() + 1);
+        true
+    };
+    assert!(outstays(&stays, 0.0));
+    assert_eq!(asked.get(), 1);
+    // one that goes while it is waited for is no problem: it is looked at again after a moment
+    let asked = Cell::new(0);
+    let goes = || {
+        asked.set(asked.get() + 1);
+        asked.get() == 1
+    };
+    assert!(!outstays(&goes, 30.0));
+    assert_eq!(asked.get(), 2);
+    assert!(STILL_OPEN.starts_with("Windows Sandbox is still open after the run: close it"));
 }
 
 #[test]

@@ -507,7 +507,9 @@ fn every_user(system: &dyn System, r: &mut Ps) -> Step<()> {
 }
 
 /// Copies the `n`th manifest of `--halt` (`in\halt\<n>`) into out\www, where the stand-in serves it in place of
-/// in\www. Run only while no look runs: the manifest and its signature are two writes. Err: what threw.
+/// in\www. Run only while no look runs: the manifest and its signature are two writes. Err: what threw. out\www is
+/// a folder of this PC too (the run's work folder): `bu::signed_folders` names it, so the copy goes with the rest
+/// when the run is over.
 fn publish(system: &dyn System, n: &str) -> Step<()> {
     let out = logon::inside_path(&["out", "www"]);
     system.make_dirs(&out).map_err(|e| logon::system_message(&e))?;
@@ -1129,6 +1131,10 @@ pub fn problems(r: &Results, case: Case, older: &str, newer: &str) -> Vec<String
 
 // --- on this PC -------------------------------------------------------------------------------------------------
 
+/// The folders of the three manifests of `--halt`, from the run's work folder with `/` (`in\halt\<n>` in the
+/// Sandbox): they are written here and removed when the run is over (`bu::forget_signed`).
+pub const HALT_FOLDERS: [&str; 3] = ["in/halt/1", "in/halt/2", "in/halt/3"];
+
 /// The three manifests of `--halt`: the halt of the newer release that in\www names (in\halt\1), the newer release
 /// again after that halt (in\halt\2), and the halt of that (in\halt\3). Each is signed with `key`. Err: what threw.
 fn halt_manifests(work: &Path, installer: &Path, key: &[u8; 32], older: &str) -> Result<()> {
@@ -1173,8 +1179,11 @@ fn halt_manifests(work: &Path, installer: &Path, key: &[u8; 32], older: &str) ->
     let m3_sig = sign(&m3)?;
     let m4 = mf::halt(&m3, &good, published, &hosts, mf::DEFAULT_VALID_DAYS).map_err(st::manifest_error)?;
     let m4_sig = sign(&m4)?;
-    for (n, (raw, sig)) in [("1", (&m2, &m2_sig)), ("2", (&m3, &m3_sig)), ("3", (&m4, &m4_sig))] {
-        let folder = work.join("in/halt").join(n);
+    for (folder, (raw, sig)) in HALT_FOLDERS
+        .into_iter()
+        .zip([(&m2, &m2_sig), (&m3, &m3_sig), (&m4, &m4_sig)])
+    {
+        let folder = work.join(folder);
         std::fs::create_dir_all(&folder)?;
         std::fs::write(folder.join("update.json"), raw)?;
         std::fs::write(folder.join("update.json.sig"), sig)?;
@@ -1236,11 +1245,11 @@ pub fn run(
     Ok((found, older, newer))
 }
 
-/// The check's lines for a case run: its findings, each problem, and the verdict; the exit status.
-pub fn report(r: &Results, case: Case, older: &str, newer: &str, out: &mut dyn Write) -> u8 {
-    let found = problems(r, case, older, newer);
+/// The check's lines for a case run: its findings, each problem of `found` ([`problems`], and what the run left
+/// behind), and the verdict; the exit status.
+pub fn report(r: &Results, case: Case, older: &str, newer: &str, found: &[String], out: &mut dyn Write) -> u8 {
     let _ = writeln!(out, "{}", py::dumps_indent(&Value::Map(r.clone()), 1));
-    for problem in &found {
+    for problem in found {
         let _ = writeln!(out, "FAIL  {problem}");
     }
     let verdict = if found.is_empty() {

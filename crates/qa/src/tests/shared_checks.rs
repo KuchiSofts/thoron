@@ -361,6 +361,59 @@ fn test_the_buttons_on_one_line_are_told_apart_by_where_they_are() {
     assert_eq!(names, ["back", "star", toolbar.name.as_str(), "menu"]);
 }
 
+// the removal every update check shares (THREAT_MODEL U7)
+
+#[test]
+fn test_what_the_key_signed_is_removed_from_each_folder_of_a_run() {
+    let tmp = super::Temp::new("forget-signed");
+    let run = tmp.path().join("run");
+    let folders = ["in/www", "in/halt/1", "out/www"];
+    let names = |folder: &str| -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(run.join(folder))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    for folder in folders {
+        std::fs::create_dir_all(run.join(folder)).unwrap();
+        for name in ["update.json", "update.json.sig", "kept.zip"] {
+            std::fs::write(run.join(folder).join(name), "x").unwrap();
+        }
+    }
+    assert_eq!(SIGNED_FILES, ["update.json", "update.json.sig"]);
+    assert_eq!(forget_signed(&run, &folders), Vec::<String>::new());
+    for folder in folders {
+        assert_eq!(names(folder), ["kept.zip"], "{folder}");
+    }
+    // nothing there is no problem: a run that stopped before it signed, a folder that was never made
+    assert_eq!(forget_signed(&run, &folders), Vec::<String>::new());
+    assert_eq!(forget_signed(&run, &["never/made"]), Vec::<String>::new());
+    assert_eq!(
+        forget_signed(&tmp.path().join("no such run"), &folders),
+        Vec::<String>::new()
+    );
+    // a folder that is not named is left alone
+    std::fs::create_dir_all(run.join("elsewhere")).unwrap();
+    std::fs::write(run.join("elsewhere/update.json"), "x").unwrap();
+    assert_eq!(forget_signed(&run, &folders), Vec::<String>::new());
+    assert!(run.join("elsewhere/update.json").is_file());
+    // a file that cannot be removed is said by its name, from the run's folder, and the others go all the same: a
+    // folder is in the manifest's place here, and its signature and another folder's manifest are removed
+    std::fs::create_dir_all(run.join("in/www/update.json")).unwrap();
+    std::fs::write(run.join("in/www/update.json/held"), "x").unwrap();
+    std::fs::write(run.join("in/www/update.json.sig"), "x").unwrap();
+    std::fs::write(run.join("out/www/update.json"), "x").unwrap();
+    let left = forget_signed(&run, &folders);
+    assert_eq!(left.len(), 1, "{left:?}");
+    let said = "in/www/update.json, which the key signed for this run, could not be removed from the run's folder (";
+    assert!(left[0].starts_with(said), "{left:?}");
+    assert!(left[0].ends_with("): delete it by hand"), "{left:?}");
+    assert!(!run.join("in/www/update.json.sig").exists());
+    assert!(!run.join("out/www/update.json").exists());
+}
+
 // from qa-sandbox, which had a copy of signed() (it now uses signed_packages)
 
 #[test]

@@ -383,6 +383,32 @@ pub fn signed_release(
     Ok((raw, signature))
 }
 
+/// The two files a check writes of each manifest its key signed: the manifest and its signature.
+pub const SIGNED_FILES: [&str; 2] = ["update.json", "update.json.sig"];
+
+/// The manifests a check's key signed for a run and their signatures, removed from the run's folder `run` once the
+/// run is over, however it ended: the two files ([`SIGNED_FILES`]) in each of `folders`, which are named from `run`
+/// with `/`. With a check's `--manifest-key` the key is the release key, and a copy of the release would take what
+/// it signed from the channel's address for as long as the manifest is good, so nothing of it is kept on this PC
+/// (THREAT_MODEL U7). Returns a line for each file that is still there. Every file is tried: a manifest whose own
+/// file is held is of no use once its signature is gone. A file or a folder that is not there is no problem: the
+/// run stopped before it signed.
+pub fn forget_signed(run: &Path, folders: &[&str]) -> Vec<String> {
+    let mut left = Vec::new();
+    for folder in folders {
+        for name in SIGNED_FILES {
+            match std::fs::remove_file(run.join(folder).join(name)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => left.push(format!(
+                    "{folder}/{name}, which the key signed for this run, could not be removed from the run's folder \
+                     ({e}): delete it by hand"
+                )),
+                _ => {}
+            }
+        }
+    }
+    left
+}
+
 /// What [`certificate`] made: the key and certificate files, the SPKI hash the browser is told to trust, and the
 /// certificate itself (for a TLS server of this process).
 pub struct ServerCertificate {

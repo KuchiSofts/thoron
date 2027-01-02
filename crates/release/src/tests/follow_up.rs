@@ -1673,6 +1673,17 @@ mod check_command_tests {
     }
 
     #[test]
+    fn test_check_fails_when_the_records_folder_cannot_be_listed() {
+        let f = fixture();
+        f.repo_file("docs/perf/follow-up", "a file in place of the folder");
+        let (code, out, err) = check(&f, &[]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(err.contains("docs/perf/follow-up cannot be listed"), "{err}");
+        assert!(!out.contains("nothing is owed"), "{out}");
+        assert_eq!(check(&f, &argv!["--version", "0.1.9"]).0, 0);
+    }
+
+    #[test]
     fn test_a_release_tag_without_its_record_and_a_file_that_is_no_record_are_owed() {
         // the releases before 0.1.10 owe nothing
         let f = fixture();

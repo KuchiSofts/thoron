@@ -54,7 +54,8 @@ that was checked; the file is not kept, and the hash is not checked again.
             recorded for the variant.
     check   prints what each release owes, and ends with 1 when something is owed: an owed item, a failed
             one without a note, a record that cannot be read, or a release tag without its record.
-            --version asks for one release only.
+            If the records folder exists but cannot be listed, the check also exits with 1.
+            --version checks only the named release.
 
 The next release waits for it: `prepare` refuses a release while the newest release tag of the repository,
 or any record of a version below the one that is prepared, still owes an item, has a failed one without a

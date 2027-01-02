@@ -218,6 +218,27 @@ fn float(x: f64) -> Value {
     Value::Float(x)
 }
 
+/// A percentage cannot describe a nonzero range around a zero median. Keep the numeric zero that
+/// older readers use for the noise allowance, and mark the percentage as undefined in that case.
+fn record_spread(out: &mut Map, prefix: &str, median: f64, range: f64, floor: f64) {
+    let spread = if median != 0.0 {
+        Some(range / median.abs() * 100.0)
+    } else if range == 0.0 {
+        Some(0.0)
+    } else {
+        None
+    };
+    out.insert(
+        format!("{prefix}spread_pct").into(),
+        float(py::round(spread.unwrap_or(0.0), 1)),
+    );
+    if spread.is_none() {
+        out.insert(format!("{prefix}spread_defined").into(), json!(false));
+    }
+    let repeatable = range <= floor || spread.is_some_and(|pct| pct <= REPEATABLE_PCT);
+    out.insert(format!("{prefix}repeatable").into(), json!(repeatable));
+}
+
 /// Median and spread of `values`; repeatable when the spread is within 3 %, or when the runs are within `floor`
 /// of each other (for a measure near 0).
 pub fn summarise(values: &[f64], floor: f64) -> Result<Map> {
@@ -226,13 +247,11 @@ pub fn summarise(values: &[f64], floor: f64) -> Result<Map> {
     }
     let med = py::median(values);
     let rng = py::range(values);
-    let spread = if med != 0.0 { rng / med * 100.0 } else { 0.0 };
     let mut out = Map::new();
     out.insert("median".into(), float(py::round(med, 1)));
-    out.insert("spread_pct".into(), float(py::round(spread, 1)));
+    record_spread(&mut out, "", med, rng, floor);
     out.insert("range".into(), float(py::round(rng, 2)));
     out.insert("runs".into(), json!(values.len()));
-    out.insert("repeatable".into(), json!(spread <= REPEATABLE_PCT || rng <= floor));
     out.insert(
         "values".into(),
         Value::List(values.iter().map(|v| float(py::round(*v, 1))).collect()),
@@ -251,17 +270,12 @@ pub fn summarise_series(series: &[Vec<f64>], floor: f64) -> Result<Map> {
         .collect::<Result<Vec<f64>>>()?;
     let mid = py::median(&medians);
     let rng = py::range(&medians);
-    let spread = if mid != 0.0 { rng / mid * 100.0 } else { 0.0 };
     out.insert("series".into(), json!(series.len()));
     out.insert(
         "series_medians".into(),
         Value::List(medians.iter().map(|m| float(py::round(*m, 1))).collect()),
     );
-    out.insert("series_spread_pct".into(), float(py::round(spread, 1)));
-    out.insert(
-        "series_repeatable".into(),
-        json!(spread <= REPEATABLE_PCT || rng <= floor),
-    );
+    record_spread(&mut out, "series_", mid, rng, floor);
     Ok(out)
 }
 
@@ -272,6 +286,13 @@ pub fn to_markdown(results: &Map) -> String {
         .values()
         .any(|s| s.as_object().is_some_and(|m| m.contains_key("series_medians")));
     let field = |s: &Value, key: &str| py::str_of(s.get(key));
+    let spread = |s: &Value, prefix: &str| {
+        if s.get(format!("{prefix}spread_defined")) == Some(&json!(false)) {
+            "n/a".to_string()
+        } else {
+            format!("{} %", field(s, &format!("{prefix}spread_pct")))
+        }
+    };
     let mut first = format!(
         "# Benchmark: {} {}",
         results.get("browser").map(py::str).unwrap_or_default(),
@@ -302,12 +323,12 @@ pub fn to_markdown(results: &Map) -> String {
                 .map(|m| m.iter().map(py::str).collect())
                 .unwrap_or_default();
             out.push(format!(
-                "| {key} | {} | {} % | {} | {} | {} % | {} |",
+                "| {key} | {} | {} | {} | {} | {} | {} |",
                 field(s, "median"),
-                field(s, "spread_pct"),
+                spread(s, ""),
                 field(s, "runs"),
                 medians.join(", "),
-                field(s, "series_spread_pct"),
+                spread(s, "series_"),
                 if py::truthy_of(s.get("series_repeatable")) {
                     "yes"
                 } else {
@@ -316,9 +337,9 @@ pub fn to_markdown(results: &Map) -> String {
             ));
         } else if is_summary(s) {
             out.push(format!(
-                "| {key} | {} | {} % | {} | {} |",
+                "| {key} | {} | {} | {} | {} |",
                 field(s, "median"),
-                field(s, "spread_pct"),
+                spread(s, ""),
                 field(s, "runs"),
                 if py::truthy_of(s.get("repeatable")) {
                     "yes"
@@ -332,11 +353,14 @@ pub fn to_markdown(results: &Map) -> String {
         let floor = key.as_str().map_or(0.0, repeatable_floor);
         if floor > 0.0 && s.is_object() {
             out.push(String::new());
+            let samples = if s.get("series_medians").is_some() {
+                "series medians"
+            } else {
+                "runs"
+            };
             out.push(format!(
-                "{key} is near 0, so it also counts as repeatable when its runs are within {} of each other (they \
-                 were within {}).",
-                py::float_repr(floor),
-                s.get("range").map(py::str).unwrap_or_else(|| "?".into())
+                "{key} also counts as repeatable if the unrounded range across {samples} is at most {} percentage points.",
+                py::float_repr(floor)
             ));
         }
     }

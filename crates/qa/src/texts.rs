@@ -29,14 +29,16 @@ made, as a returning person's is), the sandbox stays on, and every page comes fr
 local server on 127.0.0.1, so nothing leaves the machine and no real profile is touched. Each value is
 measured --runs times (start-up --startup-runs times, 30 unless given), after --warmup runs that are measured and dropped (the first start of a series
 reads the program from disk and is much slower than the rest; on a PC in use it doubled the start-up time
-and the memory of 20 tabs); the report gives the median and the spread ((max - min) / median), and marks a
+and the memory of 20 tabs); the report gives the median and the spread ((max - min) / abs(median)), and marks a
 value repeatable when the spread is within 3 %. Idle CPU is a value near 0, and 3 % of 0.1 % of the
 processor is less than one timer of the browser adds, so it counts as repeatable when its runs are within
-0.1 points of the whole processor (REPEATABLE_FLOOR). The online suites (Speedometer 3, JetStream 2,
-MotionMark) are `thoron-qa-browser online-bench`.
+0.1 points of the whole processor (REPEATABLE_FLOOR). When a zero median has a nonzero range, only the
+absolute limit applies. The report shows n/a for that spread. For compatibility the JSON keeps the numeric
+zero and sets spread_defined or series_spread_defined to false. Identical zeroes have zero spread.
+The online suites (Speedometer 3, JetStream 2, MotionMark) are `thoron-qa-browser online-bench`.
 
 With --series N the whole measurement is made N times, one series after the other, and each measure also gets
-the median of each series and their spread ((max - min) / median of the medians): the suite is repeatable when
+the median of each series and their spread ((max - min) / abs(median of the medians)): the suite is repeatable when
 the medians of its series agree within 3 % (or within the floor), whatever single runs did. The release gate
 (thoron-perf-gate) compares medians, so that is the repeatability it needs; a single run on a PC in use can
 still be thrown off by other work, and the per-run spread stays in the report beside it. The overall median and

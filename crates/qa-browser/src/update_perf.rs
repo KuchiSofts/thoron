@@ -184,8 +184,8 @@ pub struct Comparison {
     pub higher_is_better: bool,
     pub before: f64,
     pub after: f64,
-    pub before_spread_pct: f64,
-    pub after_spread_pct: f64,
+    pub before_spread_pct: Option<f64>,
+    pub after_spread_pct: Option<f64>,
     pub delta: f64,
     pub change_pct: Option<f64>,
     pub verdict: Verdict,
@@ -296,13 +296,13 @@ fn as_f64(value: &Value) -> Option<f64> {
     }
 }
 
-fn spread_of(entry: &Value) -> f64 {
-    entry
-        .get("series_spread_pct")
-        .or_else(|| entry.get("spread_pct"))
-        .and_then(as_f64)
-        .unwrap_or(0.0)
-        .max(0.0)
+fn spread_of(entry: &Value) -> Option<f64> {
+    let (value, defined) = match entry.get("series_spread_pct") {
+        Some(series) => (Some(series), entry.get("series_spread_defined")),
+        None => (entry.get("spread_pct"), entry.get("spread_defined")),
+    };
+    let pct = value.and_then(as_f64).unwrap_or(0.0).max(0.0);
+    (pct != 0.0 || defined.and_then(Value::as_bool) != Some(false)).then_some(pct)
 }
 
 fn read_json(path: &Path) -> Result<Value> {
@@ -344,7 +344,7 @@ pub fn compare_metric(spec: MetricSpec, before_doc: &Value, after_doc: &Value) -
     let after = a_entry.get("median").and_then(as_f64)?;
     let before_spread_pct = spread_of(b_entry);
     let after_spread_pct = spread_of(a_entry);
-    let larger_spread = before_spread_pct.max(after_spread_pct);
+    let larger_spread = before_spread_pct.unwrap_or(0.0).max(after_spread_pct.unwrap_or(0.0));
 
     let delta = after - before;
     let change_pct = if before > 0.0 {
@@ -695,8 +695,15 @@ pub fn comparison_json(data: &ReportData) -> Value {
         m.insert("higher_is_better".into(), json!(c.higher_is_better));
         m.insert("before".into(), json!(py::round(c.before, c.decimals)));
         m.insert("after".into(), json!(py::round(c.after, c.decimals)));
-        m.insert("before_spread_pct".into(), json!(py::round(c.before_spread_pct, 1)));
-        m.insert("after_spread_pct".into(), json!(py::round(c.after_spread_pct, 1)));
+        for (side, spread) in [("before", c.before_spread_pct), ("after", c.after_spread_pct)] {
+            m.insert(
+                format!("{side}_spread_pct").into(),
+                json!(py::round(spread.unwrap_or(0.0), 1)),
+            );
+            if spread.is_none() {
+                m.insert(format!("{side}_spread_defined").into(), json!(false));
+            }
+        }
         m.insert("delta".into(), json!(py::round(c.delta, c.decimals)));
         match c.change_pct {
             Some(pct) => {
@@ -723,6 +730,7 @@ pub fn comparison_json(data: &ReportData) -> Value {
 }
 
 fn push_table(out: &mut String, heading: &str, before_label: &str, after_label: &str, rows: &[Comparison]) {
+    let spread = |pct: Option<f64>| pct.map_or_else(|| "n/a".to_string(), |v| format!("{v:.1}%"));
     out.push_str(&format!(
         "| {heading} | {before_label} | {after_label} | Change | Spread (before / after) | Result |\n"
     ));
@@ -734,15 +742,15 @@ fn push_table(out: &mut String, heading: &str, before_label: &str, after_label: 
             c.verdict.as_str().to_string()
         };
         out.push_str(&format!(
-            "| {} | {} {} | {} {} | {} | {:.1}% / {:.1}% | {} |\n",
+            "| {} | {} {} | {} {} | {} | {} / {} | {} |\n",
             c.label,
             fmt_val(c.before, c.decimals),
             c.unit,
             fmt_val(c.after, c.decimals),
             c.unit,
             fmt_change(c),
-            c.before_spread_pct,
-            c.after_spread_pct,
+            spread(c.before_spread_pct),
+            spread(c.after_spread_pct),
             status
         ));
     }

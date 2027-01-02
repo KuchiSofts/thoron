@@ -29,8 +29,8 @@ to the end. For every clip it records:
     smooth     what the browser says about decoding it (MediaCapabilities.decodingInfo: supported, smooth,
                power efficient, which means decoded by the GPU)
 
-A clip passes when it plays to the end and drops under 1 % of its frames; "power efficient" is reported, not
-required (it depends on the PC's GPU). Streaming sites feed video through Media Source Extensions, so the
+Every clip must play to the end. Video must report a positive frame count and drop under 1 % of those frames.
+"Power efficient" depends on the GPU and is reported for reference. Streaming sites feed video through Media Source Extensions, so the
 H.264 and AV1 clips are played that way too.
 
     thoron-qa-browser video-check --browser <out>\thoron.exe --work <scratch dir> [--out <report.json>]
@@ -419,7 +419,11 @@ pub fn server(folder: &Path) -> Result<Server> {
     )?)
 }
 
-/// What fails: a clip that did not play to its end, or dropped too many frames.
+pub(crate) fn valid_frame_counts(total: &Value, dropped: &Value) -> bool {
+    matches!((total.as_u64(), dropped.as_u64()), (Some(t), Some(d)) if t > 0 && d <= t)
+}
+
+/// Every video must finish and report valid frame counts below the drop limit.
 pub fn problems(results: &Map) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for (name, r) in results {
@@ -434,15 +438,22 @@ pub fn problems(results: &Map) -> Result<Vec<String>> {
                 py::str_of(how),
                 py::str(&error)
             ));
-        } else if py::truthy_of(py::get_of(r, "frames")?) {
-            // `100 * (r.get("dropped") or 0) / r["frames"]`
-            let dropped = py::or_else(py::get_of(r, "dropped")?.cloned().unwrap_or(Value::Null), json!(0));
-            let frames = py::index_of(r, "frames")?;
-            let share = py::share(&dropped, frames)?;
-            if share >= DROPPED_LIMIT {
+        } else if !AUDIO.iter().any(|(clip, ..)| name.as_str() == Some(*clip)) {
+            let (Some(frames), Some(dropped)) = (py::get_of(r, "frames")?, py::get_of(r, "dropped")?) else {
+                out.push(format!("{name}: missing frame counts"));
+                continue;
+            };
+            if !py::truthy(frames) || dropped.is_null() {
+                out.push(format!("{name}: missing or empty frame counts"));
+                continue;
+            }
+            let share = py::share(dropped, frames)?;
+            if !valid_frame_counts(frames, dropped) {
+                out.push(format!("{name}: invalid frame counts"));
+            } else if share >= DROPPED_LIMIT {
                 out.push(format!(
                     "{name}: dropped {} of {} frames ({share:.1} %)",
-                    py::str(py::index_of(r, "dropped")?),
+                    py::str(dropped),
                     py::str(frames)
                 ));
             }

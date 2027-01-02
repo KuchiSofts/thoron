@@ -36,8 +36,9 @@ back of the loop). For each clip it records:
               seconds, for comparing two browsers or two settings (never a reason to fail)
 
 A clip passes when it plays without an error, about as many frames as its rate are shown, its picture is not
-black, and at most --drops percent of its frames are dropped. With --adapter all it runs once on every graphics
-adapter chrome://gpu lists (--use-adapter-luid), so a PC with integrated and discrete graphics tests both.
+black, and at most --drops percent of its frames are dropped. Both readings must include valid frame counts.
+With --adapter all it checks each hardware adapter listed by chrome://gpu. Each requested adapter must be
+the only active GPU when playback starts.
 
 The clips are made with ffmpeg from its moving test pattern (--make-media writes them: H.264, HEVC 8 and 10 bit,
 AV1 and VP9, at 1080p and 2160p, 60 frames a second); nothing comes from the network.
@@ -161,9 +162,19 @@ fn fixed(value: f64, digits: usize) -> String {
     format!("{value:.digits$}")
 }
 
+fn validate_limits(seconds: f64, drops_pct: f64) -> Result<()> {
+    if !seconds.is_finite() || seconds <= 0.0 || !(0.0..=100.0).contains(&drops_pct) {
+        return Err(Error::Value(
+            "expected positive finite seconds and a drop limit between 0 and 100 percent".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// What is wrong with one clip's playback (`got`: what the page said, None when it could not be read).
 /// What the page said of another shape ends it with Python's error.
 pub fn clip_problems(name: &str, got: &Value, seconds: f64, drops_pct: f64) -> Result<Vec<String>> {
+    validate_limits(seconds, drops_pct)?;
     if !py::truthy(got) {
         return Ok(vec![format!("{name}: the page could not be read")]);
     }
@@ -175,7 +186,7 @@ pub fn clip_problems(name: &str, got: &Value, seconds: f64, drops_pct: f64) -> R
     }
     let mut out = Vec::new();
     let total_value = py::get_of(got, "total")?.cloned().unwrap_or_else(|| json!(0));
-    let dropped_value = py::get_of(got, "dropped")?.cloned().unwrap_or_else(|| json!(0));
+    let dropped_value = py::get_of(got, "dropped")?;
     if py::less(&total_value, &json!(FPS * seconds * 0.8))? {
         out.push(format!(
             "{name}: {} frames in {} s, not about {}",
@@ -184,16 +195,20 @@ pub fn clip_problems(name: &str, got: &Value, seconds: f64, drops_pct: f64) -> R
             py::format_g(FPS * seconds)
         ));
     }
-    if py::truthy(&total_value) {
-        let share = dropped_share(&dropped_value, &total_value)?;
-        if share > drops_pct {
+    if let Some(dropped_value) = dropped_value.filter(|_| py::truthy(&total_value)) {
+        let share = dropped_share(dropped_value, &total_value)?;
+        if !crate::video_check::valid_frame_counts(&total_value, dropped_value) {
+            out.push(format!("{name}: invalid frame counts"));
+        } else if share > drops_pct {
             out.push(format!(
                 "{name}: {} of {} frames dropped ({} %)",
-                py::str(&dropped_value),
+                py::str(dropped_value),
                 py::str(&total_value),
                 fixed(share, 1)
             ));
         }
+    } else if dropped_value.is_none() {
+        out.push(format!("{name}: missing dropped frame count"));
     }
     let bright = py::get_of(got, "bright")?.cloned().unwrap_or_else(|| json!(-1));
     if py::less(&bright, &json!(8))? {
@@ -205,37 +220,29 @@ pub fn clip_problems(name: &str, got: &Value, seconds: f64, drops_pct: f64) -> R
     Ok(out)
 }
 
+fn adapter_headers() -> &'static Regex {
+    static HEADER: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    regex(&HEADER, r"(?i)GPU\d+\s*:")
+}
+
 /// The graphics adapters chrome://gpu lists: vendor, device, LUID (for --use-adapter-luid), in use or not.
 ///
 /// chrome://gpu's text of one adapter: "GPU0 :VENDOR= 0x10de, DEVICE=0x...., ..., LUID={0,1234}, ... *ACTIVE*",
-/// one after the other with nothing between them. Python's pattern ends with a look-ahead to the next adapter or
-/// the end, which this finds by a second search.
+/// one after the other with nothing between them. Split first so a missing LUID cannot take the next GPU's.
 pub fn adapters(gpu_text: &str) -> Vec<Map> {
     static HEAD: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    static NEXT: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let head = regex(
         &HEAD,
         r"(?is)GPU(\d+)\s*:\s*VENDOR\s*=\s*0x([0-9a-f]{4}),\s*DEVICE\s*=\s*0x([0-9a-f]{4}).*?LUID\s*=\s*\{(-?\d+),\s*(\d+)\}",
     );
-    let next = regex(&NEXT, r"(?i)GPU\d+\s*:\s*VENDOR");
-    // `$` without MULTILINE: the end, or just before a last \n
-    let dollar = if gpu_text.ends_with('\n') {
-        gpu_text.len() - 1
-    } else {
-        gpu_text.len()
-    };
+    let mut starts = adapter_headers().find_iter(gpu_text).map(|m| m.start()).peekable();
     let mut out = Vec::new();
-    let mut at = 0;
-    while at <= gpu_text.len() {
-        let Some(m) = head.captures_at(gpu_text, at) else {
-            break;
+    while let Some(start) = starts.next() {
+        let row = &gpu_text[start..starts.peek().copied().unwrap_or(gpu_text.len())];
+        let Some(m) = head.captures(row) else {
+            continue;
         };
-        let end = m.get(0).map_or(at, |g| g.end());
-        let rest_end = match next.find_at(gpu_text, end) {
-            Some(n) if n.start() < dollar.max(end) => n.start(),
-            _ => dollar.max(end),
-        };
-        let rest = &gpu_text[end..rest_end.min(gpu_text.len())];
+        let rest = &row[m.get(0).unwrap().end()..];
         let vendor = m[2].to_lowercase();
         let name = VENDORS
             .iter()
@@ -246,9 +253,8 @@ pub fn adapters(gpu_text: &str) -> Vec<Map> {
         adapter.insert("vendor".into(), json!(name));
         adapter.insert("device".into(), json!(&m[3]));
         adapter.insert("luid".into(), json!(format!("{},{}", &m[4], &m[5])));
-        adapter.insert("active".into(), json!(rest.to_uppercase().contains("ACTIVE")));
+        adapter.insert("active".into(), json!(rest.to_ascii_uppercase().contains("*ACTIVE*")));
         out.push(adapter);
-        at = rest_end.max(end);
     }
     out
 }
@@ -438,6 +444,28 @@ fn read_result(ws: &mut WebSocket) -> Result<Value> {
     util::loads_or(&raw, "null")
 }
 
+/// Subtract the warmup reading only when both snapshots have consistent counters.
+pub(crate) fn count_interval(first: &Value, got: &mut Value) -> Result<()> {
+    let counts = |sample: &Value| -> Result<(u64, u64)> {
+        let total = sample.get("total").and_then(Value::as_u64);
+        let dropped = sample.get("dropped").and_then(Value::as_u64);
+        match (total, dropped) {
+            (Some(t), Some(d)) if d <= t => Ok((t, d)),
+            _ => Err(Error::Runtime("missing or invalid playback counters".into())),
+        }
+    };
+    let (total, dropped) = counts(first)?;
+    let (end, lost) = counts(got)?;
+    if end < total || lost < dropped || lost - dropped > end - total {
+        return Err(Error::Runtime("inconsistent playback counters after warmup".into()));
+    }
+    if let Value::Map(map) = got {
+        map.insert("total".into(), json!(end - total));
+        map.insert("dropped".into(), json!(lost - dropped));
+    }
+    Ok(())
+}
+
 /// One clip in a tab of its own; what the page said, with the decoder and the tree's CPU during the count.
 fn play(port: u16, site_port: u16, clip: &str, seconds: f64, root: u64) -> Result<Value> {
     let target = thoron_qa::adblock_site_switch_check::open(port, "about:blank")?;
@@ -459,17 +487,7 @@ fn play(port: u16, site_port: u16, clip: &str, seconds: f64, root: u64) -> Resul
         let mut got = read_result(&mut ws)?;
         let after = tree_cpu(root);
         let t_after = py::monotonic();
-        if !got.is_null() && !first.is_null() {
-            // `got[key] -= first.get(key, 0)`
-            for key in ["total", "dropped"] {
-                let now = py::subscript(&got, &json!(key))?;
-                let before = py::get_of(&first, key)?.cloned().unwrap_or_else(|| json!(0));
-                let left = py::sub(&now, &before)?;
-                if let Value::Map(map) = &mut got {
-                    map.insert(key.into(), left);
-                }
-            }
-        }
+        count_interval(&first, &mut got)?;
         if !got.is_null() {
             // `got.update(decoder_of(ws.events))`: the method is looked up first
             let Value::Map(map) = &mut got else {
@@ -520,6 +538,35 @@ pub fn clip_line(clip: &str, problems: &[String], shown: &Map) -> String {
     line
 }
 
+/// Keep the inventory in the report even if the requested GPU was not selected.
+pub(crate) fn record_adapters(result: &mut Map, text: &str, luid: Option<&str>, all: bool) -> Result<()> {
+    let listed = adapters(text);
+    let mut active = listed.iter().filter(|a| py::truthy_of(a.get("active")));
+    let selected = active.next();
+    let unique = selected.is_some() && active.next().is_none();
+    let mut problem = None;
+    if all || luid.is_some() {
+        let mut seen = std::collections::HashSet::new();
+        if listed.len() != adapter_headers().find_iter(text).count()
+            || listed.iter().any(|a| !seen.insert(a["luid"].as_str()))
+            || !listed.iter().any(|a| !py::str(&a["vendor"]).starts_with("Microsoft"))
+        {
+            problem = Some("chrome://gpu did not list distinct, complete hardware adapters");
+        } else if !unique || luid.is_some_and(|wanted| selected.and_then(|a| a["luid"].as_str()) != Some(wanted)) {
+            problem = Some("chrome://gpu did not confirm a single active GPU matching the selection");
+        }
+    }
+    result.insert("active".into(), selected.cloned().map_or(Value::Null, Value::Map));
+    result.insert(
+        "adapters".into(),
+        Value::List(listed.into_iter().map(Value::Map).collect()),
+    );
+    match problem {
+        Some(message) => Err(Error::Runtime(message.into())),
+        None => Ok(()),
+    }
+}
+
 /// One run of every clip on one adapter (None: the browser's own choice).
 #[allow(clippy::too_many_arguments)]
 pub fn run_adapter(
@@ -530,6 +577,7 @@ pub fn run_adapter(
     seconds: f64,
     drops: f64,
     luid: Option<&str>,
+    all: bool,
     setting: &Setting,
     out: &mut dyn Write,
 ) -> Result<Map> {
@@ -556,16 +604,7 @@ pub fn run_adapter(
     let ran = (|| -> Result<()> {
         let found = devtools_port(&profile)?;
         port = Some(found);
-        let listed = adapters(&gpu_page(found)?);
-        let active = listed
-            .iter()
-            .find(|a| py::truthy_of(a.get("active")))
-            .map_or(Value::Null, |a| Value::Map(a.clone()));
-        result.insert(
-            "adapters".into(),
-            Value::List(listed.into_iter().map(Value::Map).collect()),
-        );
-        result.insert("active".into(), active);
+        record_adapters(&mut result, &gpu_page(found)?, luid, all)?;
         for clip in clips {
             let got = play(found, site.port, clip, seconds, u64::from(proc.pid()))?;
             let problems = clip_problems(clip, &got, seconds, drops)?;
@@ -595,6 +634,7 @@ pub fn run_adapter(
             files::rmtree(&profile);
             return Err(e);
         }
+        let _ = writeln!(out, "        the run failed: {e}");
         if let Some(Value::List(all)) = result.get_mut("problems") {
             all.push(json!(format!("the run failed: {e}")));
         }
@@ -645,6 +685,7 @@ pub fn main(a: &Options, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 fn run_main(a: &Options, out: &mut dyn Write) -> Result<u8> {
+    validate_limits(a.seconds, a.drops)?;
     // a flags file the browser would read, or a setting that would give it a switch twice, stops it first
     thoron_qa::setting::refuse_flags_files(&a.browser)?;
     a.setting
@@ -666,10 +707,20 @@ fn run_main(a: &Options, out: &mut dyn Write) -> Result<u8> {
     let ran = (|| -> Result<()> {
         writeln!(out, "adapter: the browser's own choice")?;
         let first = run_adapter(
-            &a.browser, &a.work, &site, &clips, a.seconds, a.drops, None, &a.setting, out,
+            &a.browser,
+            &a.work,
+            &site,
+            &clips,
+            a.seconds,
+            a.drops,
+            None,
+            a.adapter == "all",
+            &a.setting,
+            out,
         )?;
         runs.push(first.clone());
-        if a.adapter == "all" {
+        // An invalid inventory stops the first run before any clip can be counted.
+        if a.adapter == "all" && py::truthy_of(first.get("clips")) {
             let listed = first
                 .get("adapters")
                 .and_then(Value::as_array)
@@ -699,6 +750,7 @@ fn run_main(a: &Options, out: &mut dyn Write) -> Result<u8> {
                     a.seconds,
                     a.drops,
                     Some(&luid),
+                    true,
                     &a.setting,
                     out,
                 )?);

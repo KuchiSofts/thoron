@@ -16,6 +16,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Release:** Thoron 0.1.13 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.80, signed with the release keys. [`docs/perf/follow-up/0.1.13.json`](docs/perf/follow-up/0.1.13.json) lists what it owes: the 8 hour soak and the benchmark of each variant, the speed report against 0.1.12, and the page loads. An hour's soak of each variant beside 0.1.12 passed before it went out.
 
 ### Changed
+- **Docs:** ROADMAP S.23 now links the completed speed and page-load checks for 0.1.11. The HTTP chunked decoder and ORB trials remain open.
 - **Docs:** the security policy, the contributing guide and the passphrase lock's guides point to the issue that asks for an independent review of the lock (#128).
 - **Docs:** the threat model's open question about the independent review of the passphrase lock names the issue that asks for it (#128), and ROADMAP S.2 no longer lists its closed C++ tasks as open.
 - **Docs:** the release guide sets the length of a solo soak of a Linux build, at least 6 hours, before the run is made: the settled memory of its renderers climbs by about 14 MB and falls back about every 1.75 hours, and a run of 1 hour sat at the limit either way on the packages of 0.1.14 (+9.87 and +10.74 MB per hour; the run of 6 hours read +0.74). The report of the set length is the one given to `prepare`; a run that stopped early for an outside reason is made again in full, and one that failed in any other way is looked into before any other run. ROADMAP P3.23 notes that the paired soak of a later Linux release is still to be settled.
@@ -47,6 +48,7 @@ Explanations live in the design docs under `docs/design/`.
 - **UI (Thoron 0.1.14):** the tab of a new tab page has Thoron's own mark as its icon, where it still had Chrome's logo in grey, and the footer of the payment dialog shows Thoron's name and logo, where it said "chromium" (ROADMAP P2.45).
 
 ### Fixed
+- **Release tools:** `thoron-release follow-up check` now exits with 1 if it cannot list the release records folder. It could report that nothing was owed (ROADMAP Q.9).
 - **Checks:** `thoron-qa fuzz-run` could report a clean run when a fuzzer exited early or reported no inputs. The command and both reports now flag incomplete runs and keep any findings visible (ROADMAP S.22).
 - **Checks:** The M-Notifier backup check now rejects a file that claims to be sealed but lacks a valid header or payload, or exposes test account details. The Settings check no longer accepts an unrelated page whose address contains `#manage` (ROADMAP P5.81 and P5.82).
 - **Checks:** `thoron-qa-linux linux-portable-check` closes the browser it started, not only its launcher (ROADMAP P2.9, P3.12). Since the passphrase lock the launcher waits for the browser, so ending the launcher left the browser running and the later starts on its profile failed. A browser that crashes while it closes, or stays open for 60 s, is a problem of its own now, and so is a moved copy that does not answer.

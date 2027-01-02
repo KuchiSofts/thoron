@@ -1480,6 +1480,24 @@ fn record_command(a: &Namespace, out: &mut dyn Write, err: &mut dyn Write) -> Re
     Ok(0)
 }
 
+/// Only a missing folder counts as empty. An error partway through the listing can hide a release.
+fn checked_records(repo: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let entries = match std::fs::read_dir(records_folder(repo)) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if fnmatch(&entry.file_name().to_string_lossy(), "*.json") {
+            paths.push(entry.path());
+        }
+    }
+    sort_paths(&mut paths);
+    Ok(paths)
+}
+
 /// `check`: what each release owes, and the exit status 1 when something is owed.
 fn check_command(a: &Namespace, hooks: &Hooks, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Error> {
     let repo = path_arg(a.get("--repo").unwrap_or_default());
@@ -1492,25 +1510,32 @@ fn check_command(a: &Namespace, hooks: &Hooks, out: &mut dyn Write, err: &mut dy
     }
     let tags = (hooks.release_tags)(&repo).map_err(Error::Release)?;
     // every release that owes anything (a tag without its record is said), and every record the repository holds
-    let mut versions: Vec<String> = version::released(&tags)
-        .into_iter()
-        .filter(|v| !kinds_for(v).is_empty())
-        .collect();
     let mut problems = Vec::new();
-    for path in glob(&records_folder(&repo), "*.json") {
-        let file = name_of(&path);
-        match file.strip_suffix(".json").filter(|v| is_plain_version(v)) {
-            Some(thoron) => versions.push(thoron.to_string()),
-            None => problems.push(format!("{FOLDER}/{file} is named for no Thoron version")),
+    let versions = if let Some(only) = only {
+        // The one release requested, whether or not it is tagged or has a record yet.
+        Vec::from_iter((!kinds_for(only).is_empty()).then(|| only.to_string()))
+    } else {
+        let mut versions: Vec<String> = version::released(&tags)
+            .into_iter()
+            .filter(|v| !kinds_for(v).is_empty())
+            .collect();
+        let records = checked_records(&repo).unwrap_or_else(|_| {
+            problems.push(format!(
+                "{FOLDER} cannot be listed, so what the releases owe is unknown"
+            ));
+            Vec::new()
+        });
+        for path in records {
+            let file = name_of(&path);
+            match file.strip_suffix(".json").filter(|v| is_plain_version(v)) {
+                Some(thoron) => versions.push(thoron.to_string()),
+                None => problems.push(format!("{FOLDER}/{file} is named for no Thoron version")),
+            }
         }
-    }
-    versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());
-    versions.dedup();
-    if let Some(only) = only {
-        // the one release asked for, whether or not it is tagged or has its record yet
-        versions = Vec::from_iter((!kinds_for(only).is_empty()).then(|| only.to_string()));
-        problems.clear();
-    }
+        versions.sort_by_key(|v| version::thoron_key(v).unwrap_or_default());
+        versions.dedup();
+        versions
+    };
     let mut owed = 0;
     for thoron in &versions {
         let record = match read(&repo, thoron) {

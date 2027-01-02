@@ -220,7 +220,8 @@ fn float(x: f64) -> Value {
 
 /// A percentage cannot describe a nonzero range around a zero median. Keep the numeric zero that
 /// older readers use for the noise allowance, and mark the percentage as undefined in that case.
-fn record_spread(out: &mut Map, prefix: &str, median: f64, range: f64, floor: f64) {
+/// Return the verdict before rounding so each report can keep its existing field order.
+fn record_spread(out: &mut Map, prefix: &str, median: f64, range: f64, floor: f64) -> bool {
     let spread = if median != 0.0 {
         Some(range / median.abs() * 100.0)
     } else if range == 0.0 {
@@ -235,8 +236,7 @@ fn record_spread(out: &mut Map, prefix: &str, median: f64, range: f64, floor: f6
     if spread.is_none() {
         out.insert(format!("{prefix}spread_defined").into(), json!(false));
     }
-    let repeatable = range <= floor || spread.is_some_and(|pct| pct <= REPEATABLE_PCT);
-    out.insert(format!("{prefix}repeatable").into(), json!(repeatable));
+    range <= floor || spread.is_some_and(|pct| pct <= REPEATABLE_PCT)
 }
 
 /// Median and spread of `values`; repeatable when the spread is within 3 %, or when the runs are within `floor`
@@ -249,9 +249,10 @@ pub fn summarise(values: &[f64], floor: f64) -> Result<Map> {
     let rng = py::range(values);
     let mut out = Map::new();
     out.insert("median".into(), float(py::round(med, 1)));
-    record_spread(&mut out, "", med, rng, floor);
+    let repeatable = record_spread(&mut out, "", med, rng, floor);
     out.insert("range".into(), float(py::round(rng, 2)));
     out.insert("runs".into(), json!(values.len()));
+    out.insert("repeatable".into(), json!(repeatable));
     out.insert(
         "values".into(),
         Value::List(values.iter().map(|v| float(py::round(*v, 1))).collect()),
@@ -275,7 +276,8 @@ pub fn summarise_series(series: &[Vec<f64>], floor: f64) -> Result<Map> {
         "series_medians".into(),
         Value::List(medians.iter().map(|m| float(py::round(*m, 1))).collect()),
     );
-    record_spread(&mut out, "series_", mid, rng, floor);
+    let agree = record_spread(&mut out, "series_", mid, rng, floor);
+    out.insert("series_repeatable".into(), json!(agree));
     Ok(out)
 }
 

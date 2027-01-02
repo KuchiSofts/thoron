@@ -23,6 +23,43 @@ fn test_a_clip_that_plays_to_its_end_and_drops_little_passes() {
 }
 
 #[test]
+fn playback_evidence_requires_both_video_counts() {
+    for clip in [
+        json!({"how":"ended"}),
+        json!({"how":"ended", "frames":null, "dropped":null}),
+        json!({"how":"ended", "frames":0, "dropped":0}),
+        json!({"how":"ended", "frames":240}),
+        json!({"how":"ended", "frames":240, "dropped":null}),
+        json!({"how":"ended", "frames":240, "dropped":-1}),
+        json!({"how":"ended", "frames":-1, "dropped":0}),
+        json!({"how":"ended", "frames":240.5, "dropped":0}),
+        json!({"how":"ended", "frames":240, "dropped":false}),
+    ] {
+        let mut videos = Map::new();
+        videos.insert("h264-aac.mp4".into(), clip.clone());
+        videos.insert("stream av1-aac.mp4".into(), clip.clone());
+        let bad = vc::problems(&videos).unwrap();
+        assert_eq!(bad.len(), 2, "{clip:?}");
+        assert!(bad.iter().any(|line| line.starts_with("stream av1-aac.mp4:")));
+    }
+}
+
+#[test]
+fn playback_evidence_exempts_audio_and_keeps_the_one_percent_boundary() {
+    let mut clips = results(json!({
+        "exact.mp4": {"how": "ended", "frames": 200, "dropped": 2},
+        "under.mp4": {"how": "ended", "frames": 201, "dropped": 2},
+        "zero.webm": {"how": "ended", "frames": 200, "dropped": 0}
+    }));
+    for (name, ..) in vc::AUDIO {
+        clips.insert(name.into(), json!({"how": "ended", "frames": null, "dropped": null}));
+    }
+    let bad = vc::problems(&clips).unwrap();
+    assert_eq!(bad.len(), 1);
+    assert!(bad[0].starts_with("exact.mp4: dropped 2 of 200"));
+}
+
+#[test]
 fn test_an_error_a_stall_and_dropped_frames_fail() {
     let found = vc::problems(&results(json!({
         "a.mp4": {"how": "error", "error": "DEMUXER_ERROR_NO_SUPPORTED_STREAMS"},

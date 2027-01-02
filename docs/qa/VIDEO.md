@@ -4,7 +4,14 @@
 counts the frames it
 drops. The clips are made on the PC with ffmpeg (a moving test pattern and a tone), 4 seconds each at 60
 frames a second, and a local server serves them. A clip passes when it plays to its end and drops under 1 %
-of its frames.
+of its frames. A video or stream must report a positive frame count and a valid number of dropped frames.
+Only the six audio clips can pass without these counts.
+
+For the Windows hardware matrix, `thoron-qa-browser codec-check --adapter all` reads the adapters from
+`chrome://gpu`. Each hardware adapter needs a distinct ID. When the check requests one, that ID must be the
+only active one. A missing GPU list or a list of software adapters alone fails the check. Use
+`--adapter default` to test only the browser's choice. The codec check counts frames between two readings after warmup.
+It allows up to and including `--drops` percent, which defaults to 1.
 
 ```
 thoron-qa-browser video-check --browser <out>\thoron.exe --work <scratch dir> [--out report.json]

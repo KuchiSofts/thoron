@@ -37,6 +37,101 @@ fn test_the_adapters_chrome_gpu_lists() {
 }
 
 #[test]
+fn playback_evidence_requires_the_active_marker() {
+    let listed = cc::adapters(&GPU_TEXT.replace("*ACTIVE*", "*INACTIVE*"));
+    assert!(listed.iter().all(|a| a["active"] == json!(false)));
+}
+
+#[test]
+fn playback_evidence_keeps_device_ids_on_their_own_adapter() {
+    let text = GPU_TEXT.replace("LUID={0,176604174},", "");
+    let listed = cc::adapters(&text);
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0]["vendor"], json!("AMD"));
+    assert_eq!(listed[0]["luid"], json!("0,112457"));
+}
+
+#[test]
+fn playback_evidence_requires_valid_drops_for_a_codec() {
+    for clip in [
+        json!({"total":300, "bright":127}),
+        json!({"total":300, "bright":127, "dropped":-1}),
+        json!({"total":300, "bright":127, "dropped":0.2}),
+        json!({"total":300, "bright":127, "dropped":false}),
+        json!({"total":300.5, "bright":127, "dropped":0}),
+    ] {
+        let problems = cc::clip_problems("sample", &clip, 5.0, 1.0).unwrap();
+        assert!(!problems.is_empty(), "{clip:?}");
+    }
+    let boundary = json!({"total":300, "bright":127, "dropped":3});
+    assert!(cc::clip_problems("sample", &boundary, 5.0, 1.0).unwrap().is_empty());
+}
+
+#[test]
+fn playback_evidence_matches_the_requested_adapter() {
+    let verify = |text: &str, luid| {
+        let mut report = Map::new();
+        cc::record_adapters(&mut report, text, luid, luid.is_some())?;
+        Ok::<_, thoron_qa::error::Error>(report)
+    };
+    let selected = verify(GPU_TEXT, Some("0,176604174")).unwrap();
+    assert_eq!(selected["active"]["vendor"], json!("NVIDIA"));
+    assert!(verify(GPU_TEXT, Some("0,112457")).is_err());
+    let same_vendor = GPU_TEXT.replace("0x1002", "0x10de");
+    assert!(verify(&same_vendor, Some("0,112457")).is_err());
+    assert!(verify("", Some("0,176604174")).is_err());
+    let inactive = GPU_TEXT.replace("*ACTIVE*", "");
+    assert!(verify(&inactive, Some("0,176604174")).is_err());
+    let both = GPU_TEXT.replace("32GPU2", "32 *ACTIVE*GPU2");
+    assert!(verify(&both, Some("0,176604174")).is_err());
+    assert_eq!(verify("", None).unwrap()["active"], Value::Null);
+}
+
+#[test]
+fn playback_evidence_requires_a_complete_hardware_list_for_all() {
+    for text in [
+        String::new(),
+        GPU_TEXT.replace("0x10de", "0x1414").replace("0x1002", "0x1414"),
+        GPU_TEXT.replace("LUID={0,112457}", ""),
+        GPU_TEXT.replace("0,112457", "0,176604174"),
+        GPU_TEXT.replace("32GPU2", "32 *ACTIVE*GPU2"),
+        GPU_TEXT.replace("*ACTIVE*", ""),
+    ] {
+        assert!(
+            cc::record_adapters(&mut Map::new(), &text, None, true).is_err(),
+            "{text}"
+        );
+    }
+    assert!(cc::record_adapters(&mut Map::new(), GPU_TEXT, None, true).is_ok());
+}
+
+#[test]
+fn playback_evidence_counts_only_the_measured_interval() {
+    let mut end = json!({"total":420, "dropped":2});
+    for first in [
+        Value::Null,
+        json!({"total":120}),
+        json!({"total":120, "dropped":-1}),
+        json!({"total":120, "dropped":3}),
+        json!({"total":421, "dropped":1}),
+        json!({"total":419, "dropped":0}),
+        json!({"total":1, "dropped":2}),
+    ] {
+        assert!(cc::count_interval(&first, &mut end.clone()).is_err(), "{first:?}");
+    }
+    cc::count_interval(&json!({"total":120, "dropped":2}), &mut end).unwrap();
+    assert_eq!(end, json!({"total":300, "dropped":0}));
+}
+
+#[test]
+fn playback_evidence_rejects_invalid_limits() {
+    let good = json!({"total":300, "dropped":4, "bright":125});
+    for (seconds, drops) in [(f64::NAN, 1.0), (0.0, 1.0), (5.0, f64::NAN), (5.0, 101.0)] {
+        assert!(cc::clip_problems("clip", &good, seconds, drops).is_err());
+    }
+}
+
+#[test]
 fn test_the_decoder_from_the_media_domain() {
     let events = [
         json!({"method": "Media.playerPropertiesChanged", "params": {"properties": [
@@ -208,7 +303,7 @@ fn test_answers_of_another_shape_end_as_python_ended() {
             )
             .map(|p| json!(p))
         ),
-        Ok("[]".into())
+        Ok("[\"x: invalid frame counts\"]".into())
     );
     assert_eq!(
         shown(
@@ -220,7 +315,7 @@ fn test_answers_of_another_shape_end_as_python_ended() {
             )
             .map(|p| json!(p))
         ),
-        Ok("[\"x: True frames in 5 s, not about 300\",\"x: 1 of True frames dropped (100.0 %)\"]".into())
+        Ok("[\"x: True frames in 5 s, not about 300\",\"x: invalid frame counts\"]".into())
     );
     assert_eq!(
         shown(

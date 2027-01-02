@@ -7,7 +7,7 @@
 [![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=4F46E5&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-92%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md)
 
 <a href="https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe"><img src="docs/media/download.svg" width="292" height="56" alt="Download ThoronSetup.exe for Windows 11 x64"></a>
-<a href="#demo"><img src="docs/media/tour.svg" width="216" height="56" alt="Watch the 31-second tour"></a>
+<a href="#demo"><img src="docs/media/tour.svg" width="216" height="56" alt="Watch the one-minute tour"></a>
 
 **Windows 11 x64** · Installs for your account · No administrator rights required
 
@@ -17,16 +17,22 @@
 
 ## Demo
 
-Open the shield to see what Thoron blocked. Pause blocking for one site, then turn it back on.
-In the tour, the banners and pop-up disappear from the sample article. The envelope in the toolbar
-then shows a new message without taking you away from the page.
+**One minute in Thoron 0.1.13 for Windows 11.** Follow a trail on a sample site, pause ad blocking
+and watch the banners appear. Switch protection back on, then explore the toolbar and Settings.
 
-[![Thoron shield preview. Pausing site protection brings the ads back. Restoring it clears the article.](docs/media/thoron-tour.webp)](docs/media/thoron-tour.mp4)
+[![Full Thoron window showing the shield, filter lists, mail menu, Memory Saver, site permissions and HTTPS settings.](docs/media/thoron-tour.webp)](https://github.com/KuchiSofts/thoron/raw/refs/heads/main/docs/media/thoron-tour.mp4)
 
-**[Full tour](docs/media/thoron-tour.mp4)** · [Download the MP4](https://github.com/KuchiSofts/thoron/raw/refs/heads/main/docs/media/thoron-tour.mp4) · 31 seconds · 2.6 MB · On-screen captions
+**[Download the captioned MP4](https://github.com/KuchiSofts/thoron/raw/refs/heads/main/docs/media/thoron-tour.mp4)** · 60 seconds · 3.35 MB · [Video file](docs/media/thoron-tour.mp4)
 
-The clips come from [Thoron builds](crates/demo) using a sample news site and mailbox.
-The shield has moved since the recording. [See where to find it](docs/wiki/Ad-blocking.md).
+| In the tour | Try it yourself |
+|---|---|
+| The shield shows seven blocked items on the sample page. | [Adjust blocking by site](docs/wiki/Ad-blocking.md) or [connect a mailbox](docs/wiki/Mail-notifier.md). |
+| Memory Saver releases memory from inactive tabs. | Open `chrome://settings/performance` and choose a mode. |
+| Site settings control camera and microphone access. | Review `chrome://settings/content` and [how HTTPS warnings work](docs/user/SECURE_CONNECTIONS.md). |
+
+The recording uses a fresh profile and a local sample site. The results tab summarizes the
+[0.1.12 speed and memory tests](#speed-and-memory) and [stability checks](docs/perf/follow-up/0.1.12.json).
+The [0.1.13 measurements](docs/perf/follow-up/0.1.13.json) are still pending.
 
 ## Download
 

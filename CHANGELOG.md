@@ -16,6 +16,7 @@ Explanations live in the design docs under `docs/design/`.
 - **Release:** Thoron 0.1.13 is published on GitHub (Windows x64, AVX2 and SSE4), on Chromium 160.0.8195.80, signed with the release keys. [`docs/perf/follow-up/0.1.13.json`](docs/perf/follow-up/0.1.13.json) lists what it owes: the 8 hour soak and the benchmark of each variant, the speed report against 0.1.12, and the page loads. An hour's soak of each variant beside 0.1.12 passed before it went out.
 
 ### Changed
+- **Docs:** The README now opens with Windows downloads and a captioned tour of ad blocking and mail. It links package verification, portable setup and the latest completed speed comparison (ROADMAP D.11).
 - **Docs:** ROADMAP S.23 now links the completed speed and page-load checks for 0.1.11. The HTTP chunked decoder and ORB trials remain open.
 - **Docs:** the security policy, the contributing guide and the passphrase lock's guides point to the issue that asks for an independent review of the lock (#128).
 - **Docs:** the threat model's open question about the independent review of the passphrase lock names the issue that asks for it (#128), and ROADMAP S.2 no longer lists its closed C++ tasks as open.

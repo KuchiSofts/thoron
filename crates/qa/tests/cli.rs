@@ -64,7 +64,7 @@ fn each_command_has_the_python_tools_help() {
 /// Each command's help as a fixed width prints it: its length in bytes and its FNV-1a hash.
 const HELP: [(&str, usize, u64); 5] = [
     ("cdp", 960, 0x324b351eb0a46f27),
-    ("bench", 6760, 0x0cef24f74c64143f),
+    ("bench", 7025, 0x6aaba46d90e20481),
     ("sandbox-install-check", 5317, 0x850b2c58fea35582),
     ("wsl-test-vm", 1281, 0xc0b8f0ab7a764c93),
     ("linux-package-check", 3953, 0xa0962dcd211081b8),

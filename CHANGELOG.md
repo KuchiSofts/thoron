@@ -48,6 +48,7 @@ Explanations live in the design docs under `docs/design/`.
 - **UI (Thoron 0.1.14):** the tab of a new tab page has Thoron's own mark as its icon, where it still had Chrome's logo in grey, and the footer of the payment dialog shows Thoron's name and logo, where it said "chromium" (ROADMAP P2.45).
 
 ### Fixed
+- **Benchmarks:** `thoron-qa bench` now flags CPU spikes above the absolute limit when the median is zero. The benchmark and update reports show an undefined spread as n/a (ROADMAP Q.14).
 - **Release tools:** `thoron-release follow-up check` now exits with 1 if it cannot list the release records folder. It could report that nothing was owed (ROADMAP Q.9).
 - **Checks:** `thoron-qa fuzz-run` could report a clean run when a fuzzer exited early or reported no inputs. The command and both reports now flag incomplete runs and keep any findings visible (ROADMAP S.22).
 - **Checks:** The M-Notifier backup check now rejects a file that claims to be sealed but lacks a valid header or payload, or exposes test account details. The Settings check no longer accepts an unrelated page whose address contains `#manage` (ROADMAP P5.81 and P5.82).

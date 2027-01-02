@@ -80,6 +80,45 @@ fn verdicts_and_q3_gate_follow_direction_and_noise() {
 }
 
 #[test]
+fn test_zero_median_comparison_marks_only_the_selected_spread_as_undefined() {
+    let series = json!({"idle_cpu_pct": {
+        "median": 0.0, "spread_pct": 75.0, "series_spread_pct": 0.0, "series_spread_defined": false
+    }});
+    let runs = json!({"idle_cpu_pct": {"median": 0.0, "spread_pct": 0.0, "spread_defined": false}});
+    // A spike in one run need not change any of the series medians.
+    let steady = json!({"idle_cpu_pct": {
+        "median": 0.0, "spread_pct": 0.0, "spread_defined": false, "series_spread_pct": 0.0
+    }});
+    let limit = json!({"idle_cpu_pct": {"median": 0.5, "spread_pct": 0.0}});
+    let above = json!({"idle_cpu_pct": {"median": 0.6, "spread_pct": 0.0}});
+    for (before, after, cell, missing, defined, regression) in [
+        (&series, &limit, "n/a / 0.0%", "before", "after", false),
+        (&series, &above, "n/a / 0.0%", "before", "after", true),
+        (&steady, &runs, "0.0% / n/a", "after", "before", false),
+    ] {
+        let data = build_report_data(ReportInputs {
+            before_offline: Some(before),
+            after_offline: Some(after),
+            before_online: None,
+            after_online: None,
+            before_label: None,
+            after_label: None,
+            date: "2026-12-11".into(),
+            notes: None,
+        })
+        .unwrap();
+        assert_eq!(data.offline[0].gate_regression, regression);
+        let md = render_markdown(&data, "report");
+        assert!(md.contains(&format!("| {cell} |")), "{md}");
+        let comparison = update_perf::comparison_json(&data);
+        let row = &comparison.get("offline").unwrap().as_array().unwrap()[0];
+        assert_eq!(row.get(format!("{missing}_spread_pct")), Some(&json!(0.0)));
+        assert_eq!(row.get(format!("{missing}_spread_defined")), Some(&json!(false)));
+        assert!(row.get(format!("{defined}_spread_defined")).is_none());
+    }
+}
+
+#[test]
 fn report_refuses_each_input_measured_with_a_setting_under_test() {
     let tmp = Temp::new("update-perf-setting");
     let paths = ["before-off.json", "after-off.json", "before-on.json", "after-on.json"].map(|n| tmp.0.join(n));

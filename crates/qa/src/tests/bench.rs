@@ -151,6 +151,15 @@ fn test_near_zero_measure_uses_its_floor() {
     // 0.4 points apart
 }
 
+#[test]
+fn test_zero_median_runs_use_the_unrounded_cpu_range() {
+    let floor = repeatable_floor("idle_cpu_pct");
+    for (peak, expected) in [(0.0, true), (0.1, true), (0.101, false), (5.0, false)] {
+        let s = summarise(&[0.0, 0.0, peak], floor).unwrap();
+        assert_eq!(s["repeatable"], json!(expected), "peak {peak}");
+    }
+}
+
 fn results(entries: Vec<(&str, Value)>) -> Map {
     entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
@@ -162,7 +171,10 @@ fn test_markdown_names_the_floor() {
         ("version", json!("158")),
         ("idle_cpu_pct", Value::Map(summarise(&[0.10, 0.14, 0.12], 0.1).unwrap())),
     ]));
-    assert!(md.contains("within 0.1 of each other (they were within 0.04)"), "{md}");
+    assert!(
+        md.contains("the unrounded range across runs is at most 0.1 percentage points"),
+        "{md}"
+    );
 }
 
 #[test]
@@ -177,8 +189,7 @@ fn test_markdown_names_the_floor_of_a_busy_tabs_measure() {
     ]));
     assert!(
         md.contains(
-            "idle_cpu_20_busy_tabs_pct is near 0, so it also counts as repeatable when its runs are within 0.1 \
-             of each other (they were within 0.04)."
+            "idle_cpu_20_busy_tabs_pct also counts as repeatable if the unrounded range across runs is at most 0.1 percentage points."
         ),
         "{md}"
     );
@@ -234,6 +245,46 @@ fn test_an_empty_series_among_full_ones_is_refused_as_statistics_refused_it() {
 fn test_a_measure_near_zero_uses_its_floor_across_series() {
     let s = summarise_series(&[vec![0.0, 0.1, 0.0], vec![0.1, 0.1, 0.0]], 0.1).unwrap();
     assert_eq!(s["series_repeatable"], json!(true));
+}
+
+#[test]
+fn test_zero_median_series_use_the_range_of_the_medians() {
+    let floor = repeatable_floor("idle_cpu_20_busy_tabs_pct");
+    for (peak, expected) in [(0.0, true), (0.1, true), (0.101, false), (5.0, false)] {
+        // The spike in the first series changes the range of the runs but leaves its median at zero.
+        let series = [vec![0.0, 0.0, 8.0], vec![0.0; 3], vec![peak; 3]];
+        let s = summarise_series(&series, floor).unwrap();
+        assert_eq!(s["series_repeatable"], json!(expected), "peak median {peak}");
+    }
+}
+
+#[test]
+fn test_zero_median_spread_is_distinct_from_no_variation() {
+    let zeros = summarise(&[0.0; 3], 0.1).unwrap();
+    assert_eq!(number(&zeros, "spread_pct"), 0.0);
+    assert!(!zeros.contains_key("spread_defined"));
+    let small = summarise(&[0.01, 0.02, 0.03], 0.1).unwrap();
+    assert_eq!(number(&small, "spread_pct"), 100.0);
+    assert!(!small.contains_key("spread_defined"));
+    let negative = summarise(&[-1.0, -1.0, 0.0], 0.1).unwrap();
+    assert_eq!(number(&negative, "spread_pct"), 100.0);
+    assert_eq!(negative["repeatable"], json!(false));
+
+    let runs = summarise(&[0.0, 0.0, 0.101], 0.1).unwrap();
+    assert_eq!(runs.get("spread_defined"), Some(&json!(false)));
+    assert_eq!(number(&runs, "spread_pct"), 0.0);
+    let md = to_markdown(&results(vec![("idle_cpu_pct", Value::Map(runs))]));
+    assert!(md.contains("| idle_cpu_pct | 0.0 | n/a | 3 | no |"), "{md}");
+    assert!(md.contains("unrounded range across runs"), "{md}");
+
+    // The pooled median is positive even though two of the three series have a median of zero.
+    let series = [vec![0.0, 0.0, 1.0], vec![0.0, 0.0, 1.0], vec![1.0; 3]];
+    let summary = summarise_series(&series, 0.1).unwrap();
+    assert!(!summary.contains_key("spread_defined"));
+    assert_eq!(summary.get("series_spread_defined"), Some(&json!(false)));
+    let md = to_markdown(&results(vec![("idle_cpu_pct", Value::Map(summary))]));
+    assert!(md.contains("| 100.0 % | 9 | 0.0, 0.0, 1.0 | n/a | no |"), "{md}");
+    assert!(md.contains("unrounded range across series medians"), "{md}");
 }
 
 #[test]
@@ -789,7 +840,9 @@ fn test_the_report_files_and_what_is_printed() {
         md_text.contains("| memory_20_tabs_mb | 2000.0 | 0.0 % | 3 | yes |"),
         "{md_text}"
     );
-    assert!(md_text.ends_with("idle_cpu_pct is near 0, so it also counts as repeatable when its runs are within 0.1 of each other (they were within 0.0).\n"));
+    assert!(md_text.ends_with(
+        "idle_cpu_pct also counts as repeatable if the unrounded range across runs is at most 0.1 percentage points.\n"
+    ));
 }
 
 #[test]

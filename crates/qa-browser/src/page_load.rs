@@ -44,6 +44,9 @@ in a real window, for every page of a fixed list, in each browser given.
               load and is said so: a hidden page paints nothing.
               A load that did not report a paint is not counted as one of 0 ms: the page's median is of the loads
               that did, and a page without any is left out of the browser's median and shown as - in the report.
+              The JSON records how many samples each page supplied for each median, including zero when
+              none were usable. The report lists pages with fewer cold LCP samples than requested.
+              A replay that showed another page is marked rejected and supplies no measurement.
               A replayed page whose title is a bot check's, or not the title it had when recorded, is not
               measured either, and that is said.
               A setting under test (ROADMAP Q.12): --setting <label>=<file> starts the browser of that label
@@ -67,7 +70,11 @@ in a real window, for every page of a fixed list, in each browser given.
               or when the two browsers compared were not measured with the same setting under test, or when
               the two runs were not measured with the same network setting (a replay blocks every other host
               name, --online does not, and a run without the network field counts as not blocked; run the
-              previous release again with the same tools). A release is held to it after it is out, by
+              previous release again with the same tools).
+              When either run records sample counts, the new run needs at least as many cold LCP samples
+              for each page as the previous run measured. If the previous run has no counts, the new run
+              needs the number of loads the previous run requested. Two older runs compare as before.
+              A release is held to it after it is out, by
               thoron-release follow-up record --page-load <run.json>, against the run of the release before in
               docs/perf/page-load-baseline.json. That run is read by its first browser, so give the release's
               own browser first
@@ -1233,15 +1240,20 @@ pub struct RunOptions {
 /// The navigation a run measured: follow a link to the next page and go back.
 pub const FOLLOW_LINK: &str = "follow-link";
 
-/// The medians of loads, by metric. A paint or a load event that a load did not report comes as 0: that is no
-/// measurement, so it is left out, and a metric that no load reported is not in the result.
+/// Zero means the page did not report this event. Keep the sample count even when there is no median.
+fn add_median(m: &mut Map, metric: &str, times: impl Iterator<Item = f64>) {
+    let values: Vec<f64> = times.filter(|v| v.is_finite() && *v > 0.0).collect();
+    m.insert(format!("{metric}_samples").as_str().into(), json!(values.len()));
+    if !values.is_empty() {
+        m.insert(metric.into(), json!(py::round(py::median(&values), 1)));
+    }
+}
+
+/// Each paint and the load event can have a different number of usable samples on the same page.
 pub fn medians(loads: &[Load]) -> Map {
     let mut m = Map::new();
     for metric in METRICS {
-        let values: Vec<f64> = loads.iter().map(|l| l.get(metric)).filter(|v| *v > 0.0).collect();
-        if !values.is_empty() {
-            m.insert(metric.into(), json!(py::round(py::median(&values), 1)));
-        }
+        add_median(&mut m, metric, loads.iter().map(|l| l.get(metric)));
     }
     m
 }
@@ -1600,18 +1612,11 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                         let _ = writeln!(err, "{label}: {url}: the replay shows another page: {why}");
                         site.insert("other_page".into(), json!(why));
                     } else {
-                        if !cold.is_empty() {
-                            site.insert("cold".into(), Value::Map(medians(&cold)));
-                        }
-                        if !next_loads.is_empty() {
-                            site.insert("next".into(), Value::Map(medians(&next_loads)));
-                        }
-                        let shown: Vec<f64> = backs.iter().copied().filter(|v| *v > 0.0).collect();
-                        if !shown.is_empty() {
-                            let mut back = Map::new();
-                            back.insert("shown".into(), json!(py::round(py::median(&shown), 1)));
-                            site.insert("back".into(), Value::Map(back));
-                        }
+                        site.insert("cold".into(), Value::Map(medians(&cold)));
+                        site.insert("next".into(), Value::Map(medians(&next_loads)));
+                        let mut back = Map::new();
+                        add_median(&mut back, "shown", backs.into_iter());
+                        site.insert("back".into(), Value::Map(back));
                     }
                     site.insert("prerendered".into(), json!(prerendered));
                     site.insert("prefetched".into(), json!(prefetched));
@@ -1650,12 +1655,8 @@ pub fn run(a: &RunOptions, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                         let _ = writeln!(err, "{label}: {url}: the replay shows another page: {why}");
                         site.insert("other_page".into(), json!(why));
                     } else {
-                        if !cold.is_empty() {
-                            site.insert("cold".into(), Value::Map(medians(&cold)));
-                        }
-                        if !warm.is_empty() {
-                            site.insert("warm".into(), Value::Map(medians(&warm)));
-                        }
+                        site.insert("cold".into(), Value::Map(medians(&cold)));
+                        site.insert("warm".into(), Value::Map(medians(&warm)));
                     }
                     site.insert("failed".into(), json!(failed));
                 }
@@ -1722,20 +1723,20 @@ pub fn report_of(results: &Value) -> String {
         None => String::new(),
     };
     let mut text = format!(
-        "Page loads ({mode}{how}), {pages} pages, {runs} runs each; medians in milliseconds, lower is better. A page \
-         that did not report a paint is not in that paint's median.\n\n\
+        "Page loads ({mode}{how}), {pages} pages, {runs} runs requested per page. Medians are in milliseconds. \
+         Lower is better. Each paint median includes only the loads that reported that paint.\n\n\
          | Browser | Cold FCP | Cold LCP | Cold load | Repeat FCP | Repeat LCP | Repeat load | Pages with a cold LCP \
          | Missing responses |\n\
          |---|---:|---:|---:|---:|---:|---:|---:|---:|\n"
     );
-    let cold_lcp_of = |b: &Value, url: &str| {
+    let cold_value = |b: &Value, url: &str, key: &str| {
         b.get("sites")
             .and_then(|sites| sites.get(url))
             .and_then(|site| site.get("cold"))
-            .and_then(|cold| cold.get("lcp"))
+            .and_then(|cold| cold.get(key))
             .and_then(number)
-            .filter(|lcp| *lcp > 0.0)
     };
+    let cold_lcp_of = |b: &Value, url: &str| cold_value(b, url, "lcp").filter(|lcp| *lcp > 0.0);
     // every page of the run, in the order of the first browser that has it
     let mut urls: Vec<String> = Vec::new();
     for (_, b) in browsers.iter() {
@@ -1823,22 +1824,38 @@ pub fn report_of(results: &Value) -> String {
     if urls.is_empty() {
         return text;
     }
-    text.push_str("\nCold largest contentful paint of each page, in milliseconds (-: none reported).\n\n| Page |");
+    text.push_str("\nCold largest contentful paint of each page, in milliseconds (-: none reported, rejected: replay showed another page).\n\n| Page |");
     for (label, _) in browsers.iter() {
         text.push_str(&format!(" {} |", label.to_string_lossy()));
     }
     text.push_str("\n|---|");
     text.push_str(&"---:|".repeat(browsers.len()));
     text.push('\n');
+    let mut short = String::new();
     for url in &urls {
         text.push_str(&format!("| {url} |"));
-        for (_, b) in browsers.iter() {
+        for (label, b) in browsers.iter() {
+            if b.get("sites")
+                .and_then(|sites| sites.get(url))
+                .and_then(|site| site.get("other_page"))
+                .is_some()
+            {
+                text.push_str(" rejected |");
+                continue;
+            }
             match cold_lcp_of(b, url) {
                 Some(lcp) => text.push_str(&format!(" {lcp:.0} |")),
                 None => text.push_str(" - |"),
             }
+            if let Some(n) = cold_value(b, url, "lcp_samples").filter(|n| *n < runs) {
+                short.push_str(&format!("| {url} | {} | {n}/{runs} |\n", label.to_string_lossy()));
+            }
         }
         text.push('\n');
+    }
+    if !short.is_empty() {
+        text.push_str("\nCold LCP shortfalls\n\n| Page | Browser | Used/requested |\n|---|---|---:|\n");
+        text.push_str(&short);
     }
     text
 }

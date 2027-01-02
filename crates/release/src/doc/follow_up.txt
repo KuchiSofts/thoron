@@ -39,8 +39,11 @@ that was checked; the file is not kept, and the hash is not checked again.
             record says so in a note.
             The page-load run must name the release's build (its first browser's "version", which the
             tool reads from the browser), be replayed from the recording, have loaded each page at least
-            as many times as the kept run did, and have measured every page the kept run measured; its
-            median largest contentful paint of cold loads, over those pages, must not be more than 5 %
+            as many times as the kept run did, and have measured every page the kept run measured.
+            If either run records sample counts, each of those pages must supply at least as many usable
+            cold LCP samples as in the kept run. If only the new run records counts, use the number of
+            loads requested in the kept run as the minimum. Two older runs compare as before.
+            The median largest contentful paint of cold loads over those pages must not be more than 5 %
             slower (or docs/perf/EXPLAINED.md explains page_load_cold_lcp for the version). The kept run,
             docs/perf/page-load-baseline.json, must be of the build of the newest release before this
             one whose page loads stand: passed, or not owed (0.1.10, whose run is kept by hand). A kept

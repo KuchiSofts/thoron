@@ -819,6 +819,86 @@ mod page_load_tests {
         assert_eq!(read(&f.repo.join(BASELINE)), kept);
     }
 
+    fn cold_samples(a: &str, b: &str) -> String {
+        RUN.replace("400.0", &format!("400.0, \"lcp_samples\": {a}"))
+            .replace("600.0", &format!("600.0, \"lcp_samples\": {b}"))
+    }
+
+    fn refused_samples(f: &ReleaseFixture, run: &str) {
+        let kept = read(&f.repo.join(BASELINE));
+        let (code, out, err) = record_second(f, run);
+        assert_eq!(code, 1, "{run}\n{out}{err}");
+        assert!(!err.is_empty(), "{run}\n{out}");
+        assert_eq!(page_load_state(f), "page-load owed");
+        assert_eq!(read(&f.repo.join(BASELINE)), kept);
+    }
+
+    #[test]
+    fn test_cold_lcp_samples_in_the_standalone_comparison() {
+        use crate::page_load_gate::compare;
+        use thoron_common::pyjson::loads;
+
+        let before = loads(&cold_samples("10", "10")).unwrap();
+        let short = loads(&cold_samples("9", "10")).unwrap();
+        let problems = compare(&short, &before, Some("Thoron"), 5.0);
+        assert!(problems.iter().any(|s| s.contains("cold LCP")), "{problems:?}");
+        assert!(compare(&before, &short, Some("Thoron"), 5.0).is_empty());
+    }
+
+    #[test]
+    fn test_cold_lcp_samples_against_an_older_run_without_counts() {
+        let f = owing_page_loads();
+        // The kept run asked for ten loads. One page has a median from only nine paints.
+        refused_samples(&f, &cold_samples("9", "10"));
+        // An extra attempt can make up the shortfall. The other page reported all eleven paints.
+        let extra = cold_samples("10", "11").replace("\"runs\": 10", "\"runs\": 11");
+        let (code, out, err) = record_second(&f, &extra);
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(read(&f.repo.join(BASELINE)), extra);
+    }
+
+    #[test]
+    fn test_cold_lcp_samples_must_match_or_exceed_the_previous_count_for_each_page() {
+        let f = owing_page_loads();
+        let before = cold_samples("8", "10").replace("158.0.8127.3000", "158.0.8127.2900");
+        f.repo_file(BASELINE, &before);
+        refused_samples(&f, RUN);
+        // The same total over both pages still leaves the second page one paint short.
+        refused_samples(&f, &cold_samples("9", "9"));
+        // The failure counter includes repeat visits. A failed repeat costs no cold paint.
+        let warm_failure = cold_samples("8", "10").replace("\"failed\": 0", "\"failed\": 1");
+        let (code, out, err) = record_second(&f, &warm_failure);
+        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(read(&f.repo.join(BASELINE)), warm_failure);
+    }
+
+    #[test]
+    fn test_cold_lcp_samples_require_finite_paints() {
+        let f = owing_page_loads();
+        let before = cold_samples("10", "10")
+            .replace("158.0.8127.3000", "158.0.8127.2900")
+            .replace("600.0", "1e999");
+        f.repo_file(BASELINE, &before);
+        refused_samples(&f, &cold_samples("10", "10"));
+    }
+
+    #[test]
+    fn test_cold_lcp_samples_must_be_complete_and_possible() {
+        let f = owing_page_loads();
+        let partial = cold_samples("10", "10").replacen(", \"lcp_samples\": 10", "", 1);
+        refused_samples(&f, &partial);
+        for invalid in ["0", "-1", "11", "null", "\"10\""] {
+            refused_samples(&f, &cold_samples("10", invalid));
+        }
+        let fraction = cold_samples("10", "10.5").replace("\"runs\": 10", "\"runs\": 11");
+        refused_samples(&f, &fraction);
+        // Neither an incomplete nor a fractional baseline can establish the previous count.
+        for before in [partial, cold_samples("8.5", "10")] {
+            f.repo_file(BASELINE, &before.replace("158.0.8127.3000", "158.0.8127.2900"));
+            refused_samples(&f, &cold_samples("10", "10"));
+        }
+    }
+
     #[test]
     fn test_the_run_a_release_is_compared_with_is_of_the_newest_release_whose_page_loads_stand() {
         let f = owing_page_loads();

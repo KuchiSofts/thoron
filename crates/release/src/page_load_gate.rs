@@ -143,6 +143,80 @@ pub fn lost_pages(new: &Value, previous: &Value, label: Option<&str>) -> Vec<Str
         .collect()
 }
 
+/// Older reports have medians but no counts. Once counts are present, each measured page must
+/// have one. A failed repeat visit does not reduce the number of usable cold paints.
+fn cold_samples(run: &Value, label: Option<&str>, which: &str) -> Result<Option<BTreeMap<String, u64>>, String> {
+    let Some(sites) = browser(run, label).and_then(|b| b.get("sites")).and_then(Value::as_map) else {
+        return Ok(None);
+    };
+    let counted = sites.iter().any(|(_, site)| {
+        ["cold", "warm"].iter().any(|kind| {
+            site.get(*kind).is_some_and(|metrics| {
+                ["lcp_samples", "fcp_samples", "load_samples"]
+                    .iter()
+                    .any(|key| metrics.get(*key).is_some())
+            })
+        })
+    });
+    if !counted {
+        return Ok(None);
+    }
+    let runs = run
+        .get("runs")
+        .and_then(Value::as_u64)
+        .filter(|n| *n > 0)
+        .ok_or_else(|| format!("{which} has no valid run count for its cold LCP samples"))?;
+    let mut counts = BTreeMap::new();
+    for (url, site) in sites.iter() {
+        let Some(cold) = site.get("cold") else { continue };
+        let measured = cold
+            .get("lcp")
+            .and_then(number)
+            .is_some_and(|v| v.is_finite() && v > 0.0);
+        let count = cold.get("lcp_samples").and_then(Value::as_u64);
+        match count {
+            Some(n) if measured && n > 0 && n <= runs => {
+                counts.insert(url.to_string_lossy(), n);
+            }
+            Some(0) if cold.get("lcp").is_none() => {}
+            _ => {
+                return Err(format!(
+                    "{which} has a missing or invalid cold LCP sample count for {}",
+                    url.to_string_lossy()
+                ))
+            }
+        }
+    }
+    Ok(Some(counts))
+}
+
+/// Do not let a median based on fewer paints replace a better sampled baseline. For a legacy
+/// baseline, its requested runs are the only sample target available.
+fn check_samples(previous: &Value, new: &Value, label: Option<&str>) -> Result<(), String> {
+    let before = cold_samples(previous, label, "the previous run")?;
+    let Some(now) = cold_samples(new, label, "the new run")? else {
+        return if before.is_some() {
+            Err("the new run lacks the cold LCP sample counts recorded in the previous run".into())
+        } else {
+            Ok(())
+        };
+    };
+    for page in cold_lcps(previous, label).into_keys() {
+        let required = match &before {
+            Some(counts) => counts.get(&page).copied(),
+            None => previous.get("runs").and_then(Value::as_u64).filter(|n| *n > 0),
+        }
+        .ok_or_else(|| "the previous run has no valid cold LCP sample target".to_string())?;
+        let actual = now.get(&page).copied().unwrap_or(0);
+        if actual < required {
+            return Err(format!(
+                "{page} has {actual} usable cold LCP samples in the new run, needs at least {required}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn lost_said(lost: &[String], previous: &str, new: &str) -> String {
     let shown: Vec<&str> = lost.iter().take(3).map(String::as_str).collect();
     format!(
@@ -215,6 +289,9 @@ pub fn compare(new: &Value, previous: &Value, label: Option<&str>, limit_pct: f6
     if !lost.is_empty() && !cold_lcps(new, label).is_empty() {
         return vec![lost_said(&lost, "the previous run", "the new run")];
     }
+    if let Err(problem) = check_samples(previous, new, label) {
+        return vec![problem];
+    }
     said(verdict(new, previous, label, limit_pct), limit_pct)
         .into_iter()
         .collect()
@@ -265,6 +342,8 @@ pub fn unlike(baseline: &Value, results: &Value) -> Vec<String> {
     let lost = lost_pages(results, baseline, None);
     if !lost.is_empty() {
         out.push(lost_said(&lost, "the baseline", "the release's run"));
+    } else if let Err(problem) = check_samples(baseline, results, None) {
+        out.push(problem);
     }
     out
 }

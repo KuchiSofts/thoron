@@ -244,6 +244,85 @@ fn test_a_paint_that_was_not_reported_is_not_a_measurement() {
 }
 
 #[test]
+fn test_page_samples_count_each_metric_separately_even_when_none_were_reported() {
+    let load = |fcp, lcp| pl::Load {
+        fcp,
+        lcp,
+        load: 0.0,
+        hidden: false,
+    };
+    let cold = pl::medians(&[load(50.0, 300.0), load(0.0, 0.0), load(0.0, 500.0)]);
+    assert_eq!(cold.get("fcp_samples"), Some(&json!(1)));
+    assert_eq!(cold.get("lcp_samples"), Some(&json!(2)));
+    assert_eq!(cold.get("load_samples"), Some(&json!(0)));
+    assert_eq!(cold.get("lcp").and_then(pl::number), Some(400.0));
+    assert!(cold.get("load").is_none());
+    let empty = pl::medians(&[]);
+    for key in ["fcp_samples", "lcp_samples", "load_samples"] {
+        assert_eq!(empty.get(key), Some(&json!(0)), "{key}");
+    }
+}
+
+#[test]
+fn test_page_samples_show_short_cold_paints_against_the_requested_runs() {
+    let load = |lcp| pl::Load {
+        fcp: 50.0,
+        lcp,
+        load: 700.0,
+        hidden: false,
+    };
+    let mut sites = Map::new();
+    for (url, paints) in [
+        ("https://partial.example/", [300.0, 0.0, 500.0]),
+        ("https://missing.example/", [0.0; 3]),
+    ] {
+        let mut site = Map::new();
+        site.insert("cold".into(), Value::Map(pl::medians(&paints.map(load))));
+        sites.insert(url.into(), Value::Map(site));
+    }
+    let mut browsers = Map::new();
+    browsers.insert(
+        "Thoron".into(),
+        Value::Map(pl::browser_entry("160.0.8195.1901", sites, 0)),
+    );
+    let run = written_and_read(&pl::results_of(true, 3, 2, browsers, None));
+    assert_eq!(pl::cold_lcp(&run, None), Some(400.0));
+    let report = pl::report_of(&run);
+    for (url, count) in [("partial.example", "2/3"), ("missing.example", "0/3")] {
+        assert!(
+            report.lines().any(|row| row.contains(url) && row.contains(count)),
+            "{report}"
+        );
+    }
+    assert!(report.contains("requested"), "{report}");
+}
+
+#[test]
+fn test_page_samples_distinguish_a_rejected_replay_from_a_missing_paint() {
+    let run = pyjson::loads(
+        r#"{"mode":"replay","runs":3,"pages":1,"browsers":{"Thoron":{
+            "sites":{"https://wrong.example/":{"other_page":"different title"}}}}}"#,
+    )
+    .unwrap();
+    let report = pl::report_of(&run);
+    assert!(report.contains("| https://wrong.example/ | rejected |"), "{report}");
+    assert!(!report.contains("0/3"), "{report}");
+}
+
+#[test]
+fn test_page_samples_do_not_guess_the_count_for_an_older_run() {
+    let old = pyjson::loads(
+        r#"{"mode":"replay","runs":3,"pages":1,"browsers":{"Thoron":{
+            "sites":{"https://old.example/":{"cold":{"lcp":450.0}}}}}}"#,
+    )
+    .unwrap();
+    let report = pl::report_of(&old);
+    assert!(report.contains("| https://old.example/ | 450 |"), "{report}");
+    assert!(report.contains("requested"), "{report}");
+    assert!(!report.contains("/3"), "{report}");
+}
+
+#[test]
 fn test_a_recorded_page_that_is_not_a_page_is_said() {
     assert!(pl::weak_page(Some(200), 200, 196.0, "Web browser - Wikipedia").is_empty());
     assert_eq!(

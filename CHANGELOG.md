@@ -48,6 +48,7 @@ Explanations live in the design docs under `docs/design/`.
 - **UI (Thoron 0.1.14):** the tab of a new tab page has Thoron's own mark as its icon, where it still had Chrome's logo in grey, and the footer of the payment dialog shows Thoron's name and logo, where it said "chromium" (ROADMAP P2.45).
 
 ### Fixed
+- **Benchmarks:** Page-load results now record how many usable samples went into each median. A comparison rejects a page with fewer cold LCP samples than the previous run when counts are available (ROADMAP Q.11).
 - **Benchmarks:** `thoron-qa bench` now flags CPU spikes above the absolute limit when the median is zero. The benchmark and update reports show an undefined spread as n/a (ROADMAP Q.14).
 - **Release tools:** `thoron-release follow-up check` now exits with 1 if it cannot list the release records folder. It could report that nothing was owed (ROADMAP Q.9).
 - **Checks:** `thoron-qa fuzz-run` could report a clean run when a fuzzer exited early or reported no inputs. The command and both reports now flag incomplete runs and keep any findings visible (ROADMAP S.22).

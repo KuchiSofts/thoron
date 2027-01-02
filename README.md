@@ -1,46 +1,69 @@
+<h1 align="center"><img src="docs/media/thoron-header.png" width="100%" alt="Thoron for Windows 11"></h1>
+
 <div align="center">
 
-<img src="branding/thoron/thoron-logo.svg" alt="Thoron logo" width="112" height="112">
+**A fast, secure and private browser for Windows, based on Thorium and Chromium.**
 
-# Thoron
+[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=4F46E5&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-92%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md)
 
-**A fast, secure and private browser for Windows, based on Thorium and Chromium.**<br>
-Ad blocking and a mail notifier are part of the browser, and every update is signed.
+<a href="https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe"><img src="docs/media/download.svg" width="292" height="56" alt="Download ThoronSetup.exe for Windows 11 x64"></a>
+<a href="#demo"><img src="docs/media/tour.svg" width="216" height="56" alt="Watch the 31-second tour"></a>
 
-[![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=F72F8E&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) [![Downloads](https://img.shields.io/github/downloads/KuchiSofts/thoron/total?style=flat-square&color=7B2FF7)](https://github.com/KuchiSofts/thoron/releases) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-92%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md) [![Platforms](https://img.shields.io/badge/platform-Windows%2011%20x64%20%7C%20ARM64-24292f?style=flat-square)](#platforms) [![License](https://img.shields.io/badge/license-BSD--3--Clause-24292f?style=flat-square)](LICENSE.md)
+**Windows 11 x64** · Installs for your account · No administrator rights required
 
-[Features](#features) · [Speed](#speed-and-memory) · [Screenshots](#screenshots) · [Download](#download) · [Verify](#verifying-downloads) · [Roadmap](#roadmap) · [Build](#building-from-source) · [Wiki](https://github.com/KuchiSofts/thoron/wiki) · [Get help](SUPPORT.md)
-
-<br>
-
-<img src="docs/media/thoron-adblock.gif" alt="Thoron adblock on a demo news page: the shield shows 7 blocked; its menu turns blocking off for the site, the ads come back, and one more click blocks them again">
-
-<sub>Thoron adblock on a demo page: blocking turned off for the site, the ads come back, and it is turned on again.</sub>
-
-<br><br>
-
-<a href="https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe"><img src="https://img.shields.io/badge/Download%20for%20Windows-ThoronSetup.exe-7B2FF7?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Thoron for Windows (ThoronSetup.exe)"></a>
-<a href="https://github.com/KuchiSofts/thoron/releases/latest"><img src="https://img.shields.io/badge/All%20downloads-portable%20and%20full%20installers-24292f?style=for-the-badge" alt="All downloads: portable packages and full installers"></a>
-
-<sub>Windows 11 x64 · installs for your account, no administrator rights · picks the fastest build for your processor</sub>
+[All downloads](#download) · [Verify](#verifying-downloads) · [Features](#features) · [Performance](#speed-and-memory) · [ARM64](#platforms) · [Help](#documentation)
 
 </div>
 
-> [!TIP]
-> **Thoron 0.1.13 is out** for Windows 11 x64. `ThoronSetup.exe` installs it and
-> every release after it; an installed Thoron updates itself. What is in it:
-> [release notes](https://github.com/KuchiSofts/thoron/releases/latest).
+## Demo
 
-## What Thoron is
+Open the shield to see what Thoron blocked. Pause blocking for one site, then turn it back on.
+In the tour, the banners and pop-up disappear from the sample article. The envelope in the toolbar
+then shows a new message without taking you away from the page.
 
-Thoron is an independent browser based on [Thorium](https://github.com/Alex313031/thorium) by Alex313031,
-which is built on Chromium. It keeps the speed work it inherits and adds what a browser you use every day needs: an
-ad blocker inside the browser, a mail notifier, updates that are checked before they are installed, and an
-import that brings everything over from your old browser without changing it.
+[![Thoron shield preview. Pausing site protection brings the ads back. Restoring it clears the article.](docs/media/thoron-tour.webp)](docs/media/thoron-tour.mp4)
 
-*Thoron* is the gas that thorium turns into as it decays: a browser that comes from Thorium.
+**[Full tour](docs/media/thoron-tour.mp4)** · [Download the MP4](https://github.com/KuchiSofts/thoron/raw/refs/heads/main/docs/media/thoron-tour.mp4) · 31 seconds · 2.6 MB · On-screen captions
 
-Thoron is not affiliated with or endorsed by the Thorium project or Google.
+The clips come from [Thoron builds](crates/demo) using a sample news site and mailbox.
+The shield has moved since the recording. [See where to find it](docs/wiki/Ad-blocking.md).
+
+## Download
+
+**Thoron 0.1.13 is out** for Windows 11 x64. [Read the release notes](https://github.com/KuchiSofts/thoron/releases/latest)
+or [see what changed](CHANGELOG.md).
+
+| What you need | Choose | How it works |
+|---|---|---|
+| Install on this PC | [ThoronSetup.exe](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe) | Downloads the latest compatible build and installs it for your account. |
+| Install offline | [Full installer](https://github.com/KuchiSofts/thoron/releases/latest) | Download the file ending in `-installer.exe` for the target PC. |
+| Run from a folder or USB drive | [Portable ZIP](https://github.com/KuchiSofts/thoron/releases/latest) | Unpack the file ending in `-portable.zip` and start `ThoronPortable\Thoron.exe`. The profile stays in that folder. |
+| Move an existing profile | [Import guide](docs/user/IMPORT.md) | Use the welcome page or the migration tools in the `-win-x64-tools.zip` package. |
+
+**Choosing a build by hand?** Use `win-x64-avx2` if the processor supports AVX2. Otherwise use
+`win-x64-sse4`, which requires SSE4.2. [ThoronSetup.exe](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe)
+makes the choice for you.
+
+> [!IMPORTANT]
+> Check the signature and file hash before running or unpacking a download. The Windows programs
+> do not yet carry an Authenticode signature, so SmartScreen may warn you on first launch.
+
+## Verifying downloads
+
+Download `SHA256SUMS` and `SHA256SUMS.minisig` from the [same release](https://github.com/KuchiSofts/thoron/releases/latest)
+as your file. Install [minisign](https://jedisct1.github.io/minisign/) and open PowerShell in the download folder.
+
+1. Verify the signature on the list of checksums.
+2. Compute the SHA-256 hash of your file. Replace `ThoronSetup.exe` with the exact filename if you chose another package.
+
+```powershell
+# Windows (PowerShell)
+minisign -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf   # 1. the list is genuine
+Get-FileHash .\ThoronSetup.exe -Algorithm SHA256  # 2. compare with its line
+```
+
+The signature must pass and the hash must match the entry for that filename. If either check fails
+or the file is missing from the list, stop. [Step-by-step verification](docs/wiki/Verifying-downloads.md)
 
 ## Features
 
@@ -48,168 +71,130 @@ Thoron is not affiliated with or endorsed by the Thorium project or Google.
 <tr>
 <td width="50%" valign="top">
 <img src="docs/media/icons/adblock.svg" width="28" height="28" alt=""><br>
-<b>Thoron adblock</b><br>
-Built into the browser and on by default. It reads uBlock Origin's filter lists, starts before a page's
-scripts run, and measured about 5% faster per page than uBlock Origin on real sites, with the same blocking.
-The shield in the toolbar shows what it blocked, and turns it off for a site in one click.
+<b>Block ads by site</b><br>
+Thoron blocks ads by default. The shield shows blocked requests and lets you make an exception for one site.
+<a href="docs/wiki/Ad-blocking.md">Choose filter lists</a>
 </td>
 <td width="50%" valign="top">
 <img src="docs/media/icons/mail.svg" width="28" height="28" alt=""><br>
-<b>Thoron M-Notifier</b><br>
-New mail of every Google account you are signed in to, and of any mailbox you add by address and password
-(Proton Mail through Proton Mail Bridge too), next to the address bar. It never asks for your Google password.
+<b>Check mail in the toolbar</b><br>
+M-Notifier uses your existing Gmail sign-in. Add an IMAP mailbox or use Proton Mail Bridge.
+<a href="docs/wiki/Mail-notifier.md">Set up mail</a>
 </td>
 </tr>
 <tr>
-<td valign="top">
-<img src="docs/media/icons/updates.svg" width="28" height="28" alt=""><br>
-<b>Updates you can trust</b><br>
-Thoron checks the signature of the update manifest and the SHA-256 of every download before it installs a
-new version, refuses anything older than what you have, and asks for one relaunch. An update never touches
-your profile.
-</td>
 <td valign="top">
 <img src="docs/media/icons/import.svg" width="28" height="28" alt=""><br>
-<b>Moves you in</b><br>
-Brings over bookmarks, history, passwords, settings, extensions, and your open tabs and tab groups from
-Chrome, Edge, Brave, Vivaldi, Opera, Thorium and Firefox. Your old browser is only read, never changed.
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="docs/media/icons/portable.svg" width="28" height="28" alt=""><br>
-<b>Portable</b><br>
-A package that runs from any folder or USB drive (exFAT, FAT32 or NTFS) and keeps its profile beside it. It
-updates itself like an installed Thoron. On a write-protected drive it starts nothing, so nothing is written
-to the PC instead.
+<b>Bring your tabs with you</b><br>
+Import bookmarks, history and other data without changing your old browser. Available items depend on the browser.
+<a href="docs/user/IMPORT.md">Check what transfers</a>
 </td>
 <td valign="top">
-<img src="docs/media/icons/processor.svg" width="28" height="28" alt=""><br>
-<b>The right build for your processor</b><br>
-On Windows 11 x64 the installer selects AVX2 or SSE4.2 for your processor. The portable launcher
-warns you if a package cannot run on your PC.
+<img src="docs/media/icons/updates.svg" width="28" height="28" alt=""><br>
+<b>Check every update</b><br>
+Thoron verifies the signed update manifest and the SHA-256 of each download. Use About to check for updates or return to the previous version.
+<a href="docs/user/UPDATES.md">Manage updates</a>
 </td>
 </tr>
 <tr>
 <td valign="top">
 <img src="docs/media/icons/privacy.svg" width="28" height="28" alt=""><br>
-<b>Private by default</b><br>
-No telemetry. The Google contacts a new Chromium profile makes without need are turned off, Chromium's
-Gemini parts are off, and every address Thoron connects to is listed with the reason in
-<a href="docs/security/NETWORK.md">NETWORK.md</a>.
+<b>See what connects</b><br>
+Thoron sends no telemetry. The network guide lists the services the browser contacts, why it connects and which settings control them.
+<a href="docs/security/NETWORK.md">Read the network guide</a>
 </td>
 <td valign="top">
-<img src="docs/media/icons/signed.svg" width="28" height="28" alt=""><br>
-<b>Releases you can check</b><br>
-Each release tag points to the commit used for the build. Thoron signs the checksums with minisign and audits
-upstream changes before merging them.
+<img src="docs/media/icons/portable.svg" width="28" height="28" alt=""><br>
+<b>Keep a portable profile</b><br>
+Run a separate copy from a writable folder or drive. Its profile and browser files travel together.
+<a href="docs/wiki/Portable.md">Set up a portable copy</a>
 </td>
 </tr>
 <tr>
 <td valign="top">
 <img src="docs/media/icons/video.svg" width="28" height="28" alt=""><br>
-<b>Every common video format, smoothly</b><br>
-H.264, H.265 (also 10-bit), AV1, VP9 and VP8 with AAC, Opus, Vorbis, MP3 and FLAC audio, also as streams.
-A check plays each one at 1080p and 4K at 60 frames a second: at most 1 frame in 240 dropped, decoded by the
-graphics card where the PC can (<a href="docs/qa/VIDEO.md">results</a>).
+<b>Play video</b><br>
+Thoron supports H.264, H.265, AV1, VP9 and VP8. Hardware decoding depends on your graphics card.
+<a href="docs/qa/VIDEO.md">See the playback tests</a>
 </td>
 <td valign="top">
 <img src="docs/media/icons/connect.svg" width="28" height="28" alt=""><br>
-<b>Works with your tools</b><br>
-Extensions install from the Chrome Web Store, and programs that talk to them through native messaging, such
-as a password manager or a download manager, find Thoron whether they registered for Thoron, Thorium,
-Chromium or Chrome.
+<b>Use existing extensions</b><br>
+Install extensions from the Chrome Web Store. Thoron supports native messaging for compatible password managers and download tools.
 </td>
 </tr>
 </table>
 
-## Speed and memory
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/speed-0.1.5-dark.svg">
-  <img src="docs/media/speed-0.1.5-light.svg" alt="Thoron against Thorium M156 and Chrome 158. Speedometer 3.0: Thoron 28.5, Thorium 26.8, Chrome 25.8. JetStream 2.1: Thoron 347, Thorium 349, Chrome 333. Memory with 1 tab: Thoron 299 MB, Thorium 384 MB, Chrome 343 MB. With 20 tabs: 660, 789 and 729 MB." width="100%">
-</picture>
-
-Thoron scored highest on Speedometer 3.0, which measures how quickly web apps respond: 28.5, against
-Thorium's 26.8 and Chrome's 25.8. It also used the least memory, about 85 MB less than Thorium and 45 MB less
-than Chrome with one tab and 130 MB and 70 MB less with twenty, and no processor time at idle. On JetStream and
-MotionMark the three came out even, within the spread of their own runs.
-
-Measured on one PC, one browser after the other, with Thoron's ad blocker on. Every run, the method and what it
-does not show are in the [report](docs/perf/2026-11-27-first-release.md); each release is measured against the
-one before it ([Q.9](ROADMAP.md#quality--performance-q)).
+> [!WARNING]
+> In 0.1.13, enabling or removing the portable passphrase can reset settings and remove extensions.
+> Read the [known issue and precautions](docs/user/PORTABLE_PASSPHRASE.md) before changing the lock.
+> The [independent review](https://github.com/KuchiSofts/thoron/issues/128) is still open.
 
 ## Screenshots
 
-<div align="center">
+<a href="docs/media/thoron-adblock-dashboard.png"><img src="docs/media/thoron-adblock-dashboard.png" width="49%" alt="Thoron adblock overview showing protection status and rule counts"></a>
+<a href="docs/media/thoron-adblock-lists.png"><img src="docs/media/thoron-adblock-lists.png" width="49%" alt="Filter lists with their enabled state and rule counts"></a>
 
-<img src="docs/media/thoron-m-notifier.gif" alt="Thoron M-Notifier: a new message arrives, the envelope shows 1, and its menu lists the newest messages of a made-up mailbox">
+Open `chrome://adblock` to inspect protection status, active rules and exceptions.
+[Shield recording](docs/media/thoron-adblock.gif) · [Mail recording](docs/media/thoron-m-notifier.gif)
 
-<sub>Thoron M-Notifier: a new message arrives and its menu lists the newest mail (a test mailbox with made-up messages).</sub>
+## Speed and memory
 
-<br><br>
+The [latest completed comparison](docs/perf/2026-12-25-0.1.11-to-0.1.12.md) ran both releases
+on the same PC. All eight differences fell within the variation measured across runs.
+[Measurements for 0.1.13](docs/perf/follow-up/0.1.13.json) are still pending.
 
-<img src="docs/media/thoron-adblock-dashboard.png" alt="chrome://adblock, the Overview tab" width="49%">
-<img src="docs/media/thoron-adblock-lists.png" alt="chrome://adblock, the Filter lists tab" width="49%">
+| Measure | 0.1.11 | 0.1.12 |
+|---|---:|---:|
+| Start-up with one profile | 288.5 ms | 298.6 ms |
+| Memory with one tab | 270.8 MB | 270.1 MB |
+| Memory with 20 tabs | 626.3 MB | 634.1 MB |
+| Speedometer 3.0 | 31.8 runs/min | 31.3 runs/min |
 
-<sub>The ad blocker's dashboard at <code>chrome://adblock</code>: the overview and the filter lists.</sub>
-
-</div>
-
-## Download
-
-**[Download ThoronSetup.exe](https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe)**,
-or pick a file from the [latest release](https://github.com/KuchiSofts/thoron/releases/latest). Every
-release has:
-
-| File | What it is |
-|---|---|
-| `ThoronSetup.exe` | A small installer that always installs the newest release. The one link that stays valid. |
-| `thoron-<version>-<variant>-installer.exe` | The full installer of that release, for a PC with no network or for a version kept on file. |
-| `thoron-<version>-<variant>-portable.zip` | The portable package: unpack it anywhere and start `Thoron.exe`. |
-| `thoron-<version>-win-x64-tools.zip` | Small tools to run beside Thoron: they bring a whole Thorium profile, open tabs and Chrome's saved passwords over ([how](docs/user/IMPORT.md)), take a Thorium portable folder over, and move an install from before the program rename over. |
-| `SHA256SUMS`, `SHA256SUMS.minisig` | The checksums of every file, and their signature. |
-
-Thoron installs for your Windows account, without administrator rights, and offers to import from your other
-browser. After that it updates itself; you can also look for an update on its About page or turn automatic
-updates off, and from 0.1.12 go back there to the release it ran before (a portable copy from 0.1.13). The [wiki](https://github.com/KuchiSofts/thoron/wiki) walks through installing, importing,
-updating and the portable package.
-
-Thoron has its own version numbers (the first public release is **0.1.5**); the About page shows it with the Chromium
-version it is built on. What changed in each version is in the [changelog](CHANGELOG.md).
-
-## Verifying downloads
-
-Each release has `SHA256SUMS` and its signature `SHA256SUMS.minisig`, made with Thoron's minisign key:
-
-```
-RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf
-```
-
-Check both: the signature proves that `SHA256SUMS` comes from Thoron, and the checksum proves that your file
-is the one it lists. Use [minisign](https://jedisct1.github.io/minisign/) and PowerShell on Windows.
-
-```powershell
-# Windows (PowerShell)
-minisign -Vm SHA256SUMS -P RWRDocGSocH5oNG44mARtklr1fwkUNQ5SaVcmWu0TCRkf196n/H6Wruf   # 1. the list is genuine
-Get-FileHash .\thoron-<version>-win-x64-avx2-installer.exe -Algorithm SHA256  # 2. compare with its line
-```
-
-Use the exact name of your download in the second command. If the signature fails, the filename is missing
-from the signed list or the checksum differs, stop before installing or unpacking the file.
-
-Windows programs are not Authenticode-signed yet, so SmartScreen warns the first time you run the installer.
-Verify the download as shown above, then choose **More info** and **Run anyway**.
+[All eight measures and charts](docs/perf/2026-12-25-0.1.11-to-0.1.12.md) · [Video playback tests](docs/qa/VIDEO.md) · [Earlier browser comparison](docs/perf/2026-11-27-first-release.md)
 
 ## Platforms
 
-| Platform | When | Packages |
+| Windows 11 | Status | Packages |
 |---|---|---|
-| Windows 11 x64 (AMD and Intel) | **Available**: 0.1.13 | `ThoronSetup.exe`, the full installer, the portable `.zip` |
-| Windows 11 ARM64 | Beta (not published yet) | `ThoronSetup-arm64.exe`, the full installer and the portable `.zip` |
+| x64 (AMD and Intel) | **Available**: 0.1.13 | Online installer, full installers and portable ZIPs |
+| ARM64 | Unpublished beta | [Real-device testing](docs/qa/ARM_BETA_CHECKLIST.md) |
 
-Thoron targets Windows 11 only. ARM64 stays in beta until it passes tests on real devices.
-Linux product work is [on hold](ROADMAP.md#on-hold). Linux still runs infrastructure checks.
+Thoron targets Windows 11 only. Linux product work is [on hold](ROADMAP.md#on-hold).
+Linux still runs infrastructure checks.
+
+## Documentation
+
+| Start here | Guides |
+|---|---|
+| Use Thoron | [Wiki](https://github.com/KuchiSofts/thoron/wiki) · [Install](docs/user/INSTALL.md) · [Import](docs/user/IMPORT.md) · [Updates and rollback](docs/user/UPDATES.md) |
+| Get help | [Troubleshooting](docs/wiki/Troubleshooting.md) · [Questions](https://github.com/KuchiSofts/thoron/discussions/categories/q-a) · [Report a bug](https://github.com/KuchiSofts/thoron/issues/new?template=bug-report.yml) |
+| Get involved | [Ideas](https://github.com/KuchiSofts/thoron/discussions/categories/ideas) · [Contributing](CONTRIBUTING.md) · [Build](#building-from-source) · [Roadmap](#roadmap) |
+
+## What Thoron is
+
+Thoron is an independent browser by KuchiSofts, based on [Thorium](https://github.com/Alex313031/thorium)
+by Alex313031 and Chromium by The Chromium Authors. It is not affiliated with or endorsed by the
+Thorium project or Google.
+
+## Building from source
+
+The [Windows 11 build guide](docs/build/WINDOWS.md) covers the toolchain, source, build and smoke test.
+See [build times](docs/build/BUILD_BUDGET.md) for measurements and [the source layout](source/README.md)
+for Thoron's patches on a pinned upstream commit. The [Linux build notes](docs/build/LINUX.md) remain
+available for reference.
+
+The repository's own tools are written in Rust ([roadmap, R](ROADMAP.md#rust-tools-r)): a Cargo workspace in
+[`crates/`](crates), with a few libraries pinned in `Cargo.lock`. They need no Python of their own; Chromium's own
+build still runs Python (gn, grit and its scripts) and brings one, as the build guides say. Measured against their
+last Python versions on the same tasks, they finish 1.2 to 16 times sooner and most use 1.3 to 24 times less memory
+([report](docs/perf/2026-12-11-python-and-rust.md)).
+
+```shell
+cargo test --workspace                           # the tools and their tests
+cargo run -q -p thoron-docs -- check --private   # docs, links, house style and private data
+cargo run -q -p thoron-audit -- binary-policy    # no prebuilt or proprietary binaries
+```
 
 ## Roadmap
 
@@ -638,37 +623,6 @@ Generated from [ROADMAP.md](ROADMAP.md), where each task has its owner, its cond
 
 </details>
 <!-- roadmap:end -->
-
-## Building from source
-
-The [Windows 11 build guide](docs/build/WINDOWS.md) covers the toolchain, source, build and smoke test.
-See [build times](docs/build/BUILD_BUDGET.md) for measurements and [the source layout](source/README.md)
-for Thoron's patches on a pinned upstream commit. The [Linux build notes](docs/build/LINUX.md) remain
-available for reference.
-
-The repository's own tools are written in Rust ([roadmap, R](ROADMAP.md#rust-tools-r)): a Cargo workspace in
-[`crates/`](crates), with a few libraries pinned in `Cargo.lock`. They need no Python of their own; Chromium's own
-build still runs Python (gn, grit and its scripts) and brings one, as the build guides say. Measured against their
-last Python versions on the same tasks, they finish 1.2 to 16 times sooner and most use 1.3 to 24 times less memory
-([report](docs/perf/2026-12-11-python-and-rust.md)).
-
-```shell
-cargo test --workspace                           # the tools and their tests
-cargo run -q -p thoron-docs -- check --private   # docs, links, house style and private data
-cargo run -q -p thoron-audit -- binary-policy    # no prebuilt or proprietary binaries
-```
-
-The pictures in this README are recorded from a build with [`thoron-demo`](crates/demo),
-on a new profile and a made-up local site.
-
-## Documentation
-
-- [Wiki](https://github.com/KuchiSofts/thoron/wiki): installing, importing, updates, the portable package,
-  ad blocking, the mail notifier, privacy, troubleshooting.
-- User guides: [install](docs/user/INSTALL.md), [import](docs/user/IMPORT.md),
-  [updates and rollback](docs/user/UPDATES.md), [portable passphrase](docs/user/PORTABLE_PASSPHRASE.md).
-- [Changelog](CHANGELOG.md), [roadmap](ROADMAP.md), and the network endpoints Thoron contacts
-  ([NETWORK.md](docs/security/NETWORK.md)).
 
 ## Security
 

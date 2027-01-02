@@ -15,6 +15,31 @@ missing.
 | Control Flow Guard | An indirect call may only go to the start of a real function, not into the middle of one | `IMAGE_DLLCHARACTERISTICS_GUARD_CF` and the load configuration's `IMAGE_GUARD_CF_INSTRUMENTED`: the code must really carry the checks |
 | Hardware shadow stacks (CET) | The processor keeps a second copy of every return address; an overwritten one stops the program instead of returning where the attacker wants | `IMAGE_DLLCHARACTERISTICS_EX_CET_COMPAT` in the debug directory (x64; ARM64 has no CET) |
 
+## Windows x64 checks for 0.1.13
+
+On 2027-01-02 we checked the published [0.1.13 downloads](https://github.com/KuchiSofts/thoron/releases/tag/v0.1.13)
+for build `160.0.8195.8001`. The [signature on the checksum list](../../README.md#verifying-downloads)
+verified. All nine files on the list matched their SHA-256 hashes. Both build records pointed to the source
+commit for the release tag.
+
+| Download | What passed |
+|---|---|
+| AVX2 and SSE4.2 portable packages | The ZIP and extracted folder audits, the application file check and the Windows binary checks on 16 programs and libraries per package. |
+| Web installer and both offline installers | All three installer executables passed the Windows binary checks. The build number in the web installer matched both build records. |
+| Tools archive | All seven programs passed the Windows binary checks. |
+
+Both copies of `chrome.dll` matched the hashes in the [release record](../perf/follow-up/0.1.13.json).
+The binary checks read the architecture, dependencies and protection flags from the files. The three CET
+exceptions listed below still apply. The offline installer check covers the outer executable only.
+
+To repeat the checks, verify the signed list first. Run `thoron-release portable audit --package <path>` on each ZIP
+and its extracted folder, then `thoron-release package-audit --platform win --dir <path>` on its application folder.
+Use `thoron-release pe-check --folder <folder> --variant <variant>` for each package, each installer in a
+folder of its own, and the extracted tools. Use `win-x64-avx2` for AVX2 and `win-x64-sse4` for SSE4.2 and
+the shared files.
+
+These checks did not start the browser, installers or tools. Speed and stability require separate runs.
+
 ## What 0.1.5 has
 
 Measured on 2026-12-15 on the files of the published release:

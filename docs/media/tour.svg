@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="216" height="56" viewBox="0 0 216 56" role="img" aria-labelledby="title">
-  <title id="title">Watch the one-minute tour</title>
+  <title id="title">Watch the 66-second tour</title>
   <rect x="1" y="1" width="214" height="54" rx="12" fill="#151937" stroke="#848CC7"/>
   <circle cx="31" cy="28" r="12" fill="none" stroke="#A5CFFF" stroke-width="1.8"/>
   <path d="M28 22v12l9-6Z" fill="#A5CFFF"/>
   <text x="55" y="34" fill="#FFF" font-family="Segoe UI,Arial,sans-serif" font-weight="600" font-size="17">Tour video</text>
-  <text x="153" y="34" fill="#A5CFFF" font-family="Segoe UI,Arial,sans-serif" font-size="16">60 s</text>
+  <text x="153" y="34" fill="#A5CFFF" font-family="Segoe UI,Arial,sans-serif" font-size="16">66 s</text>
 </svg>

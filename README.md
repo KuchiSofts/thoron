@@ -7,7 +7,7 @@
 [![Checks](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KuchiSofts/thoron/actions/workflows/checks.yml) [![Release](https://img.shields.io/github/v/release/KuchiSofts/thoron?style=flat-square&color=4F46E5&label=release)](https://github.com/KuchiSofts/thoron/releases/latest) <!-- progress-badge:start -->[![Roadmap progress](https://img.shields.io/badge/roadmap-92%25-7B2FF7?style=flat-square)](#roadmap)<!-- progress-badge:end --> [![Chromium](https://img.shields.io/badge/Chromium-160.0.8195.80-24292f?style=flat-square)](CHANGELOG.md)
 
 <a href="https://github.com/KuchiSofts/thoron/releases/latest/download/ThoronSetup.exe"><img src="docs/media/download.svg" width="292" height="56" alt="Download ThoronSetup.exe for Windows 11 x64"></a>
-<a href="#demo"><img src="docs/media/tour.svg" width="216" height="56" alt="Watch the one-minute tour"></a>
+<a href="#demo"><img src="docs/media/tour.svg" width="216" height="56" alt="Watch the 66-second tour"></a>
 
 **Windows 11 x64** · Installs for your account · No administrator rights required
 
@@ -17,12 +17,12 @@
 
 ## Demo
 
-**One minute in Thoron 0.1.13 for Windows 11.** Follow a trail on a sample site, pause ad blocking
+**Explore Thoron 0.1.13 on Windows 11.** Follow a trail on a sample site, pause ad blocking
 and watch the banners appear. Switch protection back on, then explore the toolbar and Settings.
 
 [![Full Thoron window showing the shield, filter lists, mail menu, Memory Saver, site permissions and HTTPS settings.](docs/media/thoron-tour.webp)](https://github.com/KuchiSofts/thoron/raw/refs/heads/main/docs/media/thoron-tour.mp4)
 
-**[Download the captioned MP4](https://github.com/KuchiSofts/thoron/raw/refs/heads/main/docs/media/thoron-tour.mp4)** · 60 seconds · 3.35 MB · [Video file](docs/media/thoron-tour.mp4)
+**[Download the captioned MP4](https://github.com/KuchiSofts/thoron/raw/refs/heads/main/docs/media/thoron-tour.mp4)** · 66 seconds · 3.79 MB · [Video file](docs/media/thoron-tour.mp4)
 
 | In the tour | Try it yourself |
 |---|---|
@@ -30,9 +30,12 @@ and watch the banners appear. Switch protection back on, then explore the toolba
 | Memory Saver releases memory from inactive tabs. | Open `chrome://settings/performance` and choose a mode. |
 | Site settings control camera and microphone access. | Review `chrome://settings/content` and [how HTTPS warnings work](docs/user/SECURE_CONNECTIONS.md). |
 
-The recording uses a fresh profile and a local sample site. The results tab summarizes the
-[0.1.12 speed and memory tests](#speed-and-memory) and [stability checks](docs/perf/follow-up/0.1.12.json).
-The [0.1.13 measurements](docs/perf/follow-up/0.1.13.json) are still pending.
+The recording uses a fresh profile and a local sample site. The last section separates the
+[0.1.12 performance results](#speed-and-memory) from the [0.1.13 package checks](docs/security/MITIGATIONS.md#windows-x64-checks-for-0113).
+
+**Thoron 0.1.13 passed the Windows package checks.** All nine files matched the signed checksum list.
+We checked 16 programs and libraries in each portable package, all three installers and the seven tools.
+[Verify your download](#verifying-downloads).
 
 ## Download
 
@@ -148,7 +151,8 @@ Open `chrome://adblock` to inspect protection status, active rules and exception
 
 The [latest completed comparison](docs/perf/2026-12-25-0.1.11-to-0.1.12.md) ran both releases
 on the same PC. All eight differences fell within the variation measured across runs.
-[Measurements for 0.1.13](docs/perf/follow-up/0.1.13.json) are still pending.
+The [six measurements due for 0.1.13](docs/perf/follow-up/0.1.13.json) include two extended stability runs,
+two benchmark suites, a comparison with 0.1.12 and a page-load report. The table compares 0.1.11 with 0.1.12.
 
 | Measure | 0.1.11 | 0.1.12 |
 |---|---:|---:|
